@@ -42,59 +42,6 @@ impl std::error::Error for LockError {
     }
 }
 
-#[cfg(windows)]
-mod win32 {
-    use std::ffi::c_void;
-
-    pub type BOOL = i32;
-    pub type DWORD = u32;
-    pub type HANDLE = *mut c_void;
-
-    pub const LOCKFILE_FAIL_IMMEDIATELY: DWORD = 0x0000_0001;
-    pub const LOCKFILE_EXCLUSIVE_LOCK: DWORD = 0x0000_0002;
-    pub const ERROR_LOCK_VIOLATION: i32 = 33;
-
-    #[repr(C)]
-    pub struct Overlapped {
-        pub internal: usize,
-        pub internal_high: usize,
-        pub offset: DWORD,
-        pub offset_high: DWORD,
-        pub event: HANDLE,
-    }
-
-    impl Overlapped {
-        pub fn zero() -> Self {
-            Self {
-                internal: 0,
-                internal_high: 0,
-                offset: 0,
-                offset_high: 0,
-                event: std::ptr::null_mut(),
-            }
-        }
-    }
-
-    #[link(name = "kernel32")]
-    unsafe extern "system" {
-        pub fn LockFileEx(
-            file: HANDLE,
-            flags: DWORD,
-            reserved: DWORD,
-            bytes_low: DWORD,
-            bytes_high: DWORD,
-            overlapped: *mut Overlapped,
-        ) -> BOOL;
-        pub fn UnlockFileEx(
-            file: HANDLE,
-            reserved: DWORD,
-            bytes_low: DWORD,
-            bytes_high: DWORD,
-            overlapped: *mut Overlapped,
-        ) -> BOOL;
-    }
-}
-
 /// Opens (or creates) a lock file without following symlinks or Windows reparse points,
 /// and verifies the opened handle refers to a plain regular file.
 pub fn open_lock_file(path: &Path) -> Result<File, LockError> {
@@ -151,65 +98,40 @@ impl FileLock {
     /// Acquires the advisory lock on an already-opened regular lock file.
     /// On failure, the caller's `File` is dropped without unlocking another holder's lock.
     pub fn lock_file(file: File, mode: LockMode, blocking: bool) -> Result<Self, LockError> {
-        #[cfg(unix)]
-        {
-            use std::os::fd::AsRawFd;
-            let op = match (mode, blocking) {
-                (LockMode::Shared, true) => libc::LOCK_SH,
-                (LockMode::Shared, false) => libc::LOCK_SH | libc::LOCK_NB,
-                (LockMode::Exclusive, true) => libc::LOCK_EX,
-                (LockMode::Exclusive, false) => libc::LOCK_EX | libc::LOCK_NB,
-            };
+        if blocking {
             loop {
-                // SAFETY: `file` owns an open, valid file descriptor for the call.
-                let rc = unsafe { libc::flock(file.as_raw_fd(), op) };
-                if rc == 0 {
-                    return Ok(Self { file });
+                let res = match mode {
+                    LockMode::Shared => file.lock_shared(),
+                    LockMode::Exclusive => file.lock(),
+                };
+                match res {
+                    Ok(()) => return Ok(Self { file }),
+                    Err(err) if err.kind() == io::ErrorKind::Interrupted => continue,
+                    Err(err) => return Err(LockError::Io(err)),
                 }
-                let err = io::Error::last_os_error();
-                match err.raw_os_error() {
-                    Some(code) if code == libc::EINTR => continue,
-                    Some(code) if code == libc::EWOULDBLOCK || code == libc::EAGAIN => {
-                        return Err(LockError::WouldBlock);
+            }
+        } else {
+            loop {
+                let res = match mode {
+                    LockMode::Shared => file.try_lock_shared(),
+                    LockMode::Exclusive => file.try_lock(),
+                };
+                match res {
+                    Ok(()) => return Ok(Self { file }),
+                    Err(std::fs::TryLockError::WouldBlock) => return Err(LockError::WouldBlock),
+                    Err(std::fs::TryLockError::Error(err))
+                        if err.kind() == io::ErrorKind::Interrupted =>
+                    {
+                        continue;
                     }
-                    _ => return Err(LockError::Io(err)),
+                    Err(std::fs::TryLockError::Error(err)) => {
+                        if err.kind() == io::ErrorKind::WouldBlock {
+                            return Err(LockError::WouldBlock);
+                        }
+                        return Err(LockError::Io(err));
+                    }
                 }
             }
-        }
-        #[cfg(windows)]
-        {
-            use std::os::windows::io::AsRawHandle;
-            let mode_flags = match mode {
-                LockMode::Shared => 0,
-                LockMode::Exclusive => win32::LOCKFILE_EXCLUSIVE_LOCK,
-            };
-            let flags = if blocking {
-                mode_flags
-            } else {
-                mode_flags | win32::LOCKFILE_FAIL_IMMEDIATELY
-            };
-            let mut ov = win32::Overlapped::zero();
-            // SAFETY: `file` owns a valid open Win32 handle and `ov` is stack-allocated.
-            let ok = unsafe { win32::LockFileEx(file.as_raw_handle(), flags, 0, 1, 0, &mut ov) };
-            if ok == 0 {
-                let err = io::Error::last_os_error();
-                if !blocking
-                    && (err.raw_os_error() == Some(win32::ERROR_LOCK_VIOLATION)
-                        || err.kind() == io::ErrorKind::WouldBlock)
-                {
-                    return Err(LockError::WouldBlock);
-                }
-                return Err(LockError::Io(err));
-            }
-            Ok(Self { file })
-        }
-        #[cfg(not(any(unix, windows)))]
-        {
-            let _ = (file, mode, blocking);
-            Err(LockError::Io(io::Error::new(
-                io::ErrorKind::Unsupported,
-                "file locking is unsupported on this platform",
-            )))
         }
     }
 
@@ -218,37 +140,12 @@ impl FileLock {
     }
 
     pub fn unlock(&self) -> io::Result<()> {
-        #[cfg(unix)]
-        {
-            use std::os::fd::AsRawFd;
-            loop {
-                // SAFETY: `self.file` stays open until `Drop` completes.
-                let rc = unsafe { libc::flock(self.file.as_raw_fd(), libc::LOCK_UN) };
-                if rc == 0 {
-                    return Ok(());
-                }
-                let err = io::Error::last_os_error();
-                if err.raw_os_error() == Some(libc::EINTR) {
-                    continue;
-                }
-                return Err(err);
+        loop {
+            match self.file.unlock() {
+                Ok(()) => return Ok(()),
+                Err(err) if err.kind() == io::ErrorKind::Interrupted => continue,
+                Err(err) => return Err(err),
             }
-        }
-        #[cfg(windows)]
-        {
-            use std::os::windows::io::AsRawHandle;
-            let mut ov = win32::Overlapped::zero();
-            // SAFETY: `self.file` stays open until `Drop` completes and `ov` is stack-allocated.
-            let ok = unsafe { win32::UnlockFileEx(self.file.as_raw_handle(), 0, 1, 0, &mut ov) };
-            if ok == 0 {
-                Err(io::Error::last_os_error())
-            } else {
-                Ok(())
-            }
-        }
-        #[cfg(not(any(unix, windows)))]
-        {
-            Ok(())
         }
     }
 }

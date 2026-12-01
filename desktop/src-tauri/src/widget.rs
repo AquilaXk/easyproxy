@@ -5,6 +5,7 @@ mod macos {
         proxy::{ProxyClient, ProxyError},
         tray,
     };
+    use epx_crypto_lite::uuid::Uuid;
     use serde::Serialize;
     use serde_json::{json, Value};
     use std::{
@@ -13,7 +14,6 @@ mod macos {
         path::{Path, PathBuf},
         time::{SystemTime, UNIX_EPOCH},
     };
-    use uuid::Uuid;
 
     #[derive(Debug, Serialize, serde::Deserialize, Clone, PartialEq)]
     #[serde(rename_all = "camelCase")]

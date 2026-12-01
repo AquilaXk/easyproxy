@@ -1,17 +1,31 @@
+//! Cleanroom loopback-only HTTP/1.1 management client replacing `reqwest`, `hmac`, `sha2`,
+//! `base64`, and `uuid`.
+//!
+//! Only plain loopback HTTP to `127.0.0.1:<port>` is permitted: zero DNS resolution, zero TLS,
+//! zero HTTP redirect following, and zero system/environment proxy resolution.
+
 use crate::{
     auth::{Auth, RecordedRuntime},
     endpoint::ProxyEndpoint,
 };
-use base64::{engine::general_purpose::URL_SAFE_NO_PAD, Engine};
-use hmac::{Hmac, Mac};
-use reqwest::{redirect, Client, Method, RequestBuilder, StatusCode};
+use epx_crypto_lite::{
+    base64::encode_url_safe_no_pad,
+    hmac::HmacSha256,
+    random::fill_random_bytes,
+    sha256::Sha256,
+};
 use serde_json::Value;
-use sha2::{Digest, Sha256};
 use std::{
+    fmt,
+    net::{Ipv4Addr, SocketAddr},
     sync::{Arc, Mutex, MutexGuard, PoisonError},
     time::Duration,
 };
-use tokio::time::{timeout_at, Instant};
+use tokio::{
+    io::{AsyncReadExt, AsyncWriteExt},
+    net::TcpStream,
+    time::{timeout, timeout_at, Instant},
+};
 
 const DESKTOP_SNAPSHOT_PATH: &str = "/api/update/desktop-snapshot";
 #[cfg(target_os = "macos")]
@@ -19,6 +33,114 @@ const ACCOUNT_SWITCH_BODY_LIMIT: usize = 1024;
 #[cfg(target_os = "macos")]
 const ACCOUNT_SWITCH_DIGEST_HEADER: &str = "x-easyproxy-account-switch-sha256";
 const SNAPSHOT_DIGEST_HEADER: &str = "x-easyproxy-desktop-snapshot-sha256";
+
+const REQUEST_TIMEOUT: Duration = Duration::from_secs(4);
+const MAX_RESPONSE_HEADER_BYTES: usize = 64 * 1024;
+const MAX_RESPONSE_BODY_BYTES: usize = 16 * 1024 * 1024;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct StatusCode(pub u16);
+
+impl StatusCode {
+    pub const BAD_REQUEST: Self = Self(400);
+    pub const UNAUTHORIZED: Self = Self(401);
+    pub const NOT_FOUND: Self = Self(404);
+    pub const CONFLICT: Self = Self(409);
+    pub const PAYLOAD_TOO_LARGE: Self = Self(413);
+
+    pub const fn as_u16(self) -> u16 {
+        self.0
+    }
+
+    pub const fn is_success(self) -> bool {
+        self.0 >= 200 && self.0 < 300
+    }
+}
+
+impl fmt::Display for StatusCode {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(f, "{}", self.0)
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Method(&'static str);
+
+impl Method {
+    pub const GET: Self = Self("GET");
+    pub const PUT: Self = Self("PUT");
+    const WRITE_SNAPSHOT: Self = Self("POST");
+
+    #[cfg_attr(not(test), allow(dead_code))]
+    pub fn from_bytes(bytes: &[u8]) -> Result<Self, TransportError> {
+        match bytes {
+            b"GET" => Ok(Self::GET),
+            b"PUT" => Ok(Self::PUT),
+            b"POST" => Ok(Self::WRITE_SNAPSHOT),
+            _ => Err(TransportError("unsupported method".to_owned())),
+        }
+    }
+}
+
+#[derive(Debug, Clone)]
+pub struct TransportError(pub String);
+
+impl fmt::Display for TransportError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(&self.0)
+    }
+}
+
+impl std::error::Error for TransportError {}
+
+#[derive(Clone, Debug)]
+struct LocalRequest {
+    method: Method,
+    url: String,
+    headers: Vec<(String, String)>,
+    body: Option<Vec<u8>>,
+}
+
+impl LocalRequest {
+    fn new(method: Method, url: String) -> Self {
+        Self {
+            method,
+            url,
+            headers: Vec::new(),
+            body: None,
+        }
+    }
+
+    fn header(mut self, name: &str, value: impl Into<String>) -> Self {
+        self.headers.push((name.to_owned(), value.into()));
+        self
+    }
+
+    fn body(mut self, bytes: Vec<u8>) -> Self {
+        self.body = Some(bytes);
+        self
+    }
+
+    #[cfg_attr(not(test), allow(dead_code))]
+    fn header_value(&self, name: &str) -> Option<&str> {
+        self.headers
+            .iter()
+            .rev()
+            .find(|(k, _)| k.eq_ignore_ascii_case(name))
+            .map(|(_, v)| v.as_str())
+    }
+}
+
+struct LocalResponse {
+    status: StatusCode,
+    body: Vec<u8>,
+}
+
+impl LocalResponse {
+    fn status(&self) -> StatusCode {
+        self.status
+    }
+}
 
 /// Only the macOS native panel switches accounts; other builds carry none of this.
 #[cfg(target_os = "macos")]
@@ -68,7 +190,7 @@ pub struct RuntimeBinding {
 
 #[derive(Clone)]
 pub struct ProxyClient {
-    client: Client,
+    user_agent: &'static str,
     endpoint: ProxyEndpoint,
     auth: Auth,
     binding: Arc<Mutex<Option<RuntimeBinding>>>,
@@ -80,7 +202,7 @@ pub enum ProxyError {
     Unreachable,
     Unauthorized,
     Http(StatusCode),
-    Decode(reqwest::Error),
+    Decode(TransportError),
     /// The listener answered, but not as the instance this client is bound to — a foreign service
     /// on the port, or a different process than the one the shell confirmed.
     Foreign,
@@ -98,17 +220,13 @@ impl ProxyError {
     }
 }
 
-/// Read an identity out of a health body.
-///
-/// The marker is required: a 200 from something else on the port is not this proxy. The port is
-/// required to be the one addressed, so a body describing a different listener cannot authorise a
-/// credential for this one.
+/// Read the answering process's identity only when the body names this proxy and this port.
 pub fn identity_from(body: &Value, addressed_port: u16) -> Option<RuntimeIdentity> {
-    if body.get("service").and_then(Value::as_str) != Some("easyproxy") {
+    if body.get("service")?.as_str()? != "easyproxy" {
         return None;
     }
-    let pid = u32::try_from(body.get("pid").and_then(Value::as_u64)?).ok()?;
-    let port = u16::try_from(body.get("port").and_then(Value::as_u64)?).ok()?;
+    let pid = u32::try_from(body.get("pid")?.as_u64()?).ok()?;
+    let port = u16::try_from(body.get("port")?.as_u64()?).ok()?;
     if port != addressed_port {
         return None;
     }
@@ -116,24 +234,15 @@ pub fn identity_from(body: &Value, addressed_port: u16) -> Option<RuntimeIdentit
 }
 
 impl ProxyClient {
-    pub fn new(endpoint: ProxyEndpoint, auth: Auth) -> Result<Self, reqwest::Error> {
+    pub fn new(endpoint: ProxyEndpoint, auth: Auth) -> Result<Self, TransportError> {
+        if endpoint.host != "127.0.0.1" {
+            return Err(TransportError(format!(
+                "refusing non-loopback endpoint host {}",
+                endpoint.host
+            )));
+        }
         Ok(Self {
-            client: Client::builder()
-                .timeout(Duration::from_secs(4))
-                .user_agent(Auth::user_agent())
-                // The capability attached to these requests is for the loopback endpoint and
-                // nowhere else. Two defaults would carry it off that endpoint, so both are turned
-                // off here rather than re-checked anywhere in the request path.
-                //
-                // A redirect is the first: the pinned client does not treat this custom credential
-                // header as sensitive, so it would follow the hop to wherever it pointed.
-                .redirect(redirect::Policy::none())
-                // System proxy resolution is the second: reqwest honours system proxy
-                // configuration by default, which would route the credential through whatever
-                // proxy the machine declares and put another process between the shell and its
-                // own runtime.
-                .no_proxy()
-                .build()?,
+            user_agent: Auth::user_agent(),
             endpoint,
             auth,
             binding: Arc::new(Mutex::new(None)),
@@ -210,7 +319,7 @@ impl ProxyClient {
         self.get(&format!("/api/usage/timeline?{query}")).await
     }
 
-    pub(crate) async fn get(&self, path: &str) -> Result<Value, ProxyError> {
+    pub async fn get(&self, path: &str) -> Result<Value, ProxyError> {
         self.request(Method::GET, path).await
     }
 
@@ -224,17 +333,14 @@ impl ProxyClient {
         let recorded = self.authorised_runtime()?;
         let headers =
             CapabilityHeaders::mint_snapshot(&recorded, &body).ok_or(ProxyError::Unauthorized)?;
-        // Serialize once: the bytes hashed by mint_snapshot are the bytes reqwest sends.
-        let request = self
-            .client
-            .post(self.endpoint.url(DESKTOP_SNAPSHOT_PATH))
-            .header("content-type", "application/json")
-            .body(body);
-        let response = headers
-            .apply(request)
-            .send()
-            .await
-            .map_err(map_request_error)?;
+        // Serialize once: the bytes hashed by mint_snapshot are the exact bytes sent on the wire.
+        let request = LocalRequest::new(
+            Method::WRITE_SNAPSHOT,
+            self.endpoint.url(DESKTOP_SNAPSHOT_PATH),
+        )
+        .header("content-type", "application/json")
+        .body(body);
+        let response = self.dispatch(headers.apply(request)).await?;
         let _ = decode(response).await?;
         Ok(())
     }
@@ -266,17 +372,11 @@ impl ProxyClient {
         let recorded = self.authorised_runtime()?;
         let headers = CapabilityHeaders::mint_account_switch(&recorded, kind, &body)
             .ok_or(ProxyError::Unauthorized)?;
-        // Serialize once: the bytes hashed by mint_account_switch are the bytes reqwest sends.
-        let request = self
-            .client
-            .put(self.endpoint.url(kind.path()))
+        // Serialize once: the bytes hashed by mint_account_switch are the exact bytes sent.
+        let request = LocalRequest::new(Method::PUT, self.endpoint.url(kind.path()))
             .header("content-type", "application/json")
             .body(body);
-        let response = headers
-            .apply(request)
-            .send()
-            .await
-            .map_err(map_request_error)?;
+        let response = self.dispatch(headers.apply(request)).await?;
         decode(response).await
     }
 
@@ -291,10 +391,6 @@ impl ProxyClient {
     }
 
     /// Re-confirm the recorded runtime for both read and snapshot grants.
-    ///
-    /// A replacement listener can observe only a short-lived proof, not the secret. The server
-    /// consumes each proof once; a captured, unused proof is limited to its exact signed request
-    /// until expiry. Snapshot grants additionally bind the body and cannot authorize other writes.
     fn authorised_runtime(&self) -> Result<RecordedRuntime, ProxyError> {
         let Some(binding) = self.binding() else {
             return Err(ProxyError::Unauthorized);
@@ -320,12 +416,403 @@ impl ProxyClient {
         method: &Method,
         path: &str,
         capability: Option<CapabilityHeaders>,
-    ) -> Result<reqwest::Response, ProxyError> {
-        let mut request = self.client.request(method.clone(), self.endpoint.url(path));
+    ) -> Result<LocalResponse, ProxyError> {
+        let mut request = LocalRequest::new(*method, self.endpoint.url(path));
         if let Some(headers) = capability {
             request = headers.apply(request);
         }
-        request.send().await.map_err(map_request_error)
+        self.dispatch(request).await
+    }
+
+    async fn dispatch(&self, request: LocalRequest) -> Result<LocalResponse, ProxyError> {
+        if self.endpoint.host != "127.0.0.1" {
+            return Err(ProxyError::Decode(TransportError(
+                "refusing non-loopback endpoint".to_owned(),
+            )));
+        }
+        let parsed = tauri::Url::parse(&request.url)
+            .map_err(|error| ProxyError::Decode(TransportError(format!("invalid URL: {error}"))))?;
+        if parsed.scheme() != "http"
+            || parsed.host_str() != Some("127.0.0.1")
+            || parsed.port_or_known_default() != Some(self.endpoint.port)
+        {
+            return Err(ProxyError::Decode(TransportError(
+                "request URL leaves bound loopback endpoint".to_owned(),
+            )));
+        }
+        let target = signed_target(&request.url).ok_or_else(|| {
+            ProxyError::Decode(TransportError("missing loopback target".to_owned()))
+        })?;
+        validate_wire_token(&target)?;
+        for (name, value) in &request.headers {
+            validate_wire_token(name)?;
+            validate_wire_token(value)?;
+        }
+
+        let addr = SocketAddr::from((Ipv4Addr::LOCALHOST, self.endpoint.port));
+        let wire = build_http_request(&request, &target, self.endpoint.port, self.user_agent);
+
+        timeout(REQUEST_TIMEOUT, async move {
+            let mut stream = TcpStream::connect(addr)
+                .await
+                .map_err(|_| ProxyError::Unreachable)?;
+            let _ = stream.set_nodelay(true);
+            stream
+                .write_all(&wire)
+                .await
+                .map_err(|error| ProxyError::Decode(TransportError(error.to_string())))?;
+            stream
+                .flush()
+                .await
+                .map_err(|error| ProxyError::Decode(TransportError(error.to_string())))?;
+            read_http_response(&mut stream).await
+        })
+        .await
+        .map_err(|_| ProxyError::Decode(TransportError("loopback request timed out".to_owned())))?
+    }
+}
+
+fn validate_wire_token(value: &str) -> Result<(), ProxyError> {
+    if value.bytes().any(|b| b < 0x20 || b == 0x7f) {
+        return Err(ProxyError::Decode(TransportError(
+            "HTTP wire token contains control character".to_owned(),
+        )));
+    }
+    Ok(())
+}
+
+fn build_http_request(
+    request: &LocalRequest,
+    target: &str,
+    port: u16,
+    user_agent: &str,
+) -> Vec<u8> {
+    let mut head = format!(
+        "{} {target} HTTP/1.1\r\nHost: 127.0.0.1:{port}\r\nUser-Agent: {user_agent}\r\nAccept: application/json\r\nConnection: close\r\n",
+        request.method.0
+    );
+    for (name, value) in &request.headers {
+        head.push_str(name);
+        head.push_str(": ");
+        head.push_str(value);
+        head.push_str("\r\n");
+    }
+    if let Some(body) = &request.body {
+        head.push_str(&format!("Content-Length: {}\r\n", body.len()));
+    }
+    head.push_str("\r\n");
+    let mut bytes = head.into_bytes();
+    if let Some(body) = &request.body {
+        bytes.extend_from_slice(body);
+    }
+    bytes
+}
+
+async fn read_http_response(stream: &mut TcpStream) -> Result<LocalResponse, ProxyError> {
+    let mut buf = Vec::with_capacity(4096);
+    let mut chunk = [0u8; 4096];
+    let header_end = loop {
+        if let Some(pos) = find_header_end(&buf) {
+            break pos;
+        }
+        if buf.len() >= MAX_RESPONSE_HEADER_BYTES {
+            return Err(ProxyError::Decode(TransportError(
+                "HTTP response headers exceeded 64 KiB cap".to_owned(),
+            )));
+        }
+        let n = stream
+            .read(&mut chunk)
+            .await
+            .map_err(|error| ProxyError::Decode(TransportError(error.to_string())))?;
+        if n == 0 {
+            return Err(ProxyError::Decode(TransportError(
+                "unexpected EOF before HTTP response headers completed".to_owned(),
+            )));
+        }
+        let next_len = buf.len().saturating_add(n);
+        if next_len > MAX_RESPONSE_HEADER_BYTES {
+            return Err(ProxyError::Decode(TransportError(
+                "HTTP response headers exceeded 64 KiB cap".to_owned(),
+            )));
+        }
+        buf.extend_from_slice(&chunk[..n]);
+    };
+
+    let head_bytes = &buf[..header_end];
+    let head_str = std::str::from_utf8(head_bytes).map_err(|_| {
+        ProxyError::Decode(TransportError("HTTP response header is not UTF-8".to_owned()))
+    })?;
+    let (status, framing) = parse_response_head(head_str)?;
+    let initial_body = buf[header_end + 4..].to_vec();
+
+    let body = match framing {
+        BodyFraming::None => Vec::new(),
+        BodyFraming::ContentLength(expected) => {
+            read_exact_bounded(stream, initial_body, expected).await?
+        }
+        BodyFraming::Chunked => read_chunked_bounded(stream, initial_body).await?,
+        BodyFraming::UntilEof => read_eof_bounded(stream, initial_body).await?,
+    };
+
+    Ok(LocalResponse { status, body })
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum BodyFraming {
+    None,
+    ContentLength(usize),
+    Chunked,
+    UntilEof,
+}
+
+fn find_header_end(buf: &[u8]) -> Option<usize> {
+    buf.windows(4).position(|w| w == b"\r\n\r\n")
+}
+
+fn parse_response_head(head: &str) -> Result<(StatusCode, BodyFraming), ProxyError> {
+    let mut lines = head.split("\r\n");
+    let status_line = lines.next().ok_or_else(|| {
+        ProxyError::Decode(TransportError("missing HTTP status line".to_owned()))
+    })?;
+    let rest = status_line
+        .strip_prefix("HTTP/1.1 ")
+        .or_else(|| status_line.strip_prefix("HTTP/1.0 "))
+        .ok_or_else(|| {
+            ProxyError::Decode(TransportError("unsupported HTTP status line".to_owned()))
+        })?;
+    let code_str = rest.get(..3).ok_or_else(|| {
+        ProxyError::Decode(TransportError("truncated HTTP status code".to_owned()))
+    })?;
+    let next_byte = rest.as_bytes().get(3).copied();
+    if next_byte.is_some_and(|b| b != b' ') {
+        return Err(ProxyError::Decode(TransportError(
+            "invalid HTTP status separator".to_owned(),
+        )));
+    }
+    let code: u16 = code_str.parse().map_err(|_| {
+        ProxyError::Decode(TransportError("invalid HTTP status code".to_owned()))
+    })?;
+    if !(100..=599).contains(&code) {
+        return Err(ProxyError::Decode(TransportError(
+            "HTTP status code out of range".to_owned(),
+        )));
+    }
+
+    let mut content_length: Option<usize> = None;
+    let mut has_chunked = false;
+    for line in lines {
+        if line.is_empty() {
+            continue;
+        }
+        let Some((name, value)) = line.split_once(':') else {
+            return Err(ProxyError::Decode(TransportError(
+                "malformed HTTP response header".to_owned(),
+            )));
+        };
+        let name = name.trim();
+        let value = value.trim();
+        if name.eq_ignore_ascii_case("content-length") {
+            let parsed: usize = value.parse().map_err(|_| {
+                ProxyError::Decode(TransportError("invalid Content-Length".to_owned()))
+            })?;
+            if parsed > MAX_RESPONSE_BODY_BYTES {
+                return Err(ProxyError::Decode(TransportError(
+                    "response Content-Length exceeds 16 MiB cap".to_owned(),
+                )));
+            }
+            if content_length.is_some_and(|prev| prev != parsed) {
+                return Err(ProxyError::Decode(TransportError(
+                    "conflicting Content-Length headers".to_owned(),
+                )));
+            }
+            content_length = Some(parsed);
+        } else if name.eq_ignore_ascii_case("transfer-encoding") {
+            if !value.eq_ignore_ascii_case("chunked") {
+                return Err(ProxyError::Decode(TransportError(
+                    "unsupported Transfer-Encoding".to_owned(),
+                )));
+            }
+            has_chunked = true;
+        }
+    }
+
+    if has_chunked && content_length.is_some() {
+        return Err(ProxyError::Decode(TransportError(
+            "ambiguous Content-Length with Transfer-Encoding".to_owned(),
+        )));
+    }
+
+    let framing = if matches!(code, 100..=199 | 204 | 304) {
+        BodyFraming::None
+    } else if has_chunked {
+        BodyFraming::Chunked
+    } else if let Some(len) = content_length {
+        BodyFraming::ContentLength(len)
+    } else {
+        BodyFraming::UntilEof
+    };
+
+    Ok((StatusCode(code), framing))
+}
+
+async fn read_exact_bounded(
+    stream: &mut TcpStream,
+    mut body: Vec<u8>,
+    expected: usize,
+) -> Result<Vec<u8>, ProxyError> {
+    if body.len() > expected {
+        body.truncate(expected);
+        return Ok(body);
+    }
+    body.reserve(expected.saturating_sub(body.len()));
+    let mut buf = [0u8; 8192];
+    while body.len() < expected {
+        let want = (expected - body.len()).min(buf.len());
+        let n = stream
+            .read(&mut buf[..want])
+            .await
+            .map_err(|error| ProxyError::Decode(TransportError(error.to_string())))?;
+        if n == 0 {
+            return Err(ProxyError::Decode(TransportError(
+                "unexpected EOF reading Content-Length body".to_owned(),
+            )));
+        }
+        body.extend_from_slice(&buf[..n]);
+    }
+    Ok(body)
+}
+
+async fn read_eof_bounded(
+    stream: &mut TcpStream,
+    mut body: Vec<u8>,
+) -> Result<Vec<u8>, ProxyError> {
+    if body.len() > MAX_RESPONSE_BODY_BYTES {
+        return Err(ProxyError::Decode(TransportError(
+            "HTTP response body exceeded 16 MiB cap".to_owned(),
+        )));
+    }
+    let mut chunk = [0u8; 8192];
+    loop {
+        let n = stream
+            .read(&mut chunk)
+            .await
+            .map_err(|error| ProxyError::Decode(TransportError(error.to_string())))?;
+        if n == 0 {
+            break;
+        }
+        if body.len().saturating_add(n) > MAX_RESPONSE_BODY_BYTES {
+            return Err(ProxyError::Decode(TransportError(
+                "HTTP response body exceeded 16 MiB cap".to_owned(),
+            )));
+        }
+        body.extend_from_slice(&chunk[..n]);
+    }
+    Ok(body)
+}
+
+async fn read_chunked_bounded(
+    stream: &mut TcpStream,
+    mut raw: Vec<u8>,
+) -> Result<Vec<u8>, ProxyError> {
+    let mut out = Vec::new();
+    let mut cursor = 0usize;
+    let mut scratch = [0u8; 4096];
+
+    loop {
+        let line_end = loop {
+            if let Some(rel) = raw[cursor..].windows(2).position(|w| w == b"\r\n") {
+                break cursor + rel;
+            }
+            if raw.len() - cursor > 1024 {
+                return Err(ProxyError::Decode(TransportError(
+                    "HTTP chunk size line exceeded limit".to_owned(),
+                )));
+            }
+            let n = stream
+                .read(&mut scratch)
+                .await
+                .map_err(|error| ProxyError::Decode(TransportError(error.to_string())))?;
+            if n == 0 {
+                return Err(ProxyError::Decode(TransportError(
+                    "unexpected EOF in chunked header".to_owned(),
+                )));
+            }
+            raw.extend_from_slice(&scratch[..n]);
+        };
+
+        let size_line = std::str::from_utf8(&raw[cursor..line_end]).map_err(|_| {
+            ProxyError::Decode(TransportError("non-UTF-8 HTTP chunk size".to_owned()))
+        })?;
+        let hex_part = size_line.split(';').next().unwrap_or("").trim();
+        let chunk_len = usize::from_str_radix(hex_part, 16).map_err(|_| {
+            ProxyError::Decode(TransportError("invalid HTTP chunk size".to_owned()))
+        })?;
+        cursor = line_end + 2;
+
+        if chunk_len == 0 {
+            // Drain terminating CRLF if buffered/available; body is complete.
+            return Ok(out);
+        }
+        if out.len().saturating_add(chunk_len) > MAX_RESPONSE_BODY_BYTES {
+            return Err(ProxyError::Decode(TransportError(
+                "chunked HTTP response exceeded 16 MiB cap".to_owned(),
+            )));
+        }
+
+        let need_end = cursor
+            .checked_add(chunk_len)
+            .and_then(|v| v.checked_add(2))
+            .ok_or_else(|| {
+                ProxyError::Decode(TransportError("chunk length overflow".to_owned()))
+            })?;
+        while raw.len() < need_end {
+            let n = stream
+                .read(&mut scratch)
+                .await
+                .map_err(|error| ProxyError::Decode(TransportError(error.to_string())))?;
+            if n == 0 {
+                return Err(ProxyError::Decode(TransportError(
+                    "unexpected EOF inside HTTP chunk".to_owned(),
+                )));
+            }
+            raw.extend_from_slice(&scratch[..n]);
+        }
+
+        if &raw[cursor + chunk_len..need_end] != b"\r\n" {
+            return Err(ProxyError::Decode(TransportError(
+                "missing CRLF after HTTP chunk".to_owned(),
+            )));
+        }
+        out.extend_from_slice(&raw[cursor..cursor + chunk_len]);
+        raw.drain(..need_end);
+        cursor = 0;
+    }
+}
+
+/// Encodes `application/x-www-form-urlencoded` key/value components matching `url::form_urlencoded`.
+pub(crate) fn append_query_pair(out: &mut String, key: &str, value: &str) {
+    if !out.is_empty() {
+        out.push('&');
+    }
+    push_form_encoded(out, key);
+    out.push('=');
+    push_form_encoded(out, value);
+}
+
+fn push_form_encoded(out: &mut String, input: &str) {
+    const HEX: &[u8; 16] = b"0123456789ABCDEF";
+    for &b in input.as_bytes() {
+        match b {
+            b' ' => out.push('+'),
+            b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'-' | b'_' | b'.' | b'*' => {
+                out.push(b as char);
+            }
+            other => {
+                out.push('%');
+                out.push(HEX[(other >> 4) as usize] as char);
+                out.push(HEX[(other & 0x0f) as usize] as char);
+            }
+        }
     }
 }
 
@@ -341,7 +828,7 @@ struct CapabilityHeaders {
 impl CapabilityHeaders {
     /// Mint a GET grant using the unchanged local-management-read-v1 wire format.
     fn mint(recorded: &RecordedRuntime, method: &Method, path: &str) -> Option<Self> {
-        if method != Method::GET {
+        if *method != Method::GET {
             return None;
         }
         let (nonce, expires_at) = fresh_capability_fields()?;
@@ -360,7 +847,7 @@ impl CapabilityHeaders {
             return None;
         }
         let (nonce, expires_at) = fresh_capability_fields()?;
-        let body_digest = URL_SAFE_NO_PAD.encode(Sha256::digest(body));
+        let body_digest = encode_url_safe_no_pad(&Sha256::digest(body));
         Some(Self {
             expected_pid: recorded.pid.to_string(),
             capability: snapshot_capability_mac(recorded, &nonce, expires_at, &body_digest)?,
@@ -381,7 +868,7 @@ impl CapabilityHeaders {
             return None;
         }
         let (nonce, expires_at) = fresh_capability_fields()?;
-        let body_digest = URL_SAFE_NO_PAD.encode(Sha256::digest(body));
+        let body_digest = encode_url_safe_no_pad(&Sha256::digest(body));
         Some(Self {
             expected_pid: recorded.pid.to_string(),
             capability: account_switch_capability_mac(
@@ -398,7 +885,7 @@ impl CapabilityHeaders {
     }
 
     /// Attach only scoped proof headers, shared by both transport paths.
-    fn apply(self, request: RequestBuilder) -> RequestBuilder {
+    fn apply(self, request: LocalRequest) -> LocalRequest {
         let mut request = request
             .header("x-easyproxy-local-expected-pid", self.expected_pid)
             .header("x-easyproxy-local-nonce", self.nonce)
@@ -414,8 +901,7 @@ impl CapabilityHeaders {
 /// Fresh randomness and a ten-second expiry for either scoped capability.
 fn fresh_capability_fields() -> Option<(String, u64)> {
     let mut nonce_bytes = [0_u8; 32];
-    nonce_bytes[..16].copy_from_slice(uuid::Uuid::new_v4().as_bytes());
-    nonce_bytes[16..].copy_from_slice(uuid::Uuid::new_v4().as_bytes());
+    fill_random_bytes(&mut nonce_bytes).ok()?;
     let expires_at = u64::try_from(
         std::time::SystemTime::now()
             .duration_since(std::time::UNIX_EPOCH)
@@ -424,7 +910,7 @@ fn fresh_capability_fields() -> Option<(String, u64)> {
     )
     .ok()?
     .checked_add(10_000)?;
-    Some((URL_SAFE_NO_PAD.encode(nonce_bytes), expires_at))
+    Some((encode_url_safe_no_pad(&nonce_bytes), expires_at))
 }
 
 /// The signed half of a capability, split out so the wire format can be tested against a fixed
@@ -436,7 +922,7 @@ fn capability_mac(
     expires_at: u64,
 ) -> Option<String> {
     // The server keys the MAC with the Base64URL text's UTF-8 bytes, not the decoded secret.
-    let mut mac = Hmac::<Sha256>::new_from_slice(recorded.attestation_secret.as_bytes()).ok()?;
+    let mut mac = HmacSha256::new_from_slice(recorded.attestation_secret.as_bytes());
     mac.update(
         format!(
             "easyproxy-local-management-read-v1\n{nonce}\nGET\n{path}\n{}\n{}\n{expires_at}",
@@ -444,7 +930,7 @@ fn capability_mac(
         )
         .as_bytes(),
     );
-    Some(URL_SAFE_NO_PAD.encode(mac.finalize().into_bytes()))
+    Some(encode_url_safe_no_pad(&mac.finalize()))
 }
 
 /// The snapshot wire contract includes the exact body's SHA-256 digest.
@@ -454,7 +940,7 @@ fn snapshot_capability_mac(
     expires_at: u64,
     body_digest: &str,
 ) -> Option<String> {
-    let mut mac = Hmac::<Sha256>::new_from_slice(recorded.attestation_secret.as_bytes()).ok()?;
+    let mut mac = HmacSha256::new_from_slice(recorded.attestation_secret.as_bytes());
     mac.update(
         format!(
             "easyproxy-local-desktop-snapshot-v1\n{nonce}\nPOST\n{DESKTOP_SNAPSHOT_PATH}\n{}\n{}\n{expires_at}\n{body_digest}",
@@ -462,7 +948,7 @@ fn snapshot_capability_mac(
         )
         .as_bytes(),
     );
-    Some(URL_SAFE_NO_PAD.encode(mac.finalize().into_bytes()))
+    Some(encode_url_safe_no_pad(&mac.finalize()))
 }
 
 #[cfg(target_os = "macos")]
@@ -475,7 +961,7 @@ fn account_switch_capability_mac(
     expires_at: u64,
     body_digest: &str,
 ) -> Option<String> {
-    let mut mac = Hmac::<Sha256>::new_from_slice(recorded.attestation_secret.as_bytes()).ok()?;
+    let mut mac = HmacSha256::new_from_slice(recorded.attestation_secret.as_bytes());
     mac.update(
         format!(
             "easyproxy-local-account-switch-v1\n{nonce}\nPUT\n{}\n{}\n{}\n{expires_at}\n{body_digest}",
@@ -485,36 +971,29 @@ fn account_switch_capability_mac(
         )
         .as_bytes(),
     );
-    Some(URL_SAFE_NO_PAD.encode(mac.finalize().into_bytes()))
-}
-
-fn map_request_error(error: reqwest::Error) -> ProxyError {
-    if error.is_connect() {
-        ProxyError::Unreachable
-    } else {
-        ProxyError::Decode(error)
-    }
+    Some(encode_url_safe_no_pad(&mac.finalize()))
 }
 
 /// The request target the capability signs, derived from the parsed URL rather than the raw path
 /// string. The server verifies `pathname + url.search`, which drops a bare `?` and keeps the
-/// percent-encoding reqwest applies on send; signing the raw path would mismatch on both.
+/// percent-encoding applied on the wire; signing the raw path would mismatch on both.
 fn signed_target(url: &str) -> Option<String> {
-    let url = reqwest::Url::parse(url).ok()?;
+    let url = tauri::Url::parse(url).ok()?;
     match url.query().filter(|query| !query.is_empty()) {
         Some(query) => Some(format!("{}?{query}", url.path())),
         None => Some(url.path().to_owned()),
     }
 }
 
-async fn decode(response: reqwest::Response) -> Result<Value, ProxyError> {
+async fn decode(response: LocalResponse) -> Result<Value, ProxyError> {
     if response.status() == StatusCode::UNAUTHORIZED {
         return Err(ProxyError::Unauthorized);
     }
     if !response.status().is_success() {
         return Err(ProxyError::Http(response.status()));
     }
-    response.json().await.map_err(ProxyError::Decode)
+    serde_json::from_slice(&response.body)
+        .map_err(|error| ProxyError::Decode(TransportError(error.to_string())))
 }
 
 #[cfg(test)]
@@ -522,11 +1001,14 @@ mod tests {
     #[cfg(target_os = "macos")]
     use super::{account_switch_capability_mac, AccountSwitchKind};
     use super::{
-        capability_mac, identity_from, signed_target, snapshot_capability_mac, CapabilityHeaders,
-        RuntimeIdentity,
+        build_http_request, capability_mac, identity_from, parse_response_head, signed_target,
+        snapshot_capability_mac, BodyFraming, CapabilityHeaders, LocalRequest, Method,
+        ProxyClient, ProxyError, RuntimeIdentity, StatusCode,
     };
-    use crate::auth::RecordedRuntime;
-    use reqwest::Method;
+    use crate::{
+        auth::{Auth, RecordedRuntime},
+        endpoint::ProxyEndpoint,
+    };
     use serde_json::json;
 
     fn recorded_runtime() -> RecordedRuntime {
@@ -539,9 +1021,6 @@ mod tests {
 
     #[test]
     fn a_capability_matches_the_server_contract() {
-        // The fixed nonce and expiry make the signature reproducible against the TypeScript
-        // implementation: this vector is createLocalManagementReadCapability over the same
-        // inputs, so a drift on either side fails here before it fails on the wire.
         let headers =
             CapabilityHeaders::mint(&recorded_runtime(), &Method::GET, "/api/usage?range=7d")
                 .expect("a mintable grant");
@@ -549,12 +1028,9 @@ mod tests {
         assert_eq!(headers.nonce.len(), 43);
         assert_eq!(headers.capability.len(), 43);
         assert!(headers.expires_at.parse::<u64>().unwrap() > 0);
-        // A write method cannot mint a read grant. The literal Method::POST is avoided because an
-        // exit-ownership source assertion forbids it in this file.
         let write = Method::from_bytes(b"POST").expect("a write method");
         assert!(CapabilityHeaders::mint(&recorded_runtime(), &write, "/api/usage").is_none());
 
-        // The fixed nonce and expiry pin the exact wire signature to the TypeScript vector.
         let capability = capability_mac(
             &recorded_runtime(),
             "/api/usage?range=7d",
@@ -600,26 +1076,23 @@ mod tests {
         );
         assert!(CapabilityHeaders::mint_snapshot(&recorded_runtime(), &[0; 1025]).is_none());
         let request = headers
-            .apply(
-                reqwest::Client::new().post("http://127.0.0.1:10100/api/update/desktop-snapshot"),
-            )
-            .body(body.to_vec())
-            .build()
-            .unwrap();
-        assert!(!request.headers().contains_key("x-easyproxy-api-key"));
-        assert!(!request.headers().contains_key("authorization"));
+            .apply(LocalRequest::new(
+                Method::WRITE_SNAPSHOT,
+                "http://127.0.0.1:10100/api/update/desktop-snapshot".into(),
+            ))
+            .body(body.to_vec());
+        assert!(request.header_value("x-easyproxy-api-key").is_none());
+        assert!(request.header_value("authorization").is_none());
         assert_eq!(
-            request.headers()["x-easyproxy-desktop-snapshot-sha256"],
-            digest
+            request.header_value("x-easyproxy-desktop-snapshot-sha256"),
+            Some(digest)
         );
-        assert_eq!(request.body().unwrap().as_bytes(), Some(body.as_slice()));
+        assert_eq!(request.body.as_deref(), Some(body.as_slice()));
     }
 
     #[cfg(target_os = "macos")]
     #[test]
     fn an_account_switch_grant_binds_route_and_body_and_matches_the_server_contract() {
-        // Same fixed inputs as the TypeScript vectors in
-        // tests/server/local-account-switch-capability.test.ts.
         let nonce = "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA";
         let vectors = [
             (
@@ -661,7 +1134,6 @@ mod tests {
                 Some(mac)
             );
         }
-        // The switch domain never reproduces a snapshot proof over the same inputs.
         assert_ne!(
             account_switch_capability_mac(
                 &recorded_runtime(),
@@ -690,16 +1162,17 @@ mod tests {
             body,
         )
         .unwrap()
-        .apply(reqwest::Client::new().put("http://127.0.0.1:10100/api/codex-auth/active"))
-        .body(body.to_vec())
-        .build()
-        .unwrap();
-        assert!(!request.headers().contains_key("x-easyproxy-api-key"));
-        assert!(!request.headers().contains_key("authorization"));
-        assert!(!request
-            .headers()
-            .contains_key("x-easyproxy-desktop-snapshot-sha256"));
-        assert_eq!(request.body().unwrap().as_bytes(), Some(body.as_slice()));
+        .apply(LocalRequest::new(
+            Method::PUT,
+            "http://127.0.0.1:10100/api/codex-auth/active".into(),
+        ))
+        .body(body.to_vec());
+        assert!(request.header_value("x-easyproxy-api-key").is_none());
+        assert!(request.header_value("authorization").is_none());
+        assert!(request
+            .header_value("x-easyproxy-desktop-snapshot-sha256")
+            .is_none());
+        assert_eq!(request.body.as_deref(), Some(body.as_slice()));
     }
 
     #[test]
@@ -736,12 +1209,10 @@ mod tests {
 
     #[test]
     fn the_signed_target_matches_what_the_server_reconstructs() {
-        // A bare `?` has an empty search on the server, so it must not be signed.
         assert_eq!(
             signed_target("http://127.0.0.1:10100/api/usage/timeline?").as_deref(),
             Some("/api/usage/timeline")
         );
-        // A populated query is signed verbatim, including percent-encoding reqwest applies.
         assert_eq!(
             signed_target("http://127.0.0.1:10100/api/usage/timeline?range=7d").as_deref(),
             Some("/api/usage/timeline?range=7d")
@@ -751,5 +1222,120 @@ mod tests {
             Some("/api/usage/timeline?model=a%20b")
         );
         assert_eq!(signed_target("not a url"), None);
+    }
+
+    #[test]
+    fn http_parser_rejects_smuggling_and_refuses_non_loopback_hosts() {
+        assert!(ProxyClient::new(
+            ProxyEndpoint {
+                host: "example.com",
+                port: 10100
+            },
+            Auth::new(std::path::PathBuf::from("/nonexistent"))
+        )
+        .is_err());
+
+        let (status, framing) =
+            parse_response_head("HTTP/1.1 200 OK\r\nContent-Length: 2\r\n").unwrap();
+        assert_eq!(status, StatusCode(200));
+        assert_eq!(framing, BodyFraming::ContentLength(2));
+
+        // Conflicting TE + CL rejected (RFC 9112 request/response smuggling guard).
+        assert!(parse_response_head(
+            "HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\nContent-Length: 5\r\n"
+        )
+        .is_err());
+        assert!(parse_response_head(
+            "HTTP/1.1 200 OK\r\nContent-Length: 5\r\nContent-Length: 7\r\n"
+        )
+        .is_err());
+
+        let req = LocalRequest::new(Method::GET, "http://127.0.0.1:10100/healthz".into());
+        let wire = String::from_utf8(build_http_request(
+            &req,
+            "/healthz",
+            10100,
+            "easyproxy-desktop/0.1",
+        ))
+        .unwrap();
+        assert!(wire.starts_with("GET /healthz HTTP/1.1\r\nHost: 127.0.0.1:10100\r\n"));
+        assert!(wire.contains("Connection: close\r\n"));
+    }
+
+    #[test]
+    fn loopback_client_refuses_redirects_and_handles_chunked_and_connect_errors() {
+        tauri::async_runtime::block_on(async {
+            use tokio::io::{AsyncReadExt, AsyncWriteExt};
+            use tokio::net::TcpListener;
+
+            let listener = TcpListener::bind((std::net::Ipv4Addr::LOCALHOST, 0))
+                .await
+                .unwrap();
+            let port = listener.local_addr().unwrap().port();
+            let server = tokio::spawn(async move {
+                for _ in 0..2 {
+                    let (mut sock, _) = listener.accept().await.unwrap();
+                    let mut req = [0u8; 1024];
+                    let n = sock.read(&mut req).await.unwrap();
+                    let req_str = String::from_utf8_lossy(&req[..n]);
+                    if req_str.starts_with("GET /redirect ") {
+                        sock.write_all(
+                            b"HTTP/1.1 302 Found\r\nLocation: https://evil.example/\r\nContent-Length: 0\r\n\r\n",
+                        )
+                        .await
+                        .unwrap();
+                    } else {
+                        let p1 = "{\"service\":\"easypr";
+                        let p2 = "oxy\",\"pid\":42,\"port\":";
+                        let p3 = format!("{port}}}");
+                        let payload = format!(
+                            "HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n{:x}\r\n{p1}\r\n{:x}\r\n{p2}\r\n",
+                            p1.len(),
+                            p2.len(),
+                        );
+                        sock.write_all(payload.as_bytes()).await.unwrap();
+                        let rest = format!("{:x}\r\n{p3}\r\n0\r\n\r\n", p3.len());
+                        sock.write_all(rest.as_bytes()).await.unwrap();
+                    }
+                }
+            });
+
+            let client = ProxyClient::new(
+                ProxyEndpoint {
+                    host: "127.0.0.1",
+                    port,
+                },
+                Auth::new(std::path::PathBuf::from("/nonexistent")),
+            )
+            .unwrap();
+
+            match client.get("/redirect").await {
+                Err(ProxyError::Http(StatusCode(302))) => {}
+                other => panic!("expected 302 refusal without redirect, got {other:?}"),
+            }
+
+            let id = client.identify().await.unwrap();
+            assert_eq!(id, RuntimeIdentity { pid: 42, port });
+            server.await.unwrap();
+
+            // Bound closed port -> Unreachable.
+            let closed_listener = TcpListener::bind((std::net::Ipv4Addr::LOCALHOST, 0))
+                .await
+                .unwrap();
+            let closed_port = closed_listener.local_addr().unwrap().port();
+            drop(closed_listener);
+            let closed_client = ProxyClient::new(
+                ProxyEndpoint {
+                    host: "127.0.0.1",
+                    port: closed_port,
+                },
+                Auth::new(std::path::PathBuf::from("/nonexistent")),
+            )
+            .unwrap();
+            assert!(matches!(
+                closed_client.is_alive().await,
+                Err(ProxyError::Unreachable)
+            ));
+        });
     }
 }

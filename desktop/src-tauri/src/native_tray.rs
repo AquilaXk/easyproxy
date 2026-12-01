@@ -389,8 +389,7 @@ mod tests {
     }
     #[test]
     fn switch_failures_name_the_cause_without_server_text() {
-        use crate::proxy::ProxyError;
-        use reqwest::StatusCode;
+        use crate::proxy::{ProxyError, StatusCode};
         assert!(switch_error_message(&ProxyError::Http(StatusCode::CONFLICT)).contains("paused"));
         assert!(
             switch_error_message(&ProxyError::Http(StatusCode::NOT_FOUND))

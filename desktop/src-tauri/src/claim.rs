@@ -13,9 +13,9 @@
 //! the caller's failure is a stopped runtime with no owner recorded, which the next launch
 //! resolves as an ordinary absence.
 
+use crate::sidecar::ShellExt;
 use serde::Deserialize;
 use tauri::AppHandle;
-use tauri_plugin_shell::ShellExt;
 use tokio::time::{timeout_at, Instant};
 
 /// The wire version this shell understands.

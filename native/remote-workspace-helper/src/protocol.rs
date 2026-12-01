@@ -1,4 +1,4 @@
-use base64::{Engine as _, engine::general_purpose::STANDARD};
+use epx_crypto_lite::base64::encode_standard;
 use serde::{Deserialize, Serialize};
 use std::path::Path;
 #[cfg(target_os = "windows")]
@@ -201,8 +201,8 @@ impl HelperResponse {
             ok: true,
             probe: None,
             exit_code: Some(outcome.exit_code),
-            stdout_base64: Some(STANDARD.encode(outcome.stdout)),
-            stderr_base64: Some(STANDARD.encode(outcome.stderr)),
+            stdout_base64: Some(encode_standard(&outcome.stdout)),
+            stderr_base64: Some(encode_standard(&outcome.stderr)),
             error: None,
         }
     }

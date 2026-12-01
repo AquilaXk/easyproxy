@@ -1,5 +1,4 @@
-use hmac::{Hmac, Mac};
-use sha2::Sha256;
+use epx_crypto_lite::hmac::HmacSha256;
 
 use crate::platform::{
     constant_time_eq, hex_decode_lower, hex_encode, random_hex, sha256_hex, volatile_zero_bytes,
@@ -12,8 +11,6 @@ pub const LINK_RELAY_PROOF_HEADER: &str = "x-easyproxy-link-proof";
 pub const LINK_RELAY_CONNECTION_HEADER: &str = "x-easyproxy-link-connection";
 pub const LINK_RELAY_CONNECTION_PROOF_HEADER: &str = "x-easyproxy-link-connection-proof";
 pub const LINK_RELAY_AUTH_VERSION: &str = "2";
-
-type HmacSha256 = Hmac<Sha256>;
 
 pub fn compute_child_shutdown_proof(secret: &str, role: &str, binding: &str) -> Option<String> {
     if secret.len() != 48
@@ -29,14 +26,13 @@ pub fn compute_child_shutdown_proof(secret: &str, role: &str, binding: &str) -> 
         return None;
     }
     let mut key = hex_decode_lower(secret)?;
-    let mac = HmacSha256::new_from_slice(&key);
+    let mut mac = HmacSha256::new_from_slice(&key);
     volatile_zero_bytes(&mut key);
-    let mut mac = mac.ok()?;
     mac.update(b"easyproxy-child-shutdown-v1\0");
     mac.update(role.as_bytes());
     mac.update(b"\0");
     mac.update(binding.as_bytes());
-    Some(hex_encode(&mac.finalize().into_bytes()))
+    Some(hex_encode(&mac.finalize()))
 }
 
 pub fn token_fingerprint_hex(raw_token: &str) -> String {
@@ -91,8 +87,9 @@ pub fn compute_relay_proof(
     {
         return None;
     }
-    let key_bytes = hex_decode_lower(fingerprint_hex)?; // 32 raw bytes
-    let mut mac = HmacSha256::new_from_slice(&key_bytes).ok()?;
+    let mut key_bytes = hex_decode_lower(fingerprint_hex)?; // 32 raw bytes
+    let mut mac = HmacSha256::new_from_slice(&key_bytes);
+    volatile_zero_bytes(&mut key_bytes);
     mac.update(b"easyproxy-link-relay-v2\0");
     mac.update(direction.as_bytes());
     mac.update(b"\0");
@@ -101,7 +98,7 @@ pub fn compute_relay_proof(
     mac.update(link_id.as_bytes());
     mac.update(b"\0");
     mac.update(nonce.as_bytes());
-    Some(hex_encode(&mac.finalize().into_bytes()))
+    Some(hex_encode(&mac.finalize()))
 }
 
 pub fn compute_connection_proof(
@@ -115,8 +112,9 @@ pub fn compute_connection_proof(
         return None;
     }
     let _ = compute_relay_proof(fingerprint_hex, "listener", key_id, link_id, nonce)?;
-    let key_bytes = hex_decode_lower(fingerprint_hex)?;
-    let mut mac = HmacSha256::new_from_slice(&key_bytes).ok()?;
+    let mut key_bytes = hex_decode_lower(fingerprint_hex)?;
+    let mut mac = HmacSha256::new_from_slice(&key_bytes);
+    volatile_zero_bytes(&mut key_bytes);
     mac.update(b"easyproxy-link-connection-v1\0");
     mac.update(key_id.as_bytes());
     mac.update(b"\0");
@@ -125,7 +123,7 @@ pub fn compute_connection_proof(
     mac.update(nonce.as_bytes());
     mac.update(b"\0");
     mac.update(generation.as_bytes());
-    Some(hex_encode(&mac.finalize().into_bytes()))
+    Some(hex_encode(&mac.finalize()))
 }
 
 pub fn relay_proof_matches(actual: Option<&str>, expected: Option<&str>) -> bool {

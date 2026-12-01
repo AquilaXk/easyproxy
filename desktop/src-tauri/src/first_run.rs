@@ -1,6 +1,6 @@
+use crate::login_autostart::AutostartExt;
 use std::fs;
 use tauri::{AppHandle, Manager};
-use tauri_plugin_autostart::ManagerExt;
 
 /// Marker file recording that the one-time Start at Login default has already been applied.
 const MARKER: &str = "start-at-login-claimed";

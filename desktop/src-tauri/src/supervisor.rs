@@ -889,7 +889,7 @@ mod tests {
         let dir = std::env::temp_dir().join(format!(
             "epx-supervisor-log-{}-{}",
             std::process::id(),
-            uuid::Uuid::new_v4()
+            epx_crypto_lite::uuid::Uuid::new_v4()
         ));
         let path = dir.join("nested").join("runtime-supervisor.log");
         append_bounded(&path, "first\n").unwrap();

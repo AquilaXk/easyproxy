@@ -15,10 +15,10 @@
 
 use crate::endpoint::ProxyEndpoint;
 use crate::ownership::Recorded;
+use crate::sidecar::ShellExt;
 use serde::Deserialize;
 use std::path::PathBuf;
 use tauri::AppHandle;
-use tauri_plugin_shell::ShellExt;
 use tokio::time::{timeout_at, Instant};
 
 /// The wire version this shell understands. A document announcing anything else is unknown.

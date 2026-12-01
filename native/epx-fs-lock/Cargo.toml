@@ -8,6 +8,3 @@ publish = false
 
 [lib]
 name = "epx_fs_lock"
-
-[target.'cfg(unix)'.dependencies]
-libc = "=0.2.191"

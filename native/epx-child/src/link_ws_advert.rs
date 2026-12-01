@@ -15,10 +15,9 @@ use std::collections::{HashMap, VecDeque};
 use std::sync::Mutex;
 use std::sync::atomic::{AtomicU64, Ordering};
 
-use hmac::{Hmac, Mac};
-use sha2::Sha256;
+use epx_crypto_lite::hmac::HmacSha256;
 
-use crate::platform::{hex_decode_lower, hex_encode};
+use crate::platform::{hex_decode_lower, hex_encode, volatile_zero_bytes};
 use crate::relay_auth::{is_valid_hex64, is_valid_key_id, is_valid_link_id, relay_proof_matches};
 
 pub const LINK_RELAY_WS_STATE_HEADER: &str = "x-easyproxy-link-ws-state";
@@ -63,8 +62,9 @@ pub fn ws_state_proof(
     {
         return None;
     }
-    let key = hex_decode_lower(fingerprint_hex)?;
-    let mut mac = Hmac::<Sha256>::new_from_slice(&key).ok()?;
+    let mut key = hex_decode_lower(fingerprint_hex)?;
+    let mut mac = HmacSha256::new_from_slice(&key);
+    volatile_zero_bytes(&mut key);
     mac.update(b"easyproxy-link-ws-v1\0");
     mac.update(key_id.as_bytes());
     mac.update(b"\0");
@@ -72,7 +72,7 @@ pub fn ws_state_proof(
     mac.update(b"\0");
     mac.update(nonce.as_bytes());
     mac.update(b"\0on");
-    Some(hex_encode(&mac.finalize().into_bytes()))
+    Some(hex_encode(&mac.finalize()))
 }
 
 fn only<'a>(headers: &'a [(String, String)], name: &str) -> Option<&'a str> {

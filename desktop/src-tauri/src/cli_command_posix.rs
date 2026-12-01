@@ -442,7 +442,7 @@ fn change(
         store
             .root
             .join("backups")
-            .join(uuid::Uuid::new_v4().to_string())
+            .join(epx_crypto_lite::uuid::Uuid::new_v4().to_string())
             .to_string_lossy()
             .into_owned()
     });
@@ -728,7 +728,7 @@ mod tests {
         );
         fs::create_dir_all(&base).unwrap();
         record::check(&base, true).unwrap();
-        let root = base.join(format!("epx-stable-bundle-{}", uuid::Uuid::new_v4()));
+        let root = base.join(format!("epx-stable-bundle-{}", epx_crypto_lite::uuid::Uuid::new_v4()));
         record::private_dir(&root).unwrap();
         StableTemp(root, parent_to_prune)
     }
@@ -799,7 +799,7 @@ mod tests {
     fn root() -> PathBuf {
         fs::canonicalize(std::env::temp_dir())
             .unwrap()
-            .join(format!("epx-posix-{}", uuid::Uuid::new_v4()))
+            .join(format!("epx-posix-{}", epx_crypto_lite::uuid::Uuid::new_v4()))
     }
     #[test]
     fn rc_edit_is_idempotent_and_repositions_after_later_npm_prepend() {

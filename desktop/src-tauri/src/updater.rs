@@ -2,6 +2,7 @@ use crate::{
     exit::{AbortedRestart, ExitCoordinator, ExitPhase, RestartReadiness},
     logging, tray,
 };
+use epx_crypto_lite::uuid::Uuid;
 use serde::Serialize;
 use serde_json::to_value;
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -10,7 +11,6 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 use tauri::{AppHandle, Manager};
 use tauri_plugin_updater::{Update, UpdaterExt};
 use tokio::sync::watch;
-use uuid::Uuid;
 
 #[derive(Clone)]
 pub enum UiProjection {
@@ -960,11 +960,11 @@ mod tests {
     };
     use crate::exit::{DrainVerdict, ExitCoordinator, ExitDecision, ExitReason};
     use crate::tray_availability::TrayAvailability;
+    use epx_crypto_lite::uuid::Uuid;
     use std::sync::atomic::{AtomicBool, Ordering};
     use std::sync::{mpsc, Arc};
     use std::time::Duration;
     use tauri::utils::config::BundleType;
-    use uuid::Uuid;
 
     #[test]
     fn install_failures_publish_only_the_stage_and_download_advice() {
@@ -1054,7 +1054,7 @@ mod tests {
         let state = DesktopUpdateState::new("2.61.0".into());
         state.publish("available", Some("2.62.0".into()), Some(1_790_000_000_000));
         let value = serde_json::to_value(state.tx.borrow().clone()).unwrap();
-        assert!(uuid::Uuid::parse_str(state.session_id()).is_ok());
+        assert!(Uuid::parse_str(state.session_id()).is_ok());
         assert_eq!(value["sessionId"], state.session_id());
         assert_eq!(value["currentVersion"], "2.61.0");
         assert_eq!(value["latestVersion"], "2.62.0");

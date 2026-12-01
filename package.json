@@ -38,6 +38,9 @@
     "native/epx-fs-lock/Cargo.toml",
     "native/epx-fs-lock/Cargo.lock",
     "native/epx-fs-lock/src",
+    "native/epx-crypto-lite/Cargo.toml",
+    "native/epx-crypto-lite/Cargo.lock",
+    "native/epx-crypto-lite/src",
     "LICENSE"
   ],
   "engines": {

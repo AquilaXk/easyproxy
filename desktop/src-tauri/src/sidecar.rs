@@ -1,31 +1,26 @@
-//! Starting and watching the runtime this app owns.
-//!
-//! The spawn event stream used to be discarded into `_events`, which is why a sidecar that exited
-//! immediately — a binary built for a CPU instruction set this machine does not have, a port
-//! already taken, a corrupt install — presented as the same generic health failure as a slow start.
-//! The child's exit code and its last output were both available and both thrown away. They are
-//! consumed here instead, and they are what the startup diagnostic is made of.
-//!
-//! Stopping it is not here. D4 gives that to the bundled `epx stop`, which owns the receipt-backed
-//! teardown this process cannot perform on itself; see `runtime_stop.rs`.
-//!
-//! The exit is also where supervision starts: once it is recorded, the hook `supervisor.rs`
-//! registered hears which child ended and how, so a runtime that went away is noticed at once
-//! instead of only when the next startup run reads the record.
+//! Starting and watching the runtime this app owns, plus cleanroom bundled CLI runner
+//! replacing `tauri-plugin-shell`.
 
 use crate::endpoint::ProxyEndpoint;
 use std::{
     collections::VecDeque,
+    ffi::{OsStr, OsString},
+    io::{BufRead, BufReader, Read},
+    path::PathBuf,
+    process::{Command, Output, Stdio},
     sync::{Arc, Mutex},
 };
-use tauri::{async_runtime::Receiver, AppHandle, Manager};
-use tauri_plugin_shell::{
-    process::{CommandChild, CommandEvent},
-    ShellExt,
+use tauri::{
+    async_runtime::{channel, Receiver, Sender},
+    AppHandle, Manager,
 };
+use tokio::io::AsyncReadExt;
+
 /// How much sidecar output the diagnostic keeps. Enough to carry a stack trace or a startup
 /// refusal, bounded so a chatty runtime cannot grow the buffer for the life of the process.
 const MAX_LINES: usize = 40;
+const MAX_STREAM_LINE_BYTES: usize = 64 * 1024;
+const MAX_COMMAND_OUTPUT_BYTES: u64 = 16 * 1024 * 1024;
 
 /// The marker that tells the runtime this app waits on it (`DESKTOP_SUPERVISED_ENV` in
 /// `src/lib/system-restart-contract.ts`). Under it a restart exits with
@@ -35,6 +30,300 @@ pub const SUPERVISED_ENV: &str = "EPX_DESKTOP_SUPERVISED";
 
 /// Told which child ended, and how, once its exit is recorded.
 pub type ExitHook = Arc<dyn Fn(u32, SidecarExit) + Send + Sync>;
+
+/// Cleanroom replacement for `tauri_plugin_shell::ShellExt`.
+pub trait ShellExt {
+    fn shell(&self) -> SidecarShell<'_>;
+}
+
+impl ShellExt for AppHandle {
+    fn shell(&self) -> SidecarShell<'_> {
+        SidecarShell { app: self }
+    }
+}
+
+pub struct SidecarShell<'a> {
+    app: &'a AppHandle,
+}
+
+impl SidecarShell<'_> {
+    pub fn sidecar(&self, name: &str) -> Result<SidecarCommand, String> {
+        let program = resolve_sidecar_binary(self.app, name)?;
+        Ok(SidecarCommand {
+            program,
+            args: Vec::new(),
+            envs: Vec::new(),
+        })
+    }
+}
+
+pub struct SidecarCommand {
+    program: PathBuf,
+    args: Vec<OsString>,
+    envs: Vec<(OsString, OsString)>,
+}
+
+impl SidecarCommand {
+    pub fn args<I, S>(mut self, args: I) -> Self
+    where
+        I: IntoIterator<Item = S>,
+        S: AsRef<OsStr>,
+    {
+        self.args
+            .extend(args.into_iter().map(|s| s.as_ref().to_os_string()));
+        self
+    }
+
+    pub fn env<K, V>(mut self, key: K, val: V) -> Self
+    where
+        K: AsRef<OsStr>,
+        V: AsRef<OsStr>,
+    {
+        self.envs
+            .push((key.as_ref().to_os_string(), val.as_ref().to_os_string()));
+        self
+    }
+
+    pub fn spawn(self) -> Result<(Receiver<CommandEvent>, CommandChild), String> {
+        let mut cmd = Command::new(&self.program);
+        cmd.args(&self.args)
+            .stdin(Stdio::null())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped());
+        for (k, v) in &self.envs {
+            cmd.env(k, v);
+        }
+        #[cfg(target_os = "windows")]
+        {
+            use std::os::windows::process::CommandExt;
+            const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+            cmd.creation_flags(CREATE_NO_WINDOW);
+        }
+
+        let mut child = cmd.spawn().map_err(|error| error.to_string())?;
+        let pid = child.id();
+        let stdout = child.stdout.take();
+        let stderr = child.stderr.take();
+        let (tx, rx) = channel::<CommandEvent>(256);
+
+        let tx_out = tx.clone();
+        let stdout_thread = stdout.map(|pipe| {
+            std::thread::spawn(move || forward_lines(pipe, true, tx_out))
+        });
+        let tx_err = tx.clone();
+        let stderr_thread = stderr.map(|pipe| {
+            std::thread::spawn(move || forward_lines(pipe, false, tx_err))
+        });
+
+        std::thread::spawn(move || {
+            if let Some(handle) = stdout_thread {
+                let _ = handle.join();
+            }
+            if let Some(handle) = stderr_thread {
+                let _ = handle.join();
+            }
+            let payload = match child.wait() {
+                Ok(status) => TerminatedPayload {
+                    code: status.code(),
+                    signal: exit_signal(&status),
+                },
+                Err(error) => {
+                    let _ = tx.blocking_send(CommandEvent::Error(error.to_string()));
+                    TerminatedPayload {
+                        code: None,
+                        signal: None,
+                    }
+                }
+            };
+            let _ = tx.blocking_send(CommandEvent::Terminated(payload));
+        });
+
+        Ok((rx, CommandChild { pid }))
+    }
+
+    pub async fn output(self) -> Result<Output, String> {
+        let mut cmd = tokio::process::Command::new(&self.program);
+        cmd.args(&self.args)
+            .stdin(Stdio::null())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped())
+            .kill_on_drop(true);
+        for (k, v) in &self.envs {
+            cmd.env(k, v);
+        }
+        #[cfg(target_os = "windows")]
+        {
+            const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+            cmd.creation_flags(CREATE_NO_WINDOW);
+        }
+
+        let mut child = cmd.spawn().map_err(|error| error.to_string())?;
+        let stdout = child.stdout.take();
+        let stderr = child.stderr.take();
+
+        let read_out = async move {
+            match stdout {
+                Some(pipe) => read_bounded_async(pipe, MAX_COMMAND_OUTPUT_BYTES).await,
+                None => Ok(Vec::new()),
+            }
+        };
+        let read_err = async move {
+            match stderr {
+                Some(pipe) => read_bounded_async(pipe, MAX_COMMAND_OUTPUT_BYTES).await,
+                None => Ok(Vec::new()),
+            }
+        };
+
+        let out_task = tauri::async_runtime::spawn(read_out);
+        let err_task = tauri::async_runtime::spawn(read_err);
+        let status = child.wait().await.map_err(|error| error.to_string())?;
+        let stdout = out_task.await.map_err(|error| error.to_string())??;
+        let stderr = err_task.await.map_err(|error| error.to_string())??;
+        Ok(Output {
+            status,
+            stdout,
+            stderr,
+        })
+    }
+}
+
+async fn read_bounded_async<R: tokio::io::AsyncRead + Unpin>(
+    reader: R,
+    max_bytes: u64,
+) -> Result<Vec<u8>, String> {
+    let mut limited = reader.take(max_bytes.saturating_add(1));
+    let mut buf = Vec::new();
+    limited
+        .read_to_end(&mut buf)
+        .await
+        .map_err(|error| error.to_string())?;
+    if (buf.len() as u64) > max_bytes {
+        return Err(format!(
+            "bundled CLI output exceeded {max_bytes} byte limit"
+        ));
+    }
+    Ok(buf)
+}
+
+#[derive(Clone, Copy, Debug)]
+pub struct CommandChild {
+    pid: u32,
+}
+
+impl CommandChild {
+    pub fn pid(&self) -> u32 {
+        self.pid
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct TerminatedPayload {
+    pub code: Option<i32>,
+    pub signal: Option<i32>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum CommandEvent {
+    Stdout(Vec<u8>),
+    Stderr(Vec<u8>),
+    Error(String),
+    Terminated(TerminatedPayload),
+}
+
+fn resolve_sidecar_binary(_app: &AppHandle, name: &str) -> Result<PathBuf, String> {
+    if name.is_empty()
+        || !name
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_')
+    {
+        return Err(format!("invalid sidecar name: {name}"));
+    }
+    let exe = std::env::current_exe().map_err(|error| error.to_string())?;
+    let exe_dir = exe
+        .parent()
+        .ok_or_else(|| "current executable has no parent directory".to_owned())?;
+    let file_name = if cfg!(target_os = "windows") {
+        format!("{name}.exe")
+    } else {
+        name.to_owned()
+    };
+
+    let mut candidates = vec![exe_dir.join(&file_name)];
+    if exe_dir.file_name().is_some_and(|dir| dir == "deps") {
+        if let Some(parent) = exe_dir.parent() {
+            candidates.push(parent.join(&file_name));
+        }
+    }
+    for candidate in &candidates {
+        if candidate.is_file() {
+            return Ok(candidate.clone());
+        }
+    }
+    Err(format!(
+        "sidecar executable '{file_name}' not found adjacent to {}",
+        exe_dir.display()
+    ))
+}
+
+#[cfg(unix)]
+fn exit_signal(status: &std::process::ExitStatus) -> Option<i32> {
+    use std::os::unix::process::ExitStatusExt;
+    status.signal()
+}
+
+#[cfg(not(unix))]
+fn exit_signal(_status: &std::process::ExitStatus) -> Option<i32> {
+    None
+}
+
+fn forward_lines<R: Read>(pipe: R, is_stdout: bool, tx: Sender<CommandEvent>) {
+    let mut reader = BufReader::new(pipe);
+    let mut line = Vec::with_capacity(256);
+    loop {
+        line.clear();
+        let mut total = 0usize;
+        let mut hit_eof = false;
+        loop {
+            let chunk = match reader.fill_buf() {
+                Ok(buf) if buf.is_empty() => {
+                    hit_eof = true;
+                    break;
+                }
+                Ok(buf) => buf,
+                Err(error) => {
+                    let _ = tx.blocking_send(CommandEvent::Error(error.to_string()));
+                    return;
+                }
+            };
+            let nl_pos = chunk.iter().position(|&b| b == b'\n');
+            let take = nl_pos.map_or(chunk.len(), |idx| idx + 1);
+            let room = MAX_STREAM_LINE_BYTES.saturating_sub(total);
+            let append = take.min(room);
+            if append > 0 {
+                line.extend_from_slice(&chunk[..append]);
+                total += append;
+            }
+            reader.consume(take);
+            if nl_pos.is_some() {
+                break;
+            }
+        }
+        if line.is_empty() && hit_eof {
+            break;
+        }
+        let event = if is_stdout {
+            CommandEvent::Stdout(std::mem::take(&mut line))
+        } else {
+            CommandEvent::Stderr(std::mem::take(&mut line))
+        };
+        if tx.blocking_send(event).is_err() {
+            break;
+        }
+        if hit_eof {
+            break;
+        }
+    }
+}
 
 /// How the sidecar process ended.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -102,42 +391,28 @@ impl SidecarWatch {
         }
     }
 
-    /// Register what hears about a child's exit. One hook for the life of the app.
     pub fn on_exit(&self, hook: impl Fn(u32, SidecarExit) + Send + Sync + 'static) {
         if let Ok(mut slot) = self.hook.lock() {
             *slot = Some(Arc::new(hook));
         }
     }
 
-    /// The same record, following one spawned child.
     pub fn for_child(&self, pid: u32) -> Self {
         Self {
-            inner: self.inner.clone(),
-            hook: self.hook.clone(),
+            inner: Arc::clone(&self.inner),
+            hook: Arc::clone(&self.hook),
             pid: Some(pid),
         }
     }
 
-    /// Record one event, and report an exit to the hook after it is recorded, so whatever the hook
-    /// starts reads the exit it was told about.
-    fn deliver(&self, event: SidecarEvent) {
-        let exit = match &event {
-            SidecarEvent::Exited(exit) => Some(*exit),
-            SidecarEvent::Line(_) => None,
-        };
-        self.record(event);
-        let (Some(exit), Some(pid)) = (exit, self.pid) else {
-            return;
-        };
-        // Cloned out so the hook never runs under this lock.
-        let hook = self.hook.lock().ok().and_then(|slot| slot.clone());
-        if let Some(hook) = hook {
-            hook(pid, exit);
+    pub fn deliver(&self, event: SidecarEvent) {
+        self.record(event.clone());
+        if let (Some(pid), SidecarEvent::Exited(exit)) = (self.pid, event) {
+            let hook = self.hook.lock().ok().and_then(|slot| slot.clone());
+            if let Some(hook) = hook {
+                hook(pid, exit);
+            }
         }
-    }
-
-    pub fn exit(&self) -> Option<SidecarExit> {
-        self.inner.lock().ok().and_then(|inner| inner.exit)
     }
 
     pub fn lines(&self) -> Vec<String> {
@@ -145,6 +420,10 @@ impl SidecarWatch {
             .lock()
             .map(|inner| inner.lines.iter().cloned().collect())
             .unwrap_or_default()
+    }
+
+    pub fn exit(&self) -> Option<SidecarExit> {
+        self.inner.lock().ok().and_then(|inner| inner.exit)
     }
 
     /// Forget the previous attempt so a retry's diagnostic describes the retry.
@@ -178,7 +457,6 @@ fn translate(event: CommandEvent) -> Option<SidecarEvent> {
             code: payload.code,
             signal: payload.signal,
         })),
-        _ => None,
     }
 }
 
@@ -200,8 +478,7 @@ pub fn start(
         .join("dist");
     let mut command = app
         .shell()
-        .sidecar("epx")
-        .map_err(|error| error.to_string())?
+        .sidecar("epx")?
         .args(["start", "--port", &endpoint.port.to_string()])
         .env("EASYPROXY_GUI_DIST", gui_dist)
         .env(SUPERVISED_ENV, "1");
@@ -209,8 +486,7 @@ pub fn start(
     if crate::installer_telemetry::sidecar_env_opt_out() {
         command = command.env("EPX_TELEMETRY", "0");
     }
-    let (events, child) =
-        crate::process_spawn::with_spawn(|| command.spawn()).map_err(|error| error.to_string())?;
+    let (events, child) = crate::process_spawn::with_spawn(|| command.spawn())?;
     let watch = watch.for_child(child.pid());
     watch.follow(events);
     Ok(child)

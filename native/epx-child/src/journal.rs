@@ -2,8 +2,7 @@ use std::collections::{HashMap, HashSet};
 use std::fs;
 use std::path::Path;
 
-use base64::Engine;
-use base64::engine::general_purpose::STANDARD as BASE64;
+use epx_crypto_lite::base64::{decode_standard, encode_standard};
 use serde::{Deserialize, Serialize};
 
 use crate::codex_home::{CodexHomeGuard, RestoreStepError};
@@ -386,7 +385,7 @@ pub fn apply_attach_or_sync_with_fault(
                 still_untouched,
             )
         } else {
-            let b64 = current_cfg_bytes.as_ref().map(|b| BASE64.encode(b));
+            let b64 = current_cfg_bytes.as_ref().map(|b| encode_standard(b));
             let sha = current_cfg_bytes.as_ref().map(|b| sha256_hex(b));
             (
                 current_cfg_bytes.is_some(),
@@ -412,7 +411,7 @@ pub fn apply_attach_or_sync_with_fault(
             let matches_pre_attach = prev
                 .pre_attach_catalog_bytes_b64
                 .as_ref()
-                .and_then(|b64| BASE64.decode(b64).ok())
+                .and_then(|b64| decode_standard(b64).ok())
                 .is_some_and(|p| p == existing_cat);
             if !matches_owned_injected && !matches_pre_attach {
                 return Err(
@@ -431,7 +430,7 @@ pub fn apply_attach_or_sync_with_fault(
         )
     } else {
         match fs::read(&catalog_path) {
-            Ok(b) => (true, Some(BASE64.encode(&b)), None),
+            Ok(b) => (true, Some(encode_standard(&b)), None),
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => (false, None, None),
             Err(e) => return Err(format!("failed reading {}: {e}", catalog_path.display())),
         }
@@ -467,7 +466,7 @@ pub fn apply_attach_or_sync_with_fault(
             )
         } else {
             match fs::read(&cache_path) {
-                Ok(b) => (true, Some(BASE64.encode(&b)), None),
+                Ok(b) => (true, Some(encode_standard(&b)), None),
                 Err(e) if e.kind() == std::io::ErrorKind::NotFound => (false, None, None),
                 Err(e) => return Err(format!("failed reading {}: {e}", cache_path.display())),
             }
@@ -493,8 +492,7 @@ pub fn apply_attach_or_sync_with_fault(
                 prev.pre_attach_models_cache_existed,
             ) {
                 (Some(encoded), true) => Some(
-                    BASE64
-                        .decode(encoded)
+                    decode_standard(encoded)
                         .map_err(|e| format!("bad models_cache snapshot: {e}"))?,
                 ),
                 (None, false) => None,
@@ -514,7 +512,7 @@ pub fn apply_attach_or_sync_with_fault(
             let (rendered, hash) =
                 render_codex_models_cache(Some(&reconciled), &catalog_models, true)?;
             pre_cache_existed = true;
-            pre_cache_b64 = Some(BASE64.encode(&reconciled));
+            pre_cache_b64 = Some(encode_standard(&reconciled));
             retained_external_cache_entries = true;
             (rendered.or(Some(reconciled)), hash)
         } else {
@@ -690,7 +688,7 @@ fn offline_detach_inner(
                 .ok_or_else(|| {
                     DetachError::Conflict("missing pre-attach catalog snapshot".to_owned())
                 })?;
-            Some(BASE64.decode(encoded).map_err(|e| {
+            Some(decode_standard(encoded).map_err(|e| {
                 DetachError::Conflict(format!("bad pre-attach catalog snapshot: {e}"))
             })?)
         } else {
@@ -736,7 +734,7 @@ fn offline_detach_inner(
                     DetachError::Conflict("missing pre-attach models_cache snapshot".to_owned())
                 })
                 .and_then(|b64| {
-                    BASE64.decode(b64).map_err(|e| {
+                    decode_standard(b64).map_err(|e| {
                         DetachError::Conflict(format!("bad models_cache snapshot: {e}"))
                     })
                 })?;
@@ -792,7 +790,7 @@ fn offline_detach_inner(
                             DetachError::Conflict("missing pre-attach config snapshot".to_owned())
                         })
                         .and_then(|b64| {
-                            BASE64.decode(b64).map_err(|e| {
+                            decode_standard(b64).map_err(|e| {
                                 DetachError::Conflict(format!("bad snapshot base64: {e}"))
                             })
                         })?;
@@ -880,7 +878,7 @@ fn offline_detach_inner(
     match fs::read(&cache_path) {
         Ok(restored) => {
             journal.pre_attach_models_cache_existed = true;
-            journal.pre_attach_models_cache_bytes_b64 = Some(BASE64.encode(&restored));
+            journal.pre_attach_models_cache_bytes_b64 = Some(encode_standard(&restored));
             journal.latest_models_cache_sha256 = Some(sha256_hex(&restored));
         }
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => {

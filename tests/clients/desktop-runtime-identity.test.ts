@@ -77,9 +77,17 @@ describe("desktop runtime identity", () => {
   });
 
   test("the local management client refuses redirects and system proxies", () => {
-    const builder = proxy.slice(proxy.indexOf("Client::builder()"), proxy.indexOf(".build()?"));
-    expect(builder).toContain("redirect(redirect::Policy::none())");
-    expect(builder).toContain(".no_proxy()");
+    const ctor = proxy.slice(proxy.indexOf("pub fn new("), proxy.indexOf("pub fn endpoint("));
+    expect(ctor).toContain('endpoint.host != "127.0.0.1"');
+    const dispatch = proxy.slice(proxy.indexOf("async fn dispatch("), proxy.indexOf("fn validate_wire_token("));
+    expect(dispatch).toContain('parsed.scheme() != "http"');
+    expect(dispatch).toContain('parsed.host_str() != Some("127.0.0.1")');
+    expect(dispatch).toContain("SocketAddr::from((Ipv4Addr::LOCALHOST, self.endpoint.port))");
+    expect(dispatch).toContain("TcpStream::connect(addr)");
+    const decoder = proxy.slice(proxy.indexOf("async fn decode("), proxy.indexOf("#[cfg(test)]"));
+    expect(decoder).toContain("if !response.status().is_success()");
+    const prod = proxy.split("#[cfg(test)]")[0]!;
+    expect(prod).not.toMatch(/reqwest|Location|redirect|HTTP_PROXY|HTTPS_PROXY|ALL_PROXY/);
   });
 
   test("attaching to a runtime does not carry ownership of the last one", () => {

@@ -30,10 +30,10 @@
 //! proxy without the app; an opt-out recorded by a later manual upgrade reaches that proxy's config
 //! when the app next starts, and until then the service may still make its daily send.
 
+use crate::sidecar::ShellExt;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 use tauri::AppHandle;
-use tauri_plugin_shell::ShellExt;
 use tokio::time::{timeout_at, Instant};
 
 // Read and written only on Windows; the names are pinned against the WiX fragment by a test.
@@ -244,10 +244,9 @@ async fn disable(app: &AppHandle, deadline: Instant) -> bool {
 #[cfg(target_os = "windows")]
 mod os {
     use super::{InstallerChoice, InstallerRegistry, Scope};
-    use winreg::enums::{
-        HKEY_CURRENT_USER, HKEY_LOCAL_MACHINE, KEY_READ, KEY_WOW64_32KEY, KEY_WOW64_64KEY,
+    use crate::windows_reg::{
+        RegKey, HKEY_CURRENT_USER, HKEY_LOCAL_MACHINE, KEY_READ, KEY_WOW64_32KEY, KEY_WOW64_64KEY,
     };
-    use winreg::RegKey;
 
     pub struct SystemRegistry;
 

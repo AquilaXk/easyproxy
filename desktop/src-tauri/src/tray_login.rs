@@ -9,6 +9,7 @@
 //! before the click reaches the app; the click handler puts back what was shown and holds the
 //! item disabled until its own job answers, and refresh results that land meanwhile are dropped.
 
+use crate::login_autostart::AutostartExt;
 use crate::login_registration::{self, ClickAction, LoginState};
 use std::sync::{
     atomic::{AtomicUsize, Ordering},
@@ -16,8 +17,6 @@ use std::sync::{
 };
 use std::time::{Duration, Instant};
 use tauri::{menu::CheckMenuItem, AppHandle, Manager, Wry};
-use tauri_plugin_autostart::ManagerExt;
-use tauri_plugin_opener::OpenerExt;
 
 const HOVER_INTERVAL: Duration = Duration::from_secs(2);
 
@@ -152,10 +151,8 @@ fn perform(app: &AppHandle, action: ClickAction) {
         ClickAction::Enable => crate::login_autostart::enable(app),
         // launchd keeps its override whatever the plist says; the person turns it back on.
         ClickAction::OpenLoginItems => crate::process_spawn::with_spawn(|| {
-            app.opener()
-                .open_url(login_registration::LOGIN_ITEMS_SETTINGS, None::<String>)
-        })
-        .map_err(|error| error.to_string()),
+            crate::url_open::open_url(login_registration::LOGIN_ITEMS_SETTINGS)
+        }),
         ClickAction::Nothing => Ok(()),
     };
     if let Err(error) = result {

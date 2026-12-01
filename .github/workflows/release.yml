@@ -241,6 +241,7 @@ jobs:
         with:
           workspaces: |
             native/epx-fs-lock
+            native/epx-crypto-lite
             native/epx-child
             native/remote-workspace-helper
 
@@ -617,6 +618,7 @@ jobs:
           workspaces: |
             desktop/src-tauri
             native/epx-fs-lock
+            native/epx-crypto-lite
             native/epx-child
             native/remote-workspace-helper
 

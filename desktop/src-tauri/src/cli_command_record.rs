@@ -1,16 +1,16 @@
-use base64::{engine::general_purpose::STANDARD, Engine};
+use epx_crypto_lite::base64::{decode_standard, encode_standard};
+use epx_crypto_lite::sha256::Sha256;
+use epx_crypto_lite::uuid::Uuid;
 use serde::{Deserialize, Serialize};
-use sha2::{Digest, Sha256};
 use std::{
     fs,
     io::{Read, Write},
     path::{Path, PathBuf},
 };
-use uuid::Uuid;
 
 pub type Result<T> = std::result::Result<T, String>;
 pub fn hash(bytes: &[u8]) -> String {
-    format!("{:x}", Sha256::digest(bytes))
+    Sha256::digest_hex(bytes)
 }
 fn io<T>(value: std::io::Result<T>) -> Result<T> {
     value.map_err(|_| "io-failed".into())
@@ -857,8 +857,8 @@ impl Store {
                 kind: c.kind.clone(),
                 path: c.path.clone(),
                 mode: (c.kind == "file").then_some(c.mode),
-                before: c.before.as_ref().map(|b| STANDARD.encode(b)),
-                after: c.after.as_ref().map(|b| STANDARD.encode(b)),
+                before: c.before.as_ref().map(|b| encode_standard(b)),
+                after: c.after.as_ref().map(|b| encode_standard(b)),
             };
             let bytes = serde_json::to_vec(&payload).map_err(|_| "journal-invalid")?;
             if bytes.len() > JOURNAL_LIMIT {
@@ -919,7 +919,7 @@ impl Store {
         .ok_or("journal-missing")?;
         let j: JournalFile = serde_json::from_slice(&bytes).map_err(|_| "journal-invalid")?;
         let decode = |s: Option<String>| {
-            s.map(|s| STANDARD.decode(s).map_err(|_| "journal-invalid".to_owned()))
+            s.map(|s| decode_standard(&s).map_err(|_| "journal-invalid".to_owned()))
                 .transpose()
         };
         let before = decode(j.before)?;
@@ -1691,7 +1691,7 @@ pub(crate) mod tests {
         let p = Path::new(&c.journal_file);
         let old = read_bytes(p).unwrap().unwrap();
         let mut j: JournalFile = serde_json::from_slice(&old).unwrap();
-        j.after = Some(STANDARD.encode(b"tampered"));
+        j.after = Some(encode_standard(b"tampered"));
         atomic(p, Some(&old), &serde_json::to_vec(&j).unwrap(), 0o600).unwrap();
         s.save(&r).unwrap();
         assert_eq!(s.recover(&mut r).unwrap_err(), "journal-digest-mismatch");

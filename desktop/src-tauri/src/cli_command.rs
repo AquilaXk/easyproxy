@@ -76,7 +76,7 @@ fn perform(app: &AppHandle, action: Action) -> Result<Status> {
             Some(b) => Record::fresh(b.clone()),
             None => Record {
                 version: 1,
-                owner_id: uuid::Uuid::new_v4().to_string(),
+                owner_id: epx_crypto_lite::uuid::Uuid::new_v4().to_string(),
                 install_id: String::new(),
                 generation: 1,
                 enabled: false,

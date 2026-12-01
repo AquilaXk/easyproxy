@@ -67,9 +67,7 @@ fn opens_in_default_browser(url: &Url) -> bool {
 
 pub fn open_in_default_browser(url: &Url) {
     if opens_in_default_browser(url) {
-        let _ = crate::process_spawn::with_spawn(|| {
-            tauri_plugin_opener::open_url(url.as_str(), None::<&str>)
-        });
+        let _ = crate::process_spawn::with_spawn(|| crate::url_open::open_url(url.as_str()));
     }
 }
 
@@ -82,10 +80,8 @@ pub fn open_in_default_browser(url: &Url) {
 /// happens to see the URL first. That is how the dashboard's "didn't open? open the login page"
 /// link, and the device-code logins that rely on it, did nothing in the app.
 ///
-/// It is also why the opener plugin's click interceptor is switched off in `lib.rs`: that script
-/// cancels a `_blank` click and asks for `plugin:opener|open_url` over IPC, which the loopback
-/// dashboard is not granted, so the click was consumed and nothing opened. Routing links here
-/// instead keeps the decision in one Rust function and adds no IPC grant to a remote origin.
+/// Routing links through [`crate::url_open::open_url`] keeps the decision in one Rust function
+/// with strict scheme validation and adds no IPC grant to any webview origin.
 pub fn open_new_windows_in_default_browser<R: Runtime>(
 ) -> impl Fn(Url, NewWindowFeatures) -> NewWindowResponse<R> + Send + 'static {
     |url, _features| {

@@ -529,11 +529,9 @@ pub fn stable_bundle(exe: &Path, debug: bool, version: &str) -> Result<Bundle> {
 #[cfg(windows)]
 mod os {
     use super::*;
-    use winreg::{
-        enums::{
-            HKEY_CURRENT_USER, HKEY_LOCAL_MACHINE, KEY_READ, KEY_SET_VALUE, REG_EXPAND_SZ, REG_SZ,
-        },
-        RegKey, RegValue,
+    use crate::windows_reg::{
+        RegKey, RegValue, HKEY_CURRENT_USER, HKEY_LOCAL_MACHINE, KEY_READ, KEY_SET_VALUE,
+        REG_EXPAND_SZ, REG_SZ,
     };
     pub fn raw() -> Result<Option<RegValue>> {
         let key = RegKey::predef(HKEY_CURRENT_USER)

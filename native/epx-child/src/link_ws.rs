@@ -24,8 +24,7 @@ use std::sync::{Arc, Condvar, Mutex, MutexGuard, OnceLock};
 use std::thread;
 use std::time::{Duration, Instant};
 
-use base64::Engine as _;
-use base64::engine::general_purpose::STANDARD as BASE64;
+use epx_crypto_lite::base64::{decode_standard, encode_standard};
 
 use crate::http_wire::{
     CALLER_CREDENTIAL_HEADERS, HOP_BY_HOP_HEADERS, HttpRequestHead, HttpResponseHead,
@@ -151,7 +150,7 @@ fn sha1(data: &[u8]) -> [u8; 20] {
 }
 
 pub fn websocket_accept(key: &str) -> String {
-    BASE64.encode(sha1(format!("{key}{WEBSOCKET_GUID}").as_bytes()))
+    encode_standard(&sha1(format!("{key}{WEBSOCKET_GUID}").as_bytes()))
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -205,7 +204,7 @@ pub fn codex_handshake_key(req: &HttpRequestHead) -> Option<String> {
         return None;
     }
     let key = single(h, "sec-websocket-key")?.trim();
-    match BASE64.decode(key) {
+    match decode_standard(key) {
         Ok(bytes) if bytes.len() == 16 => Some(key.to_owned()),
         _ => None,
     }
@@ -1052,7 +1051,7 @@ fn open(
     }
     let mut key_bytes = [0u8; 16];
     fill_random_bytes(&mut key_bytes).map_err(|_| Fallback::Unavailable)?;
-    let home_key = BASE64.encode(key_bytes);
+    let home_key = encode_standard(&key_bytes);
     let before = format!(
         "GET /v1/responses HTTP/1.1\r\nHost: 127.0.0.1:{tunnel_port}\r\nConnection: Upgrade\r\nUpgrade: websocket\r\nSec-WebSocket-Version: 13\r\nSec-WebSocket-Key: {home_key}\r\n{LINK_RELAY_SESSION_HEADER}: {}\r\n",
         upstream.nonce

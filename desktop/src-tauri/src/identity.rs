@@ -10,13 +10,13 @@
 //! own prior consent from another installation's. The price is that a reinstall which keeps this
 //! directory keeps its consent, and one that loses it has to ask again.
 
+use epx_crypto_lite::uuid::Uuid;
 use std::{
     fs,
     io::{ErrorKind, Write},
     path::Path,
 };
 use tauri::{AppHandle, Manager};
-use uuid::Uuid;
 
 /// The file holding this installation's id, in the app's own config directory.
 const FILE: &str = "install-id";

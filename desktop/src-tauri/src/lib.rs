@@ -60,6 +60,7 @@ mod recovery_presence;
 mod resolve;
 mod runtime_stop;
 mod sidecar;
+mod single_instance;
 mod startup;
 mod supervisor;
 #[cfg_attr(not(target_os = "macos"), allow(dead_code))]
@@ -67,16 +68,17 @@ mod traffic_lights;
 mod tray;
 mod tray_availability;
 mod updater;
+mod url_open;
 mod widget;
 mod window;
+mod windows_reg;
 
+use crate::sidecar::CommandChild;
 use std::sync::{
     atomic::{AtomicBool, Ordering},
     Mutex, MutexGuard, PoisonError,
 };
 use tauri::{Manager, WebviewUrl, WebviewWindowBuilder};
-use tauri_plugin_autostart::MacosLauncher;
-use tauri_plugin_shell::process::CommandChild;
 
 pub struct AppState {
     /// Absent until the startup sequence has resolved a home and a port. Nothing guesses an
@@ -320,7 +322,7 @@ fn return_to_dashboard(window: tauri::WebviewWindow, app: tauri::AppHandle) -> R
 
 pub fn run() {
     let builder = tauri::Builder::default()
-        .plugin(tauri_plugin_single_instance::init(|app, args, _cwd| {
+        .plugin(single_instance::init(|app, args, _cwd| {
             popup::hide(app);
             if let Some(fragment) = deep_link::first_from_args(args.iter().skip(1)) {
                 deep_link::open_in_dashboard(app, &fragment);
@@ -328,21 +330,6 @@ pub fn run() {
                 startup::open_dashboard(app);
             }
         }))
-        // Links are opened by the webviews' own new-window handler (`window.rs`), not by the
-        // plugin's injected click interceptor, which calls an IPC command the loopback dashboard
-        // is not granted and so swallowed every `target="_blank"` click.
-        .plugin(
-            tauri_plugin_opener::Builder::new()
-                .open_js_links_on_click(false)
-                .build(),
-        )
-        // The argument is what makes a login launch recognisable. Nothing else in a bare launch
-        // distinguishes it from a person opening the app, and D7 needs the difference.
-        .plugin(tauri_plugin_autostart::init(
-            MacosLauncher::LaunchAgent,
-            Some(vec![startup::AUTOSTART_FLAG]),
-        ))
-        .plugin(tauri_plugin_shell::init())
         .plugin(tauri_plugin_updater::Builder::new().build());
 
     // macOS is the one platform where the event loop cannot enforce D2 on its own: Tauri's default

@@ -29,19 +29,13 @@ This file lists direct third-party runtime, UI, and desktop dependencies used by
 
 | Crate | License | Repository |
 | :--- | :--- | :--- |
-| `base64` | MIT OR Apache-2.0 | https://github.com/marshallpierce/rust-base64 |
 | `dbus` | Apache-2.0 OR MIT | https://github.com/diwic/dbus-rs |
-| `hmac` | MIT OR Apache-2.0 | https://github.com/RustCrypto/MACs |
-| `reqwest` | MIT OR Apache-2.0 | https://github.com/seanmonstar/reqwest |
 | `serde` / `serde_json` | MIT OR Apache-2.0 | https://github.com/serde-rs/serde |
-| `sha2` | MIT OR Apache-2.0 | https://github.com/RustCrypto/hashes |
 | `tauri` / `tauri-build` | Apache-2.0 OR MIT | https://github.com/tauri-apps/tauri |
-| `tauri-plugin-*` | Apache-2.0 OR MIT | https://github.com/tauri-apps/plugins-workspace |
+| `tauri-plugin-updater` | Apache-2.0 OR MIT | https://github.com/tauri-apps/plugins-workspace |
 | `tokio` | MIT | https://github.com/tokio-rs/tokio |
 | `toml_edit` | MIT OR Apache-2.0 | https://github.com/toml-rs/toml |
-| `uuid` | Apache-2.0 OR MIT | https://github.com/uuid-rs/uuid |
 | `windows-sys` | MIT OR Apache-2.0 | https://github.com/microsoft/windows-rs |
-| `winreg` | MIT | https://github.com/gentoo90/winreg-rs |
 
 ## Reference Designs & Attributions (MIT / Apache-2.0)
 

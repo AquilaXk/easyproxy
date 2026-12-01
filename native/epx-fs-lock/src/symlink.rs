@@ -2,8 +2,85 @@ use std::fs;
 use std::path::Path;
 
 /// `O_NOFOLLOW` flag for `open(2)` on Unix targets.
-#[cfg(unix)]
-pub const O_NOFOLLOW: i32 = libc::O_NOFOLLOW;
+#[cfg(any(
+    target_os = "macos",
+    target_os = "ios",
+    target_os = "tvos",
+    target_os = "watchos",
+    target_os = "visionos",
+    target_os = "freebsd",
+    target_os = "openbsd",
+    target_os = "netbsd",
+    target_os = "dragonfly"
+))]
+pub const O_NOFOLLOW: i32 = 0x0100;
+
+/// `O_NOFOLLOW` flag for `open(2)` on Linux/Android architectures where it is `0x20000` (`0o400000`).
+#[cfg(all(
+    any(target_os = "linux", target_os = "android"),
+    any(
+        target_arch = "x86_64",
+        target_arch = "x86",
+        target_arch = "riscv64",
+        target_arch = "riscv32",
+        target_arch = "loongarch64",
+        target_arch = "s390x",
+        target_arch = "mips",
+        target_arch = "mips64",
+        target_arch = "sparc",
+        target_arch = "sparc64"
+    )
+))]
+pub const O_NOFOLLOW: i32 = 0x20000;
+
+/// `O_NOFOLLOW` flag for `open(2)` on Linux/Android architectures where it is `0x8000` (`0o100000`).
+#[cfg(all(
+    any(target_os = "linux", target_os = "android"),
+    any(
+        target_arch = "aarch64",
+        target_arch = "arm",
+        target_arch = "powerpc",
+        target_arch = "powerpc64",
+        target_arch = "m68k"
+    )
+))]
+pub const O_NOFOLLOW: i32 = 0x8000;
+
+#[cfg(all(
+    unix,
+    not(any(
+        target_os = "macos",
+        target_os = "ios",
+        target_os = "tvos",
+        target_os = "watchos",
+        target_os = "visionos",
+        target_os = "freebsd",
+        target_os = "openbsd",
+        target_os = "netbsd",
+        target_os = "dragonfly",
+        all(
+            any(target_os = "linux", target_os = "android"),
+            any(
+                target_arch = "x86_64",
+                target_arch = "x86",
+                target_arch = "riscv64",
+                target_arch = "riscv32",
+                target_arch = "loongarch64",
+                target_arch = "s390x",
+                target_arch = "mips",
+                target_arch = "mips64",
+                target_arch = "sparc",
+                target_arch = "sparc64",
+                target_arch = "aarch64",
+                target_arch = "arm",
+                target_arch = "powerpc",
+                target_arch = "powerpc64",
+                target_arch = "m68k"
+            )
+        )
+    ))
+))]
+compile_error!("unsupported Unix target for O_NOFOLLOW");
 
 /// Returns `true` if `meta` represents a symbolic link or (on Windows) a reparse point.
 pub fn is_symlink_or_reparse(meta: &fs::Metadata) -> bool {

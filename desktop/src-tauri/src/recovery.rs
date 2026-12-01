@@ -36,7 +36,10 @@ pub fn register(app: &AppHandle) {
             })),
         }
     });
-    match Presence::start(uuid::Uuid::new_v4().simple().to_string(), snapshot) {
+    match Presence::start(
+        epx_crypto_lite::uuid::Uuid::new_v4().simple().to_string(),
+        snapshot,
+    ) {
         Ok(presence) => {
             app.manage(Recovery {
                 home,

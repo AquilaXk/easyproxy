@@ -5,44 +5,41 @@ use std::collections::BTreeSet;
 
 pub fn timeline_query(settings: &Value) -> String {
     let settings = settings.get("settings").unwrap_or(settings);
-    let mut url =
-        reqwest::Url::parse("http://127.0.0.1/api/usage/timeline").expect("constant loopback URL");
+    let mut query = String::new();
+    for (query_key, key, fallback) in [
+        ("hours", "chartHours", "24"),
+        ("bucketMinutes", "bucketMinutes", "60"),
+        ("metric", "tokenMetric", "total"),
+        ("aggregation", "aggregation", "sum"),
+        ("grouping", "chartGrouping", "model"),
+    ] {
+        let value = settings[key]
+            .as_str()
+            .map(str::to_owned)
+            .or_else(|| settings[key].as_i64().map(|value| value.to_string()))
+            .unwrap_or_else(|| fallback.into());
+        crate::proxy::append_query_pair(&mut query, query_key, &value);
+    }
+    if let Some(models) = settings["models"]
+        .as_array()
+        .filter(|rows| !rows.is_empty())
     {
-        let mut query = url.query_pairs_mut();
-        for (query_key, key, fallback) in [
-            ("hours", "chartHours", "24"),
-            ("bucketMinutes", "bucketMinutes", "60"),
-            ("metric", "tokenMetric", "total"),
-            ("aggregation", "aggregation", "sum"),
-            ("grouping", "chartGrouping", "model"),
-        ] {
-            let value = settings[key]
-                .as_str()
-                .map(str::to_owned)
-                .or_else(|| settings[key].as_i64().map(|value| value.to_string()))
-                .unwrap_or_else(|| fallback.into());
-            query.append_pair(query_key, &value);
-        }
-        if let Some(models) = settings["models"]
-            .as_array()
-            .filter(|rows| !rows.is_empty())
-        {
-            query.append_pair(
-                "models",
-                &models
-                    .iter()
-                    .filter_map(Value::as_str)
-                    .collect::<Vec<_>>()
-                    .join(","),
-            );
-        }
-        if let Some(providers) = settings["hiddenProviders"].as_array() {
-            for provider in providers.iter().filter_map(Value::as_str) {
-                query.append_pair("hiddenProvider", provider);
-            }
+        crate::proxy::append_query_pair(
+            &mut query,
+            "models",
+            &models
+                .iter()
+                .filter_map(Value::as_str)
+                .collect::<Vec<_>>()
+                .join(","),
+        );
+    }
+    if let Some(providers) = settings["hiddenProviders"].as_array() {
+        for provider in providers.iter().filter_map(Value::as_str) {
+            crate::proxy::append_query_pair(&mut query, "hiddenProvider", provider);
         }
     }
-    url.query().unwrap_or_default().into()
+    query
 }
 
 fn canonical(value: &Value) -> Option<BTreeSet<&str>> {
@@ -106,7 +103,7 @@ mod tests {
         let query = timeline_query(
             &json!({"models":["p/vendor/model+one"],"hiddenProviders":["a+b","hidden"]}),
         );
-        let url = reqwest::Url::parse(&format!("http://127.0.0.1/?{query}")).unwrap();
+        let url = tauri::Url::parse(&format!("http://127.0.0.1/?{query}")).unwrap();
         let pairs: Vec<_> = url.query_pairs().collect();
         assert!(pairs
             .iter()

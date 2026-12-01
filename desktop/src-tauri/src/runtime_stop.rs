@@ -12,10 +12,10 @@
 //! either. Only an exact exit-0 stop or validated history-only completion may lead to takeover;
 //! approval and manager refusals stay terminal even when the endpoint becomes quiet.
 
+use crate::sidecar::ShellExt;
 use serde::Deserialize;
 use std::time::Duration;
 use tauri::AppHandle;
-use tauri_plugin_shell::ShellExt;
 use tokio::time::{timeout_at, Instant};
 
 /// The wire version this shell understands.

@@ -96,12 +96,10 @@ pub fn switch_request(source: &Source, account_id: &str) -> Option<(AccountSwitc
 }
 
 fn query(path: &str, key: &str, provider: &str) -> String {
-    let mut url =
-        reqwest::Url::parse(&format!("http://127.0.0.1{path}")).expect("constant loopback URL");
-    url.query_pairs_mut()
-        .append_pair(key, provider)
-        .append_pair("quota", "1");
-    format!("{}?{}", url.path(), url.query().unwrap_or_default())
+    let mut encoded = String::new();
+    crate::proxy::append_query_pair(&mut encoded, key, provider);
+    crate::proxy::append_query_pair(&mut encoded, "quota", "1");
+    format!("{path}?{encoded}")
 }
 
 fn mask_email(email: &str) -> String {

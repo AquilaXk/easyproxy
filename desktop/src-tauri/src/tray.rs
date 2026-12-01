@@ -15,8 +15,7 @@ use tauri::{
     AppHandle, Manager, Wry,
 };
 #[cfg(not(target_os = "macos"))]
-use tauri_plugin_autostart::ManagerExt;
-use tauri_plugin_opener::OpenerExt;
+use crate::login_autostart::AutostartExt;
 
 pub struct TrayState {
     pub menu: Mutex<Option<TrayMenu>>,
@@ -224,8 +223,7 @@ pub fn install(app: &AppHandle) -> tauri::Result<()> {
                     return;
                 };
                 let _ = crate::process_spawn::with_spawn(|| {
-                    app.opener()
-                        .open_url(format!("{}#/usage", endpoint.url("/")), None::<String>)
+                    crate::url_open::open_url(&format!("{}#/usage", endpoint.url("/")))
                 });
             }
             "start-at-login" => {
