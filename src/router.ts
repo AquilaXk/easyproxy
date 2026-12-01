@@ -177,11 +177,12 @@ const MODEL_PROVIDER_PATTERNS: Array<{ providerNames: string[]; prefixes: string
   },
 ];
 
-const registryKnownIdsCache = new Map<string, readonly string[]>();
+type RegistryEntry = (typeof PROVIDER_REGISTRY)[number];
+const registryKnownIdsCache = new WeakMap<RegistryEntry, readonly string[]>();
 const MAX_KNOWN_MODEL_CACHE_ENTRIES = 64;
 
 interface CachedKnownModelIds {
-  transportMatches: boolean;
+  registryRef: RegistryEntry | undefined;
   cacheRevision: string;
   cachedModelsRef: readonly { id: string }[] | null;
   defaultModel: string | undefined;
@@ -201,13 +202,9 @@ function stringArraysEqual(left: readonly string[], right: readonly string[]): b
   return true;
 }
 
-const EMPTY_STRINGS: readonly string[] = [];
-
-function registryKnownModelIds(provName: string): readonly string[] {
-  const existing = registryKnownIdsCache.get(provName);
+function registryKnownModelIds(registry: RegistryEntry): readonly string[] {
+  const existing = registryKnownIdsCache.get(registry);
   if (existing) return existing;
-  const registry = getRegistryEntry(provName);
-  if (!registry) return EMPTY_STRINGS;
   const ids = new Set<string>();
   for (const id of registry.models ?? []) ids.add(id);
   // Registry model-keyed hint maps double as known native ids (e.g. NVIDIA carries no
@@ -217,7 +214,7 @@ function registryKnownModelIds(provName: string): readonly string[] {
   // fails typecheck until its keys are given a meaning.
   for (const id of registryModelIdKeys(registry)) ids.add(id);
   const frozen = [...ids];
-  registryKnownIdsCache.set(provName, frozen);
+  registryKnownIdsCache.set(registry, frozen);
   return frozen;
 }
 
@@ -226,7 +223,9 @@ function resolveKnownModelIdsCached(
   prov: EpxProviderConfig,
   config?: Pick<EpxConfig, "customModels">,
 ): { list: readonly string[]; set: ReadonlySet<string> } {
-  const transportMatches = providerMatchesRegistryTransportWithStaticGuards(provName, prov);
+  const registry = providerMatchesRegistryTransportWithStaticGuards(provName, prov)
+    ? getRegistryEntry(provName)
+    : undefined;
   const cacheRevision = observeModelCacheRevision(provName);
   const cachedModels = getRoutingCached(provName, () => {
     // This callback runs only for a scoped entry, not for each provider in an alias scan.
@@ -257,7 +256,7 @@ function resolveKnownModelIdsCached(
   const hit = knownModelIdsCache.get(provName);
   if (
     hit
-    && hit.transportMatches === transportMatches
+    && hit.registryRef === registry
     && hit.cacheRevision === cacheRevision
     && hit.cachedModelsRef === cachedModels
     && hit.defaultModel === prov.defaultModel
@@ -269,13 +268,13 @@ function resolveKnownModelIdsCached(
   const ids = new Set<string>();
   for (const id of provModels) ids.add(id);
   if (prov.defaultModel) ids.add(prov.defaultModel);
-  if (transportMatches) {
-    for (const id of registryKnownModelIds(provName)) ids.add(id);
+  if (registry) {
+    for (const id of registryKnownModelIds(registry)) ids.add(id);
   }
   for (const cached of cachedModels ?? []) ids.add(cached.id);
   for (const id of customModelIds) ids.add(id);
   const entry: CachedKnownModelIds = {
-    transportMatches,
+    registryRef: registry,
     cacheRevision,
     cachedModelsRef: cachedModels,
     defaultModel: prov.defaultModel,

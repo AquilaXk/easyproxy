@@ -22,6 +22,7 @@ import {
 import { createManagementSessionControl, initializeManagementAuthState } from "../../src/server/management-auth";
 import { forgetGuiDevice, rememberGuiDevice, rememberedGuiSessionIsCurrent, resumeGuiDevice } from "../../src/server/persistent-gui-session";
 import { knownModelIdsForProvider } from "../../src/router";
+import { PROVIDER_REGISTRY } from "../../src/providers/registry";
 import {
   clearOAuthRefreshIntentIfMatch,
   getAuthRefreshIntentPath,
@@ -330,5 +331,43 @@ describe("oauth/store clearOAuthRefreshIntentIfMatch uncertain intent parity", (
     expect(knownModelIdsForProvider("cache-test-prov", prov, {
       customModels: [{ provider: "cache-test-prov", modelId: "custom-c", displayName: "C" }],
     })).toContain("custom-c");
+  });
+
+  test("knownModelIdsForProvider invalidates registry cache when a registry entry is replaced or removed", () => {
+    const mutableRegistry = PROVIDER_REGISTRY as Array<Record<string, unknown>>;
+    const fixtureId = "hotpath-registry-cache-fixture";
+    const baseUrl = "https://hotpath-registry-cache.fixture.example/v1";
+    const prov = { adapter: "openai-chat", baseUrl, authMode: "key" as const, apiKey: "k" };
+    const removeFixture = () => {
+      const idx = mutableRegistry.findIndex(item => item.id === fixtureId);
+      if (idx >= 0) mutableRegistry.splice(idx, 1);
+    };
+    try {
+      mutableRegistry.push({
+        id: fixtureId,
+        name: "Fixture A",
+        adapter: "openai-chat",
+        baseUrl,
+        preserveCustomDestination: true,
+        models: ["vendor/model-one"],
+      });
+      expect(knownModelIdsForProvider(fixtureId, prov)).toEqual(["vendor/model-one"]);
+
+      removeFixture();
+      mutableRegistry.push({
+        id: fixtureId,
+        name: "Fixture B",
+        adapter: "openai-chat",
+        baseUrl,
+        preserveCustomDestination: true,
+        keyAuthServiceTier: { modelSupportsServiceTier: { "vendor/model-two": true } },
+      });
+      expect(knownModelIdsForProvider(fixtureId, prov)).toEqual(["vendor/model-two"]);
+
+      removeFixture();
+      expect(knownModelIdsForProvider(fixtureId, prov)).toEqual([]);
+    } finally {
+      removeFixture();
+    }
   });
 });
