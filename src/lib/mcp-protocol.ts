@@ -164,10 +164,13 @@ function isJsonRpcResponse(msg: JsonRpcMessage): msg is JsonRpcSuccessResponse |
   return !("method" in msg) && "id" in msg;
 }
 
+const PROTOCOL_CONTROL_CHARS_RE = /[\u0000-\u001f\u007f]/;
+
 interface PendingOutbound {
   resolve: (result: Record<string, unknown>) => void;
   reject: (err: Error) => void;
   timer: ReturnType<typeof setTimeout>;
+  abortTransport: (err: Error) => void;
   cleanupSignal: () => void;
 }
 
@@ -212,6 +215,8 @@ class ProtocolHost {
     );
   }
 
+  private closePromise?: Promise<void>;
+
   async connect(transport: Transport): Promise<void> {
     if (this.transport) throw new Error("Already connected to a transport");
     if (this.closed) throw new McpError(ErrorCode.ConnectionClosed, "Protocol host is closed");
@@ -222,7 +227,15 @@ class ProtocolHost {
       this.onerror?.(err);
     };
     transport.onclose = () => this.handleTransportClose();
-    await transport.start();
+    try {
+      await transport.start();
+    } catch (err) {
+      if (this.transport === transport) this.transport = undefined;
+      transport.onmessage = undefined;
+      transport.onerror = undefined;
+      transport.onclose = undefined;
+      throw err;
+    }
   }
 
   protected async sendRequest<T extends Record<string, unknown>>(
@@ -263,13 +276,21 @@ class ProtocolHost {
       };
 
       const notifyCancelled = (reason: string) => {
-        if (!this.closed && this.transport) {
-          void this.transport.send({
+        if (method === "initialize" || this.closed || !this.transport) return;
+        const cancelAbort = new AbortController();
+        const cancelTimer = setTimeout(() => cancelAbort.abort(), 2_000);
+        const cancelLinked = anySignal([this.closeController.signal, cancelAbort.signal]);
+        void this.transport.send(
+          {
             jsonrpc: "2.0",
             method: "notifications/cancelled",
             params: { requestId: id, reason },
-          }).catch(() => {});
-        }
+          },
+          { signal: cancelLinked.signal },
+        ).catch(() => {}).finally(() => {
+          clearTimeout(cancelTimer);
+          cancelLinked.cleanup();
+        });
       };
 
       const onAbort = () => {
@@ -292,6 +313,9 @@ class ProtocolHost {
         resolve: res => resolve(res as T),
         reject,
         timer,
+        abortTransport: err => {
+          if (!requestAbort.signal.aborted) requestAbort.abort(err);
+        },
         cleanupSignal: () => {
           options?.signal?.removeEventListener("abort", onAbort);
           linked?.cleanup();
@@ -321,11 +345,18 @@ class ProtocolHost {
     });
   }
 
-  async close(): Promise<void> {
+  close(): Promise<void> {
+    if (this.closePromise) return this.closePromise;
+    this.closePromise = this.performClose();
+    return this.closePromise;
+  }
+
+  private async performClose(): Promise<void> {
     if (this.closed) return;
     this.closed = true;
-    this.closeController.abort(new McpError(ErrorCode.ConnectionClosed, "MCP connection closed"));
-    this.rejectAllPending(new McpError(ErrorCode.ConnectionClosed, "MCP connection closed"));
+    const closeErr = new McpError(ErrorCode.ConnectionClosed, "MCP connection closed");
+    this.closeController.abort(closeErr);
+    this.rejectAllPending(closeErr);
     const transport = this.transport;
     this.transport = undefined;
     if (transport) await transport.close().catch(() => {});
@@ -335,10 +366,9 @@ class ProtocolHost {
   private handleTransportClose(): void {
     if (this.closed) return;
     this.closed = true;
-    this.closeController.abort(new McpError(ErrorCode.ConnectionClosed, "MCP connection closed"));
-    this.rejectAllPending(
-      this.lastTransportError ?? new McpError(ErrorCode.ConnectionClosed, "MCP connection closed"),
-    );
+    const err = this.lastTransportError ?? new McpError(ErrorCode.ConnectionClosed, "MCP connection closed");
+    this.closeController.abort(err);
+    this.rejectAllPending(err);
     this.transport = undefined;
     this.onclose?.();
   }
@@ -347,6 +377,7 @@ class ProtocolHost {
     for (const [id, entry] of this.pendingOutbound.entries()) {
       this.pendingOutbound.delete(id);
       clearTimeout(entry.timer);
+      entry.abortTransport(err);
       entry.cleanupSignal();
       entry.reject(err);
     }
@@ -356,6 +387,7 @@ class ProtocolHost {
     if (this.closed) return;
     this.lastTransportError = undefined;
     if (isJsonRpcResponse(msg)) {
+      if (msg.id === null) return;
       const pending = this.pendingOutbound.get(msg.id);
       if (!pending) return;
       this.pendingOutbound.delete(msg.id);
@@ -474,7 +506,12 @@ export class Server extends ProtocolHost {
 
     this.requestHandlers.set("initialize", async request => {
       const requestedVersion = request.params.protocolVersion;
-      if (typeof requestedVersion !== "string" || requestedVersion.length === 0 || requestedVersion.length > 64) {
+      if (
+        typeof requestedVersion !== "string"
+        || requestedVersion.length === 0
+        || requestedVersion.length > 64
+        || PROTOCOL_CONTROL_CHARS_RE.test(requestedVersion)
+      ) {
         throw new McpError(ErrorCode.InvalidParams, "initialize requires a valid protocolVersion");
       }
       const negotiated = (SUPPORTED_PROTOCOL_VERSIONS as readonly string[]).includes(requestedVersion)
@@ -496,6 +533,10 @@ export class Server extends ProtocolHost {
 
   get isInitialized(): boolean {
     return this.initialized;
+  }
+
+  hasCapability(key: keyof ServerCapabilities): boolean {
+    return this.capabilities[key] !== undefined;
   }
 
   updateCapabilities(patch: ServerCapabilities): void {
@@ -611,7 +652,7 @@ export class McpServer {
       if (!isPlainRecord(rawArgs)) {
         throw new McpError(ErrorCode.InvalidParams, `Tool ${name} arguments must be an object`);
       }
-      const parsed = tool.validator.safeParse(rawArgs);
+      const parsed = await tool.validator.safeParseAsync(rawArgs);
       if (!parsed.success) {
         throw new McpError(ErrorCode.InvalidParams, `Invalid arguments for tool ${name}: ${parsed.error.message}`);
       }
@@ -667,7 +708,9 @@ export class McpServer {
       validator,
       callback: callback as RegisteredTool["callback"],
     });
-    this.server.updateCapabilities({ tools: {} });
+    if (!this.server.hasCapability("tools")) {
+      this.server.updateCapabilities({ tools: {} });
+    }
   }
 
   registerResource(
@@ -686,7 +729,9 @@ export class McpServer {
       mimeType: metadata.mimeType,
       callback,
     });
-    this.server.updateCapabilities({ resources: {} });
+    if (!this.server.hasCapability("resources")) {
+      this.server.updateCapabilities({ resources: {} });
+    }
   }
 
   async connect(transport: Transport): Promise<void> {
@@ -718,8 +763,8 @@ export class Client extends ProtocolHost {
   }
 
   override async connect(transport: Transport, options?: RequestOptions): Promise<void> {
-    await super.connect(transport);
     try {
+      await super.connect(transport);
       const initResult = await this.sendRequest<{
         protocolVersion?: unknown;
         capabilities?: unknown;
@@ -739,6 +784,7 @@ export class Client extends ProtocolHost {
         || typeof initResult.protocolVersion !== "string"
         || initResult.protocolVersion.length === 0
         || initResult.protocolVersion.length > 64
+        || PROTOCOL_CONTROL_CHARS_RE.test(initResult.protocolVersion)
       ) {
         throw new McpError(ErrorCode.InvalidRequest, "Server returned invalid initialize response");
       }
@@ -778,7 +824,15 @@ export class Client extends ProtocolHost {
 
   async listTools(params?: { cursor?: string }, options?: RequestOptions): Promise<{ tools: McpToolDefinition[]; nextCursor?: string }> {
     const res = await this.sendRequest("tools/list", params, options);
-    if (!isPlainRecord(res) || !Array.isArray(res.tools)) {
+    if (
+      !isPlainRecord(res)
+      || !Array.isArray(res.tools)
+      || !res.tools.every(tool =>
+        isPlainRecord(tool)
+        && typeof tool.name === "string"
+        && tool.name.length > 0
+        && (tool.inputSchema === undefined || isPlainRecord(tool.inputSchema)))
+    ) {
       throw new McpError(ErrorCode.InvalidRequest, "Server returned invalid tools/list response");
     }
     return res as { tools: McpToolDefinition[]; nextCursor?: string };
@@ -790,7 +844,10 @@ export class Client extends ProtocolHost {
     options?: RequestOptions,
   ): Promise<McpCallToolResult> {
     const res = await this.sendRequest("tools/call", params, options);
-    if (!isPlainRecord(res) || (res.content !== undefined && !Array.isArray(res.content))) {
+    if (
+      !isPlainRecord(res)
+      || (res.content !== undefined && (!Array.isArray(res.content) || !res.content.every(isPlainRecord)))
+    ) {
       throw new McpError(ErrorCode.InvalidRequest, "Server returned invalid tools/call response");
     }
     return {
@@ -801,7 +858,11 @@ export class Client extends ProtocolHost {
 
   async listResources(params?: { cursor?: string }, options?: RequestOptions): Promise<{ resources: McpResourceDefinition[]; nextCursor?: string }> {
     const res = await this.sendRequest("resources/list", params, options);
-    if (!isPlainRecord(res) || !Array.isArray(res.resources)) {
+    if (
+      !isPlainRecord(res)
+      || !Array.isArray(res.resources)
+      || !res.resources.every(item => isPlainRecord(item) && typeof item.uri === "string" && item.uri.length > 0)
+    ) {
       throw new McpError(ErrorCode.InvalidRequest, "Server returned invalid resources/list response");
     }
     return res as { resources: McpResourceDefinition[]; nextCursor?: string };
@@ -809,7 +870,11 @@ export class Client extends ProtocolHost {
 
   async readResource(params: { uri: string }, options?: RequestOptions): Promise<McpReadResourceResult> {
     const res = await this.sendRequest("resources/read", params, options);
-    if (!isPlainRecord(res) || !Array.isArray(res.contents)) {
+    if (
+      !isPlainRecord(res)
+      || !Array.isArray(res.contents)
+      || !res.contents.every(isPlainRecord)
+    ) {
       throw new McpError(ErrorCode.InvalidRequest, "Server returned invalid resources/read response");
     }
     return res as unknown as McpReadResourceResult;

@@ -85,7 +85,7 @@ export interface JsonRpcSuccessResponse {
 
 export interface JsonRpcErrorResponse {
   jsonrpc: "2.0";
-  id: JsonRpcId;
+  id: JsonRpcId | null;
   error: JsonRpcErrorObject;
 }
 
@@ -133,12 +133,13 @@ export function parseJsonRpcMessage(raw: unknown): JsonRpcMessage {
     throw new McpError(ErrorCode.InvalidRequest, 'JSON-RPC message must specify jsonrpc: "2.0"');
   }
   const hasId = Object.hasOwn(raw, "id") && raw.id !== undefined;
-  if (hasId && !isValidJsonRpcId(raw.id)) {
-    throw new McpError(ErrorCode.InvalidRequest, "JSON-RPC id must be a non-empty string or finite number");
-  }
   const hasMethod = Object.hasOwn(raw, "method") && raw.method !== undefined;
   const hasResult = Object.hasOwn(raw, "result") && raw.result !== undefined;
   const hasError = Object.hasOwn(raw, "error") && raw.error !== undefined;
+  const isNullErrorId = hasError && !hasMethod && !hasResult && raw.id === null;
+  if (hasId && !isNullErrorId && !isValidJsonRpcId(raw.id)) {
+    throw new McpError(ErrorCode.InvalidRequest, "JSON-RPC id must be a non-empty string or finite number");
+  }
 
   if (hasMethod) {
     if (hasResult || hasError) {
@@ -182,12 +183,12 @@ export function parseJsonRpcMessage(raw: unknown): JsonRpcMessage {
       result: raw.result,
     };
   }
-  if (!isPlainRecord(raw.error) || !Number.isInteger(raw.error.code) || typeof raw.error.message !== "string") {
+  if (!isPlainRecord(raw.error) || !Number.isSafeInteger(raw.error.code) || typeof raw.error.message !== "string") {
     throw new McpError(ErrorCode.InvalidRequest, "JSON-RPC error must include integer code and string message");
   }
   return {
     jsonrpc: "2.0",
-    id: raw.id as JsonRpcId,
+    id: isNullErrorId ? null : (raw.id as JsonRpcId),
     error: {
       code: raw.error.code as number,
       message: raw.error.message,
@@ -326,11 +327,59 @@ export class NdjsonLineFramer {
   }
 }
 
+function toAbortError(signal: AbortSignal): Error {
+  const reason = signal.reason;
+  if (reason instanceof Error) return reason;
+  return new DOMException(String(reason ?? "The operation was aborted."), "AbortError");
+}
+
+type ReaderReadResult = Awaited<ReturnType<ReadableStreamDefaultReader<Uint8Array>["read"]>>;
+
+async function readChunkWithAbort(
+  reader: ReadableStreamDefaultReader<Uint8Array>,
+  signal?: AbortSignal,
+): Promise<ReaderReadResult> {
+  if (signal?.aborted) throw toAbortError(signal);
+  if (!signal) return await reader.read();
+  return await new Promise<ReaderReadResult>((resolve, reject) => {
+    let settled = false;
+    const onAbort = () => {
+      if (settled) return;
+      settled = true;
+      void reader.cancel(signal.reason).catch(() => {});
+      reject(toAbortError(signal));
+    };
+    signal.addEventListener("abort", onAbort, { once: true });
+    reader.read().then(
+      res => {
+        if (settled) return;
+        settled = true;
+        signal.removeEventListener("abort", onAbort);
+        if (signal.aborted) {
+          reject(toAbortError(signal));
+          return;
+        }
+        resolve(res);
+      },
+      err => {
+        if (settled) return;
+        settled = true;
+        signal.removeEventListener("abort", onAbort);
+        reject(signal.aborted ? toAbortError(signal) : err);
+      },
+    );
+  });
+}
+
 export async function readBoundedResponseBytes(
   response: Response,
   maxBytes: number,
   signal?: AbortSignal,
 ): Promise<Uint8Array> {
+  if (signal?.aborted) {
+    await response.body?.cancel(signal.reason).catch(() => {});
+    throw toAbortError(signal);
+  }
   const declaredLength = response.headers.get("content-length");
   if (declaredLength !== null && /^\d+$/.test(declaredLength.trim())) {
     const parsedLength = Number(declaredLength.trim());
@@ -342,19 +391,19 @@ export async function readBoundedResponseBytes(
   const body = response.body;
   if (!body) return new Uint8Array(0);
   const reader = body.getReader();
-  const onAbort = () => { void reader.cancel(signal?.reason).catch(() => {}); };
-  if (signal?.aborted) onAbort();
-  else signal?.addEventListener("abort", onAbort, { once: true });
 
   const chunks: Uint8Array[] = [];
   let total = 0;
+  let completed = false;
   try {
     for (;;) {
-      const { done, value } = await reader.read();
-      if (done) break;
+      const { done, value } = await readChunkWithAbort(reader, signal);
+      if (done) {
+        completed = true;
+        break;
+      }
       if (!value || value.byteLength === 0) continue;
       if (total + value.byteLength > maxBytes) {
-        await reader.cancel().catch(() => {});
         throw new McpError(ErrorCode.InvalidRequest, `HTTP response exceeds ${maxBytes} bytes`);
       }
       chunks.push(value);
@@ -362,13 +411,19 @@ export async function readBoundedResponseBytes(
     }
     return concatUint8Arrays(chunks, total);
   } finally {
-    signal?.removeEventListener("abort", onAbort);
+    if (!completed) {
+      try { await reader.cancel(signal?.aborted ? signal.reason : undefined); } catch { /* already closed */ }
+    }
     try { reader.releaseLock(); } catch { /* already released */ }
   }
 }
 
-export async function readBoundedErrorSnippet(response: Response): Promise<string> {
+export async function readBoundedErrorSnippet(response: Response, signal?: AbortSignal): Promise<string> {
   try {
+    if (signal?.aborted) {
+      await response.body?.cancel(signal.reason).catch(() => {});
+      return "";
+    }
     const body = response.body;
     if (!body) return "";
     const reader = body.getReader();
@@ -376,17 +431,14 @@ export async function readBoundedErrorSnippet(response: Response): Promise<strin
     let total = 0;
     try {
       while (total < MCP_PROTOCOL_LIMITS.maxHttpErrorSnippetBytes) {
-        const { done, value } = await reader.read();
+        const { done, value } = await readChunkWithAbort(reader, signal);
         if (done) break;
         if (!value || value.byteLength === 0) continue;
         const remaining = MCP_PROTOCOL_LIMITS.maxHttpErrorSnippetBytes - total;
         const slice = value.byteLength > remaining ? value.subarray(0, remaining) : value;
         chunks.push(slice);
         total += slice.byteLength;
-        if (total >= MCP_PROTOCOL_LIMITS.maxHttpErrorSnippetBytes) {
-          await reader.cancel().catch(() => {});
-          break;
-        }
+        if (total >= MCP_PROTOCOL_LIMITS.maxHttpErrorSnippetBytes) break;
       }
       return utf8Lossy.decode(concatUint8Arrays(chunks, total)).trim();
     } finally {
@@ -409,17 +461,20 @@ export async function consumeSseStream(
   },
 ): Promise<void> {
   const { maxEventBytes, maxBufferBytes, maxJsonDepth, signal, onMessage } = options;
+  if (signal?.aborted) {
+    await body.cancel(signal.reason).catch(() => {});
+    throw toAbortError(signal);
+  }
   const reader = body.getReader();
-  const onAbort = () => { void reader.cancel(signal?.reason).catch(() => {}); };
-  if (signal?.aborted) onAbort();
-  else signal?.addEventListener("abort", onAbort, { once: true });
 
   let lineChunks: Uint8Array[] = [];
   let lineBytes = 0;
   let skipNextLf = false;
+  let isFirstLine = true;
   let eventName: string | undefined;
   let dataLines: string[] = [];
   let dataBytes = 0;
+  let completed = false;
 
   const resetAll = (): void => {
     lineChunks = [];
@@ -439,7 +494,7 @@ export async function consumeSseStream(
     eventName = undefined;
     dataLines = [];
     dataBytes = 0;
-    if (name !== undefined && name !== "message") return;
+    if (name !== undefined && name !== "" && name !== "message") return;
     if (joined.trim().length === 0) return;
     const payload = utf8Encoder.encode(joined);
     const message = parseJsonRpcBytes(payload, maxEventBytes, maxJsonDepth);
@@ -447,13 +502,20 @@ export async function consumeSseStream(
   };
 
   const processLine = (rawLine: Uint8Array): void => {
-    if (rawLine.byteLength === 0) {
+    let input = rawLine;
+    if (isFirstLine) {
+      isFirstLine = false;
+      if (input.byteLength >= 3 && input[0] === 0xef && input[1] === 0xbb && input[2] === 0xbf) {
+        input = input.subarray(3);
+      }
+    }
+    if (input.byteLength === 0) {
       dispatchEvent();
       return;
     }
     let line: string;
     try {
-      line = utf8Fatal.decode(rawLine);
+      line = utf8Fatal.decode(input);
     } catch {
       throw new McpError(ErrorCode.ParseError, "Invalid UTF-8 in SSE stream");
     }
@@ -522,24 +584,21 @@ export async function consumeSseStream(
 
   try {
     for (;;) {
-      const { done, value } = await reader.read();
+      const { done, value } = await readChunkWithAbort(reader, signal);
       if (value && value.byteLength > 0) pushChunk(value);
       if (!done) continue;
-      if (lineBytes > 0) {
-        const trailing = concatUint8Arrays(lineChunks, lineBytes);
-        lineChunks = [];
-        lineBytes = 0;
-        processLine(trailing);
-      }
-      dispatchEvent();
+      // Per WHATWG SSE spec, incomplete events without a blank-line terminator at EOF are discarded.
+      resetAll();
+      completed = true;
       break;
     }
   } catch (err) {
     resetAll();
     throw err;
   } finally {
-    signal?.removeEventListener("abort", onAbort);
-    try { await reader.cancel(); } catch { /* already closed */ }
+    if (!completed) {
+      try { await reader.cancel(signal?.aborted ? signal.reason : undefined); } catch { /* already closed */ }
+    }
     try { reader.releaseLock(); } catch { /* already released */ }
   }
 }

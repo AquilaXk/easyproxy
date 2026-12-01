@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, test } from "bun:test";
-import { PassThrough } from "node:stream";
+import { PassThrough, Writable } from "node:stream";
 import { z } from "zod";
 import {
   CallToolRequestSchema,
@@ -627,5 +627,184 @@ describe("MCP concurrency and timeout bounds", () => {
     expect(serverSawCancel).toBe(true);
     await timeoutClient.close();
     await timeoutServer.close();
+  });
+
+  test("rejects aborted/unterminated SSE & bounded JSON reads, handles BOM/event-reset/404/null-id errors, and validates Client responses", async () => {
+    // 1. Direct StreamableHTTPClientTransport.send abort on partial SSE MUST throw abort reason and NOT dispatch incomplete event
+    {
+      const delivered: unknown[] = [];
+      const transport = new StreamableHTTPClientTransport("http://127.0.0.1:1/mcp", {
+        fetch: async () => new Response(new ReadableStream({
+          start(c) {
+            c.enqueue(encoder.encode('data: {"jsonrpc":"2.0","id":1,"result":{}}\n'));
+          },
+        }), { status: 200, headers: { "content-type": "text/event-stream" } }),
+      });
+      transport.onmessage = msg => { delivered.push(msg); };
+      await transport.start();
+      const abort = new AbortController();
+      setTimeout(() => abort.abort(new Error("aborted-mid-sse")), 15);
+      await expect(transport.send({ jsonrpc: "2.0", id: 1, method: "ping" }, { signal: abort.signal })).rejects.toThrow("aborted-mid-sse");
+      expect(delivered).toEqual([]);
+      await transport.close();
+    }
+
+    // 2. Unterminated SSE event at EOF without trailing blank line MUST be discarded Fail-Closed
+    {
+      const delivered: unknown[] = [];
+      const transport = new StreamableHTTPClientTransport("http://127.0.0.1:1/mcp", {
+        fetch: async () => new Response('data: {"jsonrpc":"2.0","id":1,"result":{}}\n', {
+          status: 200,
+          headers: { "content-type": "text/event-stream" },
+        }),
+      });
+      transport.onmessage = msg => { delivered.push(msg); };
+      await transport.start();
+      await expect(transport.send({ jsonrpc: "2.0", id: 1, method: "ping" })).rejects.toThrow("without JSON-RPC response");
+      expect(delivered).toEqual([]);
+      await transport.close();
+    }
+
+    // 3. Aborting readBoundedResponseBytes on a hanging application/json body MUST reject with abort error (never return truncated bytes)
+    {
+      const transport = new StreamableHTTPClientTransport("http://127.0.0.1:1/mcp", {
+        fetch: async () => new Response(new ReadableStream({
+          start(c) {
+            c.enqueue(encoder.encode('{"jsonrpc":"2.0","id":1,"result":{}}'));
+          },
+        }), { status: 200, headers: { "content-type": "application/json" } }),
+      });
+      await transport.start();
+      const abort = new AbortController();
+      setTimeout(() => abort.abort(new Error("aborted-mid-json")), 15);
+      await expect(transport.send({ jsonrpc: "2.0", id: 1, method: "ping" }, { signal: abort.signal })).rejects.toThrow("aborted-mid-json");
+      await transport.close();
+    }
+
+    // 4. SSE handles leading UTF-8 BOM and empty `event:` reset to default message, plus JSON-RPC id:null error, 204 notification, and 404 session clear
+    {
+      const bomAndReset = new Uint8Array([
+        0xef, 0xbb, 0xbf,
+        ...encoder.encode('event: custom\ndata: {"jsonrpc":"2.0","id":1,"result":{"ignored":true}}\n\nevent:\ndata: {"jsonrpc":"2.0","id":1,"result":{"ok":true}}\n\n'),
+      ]);
+      const delivered: unknown[] = [];
+      const transport = new StreamableHTTPClientTransport("http://127.0.0.1:1/mcp", {
+        sessionId: "sess-1",
+        fetch: async (_url, init) => {
+          const body = JSON.parse(String(init?.body ?? "{}")) as { method?: string };
+          if (body.method === "notifications/initialized") return new Response(null, { status: 204 });
+          if (body.method === "ping") return new Response(bomAndReset, { status: 200, headers: { "content-type": "text/event-stream" } });
+          if (body.method === "errnull") {
+            return new Response(JSON.stringify({ jsonrpc: "2.0", id: null, error: { code: -32600, message: "bad null-id request" } }), {
+              status: 200,
+              headers: { "content-type": "application/json" },
+            });
+          }
+          return new Response("expired", { status: 404 });
+        },
+      });
+      transport.onmessage = m => delivered.push(m);
+      await transport.start();
+      await transport.send({ jsonrpc: "2.0", method: "notifications/initialized" });
+      await transport.send({ jsonrpc: "2.0", id: 1, method: "ping" });
+      expect(delivered).toEqual([{ jsonrpc: "2.0", id: 1, result: { ok: true } }]);
+
+      const nullErr = await transport.send({ jsonrpc: "2.0", id: 2, method: "errnull" }).catch(e => e);
+      expect(nullErr).toBeInstanceOf(McpError);
+      expect((nullErr as McpError).rawMessage).toBe("bad null-id request");
+
+      await expect(transport.send({ jsonrpc: "2.0", id: 3, method: "expired" })).rejects.toThrow("HTTP 404");
+      expect(transport.sessionId).toBeUndefined();
+      await transport.close();
+
+      expect(() => new StreamableHTTPClientTransport("http://127.0.0.1:1/mcp", { sessionId: "bad\nsid" })).toThrow("Invalid Mcp-Session-Id");
+    }
+
+    // 5. Client rejects CRLF protocolVersion & malformed tools/list/callTool elements Fail-Closed, and cleans up failed connect
+    {
+      const [ct, st] = InMemoryTransport.createLinkedPair();
+      const badInitServer = new Server({ name: "bad", version: "1" });
+      // Override initialize to inject CRLF into protocolVersion
+      badInitServer.setRequestHandler({ method: "initialize" }, async () => ({
+        protocolVersion: "2025-11-25\r\nX-Evil: 1",
+        capabilities: {},
+        serverInfo: { name: "bad", version: "1" },
+      }));
+      await badInitServer.connect(st);
+      const client = new Client({ name: "c", version: "1" });
+      await expect(client.connect(ct)).rejects.toThrow("invalid initialize response");
+      await badInitServer.close();
+
+      // Malformed tools/list item
+      const [ct2, st2] = InMemoryTransport.createLinkedPair();
+      const badListServer = new Server({ name: "bad-list", version: "1" }, { capabilities: { tools: {} } });
+      badListServer.setRequestHandler(ListToolsRequestSchema, async () => ({ tools: [null] }));
+      badListServer.setRequestHandler(CallToolRequestSchema, async () => ({ content: [null] }));
+      await badListServer.connect(st2);
+      const c2 = new Client({ name: "c2", version: "1" });
+      await c2.connect(ct2);
+      await expect(c2.listTools()).rejects.toThrow("invalid tools/list");
+      await expect(c2.callTool({ name: "x", arguments: {} })).rejects.toThrow("invalid tools/call");
+      await c2.close();
+      await badListServer.close();
+    }
+
+    // 6. McpServer supports async Zod refinements, preserves capabilities.tools, and StdioServerTransport unblocks backpressure on close
+    {
+      const server = new McpServer(
+        { name: "async-zod", version: "1.0.0" },
+        { capabilities: { tools: { listChanged: true } } },
+      );
+      server.registerTool(
+        "asyncCheck",
+        { inputSchema: z.object({ val: z.string().refine(async v => v === "ok", "must be ok") }) },
+        async ({ val }) => ({ content: [{ type: "text", text: val }] }),
+      );
+      const [ct, st] = InMemoryTransport.createLinkedPair();
+      const client = new Client({ name: "c", version: "1" });
+      await server.connect(st);
+      await client.connect(ct);
+      expect(client.getServerCapabilities()).toEqual({ tools: { listChanged: true } });
+      expect((await client.callTool({ name: "asyncCheck", arguments: { val: "ok" } })).content[0]?.text).toBe("ok");
+      const bad = await client.callTool({ name: "asyncCheck", arguments: { val: "no" } }).catch(e => e);
+      expect(bad).toBeInstanceOf(McpError);
+      expect((bad as McpError).code).toBe(ErrorCode.InvalidParams);
+      await client.close();
+      await server.close();
+
+      // Backpressured StdioServerTransport stdout closing must reject send() instead of hanging
+      const stdin = new PassThrough();
+      const blockedStdout = new Writable({
+        highWaterMark: 1,
+        write(_chunk, _enc, _cb) {
+          // Intentionally never invoke callback to keep write() returning false (backpressured).
+        },
+      });
+      const stdio = new StdioServerTransport({ stdin, stdout: blockedStdout });
+      await stdio.start();
+      const writePromise = stdio.send({ jsonrpc: "2.0", method: "notifications/ping" });
+      await Bun.sleep(10);
+      blockedStdout.destroy();
+      await expect(writePromise).rejects.toThrow();
+      await stdio.close();
+
+      // Client.connect failure on ENOENT cleanly resets/closes without throwing "Already connected"
+      const failedClient = new Client({ name: "c-fail", version: "1" });
+      await expect(failedClient.connect(new StdioClientTransport({ command: "/definitely/missing/epx-mcp-binary" }))).rejects.toThrow();
+
+      // StdioClientTransport concurrent close() during start() kills child and throws ConnectionClosed
+      const racing = new StdioClientTransport({
+        command: process.execPath,
+        args: ["-e", "setInterval(() => {}, 10_000);"],
+        closeGraceMs: 25,
+      });
+      const startPromise = racing.start();
+      const closePromise = racing.close();
+      await expect(startPromise).rejects.toThrow();
+      await closePromise;
+      if (racing.pid) {
+        expect(() => process.kill(racing.pid!, 0)).toThrow();
+      }
+    }
   });
 });

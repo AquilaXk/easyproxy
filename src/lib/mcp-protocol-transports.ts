@@ -1,6 +1,7 @@
 import { execFile, spawn, type ChildProcess } from "node:child_process";
+import { win32 } from "node:path";
 import { PassThrough } from "node:stream";
-import { anySignal } from "./abort";
+import { anySignal, cancelBodyOnAbort } from "./abort";
 import { commandInvocation } from "./win-exec";
 import {
   clampPositiveInt,
@@ -49,29 +50,39 @@ function isResponseFrame(msg: JsonRpcMessage): msg is JsonRpcResponse {
 function writeNdjsonLine(stream: NodeJS.WritableStream, message: JsonRpcMessage): Promise<void> {
   return new Promise((resolve, reject) => {
     const line = `${JSON.stringify(message)}\n`;
-    const onDrain = () => { cleanup(); resolve(); };
-    const onError = (err: Error) => { cleanup(); reject(err); };
+    let settled = false;
+    const finishResolve = () => {
+      if (settled) return;
+      settled = true;
+      cleanup();
+      resolve();
+    };
+    const finishReject = (err: Error) => {
+      if (settled) return;
+      settled = true;
+      cleanup();
+      reject(err);
+    };
+    const onDrain = () => finishResolve();
+    const onError = (err: Error) => finishReject(toError(err));
+    const onClose = () => finishReject(new McpError(ErrorCode.ConnectionClosed, "Stream closed while writing"));
     const cleanup = () => {
       stream.removeListener("drain", onDrain);
       stream.removeListener("error", onError);
+      stream.removeListener("close", onClose);
+      stream.removeListener("finish", onClose);
     };
+    stream.once("error", onError);
+    stream.once("close", onClose);
+    stream.once("finish", onClose);
     try {
       const ok = stream.write(line, err => {
-        if (err) {
-          cleanup();
-          reject(err);
-        }
+        if (err) finishReject(toError(err));
       });
-      if (ok) {
-        cleanup();
-        resolve();
-        return;
-      }
-      stream.once("drain", onDrain);
-      stream.once("error", onError);
+      if (ok) finishResolve();
+      else stream.once("drain", onDrain);
     } catch (err) {
-      cleanup();
-      reject(toError(err));
+      finishReject(toError(err));
     }
   });
 }
@@ -213,7 +224,8 @@ export class StdioServerTransport implements Transport {
     this.stdin.on("error", this.onErrorListener);
     this.stdin.resume?.();
 
-    if ((this.stdin as { readableEnded?: boolean }).readableEnded) {
+    const stdinFlags = this.stdin as { readableEnded?: boolean; destroyed?: boolean };
+    if (stdinFlags.readableEnded || stdinFlags.destroyed) {
       queueMicrotask(() => { void this.close(); });
     }
   }
@@ -256,41 +268,53 @@ export interface StdioClientTransportOptions {
   platform?: NodeJS.Platform;
 }
 
-const DEFAULT_INHERITED_ENV_KEYS = process.platform === "win32"
-  ? [
-      "APPDATA", "COMSPEC", "HOMEDRIVE", "HOMEPATH", "LOCALAPPDATA", "PATH", "PATHEXT",
-      "PROCESSOR_ARCHITECTURE", "PROGRAMFILES", "PROGRAMFILES(X86)", "SYSTEMDRIVE",
-      "SYSTEMROOT", "TEMP", "TMP", "USERNAME", "USERPROFILE", "HOME",
-      "EASYPROXY_HOME", "EPX_TEST_HOME_GUARD", "EPX_REAL_HOME",
-      "EPX_DISABLE_UPDATE_CHECK", "EPX_TELEMETRY",
-    ]
-  : [
-      "HOME", "LOGNAME", "PATH", "SHELL", "TERM", "TMPDIR", "TEMP", "TMP",
-      "LANG", "LC_ALL", "LC_CTYPE", "USER",
-      "EASYPROXY_HOME", "EPX_TEST_HOME_GUARD", "EPX_REAL_HOME",
-      "EPX_DISABLE_UPDATE_CHECK", "EPX_TELEMETRY",
-    ];
+const WIN32_INHERITED_ENV_KEYS = [
+  "APPDATA", "COMSPEC", "HOMEDRIVE", "HOMEPATH", "LOCALAPPDATA", "PATH", "PATHEXT",
+  "PROCESSOR_ARCHITECTURE", "PROGRAMFILES", "PROGRAMFILES(X86)", "SYSTEMDRIVE",
+  "SYSTEMROOT", "TEMP", "TMP", "USERNAME", "USERPROFILE", "HOME",
+  "EASYPROXY_HOME", "EPX_TEST_HOME_GUARD", "EPX_REAL_HOME",
+  "EPX_DISABLE_UPDATE_CHECK", "EPX_TELEMETRY",
+] as const;
 
-function buildChildEnvironment(extra?: Record<string, string>): Record<string, string> {
+const POSIX_INHERITED_ENV_KEYS = [
+  "HOME", "LOGNAME", "PATH", "SHELL", "TERM", "TMPDIR", "TEMP", "TMP",
+  "LANG", "LC_ALL", "LC_CTYPE", "USER",
+  "EASYPROXY_HOME", "EPX_TEST_HOME_GUARD", "EPX_REAL_HOME",
+  "EPX_DISABLE_UPDATE_CHECK", "EPX_TELEMETRY",
+] as const;
+
+function buildChildEnvironment(
+  extra?: Record<string, string>,
+  platform: NodeJS.Platform = process.platform,
+): Record<string, string> {
   const out: Record<string, string> = {};
-  const allowLower = new Set(DEFAULT_INHERITED_ENV_KEYS.map(key => key.toLowerCase()));
+  const isWin = platform === "win32";
+  const allowKeys: readonly string[] = isWin ? WIN32_INHERITED_ENV_KEYS : POSIX_INHERITED_ENV_KEYS;
+  const allowLower = new Set(allowKeys.map(key => key.toLowerCase()));
   for (const [key, value] of Object.entries(process.env)) {
     if (typeof value !== "string" || value.startsWith("()")) continue;
-    const match = process.platform === "win32"
-      ? allowLower.has(key.toLowerCase())
-      : DEFAULT_INHERITED_ENV_KEYS.includes(key);
+    const match = isWin ? allowLower.has(key.toLowerCase()) : allowKeys.includes(key);
     if (match) out[key] = value;
   }
   if (extra) {
     for (const [key, value] of Object.entries(extra)) {
-      if (typeof value === "string") out[key] = value;
+      if (typeof value !== "string") continue;
+      if (isWin) {
+        const lower = key.toLowerCase();
+        for (const existing of Object.keys(out)) {
+          if (existing !== key && existing.toLowerCase() === lower) delete out[existing];
+        }
+      }
+      out[key] = value;
     }
   }
   return out;
 }
 
 function defaultKillWindowsProcessTree(pid: number): Promise<void> {
-  const taskkill = `${process.env.SystemRoot ?? "C:\\Windows"}\\System32\\taskkill.exe`;
+  const systemRootKey = Object.keys(process.env).find(k => k.toLowerCase() === "systemroot");
+  const systemRoot = (systemRootKey ? process.env[systemRootKey] : undefined) || "C:\\Windows";
+  const taskkill = win32.join(systemRoot, "System32", "taskkill.exe");
   return new Promise(resolve => {
     execFile(taskkill, ["/PID", String(pid), "/T", "/F"], {
       windowsHide: true,
@@ -355,7 +379,7 @@ export class StdioClientTransport implements Transport {
     if (this.started) throw new Error("StdioClientTransport already started");
     this.started = true;
 
-    const env = buildChildEnvironment(this.options.env);
+    const env = buildChildEnvironment(this.options.env, this.platform);
     const invocation = commandInvocation(this.options.command, this.options.args ?? [], this.platform, { env });
     const child = spawn(invocation.file, invocation.args, {
       ...invocation.options,
@@ -392,6 +416,11 @@ export class StdioClientTransport implements Transport {
       this.closed = true;
       this._stderr?.end();
       throw err;
+    }
+
+    if (this.closed) {
+      await this.close();
+      throw new McpError(ErrorCode.ConnectionClosed, "Transport closed during start");
     }
 
     if (this._stderr && child.stderr) {
@@ -471,6 +500,7 @@ export class StdioClientTransport implements Transport {
         }
       }
       try { child.stdout?.destroy(); } catch { /* ignore */ }
+      try { child.stderr?.destroy(); } catch { /* ignore */ }
       try { child.stdin?.destroy(); } catch { /* ignore */ }
     }
     this._stderr?.end();
@@ -504,6 +534,17 @@ export interface StreamableHTTPClientTransportOptions {
   maxJsonDepth?: number;
 }
 
+function assertValidSessionId(value: string): string {
+  if (
+    value.length === 0
+    || value.length > MCP_PROTOCOL_LIMITS.maxSessionIdChars
+    || /[\u0000-\u001f\u007f]/.test(value)
+  ) {
+    throw new McpError(ErrorCode.InvalidRequest, "Invalid Mcp-Session-Id header");
+  }
+  return value;
+}
+
 export class StreamableHTTPClientTransport implements Transport {
   private readonly url: URL;
   private readonly requestInit?: RequestInit;
@@ -530,7 +571,7 @@ export class StreamableHTTPClientTransport implements Transport {
     this.url = parsed;
     this.requestInit = options.requestInit;
     this.fetchFn = options.fetch ?? fetch;
-    this.sessionId = options.sessionId;
+    this.sessionId = options.sessionId !== undefined ? assertValidSessionId(options.sessionId) : undefined;
     this.maxResponseBytes = clampPositiveInt(
       options.maxResponseBytes,
       MCP_PROTOCOL_LIMITS.maxResponseBytes,
@@ -581,6 +622,7 @@ export class StreamableHTTPClientTransport implements Transport {
     if (this.requestInit?.signal) signals.push(this.requestInit.signal);
     if (options?.signal) signals.push(options.signal);
     const linked = anySignal(signals);
+    let stopBodyCancel = () => {};
 
     try {
       const response = await this.fetchFn(this.url, {
@@ -590,32 +632,38 @@ export class StreamableHTTPClientTransport implements Transport {
         body: JSON.stringify(message),
         signal: linked.signal,
       });
+      stopBodyCancel = cancelBodyOnAbort(response.body ?? null, linked.signal);
 
       const sessionHeader = response.headers.get("mcp-session-id");
       if (sessionHeader !== null) {
-        if (
-          sessionHeader.length === 0
-          || sessionHeader.length > MCP_PROTOCOL_LIMITS.maxSessionIdChars
-          || /[\u0000-\u001f\u007f]/.test(sessionHeader)
-        ) {
+        try {
+          this.sessionId = assertValidSessionId(sessionHeader);
+        } catch (err) {
           await response.body?.cancel().catch(() => {});
-          throw new McpError(ErrorCode.InvalidRequest, "Invalid Mcp-Session-Id header");
+          throw err;
         }
-        this.sessionId = sessionHeader;
       }
 
       const expectsResponse = isRequestFrame(message);
       const expectedId = expectsResponse ? message.id : undefined;
-      if (response.status === 202) {
+      if (response.status === 202 || response.status === 204) {
         await response.body?.cancel().catch(() => {});
         if (expectsResponse) {
-          throw new McpError(ErrorCode.InvalidRequest, "Unexpected 202 Accepted for JSON-RPC request");
+          throw new McpError(
+            ErrorCode.InvalidRequest,
+            response.status === 202
+              ? "Unexpected 202 Accepted for JSON-RPC request"
+              : "Unexpected 204 No Content for JSON-RPC request",
+          );
         }
         return;
       }
 
       if (!response.ok) {
-        const snippet = await readBoundedErrorSnippet(response);
+        if (response.status === 404 && this.sessionId) {
+          this.sessionId = undefined;
+        }
+        const snippet = await readBoundedErrorSnippet(response, linked.signal);
         throw new McpError(
           ErrorCode.ConnectionClosed,
           `HTTP ${response.status}${snippet ? `: ${snippet}` : ""}`,
@@ -624,9 +672,14 @@ export class StreamableHTTPClientTransport implements Transport {
 
       const mediaType = (response.headers.get("content-type") ?? "").split(";")[0]?.trim().toLowerCase() ?? "";
       let answeredRequest = false;
+      let nullIdError: McpError | undefined;
       const deliver = (inbound: JsonRpcMessage): void => {
-        if (expectsResponse && isResponseFrame(inbound) && inbound.id === expectedId) {
-          answeredRequest = true;
+        if (expectsResponse && isResponseFrame(inbound)) {
+          if (inbound.id === expectedId) {
+            answeredRequest = true;
+          } else if (inbound.id === null && "error" in inbound) {
+            nullIdError = new McpError(inbound.error.code, inbound.error.message, inbound.error.data);
+          }
         }
         this.onmessage?.(inbound);
       };
@@ -653,6 +706,7 @@ export class StreamableHTTPClientTransport implements Transport {
       }
 
       if (expectsResponse && !answeredRequest) {
+        if (nullIdError) throw nullIdError;
         throw new McpError(ErrorCode.ConnectionClosed, "HTTP response ended without JSON-RPC response");
       }
     } catch (err) {
@@ -660,6 +714,7 @@ export class StreamableHTTPClientTransport implements Transport {
       if (!linked.signal.aborted) this.onerror?.(error);
       throw error;
     } finally {
+      stopBodyCancel();
       linked.cleanup();
     }
   }
@@ -668,19 +723,26 @@ export class StreamableHTTPClientTransport implements Transport {
     if (!this.sessionId) return;
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), 2_000);
+    const signals: AbortSignal[] = [controller.signal];
+    if (this.requestInit?.signal) signals.push(this.requestInit.signal);
+    const linked = anySignal(signals);
+    let stopBodyCancel = () => {};
     try {
       const response = await this.fetchFn(this.url, {
         ...this.requestInit,
         method: "DELETE",
         headers: this.buildHeaders(),
-        signal: controller.signal,
+        signal: linked.signal,
       });
+      stopBodyCancel = cancelBodyOnAbort(response.body ?? null, linked.signal);
       await response.body?.cancel().catch(() => {});
       if (!response.ok && response.status !== 405) {
         throw new McpError(ErrorCode.ConnectionClosed, `Failed to terminate MCP session: HTTP ${response.status}`);
       }
       this.sessionId = undefined;
     } finally {
+      stopBodyCancel();
+      linked.cleanup();
       clearTimeout(timer);
     }
   }
