@@ -2,27 +2,19 @@ import { homedir } from "node:os";
 import { posix, win32 } from "node:path";
 
 /**
- * Claude Desktop's own configLibrary location, ported from the shipped app bundle.
+ * Resolve Claude Desktop's third-party `configLibrary` directory across platforms.
  *
- * Desktop assembles the directory name at runtime, which is why searching the
- * bundle for the literal "Claude-3p" finds almost nothing (app.asar, v1.18286.0):
+ * Path precedence:
+ * 1. `EASYPROXY_CLAUDE_DESKTOP_CONFIG_DIR`: returned verbatim (used by tests and explicit overrides).
+ * 2. `CLAUDE_USER_DATA_DIR`: used verbatim as the userData root (no `-3p` suffix), then joined with `configLibrary`.
+ * 3. On `win32` when `LOCALAPPDATA` is non-empty: `<LOCALAPPDATA>\Claude-3p\configLibrary`.
+ * 4. Otherwise, resolve the standard Electron `userData` directory (`Claude` under `APPDATA` or
+ *    `AppData\Roaming` on Windows, `~/Library/Application Support` on macOS, or `XDG_CONFIG_HOME` /
+ *    `~/.config` on Linux), append `-3p` unless already suffixed, and join `configLibrary`.
  *
- *   const Bu = "-3p", zW = "Claude", ND = `${zW}${Bu}`;
- *   function GE(){
- *     if (process.env.CLAUDE_USER_DATA_DIR) return app.getPath("userData");
- *     if (process.platform === "win32" && process.env.LOCALAPPDATA) return join(process.env.LOCALAPPDATA, ND);
- *     const t = app.getPath("userData");
- *     return t.endsWith(Bu) ? t : `${t}${Bu}`;
- *   }
- *   function mD(){ return join(GE(), "configLibrary") }
- *
- * So `Claude-3p` is Desktop's correct default, not a mistake to "fix" — but the
- * first two branches were missing here, which is what GitHub #539 actually hit.
- *
- * Resolution is a pure function of (env, platform, home) so tests can exercise the
- * win32 branch on any host: stubbing `process.platform` does NOT propagate to
- * `os.platform()` under Bun, so a platform-sniffing implementation would be
- * untestable in this repo.
+ * Resolution is a pure function of `(env, platform, home)` so tests can exercise every
+ * platform branch on any host: stubbing `process.platform` does not propagate to
+ * `os.platform()` under Bun.
  */
 const SUFFIX = "-3p";
 const APP_DIR = `Claude${SUFFIX}`;
@@ -49,7 +41,7 @@ export function resolveElectronUserData(inputs: DesktopPathInputs): string {
   return xdg ? posix.join(xdg, "Claude") : posix.join(home, ".config", "Claude");
 }
 
-/** Desktop's userData root, mirroring `GE()` branch for branch. */
+/** Resolve the desktop app's userData root across override, Windows LocalAppData, and default Electron paths. */
 export function resolveUserDataDir(inputs: DesktopPathInputs): string {
   const explicit = inputs.env.CLAUDE_USER_DATA_DIR?.trim();
   // Desktop calls app.setPath("userData", CLAUDE_USER_DATA_DIR) at startup, so this

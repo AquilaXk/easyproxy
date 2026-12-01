@@ -419,17 +419,17 @@ pub async fn install_pending(app: &AppHandle) -> Result<PageUpdateStatus, Instal
 /// deb target existed already resolve.
 #[cfg(any(target_os = "linux", test))]
 pub fn linux_updater_target(
-    bundle: Option<tauri_utils::config::BundleType>,
+    bundle: Option<tauri::utils::config::BundleType>,
 ) -> Option<&'static str> {
     match bundle {
-        Some(tauri_utils::config::BundleType::Deb) => Some("linux-x86_64-deb"),
+        Some(tauri::utils::config::BundleType::Deb) => Some("linux-x86_64-deb"),
         _ => None,
     }
 }
 
 #[cfg(target_os = "linux")]
 fn configured_updater_target() -> Option<&'static str> {
-    linux_updater_target(tauri_utils::platform::bundle_type())
+    linux_updater_target(tauri::utils::platform::bundle_type())
 }
 
 #[cfg(not(target_os = "linux"))]
@@ -963,7 +963,7 @@ mod tests {
     use std::sync::atomic::{AtomicBool, Ordering};
     use std::sync::{mpsc, Arc};
     use std::time::Duration;
-    use tauri_utils::config::BundleType;
+    use tauri::utils::config::BundleType;
     use uuid::Uuid;
 
     #[test]

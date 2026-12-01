@@ -1,24 +1,21 @@
-# Schema fixture adapted from the installed @deepseek-ai/dsh-llm-pi-ai
-# 0.1.0-rc.6 README Config example. This is not an official default file.
+# Synthetic test fixture for DSH settings.yaml namespace parsing (secret-free).
 llm-pi-ai:
   providers:
     acme-gateway:
-      displayName: Acme Gateway
-      apiKeyEnv: ACME_GATEWAY_API_KEY
+      displayName: Local Synthetic Gateway
+      apiKeyEnv: EPX_SYNTHETIC_GATEWAY_TOKEN
       api: openai-completions
-      baseURL: https://gateway.acme.example/v1
-      compat:
-        thinkingFormat: deepseek
+      baseURL: http://127.0.0.1:10100/v1
       models:
-        - id: acme-large
-          name: Acme Large
-          contextWindow: 65536
-          maxTokens: 4096
-        - id: acme-think
-          name: Acme Think
-          contextWindow: 262144
-          maxTokens: 32768
+        - id: synthetic-base
+          name: Synthetic Base
+          contextWindow: 32768
+          maxTokens: 2048
+        - id: synthetic-reasoner
+          name: Synthetic Reasoner
+          contextWindow: 131072
+          maxTokens: 16384
           reasoningEfforts:
             off: null
-            high: high
+            medium: medium
             max: ultra

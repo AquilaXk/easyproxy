@@ -1,5 +1,9 @@
 import { describe, expect, test } from "bun:test";
-import { isAnthropicOutputSchema, satisfiesOpenAiStrictSchema } from "../../src/adapters/anthropic-output-schema";
+import {
+  isAnthropicOutputSchema,
+  normalizeAnthropicOutputSchema,
+  satisfiesOpenAiStrictSchema,
+} from "../../src/adapters/anthropic-output-schema";
 import { anthropicToResponsesBody } from "../../src/claude/inbound";
 import { formatFromOutputConfig } from "../../src/claude/inbound-model-options";
 import { parseRequest } from "../../src/responses/parser";
@@ -217,5 +221,62 @@ describe("translated Anthropic structured output strict eligibility (#5901 follo
     expect(formatFromOutputConfig({ format: { type: "json_schema", schema: { description: "no type" } } }))
       .toBeUndefined();
     expect(formatFromOutputConfig({ format: { type: "json_object" } })).toBeUndefined();
+  });
+
+  test("normalizes Anthropic structured output constraints without mutating input", () => {
+    const input: Schema = {
+      type: "object",
+      description: "Root payload",
+      additionalProperties: true,
+      properties: {
+        choice: { oneOf: [{ type: "string", format: "email" }, { type: "string", format: "regex", minLength: 2 }] },
+        tags: { type: "array", items: { type: "string" }, minItems: 1 },
+        many: { type: "array", description: "Needs two", items: { type: "string" }, minItems: 2 },
+        combined: { allOf: [{ type: "object" }] },
+      },
+      required: ["choice"],
+    };
+    const snapshot = structuredClone(input);
+    const out = normalizeAnthropicOutputSchema(input);
+
+    expect(input).toEqual(snapshot);
+    expect(out).toEqual({
+      type: "object",
+      description: "Root payload",
+      additionalProperties: false,
+      required: ["choice"],
+      properties: {
+        choice: {
+          anyOf: [
+            { type: "string", format: "email" },
+            { type: "string", description: '{format: "regex", minLength: 2}' },
+          ],
+        },
+        tags: { type: "array", items: { type: "string" }, minItems: 1 },
+        many: { type: "array", description: "Needs two\n\n{minItems: 2}", items: { type: "string" } },
+        combined: { allOf: [{ type: "object", properties: {}, additionalProperties: false }] },
+      },
+    });
+  });
+
+  test("rejects excessively nested and cyclic schemas fail-closed", () => {
+    let deep: Schema = { type: "string" };
+    for (let i = 0; i < 70; i += 1) {
+      deep = { type: "array", items: deep };
+    }
+    expect(() => normalizeAnthropicOutputSchema(deep)).toThrow("maximum nesting depth");
+    expect(isAnthropicOutputSchema(deep)).toBe(false);
+
+    const cyclic: Schema = { type: "object", properties: {} };
+    (cyclic.properties as Schema).self = cyclic;
+    expect(() => normalizeAnthropicOutputSchema(cyclic)).toThrow("maximum nesting depth");
+    expect(isAnthropicOutputSchema(cyclic)).toBe(false);
+
+    const withProto = JSON.parse('{"type":"object","properties":{"__proto__":{"type":"string"}}}') as Schema;
+    const normalizedProto = normalizeAnthropicOutputSchema(withProto);
+    const normalizedProps = normalizedProto.properties as Record<string, unknown>;
+    expect(Object.getPrototypeOf(normalizedProps)).toBe(Object.prototype);
+    expect(Object.hasOwn(normalizedProps, "__proto__")).toBe(true);
+    expect(normalizedProps["__proto__"]).toEqual({ type: "string" });
   });
 });

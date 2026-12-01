@@ -1,6 +1,14 @@
-// Based on Anthropic SDK's transformJSONSchema, preserving root $defs required by root $ref:
-// https://github.com/anthropics/anthropic-sdk-typescript/blob/main/src/lib/transform-json-schema.ts
-const SUPPORTED_STRING_FORMATS = new Set([
+/**
+ * Normalize a JSON Schema to the documented Anthropic Structured Outputs subset:
+ * - Objects are always closed (`additionalProperties: false`) with an explicit `properties` map.
+ * - Root `$defs` stay intact when paired with a root `$ref`.
+ * - At most one composition keyword is emitted (`anyOf`, `oneOf` mapped to `anyOf`, or `allOf`);
+ *   otherwise `type` is required.
+ * - Only Anthropic's documented string `format` values and array `minItems` of `0` or `1` remain
+ *   as native schema keywords; unsupported constraints are appended to `description` as model guidance.
+ * - Recursion depth is bounded fail-closed to protect against hostile or cyclic schemas.
+ */
+const ANTHROPIC_STRING_FORMATS = new Set([
   "date-time",
   "time",
   "date",
@@ -13,118 +21,143 @@ const SUPPORTED_STRING_FORMATS = new Set([
   "uuid",
 ]);
 
+const MAX_ANTHROPIC_SCHEMA_DEPTH = 64;
+
 function isRecord(value: unknown): value is Record<string, unknown> {
   return value !== null && typeof value === "object" && !Array.isArray(value);
 }
 
-function take(schema: Record<string, unknown>, key: string): unknown {
-  const value = schema[key];
-  delete schema[key];
-  return value;
+function cloneLeafValue(value: unknown): unknown {
+  return value !== null && typeof value === "object" ? structuredClone(value) : value;
 }
 
-function normalizeSubschema(value: unknown): unknown {
-  return isRecord(value) ? normalizeSchema(value) : value;
+function rewriteSubschema(value: unknown, depth: number): unknown {
+  return isRecord(value) ? rewriteAnthropicSchemaNode(value, depth) : cloneLeafValue(value);
 }
 
-function normalizeSchema(schema: Record<string, unknown>): Record<string, unknown> {
-  const normalized: Record<string, unknown> = {};
+function rewriteSchemaMap(
+  entries: Record<string, unknown>,
+  depth: number,
+): Record<string, unknown> {
+  const out: Record<string, unknown> = {};
+  for (const [key, entry] of Object.entries(entries)) {
+    const rewritten = rewriteSubschema(entry, depth);
+    if (key === "__proto__") {
+      Object.defineProperty(out, key, { value: rewritten, enumerable: true, writable: true, configurable: true });
+    } else {
+      out[key] = rewritten;
+    }
+  }
+  return out;
+}
 
-  const defs = take(schema, "$defs");
-  if (isRecord(defs)) {
-    normalized.$defs = Object.fromEntries(
-      Object.entries(defs).map(([name, definition]) => [name, normalizeSubschema(definition)]),
-    );
+function appendConstraintNotes(
+  existingDescription: unknown,
+  residuals: readonly [string, unknown][],
+): string {
+  const note = `{${residuals.map(([key, value]) => `${key}: ${JSON.stringify(value)}`).join(", ")}}`;
+  return typeof existingDescription === "string" ? `${existingDescription}\n\n${note}` : note;
+}
+
+function rewriteAnthropicSchemaNode(
+  source: Record<string, unknown>,
+  depth: number,
+): Record<string, unknown> {
+  if (depth > MAX_ANTHROPIC_SCHEMA_DEPTH) {
+    throw new Error(`JSON schema exceeds maximum nesting depth of ${MAX_ANTHROPIC_SCHEMA_DEPTH}`);
   }
 
-  const ref = take(schema, "$ref");
-  if (ref !== undefined) {
-    normalized.$ref = ref;
-    return normalized;
+  const out: Record<string, unknown> = {};
+  const consumed = new Set<string>();
+
+  if (Object.hasOwn(source, "$defs")) {
+    consumed.add("$defs");
+    if (isRecord(source.$defs)) {
+      out.$defs = rewriteSchemaMap(source.$defs, depth + 1);
+    }
   }
 
-  const type = take(schema, "type");
-  const anyOf = schema.anyOf;
-  const oneOf = schema.oneOf;
-  const allOf = schema.allOf;
+  if (source.$ref !== undefined) {
+    out.$ref = cloneLeafValue(source.$ref);
+    return out;
+  }
 
-  if (Array.isArray(anyOf)) {
-    take(schema, "anyOf");
-    normalized.anyOf = anyOf.map(normalizeSubschema);
-  } else if (Array.isArray(oneOf)) {
-    take(schema, "oneOf");
-    normalized.anyOf = oneOf.map(normalizeSubschema);
-  } else if (Array.isArray(allOf)) {
-    take(schema, "allOf");
-    normalized.allOf = allOf.map(normalizeSubschema);
+  const hasType = Object.hasOwn(source, "type");
+  const type = source.type;
+  if (hasType) consumed.add("type");
+
+  if (Array.isArray(source.anyOf)) {
+    consumed.add("anyOf");
+    out.anyOf = source.anyOf.map(entry => rewriteSubschema(entry, depth + 1));
+  } else if (Array.isArray(source.oneOf)) {
+    consumed.add("oneOf");
+    out.anyOf = source.oneOf.map(entry => rewriteSubschema(entry, depth + 1));
+  } else if (Array.isArray(source.allOf)) {
+    consumed.add("allOf");
+    out.allOf = source.allOf.map(entry => rewriteSubschema(entry, depth + 1));
   } else {
     if (type === undefined) {
       throw new Error("JSON schema must have a type defined if anyOf/oneOf/allOf are not used");
     }
-    normalized.type = type;
+    out.type = cloneLeafValue(type);
   }
 
-  const description = take(schema, "description");
-  if (description !== undefined) {
-    normalized.description = description;
+  if (Object.hasOwn(source, "description")) {
+    consumed.add("description");
+    if (source.description !== undefined) out.description = cloneLeafValue(source.description);
   }
 
-  const title = take(schema, "title");
-  if (title !== undefined) {
-    normalized.title = title;
+  if (Object.hasOwn(source, "title")) {
+    consumed.add("title");
+    if (source.title !== undefined) out.title = cloneLeafValue(source.title);
   }
 
   if (type === "object") {
-    const properties = take(schema, "properties");
-    normalized.properties = isRecord(properties)
-      ? Object.fromEntries(
-          Object.entries(properties).map(([name, property]) => [name, normalizeSubschema(property)]),
-        )
+    consumed.add("properties");
+    consumed.add("additionalProperties");
+    out.properties = isRecord(source.properties)
+      ? rewriteSchemaMap(source.properties, depth + 1)
       : {};
-    take(schema, "additionalProperties");
-    normalized.additionalProperties = false;
+    out.additionalProperties = false;
 
-    const required = take(schema, "required");
-    if (required !== undefined) {
-      normalized.required = required;
+    if (Object.hasOwn(source, "required")) {
+      consumed.add("required");
+      if (source.required !== undefined) out.required = cloneLeafValue(source.required);
     }
   } else if (type === "string") {
-    const format = take(schema, "format");
-    if (typeof format === "string" && SUPPORTED_STRING_FORMATS.has(format)) {
-      normalized.format = format;
-    } else if (format !== undefined) {
-      schema.format = format;
+    if (typeof source.format === "string" && ANTHROPIC_STRING_FORMATS.has(source.format)) {
+      consumed.add("format");
+      out.format = source.format;
     }
   } else if (type === "array") {
-    const items = take(schema, "items");
-    if (items !== undefined) {
-      normalized.items = normalizeSubschema(items);
+    if (Object.hasOwn(source, "items")) {
+      consumed.add("items");
+      if (source.items !== undefined) out.items = rewriteSubschema(source.items, depth + 1);
     }
 
-    const minItems = take(schema, "minItems");
-    if (minItems === 0 || minItems === 1) {
-      normalized.minItems = minItems;
-    } else if (minItems !== undefined) {
-      schema.minItems = minItems;
+    if (source.minItems === 0 || source.minItems === 1) {
+      consumed.add("minItems");
+      out.minItems = source.minItems;
     }
   }
 
-  const unsupported = Object.entries(schema);
-  if (unsupported.length > 0) {
-    const existingDescription =
-      typeof normalized.description === "string" ? `${normalized.description}\n\n` : "";
-    normalized.description = `${existingDescription}{${unsupported
-      .map(([key, value]) => `${key}: ${JSON.stringify(value)}`)
-      .join(", ")}}`;
+  const residuals: [string, unknown][] = [];
+  for (const [key, value] of Object.entries(source)) {
+    if (!consumed.has(key) && value !== undefined) {
+      residuals.push([key, value]);
+    }
+  }
+  if (residuals.length > 0) {
+    out.description = appendConstraintNotes(out.description, residuals);
   }
 
-  return normalized;
+  return out;
 }
 
 export function normalizeAnthropicOutputSchema(
   schema: Record<string, unknown>,
 ): Record<string, unknown> {
-  return normalizeSchema(structuredClone(schema));
+  return rewriteAnthropicSchemaNode(schema, 0);
 }
 
 export function isAnthropicOutputSchema(schema: Record<string, unknown>): boolean {

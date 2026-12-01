@@ -349,8 +349,7 @@ model for every role and writes nothing. It belongs to omo (Codex / LazyCodex): 
 the same refusal as the PUT. Applying a proposal is the ordinary
 `PUT /api/codex-agent-roles/{role}`, now with an optional `effort`. The work splits in two on purpose:
 
-- **Sizing is one model call.** `src/codex/role-sizing.ts` holds the rubric (ported from the MIT-licensed
-  modelchk skill, cited in the file) as the system prompt, the neutral vocabulary
+- **Sizing is one model call.** `src/codex/role-sizing.ts` holds the neutral sizing rubric as the system prompt, the neutral vocabulary
   (`fast|standard|frontier`, `glance|measured|thorough|exhaustive`), and the validator. Each role sends its
   name and the first 1500 characters of `description` plus `developer_instructions`; a role with neither
   is not sent. The call goes through the proxy's own `/v1/chat/completions` via

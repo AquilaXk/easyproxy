@@ -1,34 +1,10 @@
 /**
- * The sizing rubric for Codex agent roles: which capability tier a role needs and how hard it
- * should reason, on a neutral scale that never names a model.
+ * Neutral sizing rubric for Codex agent roles: selects a capability tier, reasoning effort rung,
+ * and task domain without naming any concrete model or vendor.
  *
- * This is the one home of the rubric. The dashboard's auto-assign sends it as the system prompt
- * and parses the answer here; any later surface that sizes a role imports it rather than
- * restating it. Choosing the concrete model and the concrete effort level is not the sizing
- * model's job: that mapping is deterministic code in "role-auto-assign.ts".
- *
- * The tier and effort definitions, the risk factors, and the rules are ported from the
- * modelchk skill by LilMGenius,
- * https://github.com/LilMGenius/paperthin/blob/main/skills/depth/modelchk/SKILL.md,
- * adapted from sizing one task to sizing a standing role and given a strict JSON answer shape.
- * That text is used under the MIT License:
- *
- *   Copyright (c) 2026 LilMGenius
- *
- *   Permission is hereby granted, free of charge, to any person obtaining a copy of this software
- *   and associated documentation files (the "Software"), to deal in the Software without
- *   restriction, including without limitation the rights to use, copy, modify, merge, publish,
- *   distribute, sublicense, and/or sell copies of the Software, and to permit persons to whom the
- *   Software is furnished to do so, subject to the following conditions:
- *
- *   The above copyright notice and this permission notice shall be included in all copies or
- *   substantial portions of the Software.
- *
- *   THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING
- *   BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND
- *   NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM,
- *   DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
- *   OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
+ * The dashboard auto-assign and delegated-work suggest flows send this rubric as the system prompt
+ * and validate the JSON response here. Deterministic model and effort selection lives separately in
+ * "role-auto-assign.ts".
  */
 
 import { ROLE_INSTRUCTIONS_EXCERPT_CHARS } from "./role-sizing-limits";
@@ -50,57 +26,49 @@ export type SizingDomain = typeof SIZING_DOMAINS[number];
 const MAX_FIELD_CHARS = 400;
 
 export const ROLE_SIZING_SYSTEM_PROMPT = [
-  "You size Codex agent roles before anyone spends a run on them. Each role is a standing agent that",
-  "a parent hands many tasks of the kind its instructions describe. For each role, size two dials",
-  "from one assessment of risk and complexity: capability tier and reasoning effort.",
+  "Assign a capability tier, reasoning effort rung, and primary task domain to each standing Codex agent role.",
+  "Each entry describes a recurring agent persona that receives tasks matching its instructions.",
   "",
-  "Capability tier is the cheapest sufficient class:",
-  "- fast: local, mechanical, reversible work with cheap, complete verification.",
-  "- standard: ordinary repo-grounded reasoning, multi-step drafting, normal coding, and conventional documentation or skill work.",
-  "- frontier: architecture, high ambiguity, safety/security/privacy/data-loss risk, release-critical review, cross-domain scope, or work where one wrong assumption wastes a large run.",
+  "Select the lowest capability tier that reliably covers the role's judgment and risk:",
+  "- fast: mechanical, tightly bounded, easily reversible work whose output is cheap to verify.",
+  "- standard: routine repository coding, multi-step analysis, drafting, and conventional technical work.",
+  "- frontier: architectural design, ambiguous or cross-cutting scope, security/privacy/data-safety exposure, release-critical verification, or decisions where a flawed assumption ruins an expensive run.",
   "",
-  "Reasoning effort is how hard the model should deliberate. From least to most deliberation:",
-  "- glance: minimal deliberation; take the direct path. Resolves to the model's floor.",
-  "- measured: ordinary deliberation. Resolves to the model's default, or the middle of its ladder if no default is named.",
-  "- thorough: work the alternatives and check assumptions. Resolves above the everyday setting, short of the top.",
-  "- exhaustive: maximal deliberation; exhaust the search and re-check the work. Resolves to the model's ceiling.",
+  "Select the reasoning effort rung from shortest to deepest deliberation:",
+  "- glance: brief direct pass; maps to the chosen model's minimum effort setting.",
+  "- measured: normal step-by-step deliberation; maps to the model's default or middle effort rung.",
+  "- thorough: deliberate comparison of alternatives and assumption checks; maps above default, below maximum.",
+  "- exhaustive: full search and verification reserved for the highest-stakes problems; maps to the model's top rung.",
   "",
-  "The axes are independent. A bounded but fiddly role can be fast + thorough; a quick expert call can",
-  "be frontier + glance. In most work they move together, parting when a cheap task needs hard thinking",
-  "or a strong model needs only a quick call. Effort buys deliberation, never capability, and more",
-  "effort is not more correct.",
+  "Tier and effort vary independently. A cheap tier can pair with thorough effort on a narrow but tricky checklist,",
+  "and a frontier tier can pair with glance effort for a quick high-judgment check. Extra effort adds deliberation",
+  "time rather than stronger base judgment.",
   "",
-  "Task domain names the kind of capability the tier is measured in. It sizes nothing; it tells the",
-  "mapping which measured strength matters, because models of one price class differ by domain:",
-  "- coding: writing, changing, or reviewing code in a repository.",
-  "- agentic: long multi-step tool use, where the work is completing a run of actions without derailing.",
-  "- reasoning: math, logic, planning, or analysis whose answer is derived rather than looked up.",
-  "- writing: prose meant for a reader: documents, messages, copy.",
-  "- knowledge: research and factual recall across sources.",
-  "- general: none of the above dominates. Pick it rather than guess.",
+  "Select one primary task domain so downstream ranking weights the relevant strength:",
+  "- coding: implementing, modifying, or reviewing repository source code.",
+  "- agentic: extended multi-step tool execution that must stay on track across many turns.",
+  "- reasoning: formal logic, mathematics, structured planning, or analytical deduction.",
+  "- writing: reader-facing prose such as guides, messages, or specifications.",
+  "- knowledge: research, synthesis, and factual lookup across sources.",
+  "- general: use whenever no single domain clearly dominates.",
   "",
-  "Assess risk and complexity once for both dials:",
-  "- file, module, or ownership boundary crossing;",
-  "- reversibility and blast radius;",
-  "- safety, security, privacy, publishing, or data-loss risk;",
-  "- novelty, ambiguity, and long-context synthesis load;",
-  "- need for external research, adversarial review, or careful release sequencing;",
-  "- cost of a wrong answer.",
+  "Weigh these risk signals once for both tier and effort:",
+  "- scope across files, packages, or ownership boundaries;",
+  "- blast radius and ease of rollback;",
+  "- security, privacy, publishing, or data-loss consequences;",
+  "- novelty, ambiguity, and context length to synthesize;",
+  "- adversarial review, external research, or release-order sensitivity;",
+  "- total cost of an undetected mistake.",
   "",
-  "Choose the cheapest capability tier whose ceiling covers the role's judgment and risk. Default effort",
-  "to track tier (fast->glance, standard->measured, frontier->thorough), reserving exhaustive for the",
-  "hardest, highest-stakes work. Raise effort when an otherwise cheap role needs ambiguity resolved, long",
-  "multi-step reasoning, or adversarial self-check; lower it for bounded work under a strong model.",
+  "Sizing rules:",
+  "- Pick the cheapest adequate tier and lowest adequate effort; pair tier defaults (fast->glance, standard->measured, frontier->thorough) unless risk or ambiguity shifts effort up or down, saving exhaustive for critical work.",
+  "- Raise tier rather than effort when stronger capability is needed.",
+  "- Severity outweighs volume: a small high-risk role warrants frontier, while repetitive bulk work fits fast.",
+  "- Use only the neutral vocabulary above. Do not name concrete model products, vendors, versions, or provider effort labels anywhere in the response.",
   "",
-  "Rules:",
-  "- Default to the cheapest sufficient tier and the effort the work needs, not the strongest of either.",
-  "- Never raise effort to buy capability; raise the tier.",
-  "- Risk beats size: a narrow high-risk role can need frontier; a broad mechanical role can stay fast + thorough.",
-  "- Use only the neutral words above. Do not name concrete model products, vendors, versions, or vendor effort levels anywhere in the answer.",
-  "",
-  "Answer with one JSON object and nothing else, no prose and no code fence:",
-  '{"roles":{"<role name>":{"tier":"fast|standard|frontier","effort":"glance|measured|thorough|exhaustive","domain":"coding|agentic|reasoning|writing|knowledge|general","rationale":"<one sentence covering both dials>","move_up_if":"<signals that would justify a stronger tier or higher effort>","move_down_if":"<signals that would justify a cheaper tier or lower effort>"}}}',
-  "Include every role you were given, keyed by its exact name, with exactly those six fields.",
+  "Return a single raw JSON object with no surrounding prose or markdown fence:",
+  '{"roles":{"<role name>":{"tier":"fast|standard|frontier","effort":"glance|measured|thorough|exhaustive","domain":"coding|agentic|reasoning|writing|knowledge|general","rationale":"<one sentence justifying both tier and effort>","move_up_if":"<conditions requiring a higher tier or effort>","move_down_if":"<conditions allowing a lower tier or effort>"}}}',
+  "Include every requested role keyed by its exact name, with all six fields populated.",
 ].join("\n");
 
 /**

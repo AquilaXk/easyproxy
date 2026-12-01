@@ -71,4 +71,36 @@ describe("normalizeArgKeys", () => {
       workdir: "C:/repo",
     });
   });
+
+  test("normalizes case and separator variants directly from the tool schema", () => {
+    const snakeSchema = {
+      type: "object",
+      properties: { file_path: { type: "string" }, old_string: { type: "string" } },
+    };
+    expect(normalizeArgKeys({ filePath: "a.ts", "Old-String": "x" }, snakeSchema)).toEqual({
+      file_path: "a.ts",
+      old_string: "x",
+    });
+  });
+
+  test("keeps the first alias value when multiple aliases map to the same canonical key", () => {
+    expect(normalizeArgKeys({ cmd: "first", script: "second" }, schema)).toEqual({
+      command: "first",
+    });
+  });
+
+  test("fails closed when a synonym group matches multiple declared canonical keys", () => {
+    const dualPathSchema = {
+      type: "object",
+      properties: { path: { type: "string" }, file_path: { type: "string" } },
+    };
+    const args = { filename: "a.txt" };
+    expect(normalizeArgKeys(args, dualPathSchema)).toBe(args);
+  });
+
+  test("ignores non-object properties and handles prototype key names safely", () => {
+    const args = { toString: "literal", filepath: "a.txt" };
+    expect(normalizeArgKeys(args, { type: "object", properties: [] })).toBe(args);
+    expect(normalizeArgKeys(args, schema)).toEqual({ toString: "literal", path: "a.txt" });
+  });
 });

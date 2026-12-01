@@ -1,104 +1,171 @@
 /**
- * Schema-aware argument key normalization for Cursor tool calls.
+ * Schema-driven argument key normalization for Cursor tool calls.
  *
- * Cursor-trained models sometimes emit argument keys that differ from the tool's declared schema
- * (e.g. `filepath` instead of `path`, `cmd` instead of `command`). This module maps common aliases
- * to the canonical key name ONLY when the tool schema declares that canonical key. Keys already
- * matching the schema are never touched.
- *
- * Derived from opencode-cursor reference (src/provider/tool-schema-compat.ts).
+ * Models invoked through Cursor sometimes emit parameter names that differ in casing,
+ * separator style, or common synonym from a tool's declared JSON Schema (for example
+ * `FilePath` or `filepath` for `path`, `oldstring` for `old_string`, or `cmd` for
+ * `command`). Keys are rewritten only to properties explicitly declared on the schema;
+ * declared keys already supplied in the payload always win over aliases.
  */
 
-const KEY_ALIASES = new Map<string, string>([
-  ["filepath", "path"],
-  ["filename", "path"],
-  ["file", "path"],
-  ["targetpath", "path"],
-  ["directorypath", "path"],
-  ["dir", "path"],
-  ["folder", "path"],
-  ["directory", "path"],
-  ["targetdirectory", "path"],
-  ["targetfile", "path"],
-  ["globpattern", "pattern"],
-  ["filepattern", "pattern"],
-  ["searchpattern", "pattern"],
-  ["includepattern", "include"],
-  ["workingdirectory", "cwd"],
-  ["workdir", "cwd"],
-  ["currentdirectory", "cwd"],
-  ["cmd", "command"],
-  ["script", "command"],
-  ["shellcommand", "command"],
-  ["terminalcommand", "command"],
-  ["contents", "content"],
-  ["text", "content"],
-  ["body", "content"],
-  ["data", "content"],
-  ["payload", "content"],
-  ["streamcontent", "content"],
-  ["oldstring", "old_string"],
-  ["newstring", "new_string"],
-  ["oldtext", "old_string"],
-  ["newtext", "new_string"],
-  ["oldcontent", "old_string"],
-  ["newcontent", "new_string"],
-  ["recursive", "force"],
-]);
+interface SynonymGroup {
+  readonly canonical: readonly string[];
+  readonly aliases: readonly string[];
+}
 
-/**
- * Extract the set of declared property names from a JSON Schema parameters object.
- * Handles the common `{ type: "object", properties: { ... } }` shape.
- */
-function schemaPropertyNames(schema: unknown): Set<string> | undefined {
-  if (!schema || typeof schema !== "object") return undefined;
-  const obj = schema as Record<string, unknown>;
-  const props = obj.properties;
-  if (!props || typeof props !== "object") return undefined;
-  return new Set(Object.keys(props as Record<string, unknown>));
+const SYNONYM_GROUPS: readonly SynonymGroup[] = [
+  {
+    canonical: ["path", "file_path"],
+    aliases: [
+      "filepath",
+      "filename",
+      "file",
+      "targetpath",
+      "targetfile",
+      "dir",
+      "directory",
+      "directorypath",
+      "targetdirectory",
+      "folder",
+    ],
+  },
+  {
+    canonical: ["command"],
+    aliases: ["cmd", "script", "shellcommand", "terminalcommand"],
+  },
+  {
+    canonical: ["cwd", "workdir"],
+    aliases: ["workdir", "workingdirectory", "currentdirectory"],
+  },
+  {
+    canonical: ["pattern"],
+    aliases: ["globpattern", "filepattern", "searchpattern"],
+  },
+  {
+    canonical: ["include"],
+    aliases: ["includepattern"],
+  },
+  {
+    canonical: ["content"],
+    aliases: ["contents", "text", "body", "data", "payload", "streamcontent"],
+  },
+  {
+    canonical: ["old_string"],
+    aliases: ["oldtext", "oldcontent"],
+  },
+  {
+    canonical: ["new_string"],
+    aliases: ["newtext", "newcontent"],
+  },
+  {
+    canonical: ["force"],
+    aliases: ["recursive"],
+  },
+];
+
+const SYNONYM_BY_FOLDED_ALIAS = new Map<string, SynonymGroup>();
+for (const group of SYNONYM_GROUPS) {
+  for (const alias of group.aliases) {
+    SYNONYM_BY_FOLDED_ALIAS.set(alias, group);
+  }
+}
+
+function foldIdentifier(key: string): string {
+  return key.toLowerCase().replace(/[_-]+/g, "");
+}
+
+function declaredProperties(schema: unknown): Record<string, unknown> | undefined {
+  if (!schema || typeof schema !== "object" || Array.isArray(schema)) return undefined;
+  const props = (schema as Record<string, unknown>).properties;
+  if (!props || typeof props !== "object" || Array.isArray(props)) return undefined;
+  return props as Record<string, unknown>;
+}
+
+function indexFoldedProperties(declaredKeys: readonly string[]): Map<string, string | null> {
+  const index = new Map<string, string | null>();
+  for (const key of declaredKeys) {
+    const folded = foldIdentifier(key);
+    if (!folded) continue;
+    index.set(folded, index.has(folded) ? null : key);
+  }
+  return index;
+}
+
+function resolveDeclaredTarget(
+  rawKey: string,
+  props: Record<string, unknown>,
+  foldedIndex: ReadonlyMap<string, string | null>,
+): string | undefined {
+  const folded = foldIdentifier(rawKey);
+  if (!folded) return undefined;
+
+  // Step 1: unambiguous case/separator match against the tool's own declared schema keys.
+  const foldedMatch = foldedIndex.get(folded);
+  if (typeof foldedMatch === "string") return foldedMatch;
+
+  // Step 2: unique declared canonical target from the semantic synonym group.
+  const group = SYNONYM_BY_FOLDED_ALIAS.get(folded);
+  if (!group) return undefined;
+  let target: string | undefined;
+  for (const candidate of group.canonical) {
+    if (!Object.hasOwn(props, candidate)) continue;
+    if (target !== undefined) return undefined;
+    target = candidate;
+  }
+  return target;
+}
+
+function setOwnProperty(target: Record<string, unknown>, key: string, value: unknown): void {
+  if (key === "__proto__") {
+    Object.defineProperty(target, key, { value, enumerable: true, writable: true, configurable: true });
+    return;
+  }
+  target[key] = value;
 }
 
 /**
- * Normalize argument keys against the tool's declared schema. Keys not in the schema that have a
- * known alias pointing to a schema-declared key are renamed. Explicitly supplied canonical keys
- * always win over aliases, regardless of object property insertion order — conflicting aliases
- * are discarded rather than left beside the canonical key.
+ * Normalize argument keys against a tool's declared JSON Schema `properties`.
  *
- * Returns the original object reference if no changes were needed (cheap identity check for callers).
+ * Returns the original `args` reference untouched when no keys need rewriting or deduplicating.
  */
-export function normalizeArgKeys(args: Record<string, unknown>, toolSchema: unknown): Record<string, unknown> {
-  const declared = schemaPropertyNames(toolSchema);
-  if (!declared || declared.size === 0) return args;
+export function normalizeArgKeys(
+  args: Record<string, unknown>,
+  toolSchema: unknown,
+): Record<string, unknown> {
+  const props = declaredProperties(toolSchema);
+  if (!props) return args;
 
-  const suppliedCanonical = new Set<string>();
-  for (const key of Object.keys(args)) {
-    if (declared.has(key)) suppliedCanonical.add(key);
-  }
+  const declaredKeys = Object.keys(props);
+  if (declaredKeys.length === 0) return args;
 
+  const argEntries = Object.entries(args);
+  if (argEntries.every(([key]) => Object.hasOwn(props, key))) return args;
+
+  const foldedIndex = indexFoldedProperties(declaredKeys);
   let changed = false;
-  const result: Record<string, unknown> = {};
-  for (const [key, value] of Object.entries(args)) {
-    if (declared.has(key)) {
-      result[key] = value;
+  const normalized: Record<string, unknown> = {};
+
+  for (const [key, value] of argEntries) {
+    if (Object.hasOwn(props, key)) {
+      setOwnProperty(normalized, key, value);
       continue;
     }
-    const canonical = KEY_ALIASES.get(key.toLowerCase());
-    if (canonical && declared.has(canonical)) {
-      // Canonical was explicitly supplied (any order) — drop the alias entirely.
-      if (suppliedCanonical.has(canonical)) {
+
+    const target = resolveDeclaredTarget(key, props, foldedIndex);
+    if (target !== undefined) {
+      // Drop aliases whenever the canonical key is explicitly present in any order,
+      // or when an earlier alias already populated that canonical slot.
+      if (Object.hasOwn(args, target) || Object.hasOwn(normalized, target)) {
         changed = true;
         continue;
       }
-      // First alias fills the canonical slot; later aliases for the same key are discarded.
-      if (!(canonical in result)) {
-        result[canonical] = value;
-        changed = true;
-      } else {
-        changed = true;
-      }
+      setOwnProperty(normalized, target, value);
+      changed = true;
       continue;
     }
-    result[key] = value;
+
+    setOwnProperty(normalized, key, value);
   }
-  return changed ? result : args;
+
+  return changed ? normalized : args;
 }

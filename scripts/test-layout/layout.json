@@ -299,7 +299,7 @@
     "cursor-kv-store.test.ts": "providers/cursor", "cursor-live-smoke-gate.test.ts": "providers/cursor", "cursor-live-transport.test.ts": "providers/cursor", "cursor-local-models-schema.test.ts": "providers/cursor",
     "cursor-mcp-manager.test.ts": "providers/cursor", "cursor-mcp-stdio.test.ts": "providers/cursor", "cursor-message-mapper.test.ts": "providers/cursor", "cursor-native-exec-common.test.ts": "providers/cursor",
     "cursor-native-exec-policy.test.ts": "providers/cursor", "cursor-native-exec-shell.test.ts": "providers/cursor", "cursor-foreground-shell.test.ts": "providers/cursor", "cursor-native-exec.test.ts": "providers/cursor",
-    "cursor-oauth-shell.test.ts": "providers/cursor", "cursor-oauth.test.ts": "providers/cursor", "cursor-pool.test.ts": "providers/cursor", "cursor-protobuf-events.test.ts": "providers/cursor",
+    "cursor-oauth-shell.test.ts": "providers/cursor", "cursor-oauth.test.ts": "providers/cursor", "cursor-protobuf-events.test.ts": "providers/cursor",
     "cursor-repetition-breaker.test.ts": "providers/cursor", "cursor-request-builder.test.ts": "providers/cursor", "cursor-request-compat.test.ts": "providers/cursor", "cursor-roster-account-scope.test.ts": "providers/cursor",
     "cursor-silent-redirect.test.ts": "providers/cursor", "cursor-static-catalog.test.ts": "providers/cursor", "cursor-stream-health.test.ts": "providers/cursor", "cursor-structured-edit.test.ts": "providers/cursor",
     "cursor-tool-arg-decoding.test.ts": "providers/cursor", "cursor-tool-choice.test.ts": "providers/cursor", "cursor-tool-continuation.test.ts": "providers/cursor", "cursor-tool-definitions.test.ts": "providers/cursor",

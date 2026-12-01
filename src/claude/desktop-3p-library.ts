@@ -13,8 +13,8 @@ export interface Desktop3pConfigLibraryOptions {
  * Resolve the config library from the same user-data root Claude Desktop uses. Keeping this in one
  * helper prevents the writer and dashboard status probe from agreeing on a path Desktop never reads.
  *
- * The resolution itself lives in `./desktop-3p-paths`, which ports Claude Desktop's own `GE()`
- * branch for branch — including the `-3p` suffix the app appends to its userData root. Dropping
+ * The resolution itself lives in `./desktop-3p-paths`, matching Claude Desktop's platform
+ * path rules — including the `-3p` suffix the app appends to its userData root. Dropping
  * that suffix points us at a directory Desktop never reads (GitHub #539).
  */
 export function resolveDesktop3pConfigLibraryPath(
