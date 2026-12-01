@@ -1,214 +1,218 @@
-/*
- * Derived from rsvedant/opencode-windsurf-auth (src/cloud-direct/), MIT licensed,
- * Copyright (c) 2026 Vedant. The full notice is in ./index.ts.
- */
-/**
- * Manual protobuf + Connect-RPC streaming envelope helpers.
- *
- * Connect-RPC streaming wire format (HTTPS POST body):
- *   ┌─────────────┬────────────────┬──────────────┐
- *   │ flags 1byte │ length 4B BE   │   payload    │
- *   └─────────────┴────────────────┴──────────────┘
- *   flags bit 0x01 = payload is gzip-compressed
- *   flags bit 0x02 = end-of-stream (trailer frame — JSON {error} or empty {})
- *
- * All `Get*` methods on `exa.api_server_pb.ApiServerService` that the
- * language_server calls upstream use this format, content-type
- * `application/connect+proto`, with `Connect-Protocol-Version: 1`.
- *
- * Kept tiny and dependency-free — same philosophy as src/plugin/protobuf.ts.
- */
+import { gunzipSync, gzipSync } from "node:zlib";
 
-import * as zlib from 'zlib';
-
-// ----------------------------------------------------------------------------
-// Proto wire encode
-// ----------------------------------------------------------------------------
-
-export function encodeVarint(value: number | bigint): Buffer {
-  const v0 = BigInt(value);
-  // Reject negatives at the boundary. Proto3 spec encodes signed types as
-  // 10-byte sign-extended varints; we don't support that here and the
-  // current call sites never need it (tags, lengths, request ids — all
-  // strictly positive). The old loop body would have terminated with
-  // `Number(-1n)` = -1, producing a malformed single 0xFF byte that the
-  // server would misparse silently. Throw instead so future regressions
-  // surface immediately.
-  if (v0 < 0n) {
-    throw new RangeError(`encodeVarint: negative input not supported (got ${value})`);
-  }
-  const bytes: number[] = [];
-  let v = v0;
-  while (v > 127n) {
-    bytes.push(Number(v & 0x7fn) | 0x80);
-    v >>= 7n;
-  }
-  bytes.push(Number(v));
-  return Buffer.from(bytes);
-}
-
-export function encodeTag(fieldNum: number, wire: number): Buffer {
-  return encodeVarint((fieldNum << 3) | wire);
-}
-
-export function encodeString(fieldNum: number, s: string): Buffer {
-  const buf = Buffer.from(s, 'utf8');
-  return Buffer.concat([encodeTag(fieldNum, 2), encodeVarint(buf.length), buf]);
-}
-
-export function encodeMessage(fieldNum: number, body: Buffer): Buffer {
-  return Buffer.concat([encodeTag(fieldNum, 2), encodeVarint(body.length), body]);
-}
-
-export function encodeVarintField(fieldNum: number, v: number | bigint): Buffer {
-  return Buffer.concat([encodeTag(fieldNum, 0), encodeVarint(v)]);
-}
-
-export function encodeFixed64Field(fieldNum: number, v: number): Buffer {
-  const b = Buffer.alloc(8);
-  b.writeDoubleLE(v, 0);
-  return Buffer.concat([encodeTag(fieldNum, 1), b]);
-}
-
-export function encodeTimestampBody(): Buffer {
-  const now = Date.now();
-  const seconds = Math.floor(now / 1000);
-  const nanos = (now % 1000) * 1_000_000;
-  return Buffer.concat([
-    encodeVarintField(1, seconds),
-    nanos > 0 ? encodeVarintField(2, nanos) : Buffer.alloc(0),
-  ]);
-}
-
-// ----------------------------------------------------------------------------
-// Proto wire decode
-// ----------------------------------------------------------------------------
-
+export const MAX_CONNECT_FRAME_BYTES = 16 * 1024 * 1024;
 const MAX_VARINT_BYTES = 10;
-const MAX_CONNECT_FRAME_DECOMPRESSED_BYTES = 16 * 1024 * 1024;
-
-export function decodeVarint(buf: Buffer, offset: number): [bigint, number] {
-  let res = 0n;
-  let shift = 0n;
-  let i = offset;
-  while (i < buf.length) {
-    if (i - offset >= MAX_VARINT_BYTES) {
-      throw new Error('varint exceeds 64-bit bound');
-    }
-    const b = buf[i++];
-    if (i - offset === MAX_VARINT_BYTES && b > 1) {
-      throw new Error('varint exceeds 64-bit bound');
-    }
-    res |= BigInt(b & 0x7f) << shift;
-    if (!(b & 0x80)) return [res, i];
-    shift += 7n;
-  }
-  throw new Error('truncated varint');
-}
 
 export interface ProtoField {
   num: number;
   wire: number;
-  /** varint → bigint, fixed → 8/4 byte Buffer, length-delim → payload Buffer. */
   value: bigint | Buffer;
-}
-
-export function* iterFields(buf: Buffer): Generator<ProtoField> {
-  let i = 0;
-  while (i < buf.length) {
-    const [tagBig, ai] = decodeVarint(buf, i);
-    i = ai;
-    const tag = Number(tagBig);
-    const num = tag >> 3;
-    const wire = tag & 0x7;
-    if (wire === 0) {
-      const [v, bi] = decodeVarint(buf, i);
-      i = bi;
-      yield { num, wire, value: v };
-    } else if (wire === 1) {
-      // Bounds-check: a truncated frame mustn't yield a short fixed64 slice
-      // that downstream readers treat as a full 8-byte value. Stop iterating
-      // cleanly instead.
-      if (i + 8 > buf.length) return;
-      yield { num, wire, value: buf.slice(i, i + 8) };
-      i += 8;
-    } else if (wire === 2) {
-      const [n, ci] = decodeVarint(buf, i);
-      i = ci;
-      const len = Number(n);
-      // Bounds-check: when the declared length runs past the buffer, the
-      // frame is corrupt or truncated. Returning short-buffered slices to
-      // downstream parsers used to misparse silently (M12).
-      if (len < 0 || i + len > buf.length) return;
-      yield { num, wire, value: buf.slice(i, i + len) };
-      i += len;
-    } else if (wire === 5) {
-      if (i + 4 > buf.length) return;
-      yield { num, wire, value: buf.slice(i, i + 4) };
-      i += 4;
-    } else if (wire === 3 || wire === 4) {
-      // Wire types 3 (start group) and 4 (end group) are deprecated in
-      // proto3 but show up in some Codeium server-generated messages. They
-      // carry no length info; the safe behavior is to stop iterating
-      // gracefully rather than tear down the whole frame parse.
-      return;
-    } else {
-      // Unknown wire type — bail rather than misalign.
-      return;
-    }
-  }
-}
-
-// ----------------------------------------------------------------------------
-// Connect-streaming envelope
-// ----------------------------------------------------------------------------
-
-/**
- * Wrap `body` (a serialized proto message) in a Connect-streaming envelope.
- * If `compress` is true, gzip the payload and set the 0x01 flag.
- */
-export function frameConnectStream(body: Buffer, compress = true): Buffer {
-  let payload = body;
-  let flags = 0;
-  if (compress) {
-    payload = zlib.gzipSync(body);
-    flags |= 0x01;
-  }
-  const header = Buffer.alloc(5);
-  header[0] = flags;
-  header.writeUInt32BE(payload.length, 1);
-  return Buffer.concat([header, payload]);
 }
 
 export interface ConnectFrame {
   flags: number;
-  /** Decompressed payload (gzip handled here if flags & 0x01). */
   payload: Buffer;
-  /** Frame is the trailer (end-of-stream). */
   eos: boolean;
 }
 
-/**
- * Parse all Connect-streaming frames out of a response body.
- *
- * Returns array of decoded frames. Each frame's payload is already gzip-decoded
- * if the compression flag was set.
- */
-export function parseConnectFrames(buf: Buffer): ConnectFrame[] {
-  const out: ConnectFrame[] = [];
-  let i = 0;
-  while (i + 5 <= buf.length) {
-    const flags = buf[i];
-    const len = buf.readUInt32BE(i + 1);
-    if (i + 5 + len > buf.length) break;
-    let payload = buf.slice(i + 5, i + 5 + len);
-    if (flags & 0x01) {
-      // Compressed frame. Bound decompressed output to block gzip bombs and surface
-      // corrupt frames as thrown errors instead of misparsing raw bytes downstream.
-      payload = zlib.gunzipSync(payload, { maxOutputLength: MAX_CONNECT_FRAME_DECOMPRESSED_BYTES });
-    }
-    out.push({ flags, payload, eos: (flags & 0x02) !== 0 });
-    i += 5 + len;
+function varintByteLength(n: bigint): number {
+  let len = 1;
+  let rem = n >> 7n;
+  while (rem > 0n) {
+    len++;
+    rem >>= 7n;
   }
+  return len;
+}
+
+function writeVarintAt(buf: Buffer, offset: number, value: bigint): number {
+  let rem = value;
+  let pos = offset;
+  while (rem >= 0x80n) {
+    buf[pos++] = Number(rem & 0x7fn) | 0x80;
+    rem >>= 7n;
+  }
+  buf[pos++] = Number(rem);
+  return pos;
+}
+
+export function encodeVarint(value: number | bigint): Buffer {
+  const v = typeof value === "bigint" ? value : BigInt(value);
+  if (v < 0n) throw new RangeError(`varint must be non-negative (got ${v})`);
+  const out = Buffer.allocUnsafe(varintByteLength(v));
+  writeVarintAt(out, 0, v);
   return out;
+}
+
+export function encodeTag(fieldNum: number, wire: number): Buffer {
+  const tag = (BigInt(fieldNum) << 3n) | BigInt(wire & 0x7);
+  return encodeVarint(tag);
+}
+
+export function encodeVarintField(fieldNum: number, value: number | bigint): Buffer {
+  const tag = (BigInt(fieldNum) << 3n) | 0n;
+  const v = typeof value === "bigint" ? value : BigInt(value);
+  if (tag < 0n) throw new RangeError(`field number must be non-negative (got ${fieldNum})`);
+  if (v < 0n) throw new RangeError(`varint must be non-negative (got ${v})`);
+  const out = Buffer.allocUnsafe(varintByteLength(tag) + varintByteLength(v));
+  const afterTag = writeVarintAt(out, 0, tag);
+  writeVarintAt(out, afterTag, v);
+  return out;
+}
+
+export function encodeFixed64Field(fieldNum: number, value: number): Buffer {
+  const tag = (BigInt(fieldNum) << 3n) | 1n;
+  if (tag < 0n) throw new RangeError(`field number must be non-negative (got ${fieldNum})`);
+  const tagLen = varintByteLength(tag);
+  const out = Buffer.allocUnsafe(tagLen + 8);
+  writeVarintAt(out, 0, tag);
+  out.writeDoubleLE(value, tagLen);
+  return out;
+}
+
+export function encodeString(fieldNum: number, text: string): Buffer {
+  const tag = (BigInt(fieldNum) << 3n) | 2n;
+  if (tag < 0n) throw new RangeError(`field number must be non-negative (got ${fieldNum})`);
+  const byteLen = Buffer.byteLength(text, "utf8");
+  const bigLen = BigInt(byteLen);
+  const out = Buffer.allocUnsafe(varintByteLength(tag) + varintByteLength(bigLen) + byteLen);
+  let pos = writeVarintAt(out, 0, tag);
+  pos = writeVarintAt(out, pos, bigLen);
+  out.write(text, pos, "utf8");
+  return out;
+}
+
+export function encodeMessage(fieldNum: number, body: Buffer): Buffer {
+  const tag = (BigInt(fieldNum) << 3n) | 2n;
+  if (tag < 0n) throw new RangeError(`field number must be non-negative (got ${fieldNum})`);
+  const bigLen = BigInt(body.length);
+  const out = Buffer.allocUnsafe(varintByteLength(tag) + varintByteLength(bigLen) + body.length);
+  let pos = writeVarintAt(out, 0, tag);
+  pos = writeVarintAt(out, pos, bigLen);
+  body.copy(out, pos);
+  return out;
+}
+
+export function encodeTimestampBody(nowMs = Date.now()): Buffer {
+  const seconds = Math.floor(nowMs / 1000);
+  const nanos = (nowMs % 1000) * 1_000_000;
+  const secBuf = encodeVarintField(1, seconds);
+  if (nanos <= 0) return secBuf;
+  return Buffer.concat([secBuf, encodeVarintField(2, nanos)]);
+}
+
+export function decodeVarint(buf: Buffer, offset: number): [bigint, number] {
+  let acc = 0n;
+  let shift = 0n;
+  let pos = offset;
+  let count = 0;
+
+  while (pos < buf.length) {
+    if (count >= MAX_VARINT_BYTES) {
+      throw new Error("varint exceeds 64-bit bound");
+    }
+    const byte = buf[pos++]!;
+    if (count === MAX_VARINT_BYTES - 1 && byte > 1) {
+      throw new Error("varint exceeds 64-bit bound");
+    }
+    acc |= BigInt(byte & 0x7f) << shift;
+    if ((byte & 0x80) === 0) {
+      return [acc, pos];
+    }
+    shift += 7n;
+    count++;
+  }
+
+  throw new Error("truncated varint");
+}
+
+export function* iterFields(buf: Buffer): Generator<ProtoField> {
+  let offset = 0;
+  while (offset < buf.length) {
+    let tag: bigint;
+    let next: number;
+    try {
+      [tag, next] = decodeVarint(buf, offset);
+    } catch {
+      return;
+    }
+    if (tag > 0xffff_ffffn) return;
+    offset = next;
+    const wire = Number(tag & 0x7n);
+    const num = Number(tag >> 3n);
+
+    if (wire === 0) {
+      let val: bigint;
+      try {
+        [val, next] = decodeVarint(buf, offset);
+      } catch {
+        return;
+      }
+      offset = next;
+      yield { num, wire, value: val };
+    } else if (wire === 1) {
+      if (offset + 8 > buf.length) return;
+      const val = buf.subarray(offset, offset + 8);
+      offset += 8;
+      yield { num, wire, value: val };
+    } else if (wire === 2) {
+      let lenBig: bigint;
+      try {
+        [lenBig, next] = decodeVarint(buf, offset);
+      } catch {
+        return;
+      }
+      offset = next;
+      const remaining = buf.length - offset;
+      if (lenBig < 0n || lenBig > BigInt(remaining)) return;
+      const len = Number(lenBig);
+      const slice = buf.subarray(offset, offset + len);
+      offset += len;
+      yield { num, wire, value: slice };
+    } else if (wire === 5) {
+      if (offset + 4 > buf.length) return;
+      const val = buf.subarray(offset, offset + 4);
+      offset += 4;
+      yield { num, wire, value: val };
+    } else {
+      return;
+    }
+  }
+}
+
+export function frameConnectStream(body: Buffer, compress = true): Buffer {
+  const payload = compress ? gzipSync(body) : body;
+  const out = Buffer.allocUnsafe(5 + payload.length);
+  out[0] = compress ? 0x01 : 0x00;
+  out.writeUInt32BE(payload.length, 1);
+  payload.copy(out, 5);
+  return out;
+}
+
+export function parseConnectFrames(buf: Buffer): ConnectFrame[] {
+  const frames: ConnectFrame[] = [];
+  let offset = 0;
+
+  while (offset + 5 <= buf.length) {
+    const flags = buf[offset]!;
+    const len = buf.readUInt32BE(offset + 1);
+    if (len > MAX_CONNECT_FRAME_BYTES) {
+      throw new Error(`Connect frame exceeds ${MAX_CONNECT_FRAME_BYTES} byte limit (${len})`);
+    }
+    if (offset + 5 + len > buf.length) {
+      break;
+    }
+    const raw = buf.subarray(offset + 5, offset + 5 + len);
+    offset += 5 + len;
+    const payload = (flags & 0x01) !== 0
+      ? gunzipSync(raw, { maxOutputLength: MAX_CONNECT_FRAME_BYTES })
+      : raw;
+    frames.push({
+      flags,
+      payload,
+      eos: (flags & 0x02) !== 0,
+    });
+  }
+
+  return frames;
 }

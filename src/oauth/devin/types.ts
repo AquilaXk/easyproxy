@@ -37,12 +37,8 @@ export interface PersistedCredentials extends OAuthLoginResult {
   /** Optional tag tracking the OAuth client id used (so a future client rotation can invalidate). */
   oauthClientId: string;
   /**
-   * True when these credentials were written as part of the
-   * `opencode auth login` → authorize() flow (so opencode's auth.json is the
-   * authoritative copy and `opencode auth logout windsurf` should mirror-clear
-   * this file). False / absent for credentials written by our standalone
-   * `opencode-windsurf-auth login` CLI; those survive opencode auth state
-   * changes.
+   * True when these credentials were synchronized from an external CLI host
+   * store; false or absent for credentials created directly by standalone login.
    */
   syncedViaOpencodeAuth?: boolean;
 }

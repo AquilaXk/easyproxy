@@ -3,7 +3,8 @@ import { EventEmitter } from "node:events";
 import { afterEach, describe, expect, spyOn, test } from "bun:test";
 import { createM365CopilotAdapter, clearM365CopilotConversations } from "../../src/adapters/m365-copilot";
 import { M365_COPILOT_BASE_URL, M365_COPILOT_MODELS, getToneForModel, m365CopilotScenario } from "../../src/providers/m365-copilot-models";
-import { createM365Conversation, M365TextComposer, m365SocketDialOptions, runM365CopilotTurn } from "../../src/adapters/m365-copilot/transport";
+import { createM365Conversation, M365CopilotTurnError, M365TextComposer, m365SocketDialOptions, runM365CopilotTurn } from "../../src/adapters/m365-copilot/transport";
+import { buildSpecMap, parseFencedToolCalls } from "../../src/adapters/m365-copilot/fenced";
 import { credentialPinnedProviderConfigError, modelAdapterRecordConfigError } from "../../src/config/provider-validation";
 import { captureM365BrowserCode, m365CallbackCode, windowsBrowserCandidates } from "../../src/oauth/m365-copilot-browser";
 import { m365CopilotAuthorizationUrl, M365_COPILOT_CLIENT_ID, m365CopilotClaims, refreshM365CopilotToken } from "../../src/oauth/m365-copilot";
@@ -459,6 +460,107 @@ describe("Microsoft 365 Copilot socket egress", () => {
     } finally {
       if (previousProxy === undefined) delete process.env.HTTPS_PROXY; else process.env.HTTPS_PROXY = previousProxy;
       if (previousNoProxy === undefined) delete process.env.NO_PROXY; else process.env.NO_PROXY = previousNoProxy;
+    }
+  });
+});
+
+describe("Microsoft 365 Copilot adversarial input boundaries", () => {
+  test("deep YAML nesting, __proto__ header keys, and deeply nested tool JSON fail closed without prototype pollution", () => {
+    const objectTools = [{
+      type: "function" as const,
+      function: {
+        name: "dispatch_job",
+        description: "Dispatch structured job",
+        parameters: {
+          type: "object",
+          properties: {
+            target: { type: "object" },
+            content: { type: "string" },
+          },
+          required: ["target", "content"],
+        },
+      },
+    }];
+    const specs = buildSpecMap(objectTools);
+    const protoAttempt = [
+      "```dispatch_job",
+      "target:",
+      "  __proto__:",
+      "    polluted: true",
+      "  env: prod",
+      "",
+      "payload",
+      "```",
+    ].join("\n");
+    const parsedProto = parseFencedToolCalls(protoAttempt, specs);
+    expect(({} as Record<string, unknown>).polluted).toBeUndefined();
+    expect(parsedProto.calls).toHaveLength(1);
+    const parsedTarget = JSON.parse(parsedProto.calls[0]!.function.arguments).target;
+    expect(Object.getOwnPropertyDescriptor(parsedTarget, "__proto__")?.value).toEqual({ polluted: "true" });
+
+    const deepIndent = Array.from({ length: 24 }, (_, idx) => `${"  ".repeat(idx + 1)}k${idx}:`).join("\n") + `\n${"  ".repeat(25)}leaf: 1`;
+    const deepYaml = "```dispatch_job\ntarget:\n" + deepIndent + "\n\npayload\n```";
+    const parsedDeepYaml = parseFencedToolCalls(deepYaml, specs);
+    if (parsedDeepYaml.calls.length > 0) {
+      const deepArgs = JSON.parse(parsedDeepYaml.calls[0]!.function.arguments);
+      expect(typeof deepArgs.target).not.toBe("object");
+    }
+
+    const deepJson = `{"name":"t","arguments":${"{\"a\":".repeat(80)}1${"}".repeat(80)}}`;
+    const parsedDeepJson = parseToolCalls(deepJson, [{
+      type: "function",
+      function: { name: "t", parameters: {} },
+    }]);
+    expect(parsedDeepJson.hasToolCalls).toBe(false);
+    expect(parsedDeepJson.toolCalls).toEqual([]);
+  });
+
+  test("M365TextComposer enforces the 256-message limit across snapshot and delta", () => {
+    const composer = new M365TextComposer();
+    for (let i = 0; i < 256; i++) {
+      composer.snapshot(`m-${i}`, `msg-${i}`);
+    }
+    expect(() => composer.snapshot("m-overflow", "overflow")).toThrow(M365CopilotTurnError);
+    composer.cursor("m-delta-overflow");
+    expect(() => composer.delta("overflow")).toThrow(M365CopilotTurnError);
+  });
+
+  test("rejects an oversized binary WebSocket frame before decoding", async () => {
+    const oversized = new Uint8Array(2 * 1024 * 1024 + 128);
+    oversized.fill(0x41);
+    const server = Bun.serve({
+      port: 0,
+      hostname: "127.0.0.1",
+      fetch(req, srv) {
+        if (srv.upgrade(req)) return;
+        return new Response(null, { status: 400 });
+      },
+      websocket: {
+        message(ws, data) {
+          const frame = JSON.parse(String(data).split("\x1e")[0]);
+          if (frame.protocol) {
+            ws.send(rsFrame({}));
+            return;
+          }
+          if (frame.target === "chat") {
+            ws.sendBinary(oversized);
+          }
+        },
+      },
+    });
+    try {
+      await expect(
+        runM365CopilotTurn({
+          token: token(),
+          model: "Claude_Sonnet",
+          text: "hello",
+          conversation: createM365Conversation(),
+          onText() {},
+          createSocket: () => new WebSocket(`ws://127.0.0.1:${server.port}`),
+        }),
+      ).rejects.toThrow("invalid frame");
+    } finally {
+      server.stop(true);
     }
   });
 });

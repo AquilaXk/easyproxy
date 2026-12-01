@@ -6,13 +6,14 @@ import { DEVIN_DEFAULT_API_SERVER, resolveDevinApiBaseUrl, validateDevinApiBaseU
 import { registerUser } from "../../src/oauth/devin/register-user";
 import { anySignal } from "../../src/lib/abort";
 import { buildGetChatMessageRequestForTests, streamChatEvents } from "../../src/adapters/devin/cloud-direct/chat";
-import { clearCachedCatalog } from "../../src/adapters/devin/cloud-direct/catalog";
+import { clearCachedCatalog, getCachedCatalog, parseCatalogBuffer } from "../../src/adapters/devin/cloud-direct/catalog";
+import { clearCachedUserJwt, CloudAuthError, mintUserJwt } from "../../src/adapters/devin/cloud-direct/auth";
 import { decodeModelUsageStats } from "../../src/adapters/devin/cloud-direct/chat";
 import { CloudChatError, decodeChatFrame } from "../../src/adapters/devin/cloud-direct/chat";
 import { connectTrailerHttpStatus } from "../../src/adapters/devin/cloud-direct/chat";
 import { devinErrorClassification, mergeDevinUsage } from "../../src/adapters/devin";
 import { gzipSync } from "node:zlib";
-import { decodeVarint, iterFields, parseConnectFrames } from "../../src/adapters/devin/cloud-direct/wire";
+import { decodeVarint, encodeMessage, encodeString, encodeVarint, encodeVarintField, frameConnectStream, iterFields, parseConnectFrames } from "../../src/adapters/devin/cloud-direct/wire";
 import { buildMetadata, normalizeDevinSessionToken } from "../../src/adapters/devin/cloud-direct/metadata";
 import { parseRequest } from "../../src/responses/parser";
 import { encodeReasoningEnvelope } from "../../src/responses/reasoning-envelope";
@@ -861,5 +862,118 @@ describe("devin rejected HTTP response ownership", () => {
     header.writeUInt32BE(bombPayload.length, 1);
     const frame = Buffer.concat([header, bombPayload]);
     expect(() => parseConnectFrames(frame)).toThrow();
+  });
+
+  test("wire codecs fail closed on negative varints, truncated giant lengths, and >32-bit tags", () => {
+    expect(() => encodeVarint(-1)).toThrow(RangeError);
+    expect(() => encodeVarintField(-1, 1)).toThrow(RangeError);
+
+    // field 1, wire type 2, declared length 2^62 with zero trailing bytes
+    const giantLengthTruncated = Buffer.concat([Buffer.from([0x0a]), encodeVarint(1n << 62n)]);
+    expect([...iterFields(giantLengthTruncated)]).toEqual([]);
+
+    // 6-byte tag (> 0xffffffff) must stop cleanly rather than aliasing field numbers
+    const oversizedTag = Buffer.concat([encodeVarint(1n << 36n), encodeVarint(1)]);
+    expect([...iterFields(oversizedTag)]).toEqual([]);
+  });
+
+  test("catalog parser safely handles __proto__ axis keys and bounds oversized HTTP responses", async () => {
+    const axisEntry = Buffer.concat([
+      encodeString(1, "__proto__"),
+      encodeMessage(2, Buffer.concat([encodeVarintField(1, 2), encodeString(2, "High")])),
+    ]);
+    const familyMeta = encodeMessage(2, axisEntry);
+    const modelCfg = Buffer.concat([
+      encodeString(1, "Proto Model"),
+      encodeString(22, "proto-model"),
+      encodeMessage(30, familyMeta),
+    ]);
+    const catalog = parseCatalogBuffer(encodeMessage(1, modelCfg), "k", "https://server.codeium.com");
+    expect(({} as Record<string, unknown>).order).toBeUndefined();
+    const entry = catalog.byUid.get("proto-model");
+    expect(entry?.familyAxes).toBeDefined();
+    expect(Object.getOwnPropertyDescriptor(entry!.familyAxes!, "__proto__")?.value).toEqual({
+      order: 2,
+      name: "High",
+    });
+
+    const originalFetch = globalThis.fetch;
+    clearCachedUserJwt();
+    clearCachedCatalog();
+    let calls = 0;
+    globalThis.fetch = (async () => {
+      calls++;
+      if (calls === 1) {
+        const jwtPayload = Buffer.from(JSON.stringify({ exp: Math.floor(Date.now() / 1000) + 600 })).toString("base64url");
+        const jwt = `eyJhbGciOiJub25lIn0.${jwtPayload}.sig`;
+        return new Response(encodeString(1, jwt), { status: 200 });
+      }
+      const hugeChunk = new Uint8Array(4 * 1024 * 1024);
+      let emitted = 0;
+      return new Response(
+        new ReadableStream<Uint8Array>({
+          pull(controller) {
+            if (emitted >= 5) {
+              controller.close();
+              return;
+            }
+            emitted++;
+            controller.enqueue(hugeChunk);
+          },
+        }),
+        { status: 200 },
+      );
+    }) as typeof globalThis.fetch;
+    try {
+      const result = await getCachedCatalog("k-oversized", "https://server.codeium.com");
+      expect(result).toBeNull();
+    } finally {
+      globalThis.fetch = originalFetch;
+      clearCachedUserJwt();
+      clearCachedCatalog();
+    }
+  });
+
+  test("mintUserJwt rejects >1MiB streaming bodies and streamChatEvents rejects oversized EOS trailers", async () => {
+    const originalFetch = globalThis.fetch;
+    globalThis.fetch = (async () => {
+      const chunk = new Uint8Array(300 * 1024);
+      let emitted = 0;
+      return new Response(
+        new ReadableStream<Uint8Array>({
+          pull(controller) {
+            if (emitted >= 5) {
+              controller.close();
+              return;
+            }
+            emitted++;
+            controller.enqueue(chunk);
+          },
+        }),
+        { status: 200 },
+      );
+    }) as typeof globalThis.fetch;
+    try {
+      await expect(mintUserJwt("k-big-jwt", "https://server.codeium.com")).rejects.toBeInstanceOf(CloudAuthError);
+    } finally {
+      globalThis.fetch = originalFetch;
+    }
+
+    const hugeTrailerPayload = Buffer.from(JSON.stringify({ error: { code: "internal", message: "x".repeat(1024 * 1024 + 64) } }));
+    const eosHeader = Buffer.alloc(5);
+    eosHeader[0] = 0x02;
+    eosHeader.writeUInt32BE(hugeTrailerPayload.length, 1);
+    const events = streamChatEvents({
+      apiKey: "fixture-big-trailer",
+      modelUid: "swe-2-high",
+      messages: [],
+      catalog: null,
+      executor: async () => new Response(Buffer.concat([eosHeader, hugeTrailerPayload]), { status: 200 }),
+    });
+    await expect(events.next()).rejects.toMatchObject({
+      name: "CloudChatError",
+      code: "frame_too_large",
+    });
+    void frameConnectStream;
   });
 });

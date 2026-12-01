@@ -1,284 +1,219 @@
-/*
- * Derived from rsvedant/opencode-windsurf-auth (src/cloud-direct/), MIT licensed,
- * Copyright (c) 2026 Vedant. The full notice is in ./index.ts.
- */
-/**
- * Mint the short-lived `user_jwt` that accompanies the persistent OAuth-issued
- * `api_key`. The catalog RPC uses it. The hosted chat path does not need it and
- * only sends it when an operator opts in, so a mint failure here cannot take
- * down a turn.
- *
- *   POST https://server.codeium.com/exa.auth_pb.AuthService/GetUserJwt
- *   Content-Type: application/proto             ← unary, NOT streaming
- *   Body: GetUserJwtRequest { metadata: Metadata }
- *   Response: GetUserJwtResponse { user_jwt: string }  (field 1)
- *
- * The returned JWT has a payload like:
- *   {
- *     "api_key": "devin-synthetic-apikey$account-…$user-…",
- *     "auth_uid": "devin-auth-uid$…",
- *     "email": "user@example.com",
- *     "exp": <unix-seconds>,         ← ~24 minute TTL
- *     "pro": true,
- *     "teams_tier": "TEAMS_TIER_DEVIN_PRO",
- *     ...
- *   }
- *
- * The JWT is signed HS256 by the server — can't be forged client-side. We
- * cache it and refresh shortly before `exp`.
- */
+import { randomUUID } from "node:crypto";
+import { signalWithTimeout } from "../../../lib/abort.js";
+import { readBoundedResponseBytes } from "../../../lib/bounded-body.js";
+import { pinnedHttpPost, type PinnedAddress } from "../../../lib/pinned-http.js";
+import { validateDevinApiBaseUrl } from "../../../oauth/devin/api-base.js";
+import { buildMetadata } from "./metadata.js";
+import { encodeMessage, iterFields } from "./wire.js";
 
-import * as crypto from 'crypto';
-import { encodeMessage, iterFields } from './wire.js';
-import { buildMetadata } from './metadata.js';
-import { anySignal } from '../../../lib/abort.js';
-import { pinnedHttpPost, type PinnedAddress } from '../../../lib/pinned-http.js';
-import { validateDevinApiBaseUrl } from '../../../oauth/devin/api-base.js';
+const DEFAULT_COGNITION_HOST = "https://server.codeium.com";
+const MINT_TIMEOUT_MS = 30_000;
+const REFRESH_LEAD_SECONDS = 60;
+const DEFAULT_JWT_TTL_SECONDS = 600;
+const MAX_AUTH_RESPONSE_BYTES = 1024 * 1024;
+const JWT_TOKEN_RE = /^eyJ[A-Za-z0-9_-]{10,}={0,2}\.[A-Za-z0-9_-]+={0,2}\.[A-Za-z0-9_-]+={0,2}$/;
 
-const DEFAULT_HOST = 'https://server.codeium.com';
 const defaultGlobalFetch = globalThis.fetch;
 
 export interface MintedUserJwt {
   jwt: string;
-  /** Unix epoch seconds when the JWT expires. */
   expiresAt: number;
 }
 
 export class CloudAuthError extends Error {
+  override readonly name = "CloudAuthError";
   constructor(message: string, public readonly status?: number) {
     super(message);
-    this.name = 'CloudAuthError';
   }
 }
 
-/**
- * Default mint timeout — 30s is generous (the endpoint responds in ~200ms
- * in steady state) but enough headroom for slow networks. Callers can pass
- * a tighter `signal` to override.
- */
-const MINT_TIMEOUT_MS = 30_000;
+function cancelBodySafely(resp: Response): void {
+  try {
+    void resp.body?.cancel()?.catch(() => {});
+  } catch {
+    // Ignore locked or non-standard streams on custom mocks.
+  }
+}
 
-/**
- * Mint a fresh user_jwt by calling exa.auth_pb.AuthService/GetUserJwt.
- * `host` defaults to https://server.codeium.com — pass your tenant URL if your
- * RegisterUser response gave a different host.
- *
- * Always applies an internal 30s timeout so a network stall here can't
- * deadlock every concurrent chat request. If the caller passes a `signal`,
- * we honor whichever fires first via AbortSignal.any.
- */
+async function readAuthPayload(resp: Response, signal: AbortSignal): Promise<Buffer> {
+  if ("body" in resp && resp.body !== undefined) {
+    const bounded = await readBoundedResponseBytes(resp, {
+      signal,
+      maxBytes: MAX_AUTH_RESPONSE_BYTES,
+    });
+    if (bounded.oversized) {
+      throw new CloudAuthError("GetUserJwt response exceeded byte limit", resp.status);
+    }
+    return Buffer.from(bounded.bytes.buffer, bounded.bytes.byteOffset, bounded.bytes.byteLength);
+  }
+  const raw = new Uint8Array(await resp.arrayBuffer());
+  if (raw.byteLength > MAX_AUTH_RESPONSE_BYTES) {
+    throw new CloudAuthError("GetUserJwt response exceeded byte limit", resp.status);
+  }
+  return Buffer.from(raw.buffer, raw.byteOffset, raw.byteLength);
+}
+
+function parseJwtExpirySeconds(jwt: string, fallbackSeconds: number): number {
+  const parts = jwt.split(".");
+  if (parts.length < 2) return fallbackSeconds;
+  try {
+    const parsed = JSON.parse(Buffer.from(parts[1]!, "base64url").toString("utf8")) as { exp?: unknown };
+    if (typeof parsed.exp === "number" && Number.isFinite(parsed.exp) && parsed.exp > 0) {
+      return Math.floor(parsed.exp);
+    }
+  } catch {
+    // Unparseable JWT claim falls back to conservative TTL.
+  }
+  return fallbackSeconds;
+}
+
 export async function mintUserJwt(
   apiKey: string,
-  host: string = DEFAULT_HOST,
+  host = DEFAULT_COGNITION_HOST,
   signal?: AbortSignal,
   pinnedAddress?: PinnedAddress,
 ): Promise<MintedUserJwt> {
-  const metadata = buildMetadata({
-    apiKey,
-    sessionId: crypto.randomUUID(),
-    requestId: BigInt(Date.now()),
-    triggerId: crypto.randomUUID(),
-  });
-  // GetUserJwtRequest { metadata: Metadata }   — Metadata is field 1
-  const req = encodeMessage(1, metadata);
-
-  // Compose caller signal with our internal timeout via `anySignal` — a
-  // small polyfill of `AbortSignal.any` for runtimes (Node 18 / older
-  // Bun) that lack the built-in. The previous fallback silently dropped
-  // the CALLER's signal on those runtimes, so a chat-cancel during a
-  // GetUserJwt mint would keep the network request alive for up to the
-  // full 30s timeout.
-  const timeoutSignal = AbortSignal.timeout(MINT_TIMEOUT_MS);
-  const composed = signal ? anySignal([signal, timeoutSignal]) : undefined;
-  const combinedSignal: AbortSignal = composed?.signal ?? timeoutSignal;
-
-  // The host arrives from RegisterUser via the credential store. It is checked
-  // again here because this request carries the long-lived api_key inside the
-  // protobuf body, and a host that slipped past persistence would exfiltrate it.
   const base = validateDevinApiBaseUrl(host);
   if (!base) {
-    throw new CloudAuthError(`Refusing to mint a user_jwt against a non-Cognition host.`);
+    throw new CloudAuthError("Refusing to mint a user_jwt against a non-Cognition host.");
   }
-  let resp: Response;
-  const jwtUrl = `${base}/exa.auth_pb.AuthService/GetUserJwt`;
+
+  const metadata = buildMetadata({
+    apiKey,
+    sessionId: randomUUID(),
+    requestId: 0n,
+    triggerId: randomUUID(),
+  });
+  const body = new Uint8Array(encodeMessage(1, metadata));
+  const url = `${base}/exa.auth_pb.AuthService/GetUserJwt`;
   const headers = {
-    'Content-Type': 'application/proto',
-    'Connect-Protocol-Version': '1',
+    "Content-Type": "application/proto",
+    "Connect-Protocol-Version": "1",
   };
+
+  const linked = signalWithTimeout(MINT_TIMEOUT_MS, signal);
   try {
-    resp = pinnedAddress && globalThis.fetch === defaultGlobalFetch
-      ? await pinnedHttpPost(jwtUrl, pinnedAddress, new Uint8Array(req), combinedSignal, {
-        headers,
-        rejectUnauthorized: true,
-        maxBytes: 16 * 1024 * 1024,
-        context: 'Devin discovery',
-      })
-      : await fetch(jwtUrl, {
-        method: 'POST',
-        headers,
-        body: new Uint8Array(req),
-        // A redirect would replay this POST - whose body holds the api_key - at
-        // whatever host Location names.
-        redirect: 'error',
-        signal: combinedSignal,
-      });
-  } finally {
-    // The caller's signal belongs to a whole turn; do not keep a listener on it.
-    composed?.cleanup();
-  }
-  if (resp.status >= 300 && resp.status < 400) {
-    throw new CloudAuthError(`GetUserJwt redirected unexpectedly (HTTP ${resp.status})`, resp.status);
-  }
-  const buf = Buffer.from(await resp.arrayBuffer());
+    const usePinned = Boolean(pinnedAddress && globalThis.fetch === defaultGlobalFetch);
+    const resp = usePinned && pinnedAddress
+      ? await pinnedHttpPost(url, pinnedAddress, body, linked.signal, {
+          headers,
+          rejectUnauthorized: true,
+          maxBytes: MAX_AUTH_RESPONSE_BYTES,
+          maxErrorBytes: 0,
+          context: "Devin GetUserJwt",
+        })
+      : await fetch(url, {
+          method: "POST",
+          headers,
+          body,
+          signal: linked.signal,
+          redirect: "error",
+        });
 
-  if (!resp.ok) {
-    // The body is not echoed. A Connect error here can quote the request, and
-    // the request contains the api_key; this message reaches CLI output, the
-    // adapter's error event, and /api/logs.
-    throw new CloudAuthError(`GetUserJwt failed (HTTP ${resp.status})`, resp.status);
-  }
+    if (resp.status >= 300 && resp.status < 400) {
+      cancelBodySafely(resp);
+      throw new CloudAuthError(`GetUserJwt redirected unexpectedly (HTTP ${resp.status})`, resp.status);
+    }
+    if (!resp.ok) {
+      cancelBodySafely(resp);
+      throw new CloudAuthError(`GetUserJwt failed (HTTP ${resp.status})`, resp.status);
+    }
 
-  // Response is GetUserJwtResponse { user_jwt: string } where user_jwt is
-  // field 1, length-delimited. Decode the field properly instead of
-  // regex-scanning the whole buffer — the previous regex would pick up
-  // any JWT-shaped substring in the response (trace IDs, signature
-  // headers, any cached token inadvertently logged) and could even land
-  // on a non-user_jwt if Cognition ever embeds another JWT in a sibling
-  // field.
-  let jwt: string | null = null;
-  for (const f of iterFields(buf)) {
-    if (f.num === 1 && f.wire === 2 && Buffer.isBuffer(f.value)) {
-      const s = (f.value as Buffer).toString('utf8');
-      // Sanity-check the shape — defensive: if the cloud ever moves user_jwt
-      // out from field 1 we want a clean error, not silently wrong creds.
-      // base64url with OPTIONAL `=` padding on each segment. Most modern
-      // JWTs omit the `=`, but the spec allows it and a future server-side
-      // change could re-introduce it; either way it's still a valid token.
-      if (/^eyJ[A-Za-z0-9_-]{10,}={0,2}\.[A-Za-z0-9_-]+={0,2}\.[A-Za-z0-9_-]+={0,2}$/.test(s)) {
-        jwt = s;
+    const bytes = await readAuthPayload(resp, linked.signal);
+    let jwt = "";
+    for (const field of iterFields(bytes)) {
+      if (field.num === 1 && field.wire === 2) {
+        jwt = (field.value as Buffer).toString("utf8").trim();
         break;
       }
     }
-  }
-  if (!jwt) {
-    throw new CloudAuthError(
-      // Same reason: a 200 whose field-1 value failed the shape check may still
-      // be a live token, so only the size is reported.
-      `GetUserJwt returned 200 without a usable field-1 JWT (${buf.length} bytes)`,
-    );
-  }
+    if (!JWT_TOKEN_RE.test(jwt)) {
+      throw new CloudAuthError("GetUserJwt did not return a valid JWT", resp.status);
+    }
 
-  // Decode the payload to get the expiry.
-  let expiresAt = Math.floor(Date.now() / 1000) + 600;   // fallback: 10 min
-  try {
-    const parts = jwt.split('.');
-    const pad = (s: string) => s + '='.repeat((4 - (s.length % 4)) % 4);
-    const payload = JSON.parse(
-      Buffer.from(pad(parts[1]).replace(/-/g, '+').replace(/_/g, '/'), 'base64').toString('utf8'),
-    );
-    if (typeof payload.exp === 'number') expiresAt = payload.exp;
-  } catch { /* fall back to default */ }
-
-  return { jwt, expiresAt };
+    const fallbackExp = Math.floor(Date.now() / 1000) + DEFAULT_JWT_TTL_SECONDS;
+    return {
+      jwt,
+      expiresAt: parseJwtExpirySeconds(jwt, fallbackExp),
+    };
+  } finally {
+    linked.cleanup();
+  }
 }
 
-// ----------------------------------------------------------------------------
-// In-memory cache — refresh ~60s before expiry
-// ----------------------------------------------------------------------------
-
-interface CacheEntry {
-  jwt: string;
-  expiresAt: number;
+interface CachedJwtSlot {
   apiKey: string;
   host: string;
+  jwt: string;
+  expiresAt: number;
 }
 
-/**
- * Cache is keyed by (apiKey, host). A single shared `cache` slot only holds
- * the MOST RECENTLY USED entry — common case is one account at a time, so
- * a single slot is enough. inFlight is a per-key map so a JWT mint for
- * account A doesn't get returned to a concurrent request for account B.
- *
- * Previously `inFlight` was a singleton — if account A's mint was in flight
- * and a request for account B arrived, B got A's JWT. That's the M1
- * "concurrent requests after account switch get wrong JWT" bug.
- */
-let cache: CacheEntry | null = null;
-const inFlight = new Map<string, Promise<MintedUserJwt>>();
-/**
- * Monotonic epoch counter. Incremented on every `clearCachedUserJwt()`
- * call so an in-flight mint that started BEFORE the clear can't
- * repopulate the cache after-the-fact. Without this, a logout that
- * happened concurrently with a mint would silently get its just-
- * invalidated JWT cached and served for the next ~24 minutes.
- */
+let cachedSlot: CachedJwtSlot | null = null;
+const inFlightMints = new Map<string, Promise<MintedUserJwt>>();
 let cacheEpoch = 0;
 
-function flightKey(apiKey: string, host: string): string {
-  return `${host}\x1f${apiKey}`;
+function raceSignal<T>(promise: Promise<T>, signal?: AbortSignal): Promise<T> {
+  if (!signal) return promise;
+  if (signal.aborted) return Promise.reject(signal.reason);
+  return new Promise<T>((resolve, reject) => {
+    const onAbort = () => reject(signal.reason);
+    signal.addEventListener("abort", onAbort, { once: true });
+    promise.then(
+      (value) => {
+        signal.removeEventListener("abort", onAbort);
+        resolve(value);
+      },
+      (err) => {
+        signal.removeEventListener("abort", onAbort);
+        reject(err);
+      },
+    );
+  });
 }
 
-/**
- * Get a cached user_jwt or mint a new one. Refreshes when the cached JWT is
- * within 60s of expiry. Multiple concurrent callers for the SAME (apiKey, host)
- * share the same in-flight mint; concurrent callers for DIFFERENT keys each
- * get their own mint.
- */
 export async function getCachedUserJwt(
   apiKey: string,
-  host: string = DEFAULT_HOST,
+  host = DEFAULT_COGNITION_HOST,
   signal?: AbortSignal,
   pinnedAddress?: PinnedAddress,
 ): Promise<string> {
-  const now = Math.floor(Date.now() / 1000);
-  if (cache && cache.apiKey === apiKey && cache.host === host && cache.expiresAt > now + 60) {
-    return cache.jwt;
+  if (signal?.aborted) throw signal.reason;
+
+  const nowSec = Math.floor(Date.now() / 1000);
+  if (
+    cachedSlot &&
+    cachedSlot.apiKey === apiKey &&
+    cachedSlot.host === host &&
+    cachedSlot.expiresAt - REFRESH_LEAD_SECONDS > nowSec
+  ) {
+    return cachedSlot.jwt;
   }
-  // Race the caller's signal against the shared promise so one caller's
-  // cancellation doesn't propagate to unrelated callers sharing the mint.
-  // mintUserJwt has its own MINT_TIMEOUT_MS guard for the shared lifetime.
-  const raceSignal = <T>(p: Promise<T>): Promise<T> =>
-    signal
-      ? Promise.race([
-          p,
-          new Promise<T>((_, reject) => {
-            if (signal.aborted) reject(signal.reason);
-            else signal.addEventListener('abort', () => reject(signal.reason), { once: true });
-          }),
-        ])
-      : p;
-  const key = flightKey(apiKey, host);
-  const existing = inFlight.get(key);
-  if (existing) {
-    const minted = await raceSignal(existing);
-    return minted.jwt;
+
+  const key = `${host}\x1f${apiKey}`;
+  let pending = inFlightMints.get(key);
+  if (!pending) {
+    const epochAtStart = cacheEpoch;
+    pending = mintUserJwt(apiKey, host, undefined, pinnedAddress)
+      .then((minted) => {
+        if (cacheEpoch === epochAtStart) {
+          cachedSlot = { apiKey, host, jwt: minted.jwt, expiresAt: minted.expiresAt };
+        }
+        return minted;
+      })
+      .finally(() => {
+        if (inFlightMints.get(key) === pending) {
+          inFlightMints.delete(key);
+        }
+      });
+    inFlightMints.set(key, pending);
   }
-  const promise = mintUserJwt(apiKey, host, undefined, pinnedAddress);
-  inFlight.set(key, promise);
-  // Snapshot the epoch BEFORE awaiting the mint. If clearCachedUserJwt()
-  // fires while we're awaiting (logout-during-mint), the epoch changes
-  // and we won't repopulate the cache with the just-invalidated JWT.
-  const epochAtStart = cacheEpoch;
-  try {
-    const minted = await raceSignal(promise);
-    if (cacheEpoch === epochAtStart) {
-      cache = { jwt: minted.jwt, expiresAt: minted.expiresAt, apiKey, host };
-    }
-    return minted.jwt;
-  } finally {
-    inFlight.delete(key);
-  }
+
+  const minted = await raceSignal(pending, signal);
+  return minted.jwt;
 }
 
-/**
- * Drop the in-memory JWT cache. Call after credential changes (logout,
- * account switch) so long-running opencode processes don't keep using a
- * JWT minted from a now-invalid api_key. Also bumps the cache epoch so
- * any in-flight mint racing with this clear can't repopulate cache
- * with the stale JWT after-the-fact.
- */
 export function clearCachedUserJwt(): void {
-  cache = null;
-  inFlight.clear();
   cacheEpoch++;
+  cachedSlot = null;
+  inFlightMints.clear();
 }
