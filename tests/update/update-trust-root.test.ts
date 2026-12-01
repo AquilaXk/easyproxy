@@ -29,4 +29,14 @@ describe("generated update trust root", () => {
     expect(() => generateUpdateTrustRoot({ plugins: { updater: { pubkey: "!" } } })).toThrow();
     expect(() => generateUpdateTrustRoot({ plugins: { updater: { pubkey: "YQ" } } })).toThrow();
   });
+
+  test("supports separating rootKeys from releaseKeys when an offline rootPublicKey is supplied", () => {
+    const config = JSON.parse(readFileSync(repoPath("desktop/src-tauri/tauri.conf.json"), "utf8"));
+    const offlineRaw = Buffer.concat([Buffer.from("Ed"), Buffer.alloc(8, 0x22), Buffer.alloc(32, 0x33)]).toString("base64");
+    const offlineBox = Buffer.from(`untrusted comment: offline root\n${offlineRaw}\n`).toString("base64");
+    const root = JSON.parse(generateUpdateTrustRoot(config, { rootPublicKey: offlineBox }));
+    expect(root.rootKeys[0].publicKey).toBe(offlineBox);
+    expect(root.releaseKeys[0].publicKey).toBe(config.plugins.updater.pubkey);
+    expect(root.rootKeys[0].keyId).not.toBe(root.releaseKeys[0].keyId);
+  });
 });

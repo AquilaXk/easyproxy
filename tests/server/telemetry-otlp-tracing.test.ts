@@ -493,4 +493,38 @@ describe("optional OTLP tracing", () => {
       sampleRate: 0.5,
     });
   });
+
+  test("PUT /api/telemetry/otlp strips inherited secret headers when endpoint changes without explicit headers", async () => {
+    const home = mkdtempSync(join(tmpdir(), "epx-otlp-endpoint-headers-"));
+    homes.push(home);
+    const cfg: EpxConfig = {
+      ...getDefaultConfig(),
+      otlp: {
+        enabled: true,
+        endpoint: "http://127.0.0.1:4318/v1/traces",
+        headers: { Authorization: "Bearer secret-collector-token" },
+        sampleRate: 1,
+      },
+    };
+    const fixture = await startManagementServerFixture(home, cfg);
+    try {
+      const base = `http://127.0.0.1:${fixture.server.port}`;
+      const res = await fetch(`${base}/api/telemetry/otlp`, {
+        method: "PUT",
+        headers: {
+          "content-type": "application/json",
+          "x-easyproxy-api-key": configuredAdminToken()!,
+        },
+        body: JSON.stringify({
+          endpoint: "http://127.0.0.1:14318/v1/traces",
+        }),
+      });
+      expect(res.status).toBe(200);
+      const reloaded = loadConfig();
+      expect(reloaded.otlp?.endpoint).toBe("http://127.0.0.1:14318/v1/traces");
+      expect(reloaded.otlp?.headers).toBeUndefined();
+    } finally {
+      await fixture.close();
+    }
+  });
 });

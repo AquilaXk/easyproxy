@@ -204,7 +204,7 @@ $r=if($env:HOME){$env:HOME}elseif($u){$u}else{"."};$h=if($env:EASYPROXY_HOME){$e
  * inspection, the pinned and overwrite syncs and the gated update plan all read it, so every Windows
  * Remote Link command runs the same install the Child serves from.
  */
-const SERVED_CANDIDATE = String.raw`$sx=$null;$sy=@();try{$o=([string]$env:EASYPROXY_HOME).Trim();if($o -match '^~([\\/]|$)'){$o=$u+$o.Substring(1)};$g=$(if($o){$o}else{"$u\.easyproxy"});$j="$g\serving-runtimes.json";if((Get-Item -LiteralPath $j -Force -EA 1).Length -le 65536){$e=@(@(([IO.File]::ReadAllText($j)|ConvertFrom-Json).runtimes)[0].command);if($e.Count -in 1,2 -and !($e|?{$_ -isnot [string] -or $_ -match '["\x00-\x1f]' -or ![IO.Path]::IsPathRooted($_)})-and($e.Count -eq 1 -or [IO.File]::Exists($e[1]))){$sx=$e[0];$sy=@($e|select -Skip 1);$c=if([IO.File]::Exists("$g\child\state.json")-or[IO.File]::Exists("$h\child\state.json")){$k+$sx+$f}else{@($sx)+$f+$k}}}}catch{$null=$_}
+const SERVED_CANDIDATE = String.raw`$sx=$null;$sy=@();try{$o=([string]$env:EASYPROXY_HOME).Trim();if($o -match '^~([\\/]|$)'){$o=$u+$o.Substring(1)};$g=$(if($o){$o}else{"$u\.easyproxy"});$j="$g\serving-runtimes.json";$fi=Get-Item -LiteralPath $j -Force -EA 1;$me=[Security.Principal.WindowsIdentity]::GetCurrent().User;$ow=(Get-Acl -LiteralPath $j).GetOwner([Security.Principal.SecurityIdentifier]);if($fi.Length -le 65536 -and ($fi.Attributes -band [IO.FileAttributes]::ReparsePoint) -eq 0 -and ($ow -eq $me -or $ow.IsWellKnown('BuiltinAdministratorsSid') -or $ow.IsWellKnown('LocalSystemSid'))){$e=@(@(([IO.File]::ReadAllText($j)|ConvertFrom-Json).runtimes)[0].command);if($e.Count -in 1,2 -and !($e|?{$_ -isnot [string] -or $_ -match '["\x00-\x1f]' -or $_ -notmatch '^[A-Za-z]:\\'})-and($e.Count -eq 1 -or [IO.File]::Exists($e[1]))-and !($e|?{([IO.File]::Exists($_)-or[IO.Directory]::Exists($_))-and((Get-Item -LiteralPath $_ -Force -EA 1).Attributes -band [IO.FileAttributes]::ReparsePoint) -ne 0})){$sx=$e[0];$sy=@($e|select -Skip 1);$c=if([IO.File]::Exists("$g\child\state.json")-or[IO.File]::Exists("$h\child\state.json")){$k+$sx+$f}else{@($sx)+$f+$k}}}}catch{$null=$_}
 function A($x){if($x -eq $sx){$sy}}
 function P($x){(@(A $x)|%{(Quote-Native $_)+' '}) -join ''}
 `;
@@ -241,7 +241,7 @@ $in=[Console]::OpenStandardInput();$fs=[IO.File]::Open($tmp,[IO.FileMode]::Creat
 try{while(($n=$in.Read($buf,0,$buf.Length)) -gt 0){$tot+=$n;if($tot -gt $lim){throw 'size'};$fs.Write($buf,0,$n);[void]$h.TransformBlock($buf,0,$n,$null,0)};[void]$h.TransformFinalBlock($buf,0,0)}finally{$fs.Dispose()}
 $sha=([BitConverter]::ToString($h.Hash)).Replace('-','').ToLowerInvariant();$h.Dispose()
 if($tot -ne $lim -or $sha -ne $exp){throw 'integrity'}
-[IO.File]::Copy($tmp,$dst,$true);[IO.File]::Delete($tmp);$tmp=$null
+if([IO.File]::Exists($dst)){if((([IO.FileSystemInfo](Get-Item -LiteralPath $dst -Force)).Attributes -band [IO.FileAttributes]::ReparsePoint) -ne 0){throw 'reparse'};$bak="$dir\.epx-child.bak.$PID.old";[IO.File]::Replace($tmp,$dst,$bak,$true);try{[IO.File]::Delete($bak)}catch{$null=$_}}else{[IO.File]::Move($tmp,$dst)};$tmp=$null
 $rc=[EpxJob]::Run($dst,('"'+$dst+'" --version'));if($rc -ne 0){[IO.File]::Delete($dst);exit 1};exit 0
 }catch{if($tmp -and [IO.File]::Exists($tmp)){try{[IO.File]::Delete($tmp)}catch{$null=$_}};[Console]::Error.WriteLine('Windows epx-child plant failed.');exit 1}
 `);

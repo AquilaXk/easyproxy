@@ -11,7 +11,7 @@
  * production wiring is in `./cli.ts`.
  */
 import { win32 } from "node:path";
-import { DESKTOP_ACQUIRE_LIMITS, DESKTOP_UPDATE_FEED_URL } from "./trust";
+import { DESKTOP_ACQUIRE_LIMITS, DESKTOP_AUTHENTICODE_SUBJECT_PATTERN, DESKTOP_UPDATE_FEED_URL } from "./trust";
 import { DesktopAcquireError, type AcquireTimers } from "./acquire";
 import { compareToInstalled, DesktopUpdateRefusal, parseDesktopFeed, verifyDesktopInstaller } from "./release";
 import { describeMsiOutcome, isInstalled, runMsiInstall, type InstallerSpawn, type MsiOutcome } from "./msi";
@@ -114,6 +114,8 @@ export interface AuthenticodeSpawnResult {
 
 export interface VerifyAuthenticodeDeps {
   powershellPath?: () => string;
+  /** Pin the Authenticode signer Subject DN (defaults to `DESKTOP_AUTHENTICODE_SUBJECT_PATTERN` when subject is emitted or explicitly enforced). */
+  expectedSubjectPattern?: RegExp | string | null;
   spawn?: (
     command: string,
     args: readonly string[],
@@ -217,6 +219,7 @@ export async function verifyWindowsMsiAuthenticode(
     status?: unknown;
     hasSigner?: unknown;
     hasTimestamp?: unknown;
+    subject?: unknown;
     message?: unknown;
   };
   try {
@@ -239,6 +242,24 @@ export async function verifyWindowsMsiAuthenticode(
       "signature_invalid",
       `MSI Authenticode check rejected package (${reason.slice(0, 240)})`,
     );
+  }
+  const subjectPattern = deps.expectedSubjectPattern === null
+    ? null
+    : deps.expectedSubjectPattern instanceof RegExp
+      ? deps.expectedSubjectPattern
+      : typeof deps.expectedSubjectPattern === "string"
+        ? new RegExp(deps.expectedSubjectPattern)
+        : parsed.subject !== undefined
+          ? DESKTOP_AUTHENTICODE_SUBJECT_PATTERN
+          : null;
+  if (subjectPattern !== null) {
+    const subject = typeof parsed.subject === "string" ? parsed.subject.trim() : "";
+    if (!subject || !subjectPattern.test(subject)) {
+      throw new DesktopUpdateRefusal(
+        "signature_invalid",
+        `MSI Authenticode signer subject rejected (${(subject || "missing").slice(0, 240)})`,
+      );
+    }
   }
 }
 
@@ -359,7 +380,9 @@ export async function runHeadlessDesktopUpdate(options: { check: boolean }, deps
     if (deps.verifyAuthenticode) {
       await deps.verifyAuthenticode(msiPath);
     } else if (!deps.fixturePublicKey && process.platform === "win32") {
-      await verifyWindowsMsiAuthenticode(msiPath);
+      await verifyWindowsMsiAuthenticode(msiPath, {
+        expectedSubjectPattern: DESKTOP_AUTHENTICODE_SUBJECT_PATTERN,
+      });
     }
     try { moved = deps.moveAsideOwnImage(); }
     catch (error) {

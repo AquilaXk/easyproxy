@@ -18,6 +18,7 @@ import { hasUpstreamRewriters, upstreamRewriterEpoch } from "../plugins/upstream
 import { isCanonicalAntigravityUrl } from "../lib/provider-tls-profile";
 
 const streaks = new WeakMap<EpxConfig, AccountRefusalStreaks>();
+const MAX_APPEAL_NOTICES = 1_024;
 const appealNotices = new Set<string>();
 export { wasAccountAutoPaused, wasPermanentAccountRefusal } from "../lib/account-auto-pause-response";
 import { markAccountAutoPaused, markPermanentAccountRefusal } from "../lib/account-auto-pause-response";
@@ -175,6 +176,10 @@ export function captureAccountAutoPauseAttempt(name: string, provider: EpxProvid
         if ((await verdict)?.appealUrl) {
           const noticeKey = `${fence.configPath}\0${key}`;
           if (!appealNotices.has(noticeKey)) {
+            if (appealNotices.size >= MAX_APPEAL_NOTICES) {
+              const oldest = appealNotices.values().next().value;
+              if (oldest !== undefined) appealNotices.delete(oldest);
+            }
             appealNotices.add(noticeKey);
             console.warn("[account-auto-pause] appeal link available");
           }

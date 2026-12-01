@@ -1,4 +1,6 @@
 import type { OAuthController, OAuthCredentials } from "./types";
+import { timingSafeEqual } from "node:crypto";
+import { lstatSync, readFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { isAddrInUse } from "../server/ports";
@@ -8,6 +10,38 @@ const COMMAND_CODE_STUDIO_URL = "https://commandcode.ai";
 const COMMAND_CODE_CALLBACK_PORT = 5959;
 const LOGIN_TIMEOUT_MS = 120_000;
 const CALLBACK_PATH = "/callback";
+const MAX_LOCAL_AUTH_BYTES = 64 * 1024;
+const MAX_WHOAMI_RESPONSE_BYTES = 64 * 1024;
+
+function constantTimeEqual(left: string, right: string): boolean {
+  const leftBuf = Buffer.from(left, "utf8");
+  const rightBuf = Buffer.from(right, "utf8");
+  return leftBuf.length === rightBuf.length && timingSafeEqual(leftBuf, rightBuf);
+}
+
+async function readBoundedJson<T>(response: Response, maxBytes: number): Promise<T | undefined> {
+  if (!response.body) return undefined;
+  const reader = response.body.getReader();
+  const chunks: Uint8Array[] = [];
+  let total = 0;
+  try {
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      if (!value || value.byteLength === 0) continue;
+      total += value.byteLength;
+      if (total > maxBytes) {
+        void reader.cancel().catch(() => {});
+        return undefined;
+      }
+      chunks.push(value);
+    }
+  } finally {
+    reader.releaseLock();
+  }
+  const merged = Buffer.concat(chunks, total).toString("utf8");
+  return JSON.parse(merged) as T;
+}
 
 interface CommandCodeCallback {
   apiKey: string;
@@ -37,7 +71,10 @@ async function importLocalCommandCodeAuth(signal?: AbortSignal): Promise<OAuthCr
   }
   let parsed: CommandCodeLocalAuth;
   try {
-    parsed = JSON.parse(await Bun.file(join(homedir(), ".commandcode", "auth.json")).text()) as CommandCodeLocalAuth;
+    const authPath = join(homedir(), ".commandcode", "auth.json");
+    const stat = lstatSync(authPath);
+    if (!stat.isFile() || stat.isSymbolicLink() || stat.size > MAX_LOCAL_AUTH_BYTES) return undefined;
+    parsed = JSON.parse(readFileSync(authPath, "utf8")) as CommandCodeLocalAuth;
   } catch {
     return undefined;
   }
@@ -46,12 +83,17 @@ async function importLocalCommandCodeAuth(signal?: AbortSignal): Promise<OAuthCr
   try {
     const response = await fetch("https://api.commandcode.ai/alpha/whoami", {
       headers: { Authorization: `Bearer ${parsed.apiKey}`, Accept: "application/json" },
+      redirect: "error",
       signal: signal ? AbortSignal.any([signal, AbortSignal.timeout(10_000)]) : AbortSignal.timeout(10_000),
     });
-    if (!response.ok) return undefined;
+    if (!response.ok) {
+      void response.body?.cancel().catch(() => {});
+      return undefined;
+    }
     // Carry the validated whoami identity so an imported credential keeps multi-account
     // semantics even when the local auth.json omits userId.
-    const body = (await response.json()) as { user?: { id?: unknown } };
+    const body = await readBoundedJson<{ user?: { id?: unknown } }>(response, MAX_WHOAMI_RESPONSE_BYTES);
+    if (!body) return undefined;
     if (typeof body.user?.id === "string" && body.user.id.length > 0) accountId = body.user.id;
   } catch (error) {
     if (signal?.aborted) throw signal.reason ?? new DOMException("Command Code login aborted", "AbortError");
@@ -78,7 +120,9 @@ export function parseCommandCodeCallback(value: unknown, expectedState: string):
     throw new Error("Command Code callback must be an object");
   }
   const body = value as Record<string, unknown>;
-  if (body.state !== expectedState) throw new Error("Command Code OAuth state mismatch");
+  if (typeof body.state !== "string" || !constantTimeEqual(body.state, expectedState)) {
+    throw new Error("Command Code OAuth state mismatch");
+  }
   for (const field of ["apiKey", "userId", "userName", "keyName"] as const) {
     if (typeof body[field] !== "string" || body[field].length === 0) {
       throw new Error(`Command Code callback missing ${field}`);
@@ -157,10 +201,15 @@ async function validatePastedApiKey(apiKey: string): Promise<{ userId: string; u
   try {
     const response = await fetch("https://api.commandcode.ai/alpha/whoami", {
       headers: { Authorization: `Bearer ${apiKey}`, Accept: "application/json" },
+      redirect: "error",
       signal: AbortSignal.timeout(10_000),
     });
-    if (!response.ok) return undefined;
-    const body = (await response.json()) as { user?: { id?: unknown; userName?: unknown } };
+    if (!response.ok) {
+      void response.body?.cancel().catch(() => {});
+      return undefined;
+    }
+    const body = await readBoundedJson<{ user?: { id?: unknown; userName?: unknown } }>(response, MAX_WHOAMI_RESPONSE_BYTES);
+    if (!body) return undefined;
     const userId = body.user?.id;
     const userName = body.user?.userName;
     if (typeof userId !== "string" || typeof userName !== "string") return undefined;
@@ -189,7 +238,12 @@ function parsePastedCommandCodeInput(input: string, expectedState: string): Comm
   // mirroring the shared OAuth callback flow; a stale or attacker-supplied URL from another
   // session must not be accepted. A raw paste with an explicit #state suffix is state-bearing
   // too, as in the shared submit gate; only a bare in-session key has no state to compare.
-  if ((parsed.kind !== "raw" || parsed.state !== undefined) && parsed.state !== expectedState) return undefined;
+  if (
+    (parsed.kind !== "raw" || parsed.state !== undefined)
+    && (parsed.state === undefined || !constantTimeEqual(parsed.state, expectedState))
+  ) {
+    return undefined;
+  }
   return { apiKey, state: expectedState, userId: "", userName: "", keyName: "manual" };
 }
 

@@ -1,4 +1,4 @@
-import { createHmac, timingSafeEqual } from "node:crypto";
+import { createHash, createHmac, timingSafeEqual } from "node:crypto";
 import { isLocalAttestationSecret } from "./local-management-attestation";
 
 export const SYSTEM_RESTART_METHOD = "POST";
@@ -200,4 +200,40 @@ export function verifySystemRestartCapability(
   const expectedBytes = Buffer.from(expected);
   const actualBytes = Buffer.from(capability);
   return expectedBytes.length === actualBytes.length && timingSafeEqual(expectedBytes, actualBytes);
+}
+
+export const SYSTEM_RESTART_REPLAY_LIMIT = 256;
+const MAX_TRACKED_RESTART_SECRETS = 64;
+const consumedRestartCapabilitiesBySecret = new Map<string, Set<string>>();
+
+/** Verify and single-use consume a system restart capability, failing closed on replay or cap saturation. */
+export function consumeSystemRestartCapability(
+  secret: string,
+  nonce: string | null,
+  method: string,
+  path: string,
+  pid: number,
+  port: number,
+  capability: string | null,
+): boolean {
+  if (!verifySystemRestartCapability(secret, nonce, method, path, pid, port, capability) || !capability) {
+    return false;
+  }
+  const secretKey = createHash("sha256").update(secret).digest("hex");
+  let consumed = consumedRestartCapabilitiesBySecret.get(secretKey);
+  if (!consumed) {
+    if (consumedRestartCapabilitiesBySecret.size >= MAX_TRACKED_RESTART_SECRETS) {
+      const oldest = consumedRestartCapabilitiesBySecret.keys().next().value;
+      if (oldest !== undefined) consumedRestartCapabilitiesBySecret.delete(oldest);
+    }
+    consumed = new Set<string>();
+    consumedRestartCapabilitiesBySecret.set(secretKey, consumed);
+  }
+  if (consumed.has(capability) || consumed.size >= SYSTEM_RESTART_REPLAY_LIMIT) return false;
+  consumed.add(capability);
+  return true;
+}
+
+export function resetSystemRestartReplayForTests(): void {
+  consumedRestartCapabilitiesBySecret.clear();
 }

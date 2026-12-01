@@ -21,6 +21,7 @@ import {
   type ProviderRequestSlot,
 } from "../../providers/request-pacing";
 import { withUpstreamHttpVersion } from "../../lib/upstream-http-version";
+import { classifyIpAddress } from "../../lib/destination-policy";
 import { providerTlsFetch } from "../../lib/provider-tls-profile";
 import { inheritPassiveKeyProof, markPassiveKeyTransparent } from "../../lib/passive-key-fetch-proof";
 import type { CodexWsQuotaObserver } from "./codex-ws-metadata";
@@ -202,83 +203,6 @@ const BLOCKED_METADATA_HOSTS = new Set([
   "instance-data",
 ]);
 
-function isPublicIpv4Tuple(a: number, b: number, c: number): boolean {
-  if (a === 0 || a === 10 || a === 127 || a >= 224) return false;
-  if (a === 100 && b >= 64 && b <= 127) return false; // CGNAT
-  if (a === 169 && b === 254) return false; // link-local / IMDS
-  if (a === 172 && b >= 16 && b <= 31) return false;
-  if (a === 192 && ((b === 0 && (c === 0 || c === 2)) || b === 168)) return false;
-  if (a === 198 && (b === 18 || b === 19 || (b === 51 && c === 100))) return false;
-  if (a === 203 && b === 0 && c === 113) return false;
-  return true;
-}
-
-function isPublicIpv4Host(host: string): boolean | null {
-  const m = /^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/.exec(host);
-  if (!m) return null;
-  const octets = m.slice(1, 5).map(n => Number.parseInt(n, 10));
-  if (octets.some(n => !Number.isFinite(n) || n < 0 || n > 255)) return false;
-  return isPublicIpv4Tuple(octets[0]!, octets[1]!, octets[2]!);
-}
-
-function parseIpv6Hextets(host: string): number[] | null {
-  const halves = host.split("::");
-  if (halves.length > 2) return null;
-  const parseGroup = (part: string): number[] | null => {
-    if (!part) return [];
-    const tokens = part.split(":");
-    const out: number[] = [];
-    for (let i = 0; i < tokens.length; i++) {
-      const tok = tokens[i]!;
-      if (tok.includes(".") && i === tokens.length - 1) {
-        const m = /^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/.exec(tok);
-        if (!m) return null;
-        const octets = m.slice(1, 5).map(n => Number.parseInt(n, 10));
-        if (octets.some(n => n < 0 || n > 255)) return null;
-        out.push((octets[0]! << 8) | octets[1]!, (octets[2]! << 8) | octets[3]!);
-      } else {
-        if (!/^[0-9a-f]{1,4}$/i.test(tok)) return null;
-        out.push(Number.parseInt(tok, 16));
-      }
-    }
-    return out;
-  };
-  const left = parseGroup(halves[0]!);
-  if (!left) return null;
-  if (halves.length === 1) return left.length === 8 ? left : null;
-  const right = parseGroup(halves[1]!);
-  if (!right) return null;
-  const missing = 8 - left.length - right.length;
-  if (missing < 1) return null;
-  return [...left, ...new Array<number>(missing).fill(0), ...right];
-}
-
-function isPublicIpv6Host(host: string): boolean {
-  const h = parseIpv6Hextets(host);
-  if (!h) return false;
-  // IPv4-mapped ::ffff:a.b.c.d
-  if (h[0] === 0 && h[1] === 0 && h[2] === 0 && h[3] === 0 && h[4] === 0 && h[5] === 0xffff) {
-    return isPublicIpv4Tuple((h[6]! >> 8) & 0xff, h[6]! & 0xff, (h[7]! >> 8) & 0xff);
-  }
-  // IPv4-translated ::ffff:0:a.b.c.d
-  if (h[0] === 0 && h[1] === 0 && h[2] === 0 && h[3] === 0 && h[4] === 0xffff && h[5] === 0) {
-    return isPublicIpv4Tuple((h[6]! >> 8) & 0xff, h[6]! & 0xff, (h[7]! >> 8) & 0xff);
-  }
-  // NAT64 64:ff9b::/96
-  if (h[0] === 0x0064 && h[1] === 0xff9b && h[2] === 0 && h[3] === 0 && h[4] === 0 && h[5] === 0) {
-    return isPublicIpv4Tuple((h[6]! >> 8) & 0xff, h[6]! & 0xff, (h[7]! >> 8) & 0xff);
-  }
-  const first = h[0]!;
-  if (first === 0x2002) return false; // 6to4 2002::/16 (can tunnel private/loopback IPv4)
-  if (first === 0x2001) {
-    if (h[1] === 0x0000) return false; // Teredo 2001::/32
-    if (h[1] === 0x0002 && h[2] === 0x0000) return false; // benchmarking 2001:2::/48
-    if (h[1] !== undefined && h[1] >= 0x0010 && h[1] <= 0x002f) return false; // ORCHID 2001:10::/28, 2001:20::/28
-    if (h[1] === 0x0db8) return false; // documentation 2001:db8::/32
-  }
-  return first >= 0x2000 && first <= 0x3fff; // only global unicast 2000::/3
-}
-
 function isVerifiedPublicHostname(hostname: string): boolean {
   let host = hostname.trim().toLowerCase().replace(/\.+$/, "");
   if (!host) return false;
@@ -286,9 +210,9 @@ function isVerifiedPublicHostname(hostname: string): boolean {
   if (host.includes("%")) return false;
   if (BLOCKED_METADATA_HOSTS.has(host)) return false;
   if (host === "localhost" || host.endsWith(".localhost")) return false;
-  const ipv4 = isPublicIpv4Host(host);
-  if (ipv4 !== null) return ipv4;
-  if (host.includes(":")) return isPublicIpv6Host(host);
+  const ipAssessment = classifyIpAddress(host);
+  if (ipAssessment !== null) return ipAssessment.kind === "public";
+  if (host.includes(":")) return false;
   if (!host.includes(".")) return false;
   for (const suffix of NON_PUBLIC_HOSTNAME_SUFFIXES) {
     if (host.endsWith(suffix)) return false;

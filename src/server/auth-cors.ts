@@ -139,8 +139,12 @@ export function configuredPort(): string {
 
 export function parseHttpHost(value: string | null): { hostname: string; port: string } | null {
   if (!value) return null;
+  if (/[\s/\\?#\u0000-\u001f\u007f@]/.test(value)) return null;
   try {
     const parsed = new URL(`http://${value}`);
+    if (parsed.username || parsed.password || parsed.pathname !== "/" || parsed.search || parsed.hash) {
+      return null;
+    }
     return { hostname: parsed.hostname.toLowerCase(), port: parsed.port };
   } catch {
     return null;
@@ -331,18 +335,28 @@ const STATIC_ALLOWED_REQUEST_HEADERS =
  * origin that would have been rejected anyway. Authentication is unchanged — the preflight
  * itself carries no credential and produces no auth or account-pool side effect.
  */
+const RFC9110_HEADER_TOKEN_RE = /^[!#$%&'*+\-.^_`|~0-9A-Za-z]{1,128}$/;
+const MAX_EXTRA_CORS_REQUEST_HEADERS = 32;
+const MAX_CORS_REQUEST_HEADERS_BYTES = 2_048;
+
 function allowedRequestHeaders(req?: Request): string {
   const requested = req?.headers.get("Access-Control-Request-Headers")?.trim();
   if (!requested) return STATIC_ALLOWED_REQUEST_HEADERS;
   const seen = new Set(STATIC_ALLOWED_REQUEST_HEADERS.split(",").map(h => h.trim().toLowerCase()));
   const extra: string[] = [];
+  let totalBytes = STATIC_ALLOWED_REQUEST_HEADERS.length;
   for (const raw of requested.split(",")) {
     const name = raw.trim();
     // Header names are case-insensitive on the wire, so normalize before de-duplicating;
-    // echo the caller's spelling for the ones we add.
-    if (!name || seen.has(name.toLowerCase())) continue;
-    seen.add(name.toLowerCase());
+    // echo the caller's spelling for valid RFC 9110 token names within strict count and byte caps.
+    if (!name || !RFC9110_HEADER_TOKEN_RE.test(name)) continue;
+    const lower = name.toLowerCase();
+    if (seen.has(lower)) continue;
+    if (extra.length >= MAX_EXTRA_CORS_REQUEST_HEADERS) break;
+    if (totalBytes + 2 + name.length > MAX_CORS_REQUEST_HEADERS_BYTES) break;
+    seen.add(lower);
     extra.push(name);
+    totalBytes += 2 + name.length;
   }
   return extra.length === 0 ? STATIC_ALLOWED_REQUEST_HEADERS : `${STATIC_ALLOWED_REQUEST_HEADERS}, ${extra.join(", ")}`;
 }

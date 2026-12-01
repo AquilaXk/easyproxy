@@ -35,8 +35,8 @@ import {
   SYSTEM_RESTART_EXPECTED_PID_HEADER,
   SYSTEM_RESTART_NONCE_HEADER,
   SYSTEM_RESTART_PATH,
+  consumeSystemRestartCapability,
   parseExpectedSystemRestartPid,
-  verifySystemRestartCapability,
 } from "../lib/system-restart-contract";
 import {
   LOCAL_PROVIDER_RELOAD_CAPABILITY_HEADER,
@@ -94,6 +94,7 @@ const admittedLocalAsideSyncRequests = new WeakSet<Request>();
 const GUI_PAIR_REPLAY_LIMIT = 256;
 const consumedGuiPairCapabilities = new Map<string, number>();
 const admittedGuiPairRequests = new WeakSet<Request>();
+const admittedSystemRestartRequests = new WeakSet<Request>();
 const admittedManagementRequests = new WeakMap<Request, ManagementPrincipal>();
 
 export type ManagementAuthState =
@@ -379,6 +380,7 @@ function hasSystemRestartCapability(
   req: Request,
   local: LocalManagementAuthContext | undefined,
 ): boolean {
+  if (admittedSystemRestartRequests.has(req)) return true;
   if (!local || req.method !== "POST") return false;
   let path: string;
   try {
@@ -391,7 +393,7 @@ function hasSystemRestartCapability(
     req.headers.get(SYSTEM_RESTART_EXPECTED_PID_HEADER),
   );
   if (expectedPid.kind !== "present" || expectedPid.pid !== local.pid) return false;
-  return verifySystemRestartCapability(
+  const admitted = consumeSystemRestartCapability(
     local.attestationSecret,
     req.headers.get(SYSTEM_RESTART_NONCE_HEADER),
     req.method,
@@ -400,6 +402,8 @@ function hasSystemRestartCapability(
     local.port,
     req.headers.get(SYSTEM_RESTART_CAPABILITY_HEADER),
   );
+  if (admitted) admittedSystemRestartRequests.add(req);
+  return admitted;
 }
 
 function hasLocalReadCapability(

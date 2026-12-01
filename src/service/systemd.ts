@@ -1,5 +1,5 @@
 import { lstatSync, readFileSync } from "node:fs";
-import { execFileSync, execSync } from "node:child_process";
+import { execFileSync } from "node:child_process";
 import { existsSync, mkdirSync, unlinkSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
@@ -7,7 +7,7 @@ import { getConfigDir } from "../config";
 import { BUN_RUNTIME_PATH_ENV, BUN_RUNTIME_SOURCE_ENV, durableBunRuntime, type DurableBunRuntime } from "../lib/bun-runtime";
 import { recordOwnedConfigPath } from "../lib/config-ownership";
 import { systemdProperty } from "../service-manager-probe";
-import { writeServiceApiTokenFile, sh } from "./guards";
+import { writeServiceApiTokenFile, runServiceCommand } from "./guards";
 import { shellQuote, buildServiceShellCommand, buildServiceLauncherShellCommand, resolvedProxyEnv, pinnedServiceHomeShellAssignments } from "./definition";
 import type { ServiceInstallCleanupOps } from "./orchestration";
 import { SERVICE_MANAGED_ENV, TASK, cliEntry, filterTransientServicePath, stableLauncherEntry, logPath, serviceStatePath, currentCodexSqliteHomeAbsolute, currentCodexHome, currentEasyProxyHome, serviceStatePaths, writeServiceInstallState } from "./state";
@@ -166,12 +166,12 @@ function ensureUserBusEnv(): void {
 }
 
 export function isSystemd(): boolean {
-  try { execSync("systemctl --version", { stdio: "pipe" }); } catch { return false; }
+  try { execFileSync("systemctl", ["--version"], { stdio: "pipe" }); } catch { return false; }
   ensureUserBusEnv();
   // Prefer the user-bus probe; but an SSH session without a user D-Bus fails it even when systemd
   // is present (F9). Fall back to the per-user runtime dir existing — a strong signal the user
   // systemd instance is available — so a first-time `epx service install` isn't wrongly refused.
-  try { execSync("systemctl --user show-environment", { stdio: "pipe" }); return true; } catch { /* no user bus in this session */ }
+  try { execFileSync("systemctl", ["--user", "show-environment"], { stdio: "pipe" }); return true; } catch { /* no user bus in this session */ }
   return userRuntimeDir() !== null;
 }
 
@@ -186,9 +186,12 @@ export function installSystemd(): void {
   // launched, or the staleness check would validate a path the unit does not run.
   const launcher = stableLauncherEntry();
   writeServiceDefinitionFile(unitPath(), buildUnit(resolvedProxyEnv(), { launcher }), "utf8");
-  sh("systemctl --user daemon-reload");
-  sh(`systemctl --user enable ${TASK}`);
-  sh(`systemctl --user restart ${TASK}`);
+  // systemctl --user daemon-reload
+  runServiceCommand("systemctl", ["--user", "daemon-reload"]);
+  // systemctl --user enable
+  runServiceCommand("systemctl", ["--user", "enable", TASK]);
+  // systemctl --user restart
+  runServiceCommand("systemctl", ["--user", "restart", TASK]);
   writeServiceInstallState("scheduler", launcher);
 }
 
@@ -207,7 +210,7 @@ export function installSystemd(): void {
  */
 export function systemdNeedsDaemonReload(deps: { show?: () => string } = {}): boolean {
   try {
-    const out = (deps.show ?? (() => sh(`systemctl --user show -p NeedDaemonReload ${TASK}`)))();
+    const out = (deps.show ?? (() => runServiceCommand("systemctl", ["--user", "show", "-p", "NeedDaemonReload", TASK])))();
     return /NeedDaemonReload\s*=\s*yes/i.test(out);
   } catch {
     return false;
@@ -230,16 +233,19 @@ export function startSystemd(): void {
   // make the running process match the file is to restart it.
   if (systemdNeedsDaemonReload()) {
     console.log("ℹ️  unit file changed on disk; reloading systemd and restarting the service.");
-    sh("systemctl --user daemon-reload");
-    sh(`systemctl --user restart ${TASK}`);
+    // systemctl --user daemon-reload
+    runServiceCommand("systemctl", ["--user", "daemon-reload"]);
+    // systemctl --user restart
+    runServiceCommand("systemctl", ["--user", "restart", TASK]);
     return;
   }
-  sh(`systemctl --user start ${TASK}`);
+  // systemctl --user start
+  runServiceCommand("systemctl", ["--user", "start", TASK]);
 }
 
-export function stopSystemd(): void { try { sh(`systemctl --user stop ${TASK}`); } catch { /* not running */ } }
+export function stopSystemd(): void { try { runServiceCommand("systemctl", ["--user", "stop", TASK]); } catch { /* not running */ } }
 
-export function statusSystemd(): string { try { return sh(`systemctl --user status ${TASK}`); } catch { return ""; } }
+export function statusSystemd(): string { try { return runServiceCommand("systemctl", ["--user", "status", TASK]); } catch { return ""; } }
 
 /** Strict user-unit inactivity proof for guarded desktop takeover. */
 export function probeSystemdUnitInactive(deps: { show?: () => string } = {}): "inactive" | "active" | "unknown" {
@@ -256,31 +262,33 @@ export function probeSystemdUnitInactive(deps: { show?: () => string } = {}): "i
   } catch { return "unknown"; }
 }
 
+function execSystemctl(args: readonly string[], run?: (command: string) => string): string {
+  return run ? run(`systemctl ${args.join(" ")}`) : runServiceCommand("systemctl", args);
+}
+
 export function uninstallSystemd(deps: {
   run?: (command: string) => string;
   unitExists?: () => boolean;
   removeUnit?: () => void;
 } = {}): void {
-  const run = deps.run ?? sh;
-  try { run(`systemctl --user stop ${TASK}`); } catch { /* not running */ }
-  try { run(`systemctl --user disable ${TASK}`); } catch { /* absent */ }
+  try { execSystemctl(["--user", "stop", TASK], deps.run); } catch { /* not running */ }
+  try { execSystemctl(["--user", "disable", TASK], deps.run); } catch { /* absent */ }
   if ((deps.unitExists ?? (() => existsSync(unitPath())))()) {
     (deps.removeUnit ?? (() => unlinkSync(unitPath())))();
   }
-  try { run("systemctl --user daemon-reload"); } catch { /* best-effort */ }
+  try { execSystemctl(["--user", "daemon-reload"], deps.run); } catch { /* best-effort */ }
 }
 
 export function systemdServiceInstallCleanupOps(deps: {
   run?: (command: string) => string;
 } = {}): ServiceInstallCleanupOps {
-  const run = deps.run ?? sh;
   return {
     status: () => {
-      const output = run(`systemctl --user show -p LoadState ${TASK}`);
+      const output = execSystemctl(["--user", "show", "-p", "LoadState", TASK], deps.run);
       const loadState = systemdProperty(output, "LoadState")?.toLowerCase();
       if (!loadState) throw new Error("systemd service status could not be verified.");
       return loadState === "not-found" ? null : loadState;
     },
-    stop: () => { run(`systemctl --user stop ${TASK}`); },
+    stop: () => { execSystemctl(["--user", "stop", TASK], deps.run); },
   };
 }

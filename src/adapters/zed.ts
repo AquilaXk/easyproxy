@@ -133,8 +133,10 @@ function normalizedStatus(value: unknown): { type: string; message?: string } | 
   return { type };
 }
 
-/** One Zed frame larger than this without a newline is treated as a broken stream, not buffered forever. */
-const MAX_ZED_FRAME_CHARS = 1024 * 1024;
+/** Unterminated Zed stream data larger than this without a newline is treated as a broken stream. */
+const MAX_ZED_UNTERMINATED_BUFFER_CHARS = 1024 * 1024;
+/** Single newline-delimited Zed frame cap checked before JSON.parse (accommodates 1 MiB escaped payloads). */
+const MAX_ZED_FRAME_CHARS = 2 * 1024 * 1024;
 
 /** Whether a delegated native event is itself that protocol's terminal event. */
 function isNativeTerminalEvent(event: Record<string, unknown>): boolean {
@@ -160,36 +162,96 @@ export function zedEventStream(
   body: ReadableStream<Uint8Array>,
   provider: ZedProvider,
   scrub: (text: string) => string = redactSecretString,
+  budget?: TranslatorBudget,
 ): ReadableStream<Uint8Array> {
   const decoder = new TextDecoder();
   const encoder = new TextEncoder();
   let buffer = "";
+  let retainedBytes = 0;
   let finished = false;
   let sawNativeTerminal = false;
+  const setBuffer = (next: string, controller: TransformStreamDefaultController<Uint8Array>): boolean => {
+    const nextBytes = next.length > 0 ? Buffer.byteLength(next, "utf8") : 0;
+    const delta = nextBytes - retainedBytes;
+    if (delta > 0 && budget) {
+      try {
+        budget.chargeRetained(delta, { kind: "live_transient" });
+      } catch (error) {
+        clearBuffer();
+        finished = true;
+        controller.error(error);
+        return false;
+      }
+    } else if (delta < 0 && budget) {
+      budget.releaseRetained(-delta, { kind: "live_transient" });
+    }
+    retainedBytes = nextBytes;
+    buffer = next;
+    return true;
+  };
+  const clearBuffer = (): void => {
+    if (retainedBytes > 0 && budget) {
+      budget.releaseRetained(retainedBytes, { kind: "live_transient" });
+    }
+    retainedBytes = 0;
+    buffer = "";
+  };
   const output = new TransformStream<Uint8Array, Uint8Array>({
     transform(chunk, controller) {
       if (finished) return;
       const decoded = decoder.decode(chunk, { stream: true });
-      buffer += decoded;
+      const firstNewlineInDecoded = decoded.indexOf("\n");
+      if (firstNewlineInDecoded === -1) {
+        if (buffer.length + decoded.length > MAX_ZED_UNTERMINATED_BUFFER_CHARS) {
+          clearBuffer();
+          fail(controller, "Zed stream frame exceeded the size limit");
+          return;
+        }
+        setBuffer(buffer + decoded, controller);
+        return;
+      }
+      if (buffer.length + firstNewlineInDecoded > MAX_ZED_FRAME_CHARS) {
+        clearBuffer();
+        fail(controller, "Zed stream frame exceeded the size limit");
+        return;
+      }
+      if (!setBuffer(buffer + decoded, controller)) return;
       let start = 0;
-      // A drained suffix has no newline; only new text can complete a frame.
-      let newline = decoded.includes("\n") ? buffer.indexOf("\n", start) : -1;
+      let newline = buffer.indexOf("\n", start);
       while (newline >= 0 && !finished) {
+        if (newline - start > MAX_ZED_FRAME_CHARS) {
+          clearBuffer();
+          fail(controller, "Zed stream frame exceeded the size limit");
+          return;
+        }
         processLine(buffer.slice(start, newline), controller);
         start = newline + 1;
         newline = buffer.indexOf("\n", start);
       }
-      buffer = finished ? "" : buffer.slice(start);
-      if (!finished && buffer.length > MAX_ZED_FRAME_CHARS) {
-        buffer = "";
-        fail(controller, "Zed stream frame exceeded the size limit");
+      if (finished) {
+        clearBuffer();
+        return;
       }
+      const tail = buffer.slice(start);
+      if (tail.length > MAX_ZED_UNTERMINATED_BUFFER_CHARS) {
+        clearBuffer();
+        fail(controller, "Zed stream frame exceeded the size limit");
+        return;
+      }
+      setBuffer(tail, controller);
     },
     flush(controller) {
-      if (finished) return;
-      buffer += decoder.decode();
-      if (buffer.trim()) {
-        buffer = "";
+      if (finished) {
+        clearBuffer();
+        return;
+      }
+      const remaining = buffer + decoder.decode();
+      clearBuffer();
+      if (remaining.length > MAX_ZED_UNTERMINATED_BUFFER_CHARS) {
+        fail(controller, "Zed stream frame exceeded the size limit");
+        return;
+      }
+      if (remaining.trim()) {
         fail(controller, "Zed stream ended inside a partial frame");
         return;
       }
@@ -261,7 +323,8 @@ export function zedEventStream(
     } : event);
   }
 
-  return body.pipeThrough(output);
+  void body.pipeTo(output.writable).catch(() => {}).finally(clearBuffer);
+  return output.readable;
 }
 
 function createDelegate(provider: EpxProviderConfig, zedProvider: ZedProvider, cacheRetention?: AnthropicCacheRetention): ProviderAdapter {
@@ -452,7 +515,7 @@ export function createZedAdapter(provider: EpxProviderConfig, cacheRetention?: A
       }
       const requestCredentials = credentials;
       const scrub = (text: string) => requestCredentials ? scrubZedCredentials(text, requestCredentials) : redactSecretString(text);
-      const translated = new Response(zedEventStream(response.body, delegate.provider, scrub), {
+      const translated = new Response(zedEventStream(response.body, delegate.provider, scrub, budget), {
         status: response.status,
         headers: { "Content-Type": "text/event-stream" },
       });

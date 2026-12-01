@@ -1,4 +1,4 @@
-import { execSync } from "node:child_process";
+import { execFileSync, execSync } from "node:child_process";
 import { chmodSync, existsSync, mkdirSync, writeFileSync } from "node:fs";
 import { getConfigDir, loadConfig } from "../config";
 import { withConfigMutationLockSync } from "../config/mutation-lock";
@@ -207,6 +207,12 @@ export function writeServiceApiTokenFile(): ProvisionedServiceApiToken | null {
 export function sh(cmd: string): string {
   assertLiveServiceManagerAllowed(cmd);
   return execSync(cmd, { encoding: "utf8", stdio: ["pipe", "pipe", "pipe"] }).trim();
+}
+
+/** Run a service-manager binary directly without shell interpolation. */
+export function runServiceCommand(command: string, args: readonly string[]): string {
+  assertLiveServiceManagerAllowed([command, ...args].join(" "));
+  return execFileSync(command, [...args], { encoding: "utf8", stdio: ["pipe", "pipe", "pipe"] }).trim();
 }
 
 /**

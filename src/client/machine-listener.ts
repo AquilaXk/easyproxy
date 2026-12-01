@@ -34,6 +34,7 @@ import { packageVersion } from "../lib/package-version";
 import { createLocalAttestationProof, LOCAL_ATTESTATION_CHALLENGE_HEADER, LOCAL_ATTESTATION_PROOF_HEADER } from "../lib/local-management-attestation";
 import {
   CLIENT_RESTART_BUDGET_MS,
+  consumeSystemRestartCapability,
   parseExpectedSystemRestartPid,
   RESTART_SUPERVISED_ERROR,
   SYSTEM_RESTART_CAPABILITY_HEADER,
@@ -42,7 +43,6 @@ import {
   SYSTEM_RESTART_METHOD,
   SYSTEM_RESTART_NONCE_HEADER,
   SYSTEM_RESTART_PATH,
-  verifySystemRestartCapability,
 } from "../lib/system-restart-contract";
 import { linkRouteAllowed } from "../link/routes";
 import { linkHomeName, linkHomePhrase } from "./link-home";
@@ -427,7 +427,7 @@ async function handleBoundRestart(
   if (expected.kind !== "present" || expected.pid !== process.pid) {
     return Response.json({ success: false, error: "Restart target identity changed." }, { status: 409, headers: noStore });
   }
-  const authorized = verifySystemRestartCapability(
+  const authorized = consumeSystemRestartCapability(
     restart.attestationSecret,
     req.headers.get(SYSTEM_RESTART_NONCE_HEADER),
     SYSTEM_RESTART_METHOD,

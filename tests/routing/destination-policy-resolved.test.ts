@@ -84,10 +84,39 @@ describe("providerDestinationResolvedError — DNS-resolved SSRF check (activati
     expect(await providerDestinationResolvedError("custom", provider("https://api.example.com/v1"))).toBeNull();
   });
 
-  test("respects allowPrivateNetwork opt-in (no DNS enforcement)", async () => {
-    lookupMock.mockClear();
+  test("allowPrivateNetwork permits private/loopback DNS answers but still rejects metadata, link-local, and unspecified", async () => {
+    lookupMock.mockResolvedValueOnce([{ address: "192.168.1.20", family: 4 }]);
     expect(await providerDestinationResolvedError("custom", provider("https://lan.example.com/v1", true))).toBeNull();
-    expect(lookupMock).not.toHaveBeenCalled(); // opt-in short-circuits before DNS
+
+    lookupMock.mockResolvedValueOnce([{ address: "127.0.0.1", family: 4 }]);
+    expect(await providerDestinationResolvedError("custom", provider("https://local.example.com/v1", true))).toBeNull();
+
+    lookupMock.mockResolvedValueOnce([{ address: "169.254.169.254", family: 4 }]);
+    expect(await providerDestinationResolvedError("custom", provider("https://meta-lan.example.com/v1", true)))
+      .toContain("blocked metadata endpoint (169.254.169.254)");
+
+    lookupMock.mockResolvedValueOnce([{ address: "169.254.10.20", family: 4 }]);
+    expect(await providerDestinationResolvedError("custom", provider("https://ll-lan.example.com/v1", true)))
+      .toContain("blocked link-local address (169.254.10.20)");
+
+    lookupMock.mockResolvedValueOnce([{ address: "0.0.0.0", family: 4 }]);
+    expect(await providerDestinationResolvedError("custom", provider("https://unspec-lan.example.com/v1", true)))
+      .toContain("blocked unspecified address (0.0.0.0)");
+  });
+
+  test("rejects literal link-local, unspecified, expanded IPv6, 6to4, and Teredo destinations even with allowPrivateNetwork", () => {
+    expect(providerDestinationConfigError("custom", provider("http://169.254.1.1/v1", true))).toContain("link-local");
+    expect(providerDestinationConfigError("custom", provider("http://[fe80::1]/v1", true))).toContain("link-local");
+    expect(providerDestinationConfigError("custom", provider("http://0.0.0.0/v1", true))).toContain("unspecified");
+    expect(providerDestinationConfigError("custom", provider("http://[0:0:0:0:0:0:0:0]/v1", true))).toContain("unspecified");
+    expect(providerDestinationConfigError("custom", provider("http://[fd00:0ec2:0:0:0:0:0:0254]/v1", true))).toContain("metadata");
+    expect(providerDestinationConfigError("custom", provider("http://[0:0:0:0:0:ffff:a9fe:a9fe]/v1", true))).toContain("metadata");
+    // 6to4 embedding 169.254.169.254 (0xa9fe:0xa9fe) and public 93.184.216.34 (0x5db8:0xd822)
+    expect(providerDestinationConfigError("custom", provider("http://[2002:a9fe:a9fe::1]/v1", true))).toContain("metadata");
+    expect(providerDestinationConfigError("custom", provider("http://[2002:5db8:d822::1]/v1"))).toContain("6to4");
+    // Teredo (2001:0000::/32) embedding obfuscated 169.254.169.254 (0xa9fe^0xffff=0x5601)
+    expect(providerDestinationConfigError("custom", provider("http://[2001:0:4136:e378:8000:63bf:5601:5601]/v1", true))).toContain("metadata");
+    expect(providerDestinationConfigError("custom", provider("http://[2001:0:4136:e378:8000:63bf:a247:27dd]/v1"))).toContain("Teredo");
   });
 
   test("treats DNS failure as advisory pass (offline startup must not break)", async () => {

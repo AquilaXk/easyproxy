@@ -1354,6 +1354,19 @@ describe("Command Code provider", () => {
       expect(body.memory).toBe("wire memory");
       expect(body.taste).toBe("wire taste");
       expect(body.skills).toBe('<skills>\n  <skill name="wire-skill">wire skill body</skill>\n</skills>');
+
+      const offBuilt = await createCommandCodeAdapter({ ...provider, projectContext: "off" }).buildRequest(parsed());
+      const offBody = JSON.parse(offBuilt.body as string);
+      expect(offBody.config).toMatchObject({
+        isGitRepo: false,
+        currentBranch: "",
+        mainBranch: "",
+        gitStatus: "",
+        recentCommits: [],
+        structure: [],
+      });
+      expect(offBody.config.workingDir).toBeUndefined();
+      expect(offBuilt.headers["x-project-slug"]).toBeUndefined();
     } finally {
       cwdSpy.mockRestore();
       projectContextCache.clear();

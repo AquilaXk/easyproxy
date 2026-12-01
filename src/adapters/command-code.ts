@@ -311,7 +311,9 @@ async function gitWorkspaceInfo(cwd: string | undefined): Promise<GitWorkspaceIn
   if (cached && Date.now() - cached.collectedAt < WORKSPACE_METADATA_TTL_MS) return cached.value;
   const run = async (args: string[]): Promise<string> => {
     try {
-      const { stdout } = await execFile("git", args, { cwd, encoding: "utf8", timeout: 2000, windowsHide: true });
+      const { stdout } = await execFile("git", ["-c", "core.fsmonitor=false", ...args], {
+        cwd, encoding: "utf8", timeout: 2000, windowsHide: true,
+      });
       return stdout.trim();
     } catch {
       return "";
@@ -733,7 +735,8 @@ export function createCommandCodeAdapter(provider: EpxProviderConfig): ProviderA
       const projectContext = provider.projectContext === "on"
         ? await loadCommandCodeProjectContext(cwd)
         : EMPTY_COMMAND_CODE_PROJECT_CONTEXT;
-      const config = await commandCodeConfig(cwd);
+      const metadataCwd = provider.projectContext === "off" ? undefined : cwd;
+      const config = await commandCodeConfig(metadataCwd);
       const preparedTools = prepareTools(tools);
       const body = {
         config, ...projectContext,
@@ -761,7 +764,7 @@ export function createCommandCodeAdapter(provider: EpxProviderConfig): ProviderA
         "x-co-flag": "false",
         "x-session-id": commandCodeSessionId(parsed),
       };
-      if (cwd) headers["x-project-slug"] = projectSlug(cwd);
+      if (metadataCwd) headers["x-project-slug"] = projectSlug(metadataCwd);
       lastDeclaredTools = preparedTools.declared;
       return {
         url: `${provider.baseUrl.replace(/\/$/, "")}/alpha/generate`, method: "POST",

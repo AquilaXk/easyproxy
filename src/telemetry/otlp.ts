@@ -3,7 +3,7 @@ import type { EpxConfig, EpxOtlpConfig } from "../types";
 import { otlpEndpointConfigError } from "../config/schema/otlp";
 import { signalWithTimeout } from "../lib/abort";
 import { assessUrlDestination, resolvePublicAddresses } from "../lib/destination-policy";
-import { registerOptionalShutdownHook } from "../lib/optional-shutdown-hooks";
+import { registerAsyncOptionalShutdownHook } from "../lib/optional-shutdown-hooks";
 import type { RequestLogEntry } from "../server/request-log-types";
 
 const W3C_TRACEPARENT_RE = /^00-([0-9a-f]{32})-([0-9a-f]{16})-([0-9a-f]{2})$/;
@@ -103,6 +103,7 @@ export function resetOtlpTracingForTests(): void {
   fetchOverride = null;
   validatedEndpoints.clear();
   maxQueueCapacity = DEFAULT_MAX_QUEUE_SIZE;
+  shutdownHookRegistered = false;
   stats = { enqueuedSpans: 0, exportedSpans: 0, droppedSpans: 0, exportFailures: 0 };
 }
 
@@ -154,8 +155,9 @@ function clampConfigNumber(value: number | undefined, fallback: number, min: num
 function ensureShutdownHookRegistered(): void {
   if (shutdownHookRegistered) return;
   shutdownHookRegistered = true;
-  registerOptionalShutdownHook("otlp-tracing", async () => {
-    await flushOtlpSpans(1_500);
+  registerAsyncOptionalShutdownHook("otlp-tracing", async (deadlineMs) => {
+    const remaining = Math.max(0, Math.min(1_500, deadlineMs - Date.now()));
+    if (remaining > 0) await flushOtlpSpans(remaining);
   });
 }
 

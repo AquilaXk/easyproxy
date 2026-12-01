@@ -64,23 +64,30 @@ export function realCursorLocalHintDeps(): CursorLocalHintDeps {
     platform: process.platform,
     arch: process.arch,
     fetchJson: async (url, timeoutMs) => {
-      const response = await fetch(url, { signal: AbortSignal.timeout(timeoutMs) });
-      if (!response.ok) throw new Error(`HTTP ${response.status}`);
+      const response = await fetch(url, { signal: AbortSignal.timeout(timeoutMs), redirect: "error" });
+      if (!response.ok) {
+        void response.body?.cancel().catch(() => {});
+        throw new Error(`HTTP ${response.status}`);
+      }
       if (!response.body) throw new Error("Missing response body");
       const reader = response.body.getReader();
       const chunks: Uint8Array[] = [];
       let size = 0;
-      while (true) {
-        const { done, value } = await reader.read();
-        if (done) break;
-        size += value.byteLength;
-        if (size > UPDATE_MANIFEST_MAX_BYTES) {
-          // Best-effort discard: awaiting cancel() could hang on a stalled source
-          // even though AbortSignal.timeout already bounds the request itself.
-          void reader.cancel().catch(() => {});
-          throw new Error("Update manifest exceeds byte limit");
+      try {
+        while (true) {
+          const { done, value } = await reader.read();
+          if (done) break;
+          size += value.byteLength;
+          if (size > UPDATE_MANIFEST_MAX_BYTES) {
+            // Best-effort discard: awaiting cancel() could hang on a stalled source
+            // even though AbortSignal.timeout already bounds the request itself.
+            void reader.cancel().catch(() => {});
+            throw new Error("Update manifest exceeds byte limit");
+          }
+          chunks.push(value);
         }
-        chunks.push(value);
+      } finally {
+        reader.releaseLock();
       }
       const body = new Uint8Array(size);
       let offset = 0;
@@ -111,8 +118,29 @@ export function platformForHost(os: string, arch: string): CursorLocalPlatform |
 function parseManifest(raw: unknown): { version: string; url: string } | null {
   if (!raw || typeof raw !== "object") return null;
   const record = raw as CursorLocalManifest;
-  if (typeof record.url !== "string" || record.url.length > UPDATE_MANIFEST_MAX_URL_LENGTH
-    || !/^https:\/\/downloads\.cursor\.com\/local-mode\//.test(record.url)) {
+  if (
+    typeof record.url !== "string"
+    || record.url.length > UPDATE_MANIFEST_MAX_URL_LENGTH
+    || /[\u0000-\u001f\u007f\\]/.test(record.url)
+    || /\.\.|%2e|%2f|%5c/i.test(record.url)
+  ) {
+    return null;
+  }
+  let parsedUrl: URL;
+  try {
+    parsedUrl = new URL(record.url);
+  } catch {
+    return null;
+  }
+  if (
+    parsedUrl.protocol !== "https:"
+    || parsedUrl.hostname !== "downloads.cursor.com"
+    || parsedUrl.port !== ""
+    || parsedUrl.username !== ""
+    || parsedUrl.password !== ""
+    || !parsedUrl.pathname.startsWith("/local-mode/")
+    || parsedUrl.hash !== ""
+  ) {
     return null;
   }
   // Windows and Linux manifests carry `version`/`productVersion`; the Darwin ones return only

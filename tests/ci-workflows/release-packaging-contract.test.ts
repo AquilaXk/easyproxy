@@ -632,4 +632,61 @@ describe("headless updater Authenticode verification contract", () => {
       ).rejects.toThrow(DesktopUpdateRefusal);
     }
   });
+
+  test("verifyWindowsMsiAuthenticode enforces signer Subject pinning against blank or untrusted certificates", async () => {
+    const msiPath = "C:\\Temp\\EasyProxy-2.100.4-windows-x64.msi";
+    const ps = () => "C:\\Windows\\System32\\WindowsPowerShell\\v1.0\\powershell.exe";
+    await expect(
+      verifyWindowsMsiAuthenticode(msiPath, {
+        powershellPath: ps,
+        spawn: async () => ({
+          exitCode: 0,
+          stdout: JSON.stringify({
+            status: "Valid",
+            hasSigner: true,
+            hasTimestamp: true,
+            subject: "CN=SignPath Foundation, O=SignPath Foundation, L=Lewes, S=Delaware, C=US",
+            message: "Signature verified.",
+          }),
+          stderr: "",
+        }),
+      }),
+    ).resolves.toBeUndefined();
+
+    for (const badSubject of ["", "CN=Untrusted Self-Signed", "CN=SignPath Foundation Spoof"]) {
+      await expect(
+        verifyWindowsMsiAuthenticode(msiPath, {
+          powershellPath: ps,
+          spawn: async () => ({
+            exitCode: 0,
+            stdout: JSON.stringify({
+              status: "Valid",
+              hasSigner: true,
+              hasTimestamp: true,
+              subject: badSubject,
+              message: "Signature verified.",
+            }),
+            stderr: "",
+          }),
+        }),
+      ).rejects.toThrow(DesktopUpdateRefusal);
+    }
+
+    await expect(
+      verifyWindowsMsiAuthenticode(msiPath, {
+        powershellPath: ps,
+        expectedSubjectPattern: /(^|,\s*)CN="?SignPath Foundation"?(,|$)/,
+        spawn: async () => ({
+          exitCode: 0,
+          stdout: JSON.stringify({
+            status: "Valid",
+            hasSigner: true,
+            hasTimestamp: true,
+            message: "Signature verified.",
+          }),
+          stderr: "",
+        }),
+      }),
+    ).rejects.toThrow(DesktopUpdateRefusal);
+  });
 });

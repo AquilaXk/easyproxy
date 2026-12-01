@@ -39,7 +39,9 @@ import { CURSOR_TOOL_CALL_CONTINUATION } from "./tool-wording";
 
 const MAX_GREP_FILES = 500;
 const MAX_GREP_RESULTS = 200;
+const MAX_GREP_MATCHES_PER_FILE = 100;
 const MAX_FILE_BYTES = 1_000_000;
+const MAX_WRITE_BYTES = 10 * 1024 * 1024;
 
 function codexNativeMutationRefusal(operation: "write" | "delete", structuredEditAvailable: boolean, plainToolWording = false): string {
   const structuredHint = structuredEditAvailable
@@ -69,6 +71,17 @@ export function readExec(execMsg: ExecServerMessage): Uint8Array {
     }));
   }
   try {
+    const st = statSync(path);
+    if (!st.isFile()) {
+      return execBytes(execMsg, "readResult", create(ReadResultSchema, {
+        result: { case: "error", value: create(ReadErrorSchema, { path, error: "Path is not a regular file" }) },
+      }));
+    }
+    if (st.size > MAX_WRITE_BYTES) {
+      return execBytes(execMsg, "readResult", create(ReadResultSchema, {
+        result: { case: "error", value: create(ReadErrorSchema, { path, error: `File exceeds ${MAX_WRITE_BYTES} byte read limit` }) },
+      }));
+    }
     const buf = readFileSync(path);
     const text = textDecoder.decode(buf);
     return execBytes(execMsg, "readResult", create(ReadResultSchema, {
@@ -117,10 +130,16 @@ export function writeExec(execMsg: ExecServerMessage): Uint8Array {
   const args = execMsg.message.value;
   const path = resolve(args.path);
   try {
+    const hasBytes = Boolean(args.fileBytes && args.fileBytes.length > 0);
+    const bytes = hasBytes ? args.fileBytes! : textEncoder.encode(args.fileText ?? "");
+    if (bytes.length > MAX_WRITE_BYTES) {
+      return execBytes(execMsg, "writeResult", create(WriteResultSchema, {
+        result: { case: "error", value: create(WriteErrorSchema, { path, error: `File exceeds ${MAX_WRITE_BYTES} byte write limit` }) },
+      }));
+    }
     mkdirSync(dirname(path), { recursive: true });
-    const bytes = args.fileBytes && args.fileBytes.length > 0 ? args.fileBytes : textEncoder.encode(args.fileText ?? "");
     writeFileSync(path, bytes);
-    const written = readFileSync(path, "utf8");
+    const written = hasBytes ? textDecoder.decode(bytes) : (args.fileText ?? "");
     return execBytes(execMsg, "writeResult", create(WriteResultSchema, {
       result: {
         case: "success",
@@ -213,6 +232,11 @@ export function lsExec(execMsg: ExecServerMessage): Uint8Array {
       numFiles: 0,
     }));
     const childrenFiles = entries.filter(e => e.isFile()).map(e => create(LsDirectoryTreeNode_FileSchema, { name: e.name }));
+    const extensionCounts: Record<string, number> = {};
+    for (const file of childrenFiles) {
+      const ext = extname(file.name) || "(none)";
+      extensionCounts[ext] = (extensionCounts[ext] ?? 0) + 1;
+    }
     return execBytes(execMsg, "lsResult", create(LsResultSchema, {
       result: {
         case: "success",
@@ -222,7 +246,7 @@ export function lsExec(execMsg: ExecServerMessage): Uint8Array {
             childrenDirs,
             childrenFiles,
             childrenWereProcessed: true,
-            fullSubtreeExtensionCounts: Object.fromEntries(childrenFiles.map(f => [extname(f.name) || "(none)", 1])),
+            fullSubtreeExtensionCounts: extensionCounts,
             numFiles: childrenFiles.length,
           }),
         }),
@@ -273,13 +297,26 @@ export function grepExec(execMsg: ExecServerMessage): Uint8Array {
     const pattern = new RegExp(args.pattern, args.caseInsensitive ? "i" : "");
     const files = existsSync(root) && statSync(root).isDirectory() ? collectFiles(root, grepFileMatcher(root, args.glob)) : [root];
     const matches = [];
+    let truncated = false;
     for (const file of files) {
-      if (matches.length >= MAX_GREP_RESULTS) break;
-      if (!existsSync(file) || statSync(file).size > MAX_FILE_BYTES) continue;
+      if (matches.length >= MAX_GREP_RESULTS) {
+        truncated = true;
+        break;
+      }
+      if (!existsSync(file)) continue;
+      const st = statSync(file);
+      if (!st.isFile() || st.size > MAX_FILE_BYTES) continue;
       const lines = readFileSync(file, "utf8").split(/\r\n|\r|\n/);
-      const fileMatches = lines.flatMap((content, index) => pattern.test(content)
-        ? [create(GrepContentMatchSchema, { lineNumber: index + 1, content, contentTruncated: false, isContextLine: false })]
-        : []);
+      const fileMatches = [];
+      for (let index = 0; index < lines.length; index += 1) {
+        const content = lines[index]!;
+        if (!pattern.test(content)) continue;
+        if (fileMatches.length >= MAX_GREP_MATCHES_PER_FILE) {
+          truncated = true;
+          break;
+        }
+        fileMatches.push(create(GrepContentMatchSchema, { lineNumber: index + 1, content, contentTruncated: false, isContextLine: false }));
+      }
       if (fileMatches.length > 0) matches.push({ file, matches: fileMatches });
     }
     const outputMode = args.outputMode || "content";
@@ -291,7 +328,7 @@ export function grepExec(execMsg: ExecServerMessage): Uint8Array {
             counts: matches.map(m => create(GrepFileCountSchema, { file: m.file, count: m.matches.length })),
             totalFiles: matches.length,
             totalMatches: matches.reduce((sum, m) => sum + m.matches.length, 0),
-            clientTruncated: false,
+            clientTruncated: truncated,
             ripgrepTruncated: false,
           }),
         },
@@ -303,7 +340,7 @@ export function grepExec(execMsg: ExecServerMessage): Uint8Array {
             value: create(GrepFilesResultSchema, {
               files: matches.map(m => m.file),
               totalFiles: matches.length,
-              clientTruncated: false,
+              clientTruncated: truncated,
               ripgrepTruncated: false,
             }),
           },
@@ -315,7 +352,7 @@ export function grepExec(execMsg: ExecServerMessage): Uint8Array {
               matches: matches.map(m => create(GrepFileMatchSchema, { file: m.file, matches: m.matches })),
               totalLines: matches.reduce((sum, m) => sum + m.matches.length, 0),
               totalMatchedLines: matches.reduce((sum, m) => sum + m.matches.length, 0),
-              clientTruncated: false,
+              clientTruncated: truncated,
               ripgrepTruncated: false,
             }),
           },

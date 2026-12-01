@@ -62,6 +62,45 @@ export type SidecarOutcome = WebSearchResult & { error?: string };
 const SIDECAR_MAX_SENDS = 3;
 const SIDECAR_429_BASE_DELAY_MS = 1_000;
 const SIDECAR_429_MAX_DELAY_MS = 10_000;
+const MAX_SIDECAR_ERROR_BYTES = 4 * 1024;
+
+async function readBoundedErrorText(
+  body: ReadableStream<Uint8Array> | null,
+  maxBytes: number,
+  signal: AbortSignal,
+): Promise<string> {
+  if (!body) return "";
+  const reader = body.getReader();
+  const chunks: Uint8Array[] = [];
+  let total = 0;
+  const onAbort = () => { void reader.cancel().catch(() => {}); };
+  if (signal.aborted) {
+    onAbort();
+    reader.releaseLock();
+    return "";
+  }
+  signal.addEventListener("abort", onAbort, { once: true });
+  try {
+    while (total < maxBytes) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      if (!value || value.byteLength === 0) continue;
+      const take = Math.min(value.byteLength, maxBytes - total);
+      chunks.push(take === value.byteLength ? value : value.subarray(0, take));
+      total += take;
+      if (total >= maxBytes) {
+        void reader.cancel().catch(() => {});
+        break;
+      }
+    }
+    return Buffer.concat(chunks, total).toString("utf8");
+  } catch {
+    return "";
+  } finally {
+    signal.removeEventListener("abort", onAbort);
+    reader.releaseLock();
+  }
+}
 
 export type SidecarOutcomeRecorder = (outcome: CodexUpstreamOutcome) => void;
 
@@ -170,7 +209,7 @@ export async function runWebSearch(
     const detachBodyGuard = cancelBodyOnAbort(res.body, linkedSignal.signal);
     if (!res.ok) {
       recordOutcome?.(res.status);
-      const t = await res.text().catch(() => "");
+      const t = await readBoundedErrorText(res.body, MAX_SIDECAR_ERROR_BYTES, linkedSignal.signal);
       detachBodyGuard();
       console.warn(`[web-search] sidecar HTTP ${res.status} for query "${query.slice(0, 80)}" (${Date.now() - t0}ms)`);
       return { text: "", sources: [], error: `sidecar HTTP ${res.status}: ${redactSecretString(t.slice(0, 200))}` };

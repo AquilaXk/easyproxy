@@ -464,8 +464,10 @@ async function collectBoundedOutput(
   stream: ReadableStream<Uint8Array>,
   reserve: (bytes: number) => boolean,
   onOverflow: () => void,
+  registerCancel?: (cancel: () => void) => void,
 ): Promise<string> {
   const reader = stream.getReader();
+  registerCancel?.(() => { void reader.cancel().catch(() => {}); });
   const chunks: Uint8Array[] = [];
   let total = 0;
   try {
@@ -474,6 +476,7 @@ async function collectBoundedOutput(
       if (next.done) break;
       if (!reserve(next.value.byteLength)) {
         onOverflow();
+        await reader.cancel().catch(() => {});
         throw new Error("remote workspace command output limit exceeded");
       }
       chunks.push(next.value);
@@ -510,8 +513,17 @@ export function createLinuxRemoteWorkspaceCommandRunner(
       let timedOut = false;
       let overflowed = false;
       let cancelled = false;
+      let killTimer: ReturnType<typeof setTimeout> | undefined;
+      const cancelReaders: Array<() => void> = [];
       const stop = () => {
-        try { child.kill(); } catch { /* process already exited */ }
+        for (const cancelReader of cancelReaders) cancelReader();
+        try { child.kill("SIGTERM"); } catch { /* process already exited */ }
+        if (!killTimer) {
+          killTimer = setTimeout(() => {
+            try { child.kill("SIGKILL"); } catch { /* process already exited */ }
+          }, 1_500);
+          killTimer.unref?.();
+        }
       };
       const cancel = () => {
         cancelled = true;
@@ -533,8 +545,8 @@ export function createLinuxRemoteWorkspaceCommandRunner(
       }, request.timeoutMs);
       try {
         const [stdoutResult, stderrResult, exitCode] = await Promise.allSettled([
-          collectBoundedOutput(child.stdout, reserve, stop),
-          collectBoundedOutput(child.stderr, reserve, stop),
+          collectBoundedOutput(child.stdout, reserve, stop, fn => cancelReaders.push(fn)),
+          collectBoundedOutput(child.stderr, reserve, stop, fn => cancelReaders.push(fn)),
           child.exited,
         ]);
         if (cancelled) throw new Error("remote workspace command was cancelled");
@@ -546,6 +558,7 @@ export function createLinuxRemoteWorkspaceCommandRunner(
         return { exitCode: exitCode.value, stdout: stdoutResult.value, stderr: stderrResult.value };
       } finally {
         clearTimeout(timer);
+        if (killTimer) clearTimeout(killTimer);
         request.signal?.removeEventListener("abort", cancel);
       }
     },

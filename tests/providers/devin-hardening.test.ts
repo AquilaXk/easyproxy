@@ -11,7 +11,8 @@ import { decodeModelUsageStats } from "../../src/adapters/devin/cloud-direct/cha
 import { CloudChatError, decodeChatFrame } from "../../src/adapters/devin/cloud-direct/chat";
 import { connectTrailerHttpStatus } from "../../src/adapters/devin/cloud-direct/chat";
 import { devinErrorClassification, mergeDevinUsage } from "../../src/adapters/devin";
-import { iterFields } from "../../src/adapters/devin/cloud-direct/wire";
+import { gzipSync } from "node:zlib";
+import { decodeVarint, iterFields, parseConnectFrames } from "../../src/adapters/devin/cloud-direct/wire";
 import { buildMetadata, normalizeDevinSessionToken } from "../../src/adapters/devin/cloud-direct/metadata";
 import { parseRequest } from "../../src/responses/parser";
 import { encodeReasoningEnvelope } from "../../src/responses/reasoning-envelope";
@@ -847,5 +848,18 @@ describe("devin rejected HTTP response ownership", () => {
     await expect(events.next()).rejects.toMatchObject({
       name: "CloudChatError", status: 403, message: "GetChatMessage failed (HTTP 403)",
     });
+  });
+
+  test("decodeVarint rejects >10-byte overflow and parseConnectFrames bounds gzip decompression", () => {
+    const elevenByteVarint = Buffer.from([0x80, 0x80, 0x80, 0x80, 0x80, 0x80, 0x80, 0x80, 0x80, 0x80, 0x01]);
+    expect(() => decodeVarint(elevenByteVarint, 0)).toThrow(/varint exceeds 64-bit/);
+
+    // Construct a compressed Connect frame whose decompressed size exceeds 16 MiB.
+    const bombPayload = gzipSync(Buffer.alloc(17 * 1024 * 1024, 0x41));
+    const header = Buffer.alloc(5);
+    header[0] = 0x01; // compressed data frame
+    header.writeUInt32BE(bombPayload.length, 1);
+    const frame = Buffer.concat([header, bombPayload]);
+    expect(() => parseConnectFrames(frame)).toThrow();
   });
 });

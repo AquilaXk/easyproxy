@@ -53,8 +53,11 @@ export interface RemoteControlHostOptions {
  * this registry or a terminal. A successfully signed hello reserves only a
  * session; the first authenticated input/resize frame starts the local process.
  */
+const MAX_RETIRED_SESSION_IDS = 4_096;
+
 export class RemoteControlHost {
   private readonly sessions = new Map<string, HostSession>();
+  private readonly retiredSessionIds = new Set<string>();
   private readonly allowedCapabilities: readonly RemoteControlCapability[];
   private readonly maxSessions: number;
 
@@ -66,8 +69,18 @@ export class RemoteControlHost {
     }
   }
 
+  private rememberRetiredSession(sessionId: string): void {
+    if (this.retiredSessionIds.has(sessionId)) return;
+    if (this.retiredSessionIds.size >= MAX_RETIRED_SESSION_IDS) {
+      const oldest = this.retiredSessionIds.values().next().value;
+      if (oldest !== undefined) this.retiredSessionIds.delete(oldest);
+    }
+    this.retiredSessionIds.add(sessionId);
+  }
+
   open(sessionId: string, clientHelloPayload: Uint8Array, onCiphertext: (value: Uint8Array) => void): Uint8Array {
     if (this.sessions.has(sessionId)) throw new Error("remote control host session already exists");
+    if (this.retiredSessionIds.has(sessionId)) throw new Error("remote control host session already closed");
     if (this.sessions.size >= this.maxSessions) throw new Error("remote control host session limit reached");
     const clientHello = parseRemoteControlClientHello(clientHelloPayload);
     const accepted = acceptRemoteControlClientHello(clientHello, {
@@ -105,6 +118,7 @@ export class RemoteControlHost {
     const session = this.sessions.get(sessionId);
     if (!session) return;
     this.sessions.delete(sessionId);
+    this.rememberRetiredSession(sessionId);
     session.closed = true;
     session.cipher.destroy();
     if (session.terminal) await session.terminal.close();

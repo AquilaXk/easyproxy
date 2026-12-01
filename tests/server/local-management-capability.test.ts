@@ -14,11 +14,17 @@ import {
   LOCAL_MANAGEMENT_NONCE_HEADER,
 } from "../../src/lib/local-management-capability";
 import {
+  SYSTEM_RESTART_CAPABILITY_HEADER,
+  SYSTEM_RESTART_EXPECTED_PID_HEADER,
   SYSTEM_RESTART_METHOD,
+  SYSTEM_RESTART_NONCE_HEADER,
   SYSTEM_RESTART_PATH,
+  consumeSystemRestartCapability,
   createSystemRestartCapability,
+  resetSystemRestartReplayForTests,
   verifySystemRestartCapability,
 } from "../../src/lib/system-restart-contract";
+import { corsHeaders, parseHttpHost } from "../../src/server/auth-cors";
 import { randomBytes, randomUUID } from "node:crypto";
 import {
   createLocalDesktopSnapshotCapability as mint,
@@ -698,5 +704,68 @@ describe("native tray provider account read grants", () => {
     expect(source).not.toContain("admin-api-token");
     expect(source).not.toContain("pub fn token(");
     expect(source).toContain("runtime-port.json");
+  });
+
+  test("system restart capability admits once per Request and rejects replayed clones", () => {
+    resetSystemRestartReplayForTests();
+    const secret = "R".repeat(43);
+    const nonce = randomBytes(32).toString("base64url");
+    const cap = createSystemRestartCapability(secret, nonce, SYSTEM_RESTART_METHOD, SYSTEM_RESTART_PATH, 4242, 10100)!;
+    const localCtx = { attestationSecret: secret, pid: 4242, port: 10100 };
+    const authState: Extract<ManagementAuthState, { available: true }> = {
+      available: true, token: "restart-replay-admin", source: "environment",
+      sessions: new Map(), pairingGrants: new Map(),
+    };
+    const req = new Request(`http://127.0.0.1:10100${SYSTEM_RESTART_PATH}`, {
+      method: "POST",
+      headers: {
+        [SYSTEM_RESTART_EXPECTED_PID_HEADER]: "4242",
+        [SYSTEM_RESTART_NONCE_HEADER]: nonce,
+        [SYSTEM_RESTART_CAPABILITY_HEADER]: cap,
+      },
+    });
+    const replay = req.clone();
+    expect(requireManagementAuth(req, authState, undefined, localCtx)).toBeNull();
+    expect(managementPrincipal(req, authState, undefined, localCtx)).toBe("system-restart-capability");
+    expect(requireManagementAuth(replay, authState, undefined, localCtx)?.status).toBe(401);
+    expect(consumeSystemRestartCapability(secret, nonce, SYSTEM_RESTART_METHOD, SYSTEM_RESTART_PATH, 4242, 10100, cap)).toBe(false);
+    resetSystemRestartReplayForTests();
+  });
+
+  test("corsHeaders rejects smuggled Host values and enforces RFC 9110 header tokens and bounds", () => {
+    const corsConfig = { port: 10100, defaultProvider: "openai", providers: {} } as EpxConfig;
+    for (const smuggledHost of [
+      "evil:pass@127.0.0.1:10100",
+      "127.0.0.1:10100/path",
+      "127.0.0.1:10100?q=1",
+      "127.0.0.1:10100#frag",
+      "127.0.0.1:10100 extra",
+    ]) {
+      expect(parseHttpHost(smuggledHost)).toBeNull();
+      const req = new Request("http://127.0.0.1:10100/api/config", {
+        method: "OPTIONS",
+        headers: { origin: "http://127.0.0.1:10100", host: smuggledHost },
+      });
+      expect(corsHeaders(req, corsConfig)["Access-Control-Allow-Origin"]).not.toBe("http://127.0.0.1:10100");
+    }
+    const overlongReqHeaders = [
+      "x-valid-one",
+      "bad header with spaces",
+      "bad:colon",
+      ...Array.from({ length: 40 }, (_, idx) => `x-extra-${idx}`),
+    ].join(", ");
+    const preflight = new Request("http://127.0.0.1:10100/api/config", {
+      method: "OPTIONS",
+      headers: {
+        origin: "http://127.0.0.1:10100",
+        host: "127.0.0.1:10100",
+        "access-control-request-headers": overlongReqHeaders,
+      },
+    });
+    const allowed = corsHeaders(preflight, corsConfig)["Access-Control-Allow-Headers"] ?? "";
+    expect(allowed).toContain("x-valid-one");
+    expect(allowed).not.toContain("bad header");
+    expect(allowed).not.toContain("bad:colon");
+    expect(allowed).not.toContain("x-extra-39");
   });
 });

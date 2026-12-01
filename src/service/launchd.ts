@@ -1,7 +1,7 @@
 import { existsSync, unlinkSync } from "node:fs";
 import { dirname } from "node:path";
 import { assertNotRealLaunchAgentsUnderTest } from "../lib/test-home-guard";
-import { sh } from "./guards";
+import { runServiceCommand } from "./guards";
 import { plistPath } from "./state";
 import { spawnSync } from "node:child_process";
 import { chmodSync, mkdirSync, readFileSync } from "node:fs";
@@ -1026,7 +1026,7 @@ export function stopLaunchd(deps: { launchctl?: typeof runLaunchctl } = {}): voi
     return;
   }
   if (spawnable) return;
-  try { sh(`launchctl unload "${plistPath()}"`); } catch { /* not loaded */ }
+  try { runServiceCommand("launchctl", ["unload", plistPath()]); } catch { /* not loaded */ }
 }
 
 /**

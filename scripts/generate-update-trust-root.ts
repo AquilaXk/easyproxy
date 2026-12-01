@@ -14,21 +14,33 @@ const rootOutputs = [
 const channels = ["latest", "preview", "nightly"];
 const roles = ["release", "tree", "desktop-artifact", "standalone-artifact", "guardian-artifact"];
 
-export function generateUpdateTrustRoot(config: unknown): string {
-  const box = (config as { plugins?: { updater?: { pubkey?: unknown } } })?.plugins?.updater?.pubkey;
-  if (typeof box !== "string" || !box || box.length > 4096) throw new Error("Invalid pinned updater public key");
+export interface GenerateUpdateTrustRootOptions {
+  /** Optional dedicated offline root minisign public key (base64 box) separate from the online release key. */
+  rootPublicKey?: string;
+}
+
+function decodeCanonicalMinisignPubkey(box: unknown, label: string): { keyId: string; algorithm: string; publicKey: string } {
+  if (typeof box !== "string" || !box || box.length > 4096) throw new Error(`Invalid ${label}`);
   const encoded = Buffer.from(box, "base64");
-  if (encoded.toString("base64") !== box) throw new Error("Updater public key must be canonical base64");
+  if (encoded.toString("base64") !== box) throw new Error(`${label} must be canonical base64`);
   const text = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(encoded);
   const key = decodePublicKey(text);
-  const entry = { keyId: key.fingerprint, algorithm: "minisign-ed25519-blake2b512/1", publicKey: box };
+  return { keyId: key.fingerprint, algorithm: "minisign-ed25519-blake2b512/1", publicKey: box };
+}
+
+export function generateUpdateTrustRoot(config: unknown, options: GenerateUpdateTrustRootOptions = {}): string {
+  const releaseBox = (config as { plugins?: { updater?: { pubkey?: unknown } } })?.plugins?.updater?.pubkey;
+  const releaseEntry = decodeCanonicalMinisignPubkey(releaseBox, "pinned updater public key");
+  const rootEntry = options.rootPublicKey !== undefined
+    ? decodeCanonicalMinisignPubkey(options.rootPublicKey, "root public key")
+    : releaseEntry;
   return `${JSON.stringify({
     schema: "epx.update.root/1",
     revision: 1,
     expiresAt: "2028-11-07T00:00:00Z",
-    rootKeys: [entry],
+    rootKeys: [rootEntry],
     rootThreshold: 1,
-    releaseKeys: [{ ...entry, channels, roles }],
+    releaseKeys: [{ ...releaseEntry, channels, roles }],
     releaseThreshold: 1,
     channels,
   }, null, 2)}\n`;

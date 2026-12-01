@@ -52,11 +52,22 @@ describe("buildCursorLocalInstallerHint", () => {
   });
 
   test("a URL outside the local-mode installer host is rejected", async () => {
-    const hint = await buildCursorLocalInstallerHint(
-      { regularInstalled: true, privateInferenceInstalled: false },
-      depsWith({ version: "3.21.18", url: "https://evil.example/CursorUserSetup-x64-3.21.18.exe" }),
-    );
-    expect(hint).toEqual({ available: false, url: null, version: null, reason: "unusable-response" });
+    for (const hostile of [
+      "https://evil.example/CursorUserSetup-x64-3.21.18.exe",
+      "https://downloads.cursor.com/local-mode/../evil.exe",
+      "https://downloads.cursor.com/local-mode/%2e%2e/evil.exe",
+      `https://user:pass${"@"}downloads.cursor.com/local-mode/setup.exe`,
+      "https://downloads.cursor.com:8443/local-mode/setup.exe",
+      "https://downloads.cursor.com/local-mode/setup.exe#frag",
+      "https://downloads.cursor.com/local-mode/a\\b.exe",
+    ]) {
+      resetCursorLocalInstallerCacheForTests();
+      const hint = await buildCursorLocalInstallerHint(
+        { regularInstalled: true, privateInferenceInstalled: false },
+        depsWith({ version: "3.21.18", url: hostile }),
+      );
+      expect(hint).toEqual({ available: false, url: null, version: null, reason: "unusable-response" });
+    }
   });
 
   test("oversized manifest fields are rejected before they can be cached", async () => {

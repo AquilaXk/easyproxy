@@ -1,4 +1,4 @@
-import { existsSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { create, fromBinary } from "@bufbuild/protobuf";
@@ -20,6 +20,7 @@ import {
   ExecServerMessageSchema,
   FetchArgsSchema,
   GrepArgsSchema,
+  LsArgsSchema,
   McpToolDefinitionSchema,
   McpArgsSchema,
   McpResultSchema,
@@ -537,5 +538,59 @@ describe("Cursor native exec bridge", () => {
     })))[0]);
     expect(record.message.case).toBe("recordScreenResult");
     expect(record.message.value.result.case).toBe("failure");
+  });
+
+  test("bounds fs exec: rejects non-file reads, oversized writes, caps per-file grep matches, and accumulates ls extension counts", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "epx-cursor-fs-bounds-"));
+    try {
+      writeFileSync(join(dir, "a.ts"), "export const a = 1;\n", "utf8");
+      writeFileSync(join(dir, "b.ts"), "export const b = 2;\n", "utf8");
+      writeFileSync(join(dir, "c.ts"), "export const c = 3;\n", "utf8");
+      const manyLines = Array.from({ length: 150 }, (_, i) => `match-line-${i}`).join("\n");
+      writeFileSync(join(dir, "many.txt"), manyLines, "utf8");
+
+      const readDir = decode((await handleCursorNativeExec(execMessage({
+        case: "readArgs",
+        value: create(ReadArgsSchema, { path: dir }),
+      }), { unsafeAllowNativeLocalExec: true }))[0]);
+      expect(readDir.message.case).toBe("readResult");
+      if (readDir.message.case === "readResult") {
+        expect(readDir.message.value.result.case).toBe("error");
+      }
+
+      const hugeWrite = decode((await handleCursorNativeExec(execMessage({
+        case: "writeArgs",
+        value: create(WriteArgsSchema, { path: join(dir, "huge.txt"), fileText: "x".repeat(10 * 1024 * 1024 + 1) }),
+      }), { unsafeAllowNativeLocalExec: true }))[0]);
+      expect(hugeWrite.message.case).toBe("writeResult");
+      if (hugeWrite.message.case === "writeResult") {
+        expect(hugeWrite.message.value.result.case).toBe("error");
+      }
+
+      const ls = decode((await handleCursorNativeExec(execMessage({
+        case: "lsArgs",
+        value: create(LsArgsSchema, { path: dir }),
+      }), { unsafeAllowNativeLocalExec: true }))[0]);
+      expect(ls.message.case).toBe("lsResult");
+      if (ls.message.case === "lsResult" && ls.message.value.result.case === "success") {
+        expect(ls.message.value.result.value.directoryTreeRoot?.fullSubtreeExtensionCounts?.[".ts"]).toBe(3);
+      }
+
+      const grep = decode((await handleCursorNativeExec(execMessage({
+        case: "grepArgs",
+        value: create(GrepArgsSchema, { pattern: "match-line-", path: dir, outputMode: "content" }),
+      }), { unsafeAllowNativeLocalExec: true }))[0]);
+      expect(grep.message.case).toBe("grepResult");
+      if (grep.message.case === "grepResult" && grep.message.value.result.case === "success") {
+        const content = Object.values(grep.message.value.result.value.workspaceResults)[0]?.result;
+        expect(content?.case).toBe("content");
+        if (content?.case === "content") {
+          expect(content.value.matches[0]?.matches.length).toBeLessThanOrEqual(100);
+          expect(content.value.clientTruncated).toBe(true);
+        }
+      }
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
   });
 });

@@ -43,3 +43,9 @@ export const DESKTOP_ACQUIRE_LIMITS = Object.freeze({
 export function desktopInstallerUrl(version: string): string {
   return `${DESKTOP_RELEASE_ORIGIN}${DESKTOP_RELEASE_PATH_PREFIX}download/v${version}/EasyProxy-${version}-windows-x64.msi`;
 }
+
+/**
+ * Expected Authenticode signer certificate Subject regex for signed Windows release MSIs.
+ * Matches `scripts/ci/verify-authenticode.ps1`'s SignPath Foundation release policy.
+ */
+export const DESKTOP_AUTHENTICODE_SUBJECT_PATTERN = /(^|,\s*)CN="?SignPath Foundation"?(,|$)/;

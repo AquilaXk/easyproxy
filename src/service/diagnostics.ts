@@ -1,7 +1,7 @@
 import { existsSync } from "node:fs";
 import { statusWinswRaw, winswStatusSummary } from "../lib/winsw";
 import { cachedCurrentWindowsIdentity, resolveCurrentWindowsPrincipal, WINDOWS_PRINCIPAL_LOOKUP_TIMEOUT_MS } from "../lib/windows-user-principal";
-import { sh } from "./guards";
+import { runServiceCommand } from "./guards";
 import { installedServiceListenPort, confirmServiceServing } from "./health";
 import { expectedLaunchdCommand, launchdJobMatchesPlist, probeLaunchdLoadState } from "./launchd";
 import type { LaunchdLoadProbe } from "./launchd";
@@ -279,8 +279,8 @@ export function diagnoseService(): ServiceDiagnostic {
     if (existsSync("/.dockerenv")) return { supported: false, installed: false, enabled: false, running: false, viable: false, startable: false, stale: false, conflict: false, backend: null, summary: "unsupported in Docker" };
     if (!isSystemd()) return { supported: false, installed: false, enabled: false, running: false, viable: false, startable: false, stale: false, conflict: false, backend: null, summary: "unsupported: systemd not found" };
     const installed = existsSync(unitPath());
-    const enabled = installed && (() => { try { return sh(`systemctl --user is-enabled ${TASK}`) === "enabled"; } catch { return false; } })();
-    const running = installed && (() => { try { return sh(`systemctl --user is-active ${TASK}`) === "active"; } catch { return false; } })();
+    const enabled = installed && (() => { try { return runServiceCommand("systemctl", ["--user", "is-enabled", TASK]) === "enabled"; } catch { return false; } })();
+    const running = installed && (() => { try { return runServiceCommand("systemctl", ["--user", "is-active", TASK]) === "active"; } catch { return false; } })();
     const stale = installed && bakedServicePathsDiagnostic() !== null;
     return deriveSystemdServiceDiagnostic({ installed, enabled, running, stale, diagnostics });
   }

@@ -72,21 +72,26 @@ export async function sendTelemetryPayload(
       redirect: "error",
       signal: deadline.signal,
     });
-    if (!response.ok) {
-      if (response.status === 429 || response.status === 503) {
-        const headerRetryMs = parseRetryAfterMs(response.headers?.get?.("retry-after"), now);
+    const status = response.status;
+    const ok = response.ok;
+    const retryAfterHeader = response.headers?.get?.("retry-after");
+    // Release the response body so the underlying socket can return to the pool or close promptly.
+    void response.body?.cancel().catch(() => {});
+    if (!ok) {
+      if (status === 429 || status === 503) {
+        const headerRetryMs = parseRetryAfterMs(retryAfterHeader, now);
         const retryAfterMs = headerRetryMs
           ?? (TELEMETRY_DEFAULT_RETRY_AFTER_MS + Math.floor(Math.random() * TELEMETRY_RETRY_JITTER_MS));
         return {
           ok: false,
-          status: response.status,
-          error: `collector responded ${response.status}`,
+          status,
+          error: `collector responded ${status}`,
           retryAfterMs,
         };
       }
-      return { ok: false, status: response.status, error: `collector responded ${response.status}` };
+      return { ok: false, status, error: `collector responded ${status}` };
     }
-    return { ok: true, status: response.status };
+    return { ok: true, status };
   } catch (error) {
     return {
       ok: false,

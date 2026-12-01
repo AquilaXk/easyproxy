@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, spyOn, test } from "bun:test";
-import { createZedAdapter, type ZedProvider } from "../../src/adapters/zed";
+import { createZedAdapter, zedEventStream, type ZedProvider } from "../../src/adapters/zed";
 import { createTranslatorBudget, releaseTranslatedEvent, TranslatorBudgetExceededError } from "../../src/lib/translator-budget";
 import { clearZedCaches } from "../../src/providers/zed";
 import { buildResponseJSON } from "../../src/bridge";
@@ -132,5 +132,21 @@ describe("Zed Responses ciphertext failure ownership", () => {
       expect(charge.mock.calls.filter(([, scope]) => scope.kind === "retained_collectors")).toHaveLength(1);
       expect(budget.snapshot().currentBytes).toBe(0);
     } finally { charge.mockRestore(); budget.dispose(); }
+  });
+
+  test("zedEventStream rejects an oversized newline-terminated frame before calling JSON.parse", async () => {
+    const parseSpy = spyOn(JSON, "parse");
+    const oversizedLine = `${JSON.stringify({ event: { type: "ping", pad: "a".repeat(2 * 1024 * 1024 + 64) } })}\n`;
+    const budget = createTranslatorBudget();
+    try {
+      const stream = zedEventStream(new Response(oversizedLine).body!, "open_ai", undefined, budget);
+      const output = await new Response(stream).text();
+      expect(output).toContain("exceeded the size limit");
+      expect(parseSpy).not.toHaveBeenCalled();
+      expect(budget.snapshot().currentBytes).toBe(0);
+    } finally {
+      parseSpy.mockRestore();
+      budget.dispose();
+    }
   });
 });

@@ -84,12 +84,21 @@ export function encodeTimestampBody(): Buffer {
 // Proto wire decode
 // ----------------------------------------------------------------------------
 
+const MAX_VARINT_BYTES = 10;
+const MAX_CONNECT_FRAME_DECOMPRESSED_BYTES = 16 * 1024 * 1024;
+
 export function decodeVarint(buf: Buffer, offset: number): [bigint, number] {
   let res = 0n;
   let shift = 0n;
   let i = offset;
   while (i < buf.length) {
+    if (i - offset >= MAX_VARINT_BYTES) {
+      throw new Error('varint exceeds 64-bit bound');
+    }
     const b = buf[i++];
+    if (i - offset === MAX_VARINT_BYTES && b > 1) {
+      throw new Error('varint exceeds 64-bit bound');
+    }
     res |= BigInt(b & 0x7f) << shift;
     if (!(b & 0x80)) return [res, i];
     shift += 7n;
@@ -194,10 +203,9 @@ export function parseConnectFrames(buf: Buffer): ConnectFrame[] {
     if (i + 5 + len > buf.length) break;
     let payload = buf.slice(i + 5, i + 5 + len);
     if (flags & 0x01) {
-      // Compressed frame. If gunzip fails the frame is genuinely corrupt
-      // — surfacing as a thrown error beats parsing raw gzip bytes as proto
-      // (which previously produced misleading "yielded bad wire type" downstream).
-      payload = zlib.gunzipSync(payload);
+      // Compressed frame. Bound decompressed output to block gzip bombs and surface
+      // corrupt frames as thrown errors instead of misparsing raw bytes downstream.
+      payload = zlib.gunzipSync(payload, { maxOutputLength: MAX_CONNECT_FRAME_DECOMPRESSED_BYTES });
     }
     out.push({ flags, payload, eos: (flags & 0x02) !== 0 });
     i += 5 + len;

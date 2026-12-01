@@ -32,10 +32,17 @@ export async function handlePutOtlpRoute(ctx: ManagementContext): Promise<Respon
   }
   const raw = body as Record<string, unknown>;
   const existing = ctx.config.otlp;
+  const existingEndpoint = existing?.endpoint?.trim() ?? "";
+  const endpointChanged = Object.prototype.hasOwnProperty.call(raw, "endpoint")
+    && (raw.endpoint === null || (typeof raw.endpoint === "string" && raw.endpoint.trim() !== existingEndpoint));
   const candidate: Record<string, unknown> = {
     ...(existing ? structuredClone(existing) : {}),
     ...raw,
   };
+  // Do not silently carry stored auth header secrets across an endpoint change.
+  if (endpointChanged && !Object.prototype.hasOwnProperty.call(raw, "headers")) {
+    delete candidate.headers;
+  }
   if (raw.headers === null) delete candidate.headers;
   if (raw.serviceName === null) delete candidate.serviceName;
   if (raw.endpoint === null) delete candidate.endpoint;

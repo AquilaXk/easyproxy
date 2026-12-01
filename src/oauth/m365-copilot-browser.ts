@@ -1,11 +1,12 @@
 import { chmodSync, existsSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join, resolve, sep } from "node:path";
+import { join, resolve, sep, win32 } from "node:path";
 import { execFileSync, spawn, type ChildProcess } from "node:child_process";
 import type { Readable, Writable } from "node:stream";
 import type { OAuthController } from "./types";
 import type { M365CopilotWebSession } from "./types";
 import { readM365BrowserWebSession } from "./m365-copilot-web-session";
+import { trustedWindowsSystemDirectory } from "../service/desktop-supervision.mjs";
 
 export class M365BrowserUnavailableError extends Error {
   constructor() {
@@ -13,25 +14,48 @@ export class M365BrowserUnavailableError extends Error {
   }
 }
 
+function isAbsoluteWindowsPath(candidate: string): boolean {
+  return /^[A-Za-z]:[\\/]/.test(candidate);
+}
+
+export function windowsBrowserCandidates(env: NodeJS.ProcessEnv = process.env): string[] {
+  const candidates: string[] = [];
+  const programFiles = env.PROGRAMFILES?.trim() || "C:\\Program Files";
+  const programFilesX86 = env["PROGRAMFILES(X86)"]?.trim() || "C:\\Program Files (x86)";
+  if (isAbsoluteWindowsPath(programFiles)) {
+    candidates.push(win32.join(programFiles, "Google", "Chrome", "Application", "chrome.exe"));
+  }
+  if (isAbsoluteWindowsPath(programFilesX86)) {
+    candidates.push(win32.join(programFilesX86, "Microsoft", "Edge", "Application", "msedge.exe"));
+  }
+  if (isAbsoluteWindowsPath(programFiles)) {
+    candidates.push(win32.join(programFiles, "Microsoft", "Edge", "Application", "msedge.exe"));
+  }
+  const localAppData = env.LOCALAPPDATA?.trim() ?? "";
+  if (isAbsoluteWindowsPath(localAppData)) {
+    candidates.push(
+      win32.join(localAppData, "Google", "Chrome", "Application", "chrome.exe"),
+      win32.join(localAppData, "Microsoft", "Edge", "Application", "msedge.exe"),
+    );
+  }
+  return candidates;
+}
+
 export function m365BrowserExecutable(): string {
   let preferred = "";
   try {
     preferred = process.platform === "win32"
-      ? execFileSync("reg.exe", ["query", "HKCU\\Software\\Microsoft\\Windows\\Shell\\Associations\\UrlAssociations\\https\\UserChoice", "/v", "ProgId"], { encoding: "utf8", windowsHide: true, timeout: 2_000 })
+      ? execFileSync(win32.join(trustedWindowsSystemDirectory(), "reg.exe"), ["query", "HKCU\\Software\\Microsoft\\Windows\\Shell\\Associations\\UrlAssociations\\https\\UserChoice", "/v", "ProgId"], { encoding: "utf8", windowsHide: true, timeout: 2_000 })
       : process.platform === "linux"
         ? execFileSync("xdg-settings", ["get", "default-web-browser"], { encoding: "utf8", timeout: 2_000 })
         : execFileSync("defaults", ["read", "com.apple.LaunchServices/com.apple.launchservices.secure", "LSHandlers"], { encoding: "utf8", timeout: 2_000 });
   } catch { preferred = ""; }
-  const candidates = process.platform === "win32" ? [
-    join(process.env.PROGRAMFILES ?? "C:/Program Files", "Google/Chrome/Application/chrome.exe"),
-    join(process.env["PROGRAMFILES(X86)"] ?? "C:/Program Files (x86)", "Microsoft/Edge/Application/msedge.exe"),
-    join(process.env.PROGRAMFILES ?? "C:/Program Files", "Microsoft/Edge/Application/msedge.exe"),
-    join(process.env.LOCALAPPDATA ?? "", "Google/Chrome/Application/chrome.exe"),
-    join(process.env.LOCALAPPDATA ?? "", "Microsoft/Edge/Application/msedge.exe"),
-  ] : process.platform === "darwin" ? [
-    "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
-    "/Applications/Microsoft Edge.app/Contents/MacOS/Microsoft Edge",
-  ] : [Bun.which("google-chrome"), Bun.which("chromium"), Bun.which("chromium-browser"), Bun.which("microsoft-edge")];
+  const candidates = process.platform === "win32"
+    ? windowsBrowserCandidates(process.env)
+    : process.platform === "darwin" ? [
+      "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
+      "/Applications/Microsoft Edge.app/Contents/MacOS/Microsoft Edge",
+    ] : [Bun.which("google-chrome"), Bun.which("chromium"), Bun.which("chromium-browser"), Bun.which("microsoft-edge")];
   const selected = /edge/i.test(preferred) ? "edge" : /chrome|chromium/i.test(preferred) ? "chrome" : "";
   if (selected) candidates.sort((a, b) => Number(!!b?.toLowerCase().includes(selected)) - Number(!!a?.toLowerCase().includes(selected)));
   const executable = candidates.find((path): path is string => !!path && existsSync(path));

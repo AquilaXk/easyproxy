@@ -267,4 +267,22 @@ describe("Paseo-style remote control prototype", () => {
     })).toThrow("backpressured");
     expect(backpressured.closed[0]?.code).toBe(1013);
   });
+
+  test("host rejects replayed ClientHello after a session has been closed", () => {
+    const fixture = handshakeFixture();
+    const localHost = new RemoteControlHost({
+      deviceId: fixture.deviceId,
+      devicePrivateKey: fixture.device.privateKey,
+      accountPublicKey: fixture.account.publicKey,
+      terminalFactory: {
+        create() {
+          return { write() {}, resize() {}, close() {} };
+        },
+      },
+    });
+    const hello = serializeRemoteControlHello(fixture.client.hello);
+    localHost.open(fixture.sessionId, hello, () => {});
+    localHost.close(fixture.sessionId);
+    expect(() => localHost.open(fixture.sessionId, hello, () => {})).toThrow("already closed");
+  });
 });

@@ -5,7 +5,7 @@ import { createM365CopilotAdapter, clearM365CopilotConversations } from "../../s
 import { M365_COPILOT_BASE_URL, M365_COPILOT_MODELS, getToneForModel, m365CopilotScenario } from "../../src/providers/m365-copilot-models";
 import { createM365Conversation, M365TextComposer, m365SocketDialOptions, runM365CopilotTurn } from "../../src/adapters/m365-copilot/transport";
 import { credentialPinnedProviderConfigError, modelAdapterRecordConfigError } from "../../src/config/provider-validation";
-import { captureM365BrowserCode, m365CallbackCode } from "../../src/oauth/m365-copilot-browser";
+import { captureM365BrowserCode, m365CallbackCode, windowsBrowserCandidates } from "../../src/oauth/m365-copilot-browser";
 import { m365CopilotAuthorizationUrl, M365_COPILOT_CLIENT_ID, m365CopilotClaims, refreshM365CopilotToken } from "../../src/oauth/m365-copilot";
 import { getProviderRegistryEntry } from "../../src/providers/registry";
 import { deriveProviderPresets } from "../../src/providers/derive";
@@ -127,6 +127,18 @@ describe("Microsoft 365 Copilot registration and authentication", () => {
         .rejects.toThrow("Install Chrome, Chromium, or Edge on the proxy machine");
       expect(launch).not.toHaveBeenCalled();
     } finally { launch.mockRestore(); }
+  });
+
+  test("windowsBrowserCandidates omits relative paths when LOCALAPPDATA or PROGRAMFILES are empty or relative", () => {
+    const withoutLocal = windowsBrowserCandidates({ PROGRAMFILES: "", "PROGRAMFILES(X86)": "", LOCALAPPDATA: "" });
+    expect(withoutLocal.length).toBe(3);
+    expect(withoutLocal.every(candidate => /^[A-Za-z]:\\/.test(candidate))).toBe(true);
+    const relativeEnv = windowsBrowserCandidates({
+      PROGRAMFILES: "relative\\dir",
+      "PROGRAMFILES(X86)": "..\\escape",
+      LOCALAPPDATA: "relative\\appdata",
+    });
+    expect(relativeEnv).toEqual([]);
   });
 
   test("refreshes through Microsoft and preserves a refresh token when no replacement is returned", async () => {
