@@ -11,6 +11,8 @@ import { loadConfig } from "../config";
 import { getConfigPath } from "../config/paths";
 import { bindOAuthSnapshotToProvider } from "../lib/provider-egress";
 import { providerEgressFetch } from "../lib/provider-tls-profile";
+import { readBoundedResponseBytes } from "../lib/bounded-body";
+import { sleepWithAbort } from "../lib/upstream-retry";
 import type { EpxProviderConfig } from "../types";
 import { AntigravityProjectDiscoveryError } from "./antigravity-discovery-diagnostics";
 import { OAuthCallbackFlow, type OAuthCallbackFlowOptions } from "./callback-server";
@@ -153,12 +155,44 @@ function readDefaultTierId(allowedTiers: unknown): string | undefined {
   return undefined;
 }
 
+const OAUTH_JSON_MAX_BYTES = 256 * 1024;
+
+async function readBoundedOAuthJsonObject(
+  response: Response,
+  signal: AbortSignal,
+  label: string,
+): Promise<Record<string, unknown>> {
+  let rawValue: unknown;
+  if (response.body) {
+    const readRes = await readBoundedResponseBytes(response, {
+      maxBytes: OAUTH_JSON_MAX_BYTES,
+      signal,
+    });
+    if (readRes.oversized) {
+      throw new Error(`${label} response exceeded ${OAUTH_JSON_MAX_BYTES} bytes`);
+    }
+    try {
+      rawValue = JSON.parse(new TextDecoder().decode(readRes.bytes));
+    } catch {
+      throw new Error(`${label} response was not valid JSON`);
+    }
+  } else {
+    rawValue = await response.json();
+  }
+  const record = asRecord(rawValue);
+  if (!record) {
+    throw new Error(`${label} response must be a JSON object`);
+  }
+  return record;
+}
+
 async function exchangeOAuthForm(
   formFields: Record<string, string>,
   signal?: AbortSignal,
   egress?: AntigravityOAuthEgressOptions,
 ): Promise<GoogleOAuthTokenResponse> {
   const fetchFn = resolveTransport(egress);
+  const reqSignal = combinedRequestSignal(signal);
   const response = await fetchFn(GOOGLE_TOKEN_URL, {
     method: "POST",
     headers: {
@@ -166,12 +200,12 @@ async function exchangeOAuthForm(
       "Content-Type": "application/x-www-form-urlencoded",
     },
     body: new URLSearchParams(formFields).toString(),
-    signal: combinedRequestSignal(signal),
+    signal: reqSignal,
   });
   if (!response.ok) {
     throw new Error(`Antigravity token request failed: ${response.status}`);
   }
-  return (await response.json()) as GoogleOAuthTokenResponse;
+  return (await readBoundedOAuthJsonObject(response, reqSignal, "Antigravity token")) as GoogleOAuthTokenResponse;
 }
 
 function buildCredentials(payload: GoogleOAuthTokenResponse, fallbackRefresh = ""): OAuthCredentials {
@@ -273,7 +307,7 @@ async function provisionOnboardProject(
     if (!response.ok) {
       diagnostics?.observe("onboardUser", response.status, undefined);
       if (response.status === 429 || response.status >= 500) {
-        await new Promise(resolve => setTimeout(resolve, ONBOARD_POLL_DELAY_MS));
+        await sleepWithAbort(ONBOARD_POLL_DELAY_MS, signal);
         continue;
       }
       return undefined;
@@ -292,7 +326,7 @@ async function provisionOnboardProject(
       return readProjectIdFromEnvelope(asRecord(payload.response));
     }
 
-    await new Promise(resolve => setTimeout(resolve, ONBOARD_POLL_DELAY_MS));
+    await sleepWithAbort(ONBOARD_POLL_DELAY_MS, signal);
   }
 
   return undefined;
@@ -317,7 +351,10 @@ async function resolveCloudCodeAssistAccount(
     }
   }
 
-  return state ? { projectId, plan: state.plan } : { projectId };
+  return {
+    ...(projectId !== undefined ? { projectId } : {}),
+    ...(state?.plan !== undefined ? { plan: state.plan } : {}),
+  };
 }
 
 /** Discovers the Cloud Code Assist project id for a bearer token via `loadCodeAssist` + `onboardUser`. */
@@ -435,18 +472,19 @@ export async function validateAntigravityImportCredential(
   egress?: AntigravityOAuthEgressOptions,
 ): Promise<OAuthCredentials> {
   const credential = await refreshAntigravityToken(refreshToken, signal, egress);
+  const reqSignal = combinedRequestSignal(signal);
   const response = await resolveTransport(egress)(GOOGLE_USERINFO_URL, {
     method: "GET",
     headers: {
       Accept: "application/json",
       Authorization: `Bearer ${credential.access}`,
     },
-    signal: combinedRequestSignal(signal),
+    signal: reqSignal,
   });
   if (!response.ok) {
     throw new Error(`Antigravity identity request failed: ${response.status}`);
   }
-  const profile = asRecord(await response.json().catch(() => undefined));
+  const profile = await readBoundedOAuthJsonObject(response, reqSignal, "Antigravity identity").catch(() => undefined);
   if (!profile || typeof profile.email !== "string" || profile.email.length === 0) {
     throw new Error("Antigravity identity response did not include an email");
   }

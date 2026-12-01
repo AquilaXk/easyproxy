@@ -303,7 +303,8 @@ export function searchDeferredTools(
   limit = GATEWAY_TOOL_SEARCH_DEFAULT_LIMIT,
 ): EpxTool[] {
   const query = rawQuery.trim().slice(0, GATEWAY_TOOL_SEARCH_MAX_QUERY_BYTES);
-  const cappedLimit = Math.max(1, Math.min(GATEWAY_TOOL_SEARCH_MAX_LIMIT, Math.trunc(limit)));
+  const safeLimit = Number.isFinite(limit) ? Math.trunc(limit) : GATEWAY_TOOL_SEARCH_DEFAULT_LIMIT;
+  const cappedLimit = Math.max(1, Math.min(GATEWAY_TOOL_SEARCH_MAX_LIMIT, safeLimit));
   if (query.length === 0 || tools.length === 0) return [];
 
   if (query.slice(0, 7).toLowerCase() === "select:") {
@@ -521,6 +522,161 @@ function buildContinuationTurnMessages(
   return nextMessages;
 }
 
+type CollectorAction = "yield" | "suppress" | "done" | "terminal";
+
+class SearchLegCollector {
+  readonly heldCalls: PendingToolSearchCall[] = [];
+  readonly bufferedEvents: AdapterEvent[] = [];
+  doneEvent: Extract<AdapterEvent, { type: "done" }> | undefined;
+  private legTextChars = 0;
+  private legThinkingChars = 0;
+  private currentCall: PendingToolSearchCall | null = null;
+  private suppressingSearchCall = false;
+  private sawNonSearchTool = false;
+  private sawIncompleteCall = false;
+  private reachedDone = false;
+
+  constructor(
+    private readonly wireName: string,
+    private readonly retention: AdvisorRetention,
+  ) {}
+
+  reset(): void {
+    this.heldCalls.length = 0;
+    this.bufferedEvents.length = 0;
+    this.doneEvent = undefined;
+    this.legTextChars = 0;
+    this.legThinkingChars = 0;
+    this.currentCall = null;
+    this.suppressingSearchCall = false;
+    this.sawNonSearchTool = false;
+    this.sawIncompleteCall = false;
+    this.reachedDone = false;
+    this.retention.releaseLeg();
+  }
+
+  ingest(event: AdapterEvent): CollectorAction {
+    switch (event.type) {
+      case "tool_call_start": {
+        const isSearch = event.name === this.wireName;
+        if (this.currentCall) {
+          this.heldCalls.push(this.currentCall);
+          this.currentCall = null;
+        }
+        if (!isSearch) {
+          this.suppressingSearchCall = false;
+          this.sawNonSearchTool = true;
+          this.heldCalls.length = 0;
+          this.bufferedEvents.length = 0;
+          this.retention.releaseLeg();
+          return "yield";
+        }
+        this.suppressingSearchCall = true;
+        if (!this.sawNonSearchTool) {
+          this.retention.retain(event, true);
+          this.currentCall = {
+            id: event.id,
+            name: event.name,
+            argFragments: [],
+            argBytes: 0,
+            closed: false,
+            ...(event.providerMetadata ? { providerMetadata: event.providerMetadata } : {}),
+          };
+        }
+        return "suppress";
+      }
+
+      case "tool_call_delta": {
+        if (this.currentCall) {
+          const deltaBytes = jsonStringPartsUtf8Bytes([event.arguments], TRANSLATOR_MAX_CALL_ARGUMENT_BYTES + 2) - 2;
+          if (deltaBytes > TRANSLATOR_MAX_CALL_ARGUMENT_BYTES - this.currentCall.argBytes) {
+            throw new TranslatorBudgetExceededError("tool_args", TRANSLATOR_MAX_CALL_ARGUMENT_BYTES);
+          }
+          this.retention.retain(event);
+          this.currentCall.argBytes += deltaBytes;
+          this.currentCall.argFragments.push(event.arguments);
+        }
+        return this.suppressingSearchCall ? "suppress" : "yield";
+      }
+
+      case "tool_call_end": {
+        if (event.incomplete === true) this.sawIncompleteCall = true;
+        if (this.currentCall) {
+          this.retention.retain(event);
+          this.currentCall.closed = !event.incomplete;
+          if (this.currentCall.name === this.wireName) this.heldCalls.push(this.currentCall);
+          this.currentCall = null;
+        }
+        if (this.suppressingSearchCall) {
+          this.suppressingSearchCall = false;
+          return "suppress";
+        }
+        return "yield";
+      }
+
+      case "done": {
+        if (!this.sawNonSearchTool) this.retention.retain(event);
+        if (this.currentCall) {
+          this.heldCalls.push(this.currentCall);
+          this.currentCall = null;
+        }
+        this.doneEvent = event;
+        this.reachedDone = true;
+        return "done";
+      }
+
+      case "incomplete":
+      case "error": {
+        this.currentCall = null;
+        return "terminal";
+      }
+
+      case "text_delta": {
+        this.legTextChars += event.text.length;
+        if (!this.sawNonSearchTool && event.text !== "" && this.legTextChars <= MAX_LEG_TEXT_CHARS) {
+          this.retention.retain(event, false, false);
+          this.bufferedEvents.push(event);
+        }
+        return "yield";
+      }
+
+      case "thinking_delta": {
+        this.legThinkingChars += event.thinking.length;
+        if (!this.sawNonSearchTool && event.thinking !== "" && this.legThinkingChars <= MAX_LEG_THINKING_CHARS) {
+          this.retention.retain(event, false, false);
+          this.bufferedEvents.push(event);
+        }
+        return "yield";
+      }
+
+      case "thinking_signature":
+      case "redacted_thinking": {
+        if (!this.sawNonSearchTool) {
+          this.retention.retain(event);
+          this.bufferedEvents.push(event);
+        }
+        return "yield";
+      }
+
+      default:
+        return "yield";
+    }
+  }
+
+  completedSearchCalls(): PendingToolSearchCall[] {
+    if (
+      !this.reachedDone
+      || this.sawNonSearchTool
+      || this.sawIncompleteCall
+      || this.doneEvent?.stopReason === "max_tokens"
+      || this.doneEvent?.stopReason === "content_filter"
+    ) {
+      return [];
+    }
+    return this.heldCalls.filter(call => call.name === this.wireName && call.closed);
+  }
+}
+
 function buildSearchStreamGuard(
   session: GatewayToolSearchSession,
 ): NonNullable<EpxParsedRequest["_gatewayToolSearchGuard"]> {
@@ -529,116 +685,28 @@ function buildSearchStreamGuard(
     let stream = options.firstEvents;
     let totalUsage: EpxUsage | undefined;
     const retention = new AdvisorRetention(options.translatorBudget);
+    const collector = new SearchLegCollector(session.wireName, retention);
 
     try {
       for (;;) {
-        const heldCalls: PendingToolSearchCall[] = [];
-        const bufferedLegEvents: AdapterEvent[] = [];
-        let legTextChars = 0;
-        let legThinkingChars = 0;
-        let currentCall: PendingToolSearchCall | null = null;
-        let suppressingSearchCall = false;
-        let sawNonSearchTool = false;
-        let sawIncompleteCall = false;
-        let reachedDone = false;
-        let doneEvent: Extract<AdapterEvent, { type: "done" }> | undefined;
+        collector.reset();
 
         for await (const event of stream) {
-          if (event.type === "tool_call_start") {
-            const isSearch = event.name === session.wireName;
-            if (currentCall) {
-              heldCalls.push(currentCall);
-              currentCall = null;
-            }
-            suppressingSearchCall = isSearch;
-
-            if (!isSearch) {
-              sawNonSearchTool = true;
-              heldCalls.length = 0;
-              bufferedLegEvents.length = 0;
-              retention.releaseLeg();
-            } else {
-              if (!sawNonSearchTool) {
-                retention.retain(event, true);
-                currentCall = {
-                  id: event.id,
-                  name: event.name,
-                  argFragments: [],
-                  argBytes: 0,
-                  closed: false,
-                  ...(event.providerMetadata ? { providerMetadata: event.providerMetadata } : {}),
-                };
-              }
-              continue;
-            }
-          } else if (event.type === "tool_call_delta") {
-            if (currentCall) {
-              const deltaBytes = jsonStringPartsUtf8Bytes([event.arguments], TRANSLATOR_MAX_CALL_ARGUMENT_BYTES + 2) - 2;
-              if (deltaBytes > TRANSLATOR_MAX_CALL_ARGUMENT_BYTES - currentCall.argBytes) {
-                throw new TranslatorBudgetExceededError("tool_args", TRANSLATOR_MAX_CALL_ARGUMENT_BYTES);
-              }
-              retention.retain(event);
-              currentCall.argBytes += deltaBytes;
-              currentCall.argFragments.push(event.arguments);
-            }
-            if (suppressingSearchCall) continue;
-          } else if (event.type === "tool_call_end") {
-            if (event.incomplete === true) sawIncompleteCall = true;
-            if (currentCall) {
-              retention.retain(event);
-              currentCall.closed = !event.incomplete;
-              if (currentCall.name === session.wireName) heldCalls.push(currentCall);
-              currentCall = null;
-            }
-            if (suppressingSearchCall) {
-              suppressingSearchCall = false;
-              continue;
-            }
-          } else if (event.type === "done") {
-            if (!sawNonSearchTool) retention.retain(event);
-            if (currentCall) {
-              heldCalls.push(currentCall);
-              currentCall = null;
-            }
-            doneEvent = event;
-            reachedDone = true;
-            break;
-          } else if (event.type === "incomplete" || event.type === "error") {
-            currentCall = null;
-            totalUsage = mergeUsage(totalUsage, event.usage);
-            yield totalUsage ? { ...event, usage: totalUsage } : event;
+          const action = collector.ingest(event);
+          if (action === "suppress") continue;
+          if (action === "done") break;
+          if (action === "terminal") {
+            const termEvent = event as Extract<AdapterEvent, { type: "incomplete" | "error" }>;
+            totalUsage = mergeUsage(totalUsage, termEvent.usage);
+            yield totalUsage ? { ...termEvent, usage: totalUsage } : termEvent;
             return;
-          } else if (event.type === "text_delta") {
-            legTextChars += event.text.length;
-            if (!sawNonSearchTool && event.text !== "" && legTextChars <= MAX_LEG_TEXT_CHARS) {
-              retention.retain(event, false, false);
-              bufferedLegEvents.push(event);
-            }
-          } else if (event.type === "thinking_delta") {
-            legThinkingChars += event.thinking.length;
-            if (!sawNonSearchTool && event.thinking !== "" && legThinkingChars <= MAX_LEG_THINKING_CHARS) {
-              retention.retain(event, false, false);
-              bufferedLegEvents.push(event);
-            }
-          } else if (event.type === "thinking_signature" || event.type === "redacted_thinking") {
-            if (!sawNonSearchTool) {
-              retention.retain(event);
-              bufferedLegEvents.push(event);
-            }
           }
-
           yield event;
         }
 
-        const completedSearchCalls = heldCalls.filter(call => call.name === session.wireName && call.closed);
-        const canContinueSearch = reachedDone
-          && doneEvent?.stopReason !== "max_tokens"
-          && doneEvent?.stopReason !== "content_filter"
-          && completedSearchCalls.length > 0
-          && !sawNonSearchTool
-          && !sawIncompleteCall;
-
-        if (!canContinueSearch) {
+        const doneEvent = collector.doneEvent;
+        const completedSearchCalls = collector.completedSearchCalls();
+        if (completedSearchCalls.length === 0) {
           if (doneEvent) {
             totalUsage = mergeUsage(totalUsage, doneEvent.usage);
             yield totalUsage ? { ...doneEvent, usage: totalUsage } : doneEvent;
@@ -662,7 +730,7 @@ function buildSearchStreamGuard(
         session.remainingTurns -= 1;
         const nextMessages = buildContinuationTurnMessages(
           session,
-          bufferedLegEvents,
+          collector.bufferedEvents,
           completedSearchCalls,
           retention,
           activeRequest.context.messages,
@@ -686,11 +754,7 @@ function buildSearchStreamGuard(
           options: mustResetChoice ? { ...activeRequest.options, toolChoice: "auto" } : activeRequest.options,
         };
 
-        heldCalls.length = 0;
-        bufferedLegEvents.length = 0;
-        currentCall = null;
-        doneEvent = undefined;
-        retention.releaseLeg();
+        collector.reset();
         yield { type: "assistant_boundary" };
 
         try {

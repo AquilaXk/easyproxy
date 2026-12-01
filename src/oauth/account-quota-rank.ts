@@ -3,92 +3,243 @@
  */
 import { getCachedProviderAccountQuota, hasPassiveAccountQuota } from "../providers/quota";
 import { kiroAccountEvidence } from "../providers/kiro-usage";
+import type { ProviderQuota } from "../providers/quota-types";
 import type { ProviderAccount } from "./types";
 
 export type QuotaModelFamily = "gem" | "cla";
 
-/** Primary 5-hour/session usage percentage at or above which reset-first ordering yields to cooler accounts. */
+/** Short-window utilization percentage at or above which reset-first yields to cooler accounts. */
 export const PRIMARY_WINDOW_HOT_PERCENT = 85;
 
-const TIER_HEALTHY = 0;
-const TIER_UNMEASURED = 1;
-const TIER_EXHAUSTED = 2;
+const enum CandidateTier {
+  Healthy = 0,
+  Unmeasured = 1,
+  Exhausted = 2,
+}
 
 const PASSIVE_QUOTA_FRESHNESS_MS = 60 * 60_000;
 const MIN_EXHAUSTED_COOLDOWN_MS = 5 * 60_000;
 const MAX_EXHAUSTED_COOLDOWN_MS = 24 * 60 * 60_000;
 
-const GEM_FAMILY_LABEL_RE = /^gem(?:ini)?$/i;
-const CLA_FAMILY_LABEL_RE = /^cla(?:ude)?$/i;
-const WEEKLY_LABEL_RE = /week/i;
-const FIVE_HOUR_LABEL_RE = /5h|five/i;
-const LONG_WINDOW_LABEL_RE = /week|month/i;
-const SHORT_PRIMARY_LABEL_RE = /5h|five|session|short/i;
+const CLA_FAMILY_MODEL_TOKENS = ["claude", "opus", "sonnet", "haiku", "gpt-oss", "gpt_oss"] as const;
 
+interface AccountQuotaMetrics {
+  id: string;
+  orderIndex: number;
+  hasEvidence: boolean;
+  headroom: number | null;
+  exhausted: boolean;
+  hotPrimary: boolean;
+  resetAtMs: number;
+}
+
+function hasAlphaBoundedToken(lowerText: string, token: string): boolean {
+  let pos = 0;
+  for (;;) {
+    const idx = lowerText.indexOf(token, pos);
+    if (idx === -1) return false;
+    const prev = idx > 0 ? lowerText.charCodeAt(idx - 1) : 0;
+    const nextIdx = idx + token.length;
+    const next = nextIdx < lowerText.length ? lowerText.charCodeAt(nextIdx) : 0;
+    const prevIsLetter = prev >= 0x61 && prev <= 0x7a;
+    const nextIsLetter = next >= 0x61 && next <= 0x7a;
+    if (!prevIsLetter && !nextIsLetter) return true;
+    pos = idx + 1;
+  }
+}
+
+/**
+ * Classifies Antigravity request models into `"gem"` vs `"cla"` quota families while isolating
+ * open-weights `gemma` from Gemini windows.
+ */
 export function classifyModelFamilyForQuota(
   provider: string,
   modelId?: string | null,
 ): QuotaModelFamily | undefined {
-  if (provider !== "google-antigravity" || typeof modelId !== "string" || !modelId.trim()) {
+  if (provider !== "google-antigravity" || typeof modelId !== "string" || modelId.trim().length === 0) {
     return undefined;
   }
-  const normalized = modelId.toLowerCase();
-  if (/(?:^|[^a-z])gemma(?:[^a-z]|$)/.test(normalized)) return undefined;
-  if (/(?:^|[^a-z])gemini(?:[^a-z]|$)/.test(normalized)) return "gem";
-  if (
-    /(?:^|[^a-z])(?:claude|opus|sonnet|haiku|gpt[-_]oss)(?:[^a-z]|$)/.test(normalized)
-  ) {
-    return "cla";
+  const lower = modelId.toLowerCase();
+  if (hasAlphaBoundedToken(lower, "gemma")) return undefined;
+  if (hasAlphaBoundedToken(lower, "gemini")) return "gem";
+  for (const token of CLA_FAMILY_MODEL_TOKENS) {
+    if (hasAlphaBoundedToken(lower, token)) return "cla";
   }
   return undefined;
 }
 
-function windowBelongsToFamily(label: string, family: QuotaModelFamily): boolean {
-  const leading = label.trim().split(/[\s(/]+/, 1)[0] ?? "";
-  return family === "gem" ? GEM_FAMILY_LABEL_RE.test(leading) : CLA_FAMILY_LABEL_RE.test(leading);
+function windowLabelMatchesFamily(label: string, family: QuotaModelFamily): boolean {
+  const trimmed = label.trim().toLowerCase();
+  let end = trimmed.length;
+  for (let i = 0; i < trimmed.length; i += 1) {
+    const ch = trimmed.charCodeAt(i);
+    if (ch === 0x20 || ch === 0x09 || ch === 0x28 || ch === 0x2f) {
+      end = i;
+      break;
+    }
+  }
+  const head = trimmed.slice(0, end);
+  return family === "gem"
+    ? head === "gem" || head === "gemini"
+    : head === "cla" || head === "claude";
 }
 
-function extractRemainingHeadroom(
+function labelContainsAny(label: string, keywords: readonly string[]): boolean {
+  const lower = label.toLowerCase();
+  return keywords.some(kw => lower.includes(kw));
+}
+
+function resolveFreshQuota(
   provider: string,
   accountId: string,
-  requestedModelId?: string | null,
-  account?: ProviderAccount,
-  now = Date.now(),
-): number | null {
-  const kiroEvidence = provider === "kiro" && account ? kiroAccountEvidence(account, now) : null;
-  const cachedQuota = provider === "kiro"
-    ? (kiroEvidence?.quotaPercent === undefined ? null : { monthlyPercent: kiroEvidence.quotaPercent, updatedAt: now })
-    : getCachedProviderAccountQuota(provider, accountId);
-
-  if (!cachedQuota) return null;
-  if (hasPassiveAccountQuota(provider) && now - cachedQuota.updatedAt > PASSIVE_QUOTA_FRESHNESS_MS) {
-    return null;
+  account: ProviderAccount | undefined,
+  now: number,
+): { quota: ProviderQuota | null; kiroExhausted?: boolean } {
+  if (provider === "kiro") {
+    const evidence = account ? kiroAccountEvidence(account, now) : undefined;
+    const quota = evidence?.quotaPercent === undefined
+      ? null
+      : { monthlyPercent: evidence.quotaPercent, updatedAt: now };
+    return { quota, kiroExhausted: evidence?.exhausted };
   }
+  const cached = getCachedProviderAccountQuota(provider, accountId);
+  if (!cached) return { quota: null };
+  if (hasPassiveAccountQuota(provider) && now - cached.updatedAt > PASSIVE_QUOTA_FRESHNESS_MS) {
+    return { quota: null };
+  }
+  return { quota: cached };
+}
 
-  const family = classifyModelFamilyForQuota(provider, requestedModelId);
+function computeHeadroomFromQuota(
+  quota: ProviderQuota | null,
+  family: QuotaModelFamily | undefined,
+): number | null {
+  if (!quota) return null;
+
+  let maxPercent: number | undefined;
+  const recordPct = (pct: unknown) => {
+    if (typeof pct === "number" && Number.isFinite(pct)) {
+      maxPercent = maxPercent === undefined ? pct : Math.max(maxPercent, pct);
+    }
+  };
+
   if (family) {
-    const familyPercents: number[] = [];
-    for (const win of cachedQuota.customWindows ?? []) {
-      if (win.modelId === undefined && windowBelongsToFamily(win.label, family)
-          && typeof win.percent === "number" && Number.isFinite(win.percent)) {
-        familyPercents.push(win.percent);
+    for (const win of quota.customWindows ?? []) {
+      if (win.modelId === undefined && windowLabelMatchesFamily(win.label, family)) {
+        recordPct(win.percent);
       }
     }
-    return familyPercents.length > 0 ? 100 - Math.max(...familyPercents) : null;
+  } else {
+    recordPct(quota.fiveHourPercent);
+    recordPct(quota.weeklyPercent);
+    recordPct(quota.monthlyPercent);
+    for (const win of quota.customWindows ?? []) {
+      if (win.modelId === undefined) recordPct(win.percent);
+    }
   }
 
-  const allPercents: number[] = [];
-  for (const scalar of [cachedQuota.fiveHourPercent, cachedQuota.weeklyPercent, cachedQuota.monthlyPercent]) {
-    if (typeof scalar === "number" && Number.isFinite(scalar)) {
-      allPercents.push(scalar);
+  return maxPercent === undefined ? null : 100 - maxPercent;
+}
+
+function computeResetTimestampFromQuota(
+  provider: string,
+  quota: ProviderQuota | null,
+  family: QuotaModelFamily | undefined,
+  now: number,
+): number | null {
+  if (!quota) return null;
+
+  const eligibleWindows = (quota.customWindows ?? []).filter(
+    win => win.modelId === undefined && (!family || windowLabelMatchesFamily(win.label, family)),
+  );
+  const weeklyWin = eligibleWindows.find(win => labelContainsAny(win.label, ["week"]));
+  let rawReset = weeklyWin?.resetAt ?? quota.weeklyResetAt;
+
+  if (rawReset === undefined) {
+    if (provider !== "google-antigravity" && provider !== "anthropic") {
+      const fiveHourWin = eligibleWindows.find(win => labelContainsAny(win.label, ["5h", "five"]))
+        ?? eligibleWindows[0];
+      rawReset = fiveHourWin?.resetAt ?? quota.fiveHourResetAt;
+    } else {
+      rawReset = eligibleWindows[0]?.resetAt ?? quota.fiveHourResetAt;
     }
   }
-  for (const win of cachedQuota.customWindows ?? []) {
-    if (win.modelId === undefined && typeof win.percent === "number" && Number.isFinite(win.percent)) {
-      allPercents.push(win.percent);
+
+  if (typeof rawReset !== "number" || !Number.isFinite(rawReset)) return null;
+  const resetMs = rawReset < 1e11 ? rawReset * 1000 : rawReset;
+  return resetMs > now ? resetMs : null;
+}
+
+function computeHotPrimaryFromQuota(
+  provider: string,
+  quota: ProviderQuota | null,
+  family: QuotaModelFamily | undefined,
+): boolean {
+  if (provider === "kiro" || !quota) return false;
+  if (typeof quota.fiveHourPercent === "number" && Number.isFinite(quota.fiveHourPercent)) {
+    if (quota.fiveHourPercent >= PRIMARY_WINDOW_HOT_PERCENT) return true;
+  }
+
+  for (const win of quota.customWindows ?? []) {
+    if (win.modelId !== undefined) continue;
+    if (labelContainsAny(win.label, ["week", "month"])) continue;
+    if (family && !windowLabelMatchesFamily(win.label, family)) continue;
+    if (!family && !labelContainsAny(win.label, ["5h", "five", "session", "short"])) continue;
+    if (typeof win.percent === "number" && Number.isFinite(win.percent) && win.percent >= PRIMARY_WINDOW_HOT_PERCENT) {
+      return true;
     }
   }
-  return allPercents.length > 0 ? 100 - Math.max(...allPercents) : null;
+  return false;
+}
+
+function collectAccountMetrics(
+  provider: string,
+  ring: readonly string[],
+  requestedModelId: string | null | undefined,
+  accounts: ReadonlyMap<string, ProviderAccount> | undefined,
+  now: number,
+  includeResetMeta: boolean,
+): { metrics: AccountQuotaMetrics[]; anyEvidence: boolean; allMeasured: boolean } {
+  const family = classifyModelFamilyForQuota(provider, requestedModelId);
+  const metrics: AccountQuotaMetrics[] = [];
+  let anyEvidence = false;
+  let allMeasured = true;
+
+  for (let i = 0; i < ring.length; i += 1) {
+    const id = ring[i]!;
+    const account = accounts?.get(id);
+    const { quota, kiroExhausted } = resolveFreshQuota(provider, id, account, now);
+    const headroom = computeHeadroomFromQuota(quota, family);
+    const measured = headroom !== null;
+    if (!measured) allMeasured = false;
+    if (measured || kiroExhausted !== undefined) anyEvidence = true;
+
+    const exhausted = provider === "kiro"
+      ? (kiroExhausted === true || (kiroExhausted === undefined && headroom !== null && headroom <= 0))
+      : (headroom !== null && headroom <= 0);
+
+    let resetAtMs = Number.POSITIVE_INFINITY;
+    let hotPrimary = false;
+    if (includeResetMeta && measured && !exhausted) {
+      const resetTs = computeResetTimestampFromQuota(provider, quota, family, now);
+      if (resetTs !== null && Number.isFinite(resetTs)) {
+        resetAtMs = resetTs;
+      }
+      hotPrimary = computeHotPrimaryFromQuota(provider, quota, family);
+    }
+
+    metrics.push({
+      id,
+      orderIndex: i,
+      hasEvidence: measured,
+      headroom,
+      exhausted,
+      hotPrimary,
+      resetAtMs,
+    });
+  }
+
+  return { metrics, anyEvidence, allMeasured };
 }
 
 export function accountHeadroomPercent(
@@ -98,7 +249,9 @@ export function accountHeadroomPercent(
   account?: ProviderAccount,
   now = Date.now(),
 ): number | null {
-  return extractRemainingHeadroom(provider, accountId, requestedModelId, account, now);
+  const family = classifyModelFamilyForQuota(provider, requestedModelId);
+  const { quota } = resolveFreshQuota(provider, accountId, account, now);
+  return computeHeadroomFromQuota(quota, family);
 }
 
 export function isAccountQuotaExhausted(
@@ -111,22 +264,8 @@ export function isAccountQuotaExhausted(
   if (provider === "kiro") {
     return account ? kiroAccountEvidence(account, now).exhausted === true : false;
   }
-  const headroom = extractRemainingHeadroom(provider, accountId, requestedModelId, account, now);
+  const headroom = accountHeadroomPercent(provider, accountId, requestedModelId, account, now);
   return headroom !== null && headroom <= 0;
-}
-
-function isEffectiveExhausted(
-  provider: string,
-  accountId: string,
-  requestedModelId: string | null | undefined,
-  account: ProviderAccount | undefined,
-  now: number,
-  headroom: number | null,
-): boolean {
-  if (isAccountQuotaExhausted(provider, accountId, requestedModelId, account, now)) return true;
-  if (provider !== "kiro") return false;
-  const kiroExhausted = account ? kiroAccountEvidence(account, now).exhausted : undefined;
-  return kiroExhausted === undefined && headroom !== null && headroom <= 0;
 }
 
 export function accountResetTimestamp(
@@ -135,65 +274,16 @@ export function accountResetTimestamp(
   requestedModelId?: string | null,
   now = Date.now(),
 ): number | null {
-  const quota = getCachedProviderAccountQuota(provider, accountId);
-  if (!quota) return null;
-
+  const cached = getCachedProviderAccountQuota(provider, accountId);
+  if (!cached) return null;
   const family = classifyModelFamilyForQuota(provider, requestedModelId);
-  const matchingWindows = (quota.customWindows ?? []).filter(
-    win => win.modelId === undefined && (!family || windowBelongsToFamily(win.label, family)),
-  );
-
-  const weeklyWindow = matchingWindows.find(win => WEEKLY_LABEL_RE.test(win.label));
-  let rawReset = weeklyWindow?.resetAt ?? quota.weeklyResetAt;
-
-  if (rawReset === undefined) {
-    if (provider !== "google-antigravity" && provider !== "anthropic") {
-      const fiveHourWindow = matchingWindows.find(win => FIVE_HOUR_LABEL_RE.test(win.label)) ?? matchingWindows[0];
-      rawReset = fiveHourWindow?.resetAt ?? quota.fiveHourResetAt;
-    } else {
-      rawReset = matchingWindows[0]?.resetAt ?? quota.fiveHourResetAt;
-    }
-  }
-
-  if (typeof rawReset !== "number" || !Number.isFinite(rawReset)) return null;
-  const timestampMs = rawReset < 1e11 ? rawReset * 1000 : rawReset;
-  return timestampMs > now ? timestampMs : null;
-}
-
-function hasHotPrimaryWindow(
-  provider: string,
-  accountId: string,
-  requestedModelId?: string | null,
-  now = Date.now(),
-): boolean {
-  if (provider === "kiro") return false;
-  const quota = getCachedProviderAccountQuota(provider, accountId);
-  if (!quota) return false;
-  if (hasPassiveAccountQuota(provider) && now - quota.updatedAt > PASSIVE_QUOTA_FRESHNESS_MS) {
-    return false;
-  }
-
-  const family = classifyModelFamilyForQuota(provider, requestedModelId);
-  const shortCandidates: number[] = [];
-  if (typeof quota.fiveHourPercent === "number" && Number.isFinite(quota.fiveHourPercent)) {
-    shortCandidates.push(quota.fiveHourPercent);
-  }
-
-  for (const win of quota.customWindows ?? []) {
-    if (win.modelId !== undefined || LONG_WINDOW_LABEL_RE.test(win.label)) continue;
-    if (family && !windowBelongsToFamily(win.label, family)) continue;
-    if (!family && !SHORT_PRIMARY_LABEL_RE.test(win.label)) continue;
-    if (typeof win.percent === "number" && Number.isFinite(win.percent)) {
-      shortCandidates.push(win.percent);
-    }
-  }
-
-  return shortCandidates.some(pct => pct >= PRIMARY_WINDOW_HOT_PERCENT);
+  return computeResetTimestampFromQuota(provider, cached, family, now);
 }
 
 /**
- * Ranks healthy candidate accounts by remaining headroom (descending), preserving ring order for
- * ties and placing unmeasured candidates between healthy and exhausted tiers.
+ * Ranks candidate accounts in 3 tiers (`Healthy` by descending headroom, `Unmeasured`, then
+ * `Exhausted`), preserving ring order on ties and returning `ring` unchanged for passive providers
+ * lacking complete coverage.
  */
 export function rankAccountsByHeadroom(
   provider: string,
@@ -204,47 +294,35 @@ export function rankAccountsByHeadroom(
 ): string[] {
   if (ring.length < 2) return [...ring];
 
-  if (
-    hasPassiveAccountQuota(provider)
-    && !ring.every(id => extractRemainingHeadroom(provider, id, requestedModelId, accounts?.get(id), now) !== null)
-  ) {
-    return [...ring];
-  }
-
-  let anyEvidence = false;
-  const entries = ring.map((id, orderIndex) => {
-    const account = accounts?.get(id);
-    const kiroVerdict = provider === "kiro" && account ? kiroAccountEvidence(account, now).exhausted : undefined;
-    const headroom = extractRemainingHeadroom(provider, id, requestedModelId, account, now);
-    if (kiroVerdict !== undefined || headroom !== null) {
-      anyEvidence = true;
-    }
-
-    if (isEffectiveExhausted(provider, id, requestedModelId, account, now, headroom)) {
-      return { id, tier: TIER_EXHAUSTED, headroom: 0, orderIndex };
-    }
-    if (headroom === null) {
-      return { id, tier: TIER_UNMEASURED, headroom: 0, orderIndex };
-    }
-    return { id, tier: TIER_HEALTHY, headroom, orderIndex };
-  });
-
+  const { metrics, anyEvidence, allMeasured } = collectAccountMetrics(
+    provider,
+    ring,
+    requestedModelId,
+    accounts,
+    now,
+    false,
+  );
   if (!anyEvidence) return [...ring];
+  if (hasPassiveAccountQuota(provider) && !allMeasured) return [...ring];
 
-  entries.sort((a, b) => {
-    if (a.tier !== b.tier) return a.tier - b.tier;
-    const aScore = Number.isFinite(a.headroom) ? a.headroom : Number.NEGATIVE_INFINITY;
-    const bScore = Number.isFinite(b.headroom) ? b.headroom : Number.NEGATIVE_INFINITY;
+  const tierOf = (m: AccountQuotaMetrics): CandidateTier =>
+    m.exhausted ? CandidateTier.Exhausted : m.hasEvidence ? CandidateTier.Healthy : CandidateTier.Unmeasured;
+
+  metrics.sort((a, b) => {
+    const tierDiff = tierOf(a) - tierOf(b);
+    if (tierDiff !== 0) return tierDiff;
+    const aScore = a.headroom ?? Number.NEGATIVE_INFINITY;
+    const bScore = b.headroom ?? Number.NEGATIVE_INFINITY;
     if (aScore !== bScore) return bScore - aScore;
     return a.orderIndex - b.orderIndex;
   });
 
-  return entries.map(entry => entry.id);
+  return metrics.map(m => m.id);
 }
 
 /**
- * Prioritizes soonest-resetting healthy accounts so expiring allowance is utilized first, while
- * demoting accounts whose short primary window has already crossed `PRIMARY_WINDOW_HOT_PERCENT`.
+ * Prioritizes soonest-resetting healthy accounts so expiring allowance is utilized before reset,
+ * while demoting accounts whose short primary window has already crossed `PRIMARY_WINDOW_HOT_PERCENT`.
  */
 export function rankAccountsByResetFirst(
   provider: string,
@@ -255,52 +333,39 @@ export function rankAccountsByResetFirst(
 ): string[] {
   if (ring.length < 2) return [...ring];
 
-  const headroomOrder = rankAccountsByHeadroom(provider, ring, requestedModelId, accounts, now);
-  const evaluation = new Map<string, { headroom: number | null; exhausted: boolean }>();
-  for (const id of headroomOrder) {
-    const account = accounts?.get(id);
-    const headroom = extractRemainingHeadroom(provider, id, requestedModelId, account, now);
-    evaluation.set(id, {
-      headroom,
-      exhausted: isEffectiveExhausted(provider, id, requestedModelId, account, now, headroom),
-    });
+  const { metrics, anyEvidence, allMeasured } = collectAccountMetrics(
+    provider,
+    ring,
+    requestedModelId,
+    accounts,
+    now,
+    true,
+  );
+  if (!anyEvidence) return [...ring];
+  if (hasPassiveAccountQuota(provider) && !allMeasured) return [...ring];
+
+  const healthy: AccountQuotaMetrics[] = [];
+  const exhausted: AccountQuotaMetrics[] = [];
+  for (const m of metrics) {
+    if (m.exhausted) exhausted.push(m);
+    else healthy.push(m);
   }
 
-  const healthyIds: string[] = [];
-  const exhaustedIds: string[] = [];
-  for (const id of headroomOrder) {
-    if (evaluation.get(id)?.exhausted) exhaustedIds.push(id);
-    else healthyIds.push(id);
+  if (healthy.length < 2) {
+    return rankAccountsByHeadroom(provider, ring, requestedModelId, accounts, now);
   }
 
-  if (healthyIds.length < 2) return headroomOrder;
-  if (hasPassiveAccountQuota(provider) && !ring.every(id => evaluation.get(id)?.headroom !== null)) {
-    return headroomOrder;
-  }
-
-  const prioritized = healthyIds.map((id, orderIndex) => {
-    const headroom = evaluation.get(id)?.headroom ?? null;
-    const measured = typeof headroom === "number" && Number.isFinite(headroom);
-    const resetMs = measured ? accountResetTimestamp(provider, id, requestedModelId, now) : null;
-    return {
-      id,
-      measured,
-      hotPrimary: measured && hasHotPrimaryWindow(provider, id, requestedModelId, now),
-      resetAt: typeof resetMs === "number" && Number.isFinite(resetMs) ? resetMs : Number.POSITIVE_INFINITY,
-      headroom: measured ? headroom : 0,
-      orderIndex,
-    };
-  });
-
-  prioritized.sort((a, b) => {
-    if (a.measured !== b.measured) return a.measured ? -1 : 1;
+  healthy.sort((a, b) => {
+    if (a.hasEvidence !== b.hasEvidence) return a.hasEvidence ? -1 : 1;
     if (a.hotPrimary !== b.hotPrimary) return a.hotPrimary ? 1 : -1;
-    if (a.resetAt !== b.resetAt) return a.resetAt - b.resetAt;
-    if (a.headroom !== b.headroom) return b.headroom - a.headroom;
+    if (a.resetAtMs !== b.resetAtMs) return a.resetAtMs - b.resetAtMs;
+    const aScore = a.headroom ?? 0;
+    const bScore = b.headroom ?? 0;
+    if (aScore !== bScore) return bScore - aScore;
     return a.orderIndex - b.orderIndex;
   });
 
-  return [...prioritized.map(entry => entry.id), ...exhaustedIds];
+  return [...healthy.map(m => m.id), ...exhausted.map(m => m.id)];
 }
 
 export function hasHeadroomEvidence(
@@ -310,18 +375,17 @@ export function hasHeadroomEvidence(
   accounts?: ReadonlyMap<string, ProviderAccount>,
   now = Date.now(),
 ): boolean {
+  const family = classifyModelFamilyForQuota(provider, requestedModelId);
   if (hasPassiveAccountQuota(provider)) {
-    return ids.length > 0 && ids.every(
-      id => extractRemainingHeadroom(provider, id, requestedModelId, accounts?.get(id), now) !== null,
-    );
+    if (ids.length === 0) return false;
+    return ids.every(id => {
+      const { quota } = resolveFreshQuota(provider, id, accounts?.get(id), now);
+      return computeHeadroomFromQuota(quota, family) !== null;
+    });
   }
   return ids.some(id => {
-    if (extractRemainingHeadroom(provider, id, requestedModelId, accounts?.get(id), now) !== null) {
-      return true;
-    }
-    if (provider !== "kiro") return false;
-    const account = accounts?.get(id);
-    return account !== undefined && kiroAccountEvidence(account, now).exhausted !== undefined;
+    const { quota, kiroExhausted } = resolveFreshQuota(provider, id, accounts?.get(id), now);
+    return computeHeadroomFromQuota(quota, family) !== null || kiroExhausted !== undefined;
   });
 }
 
@@ -334,6 +398,6 @@ export function exhaustedCooldownMs(
   if (provider !== "kiro") return null;
   const evidence = account ? kiroAccountEvidence(account, now) : {};
   if (!evidence.exhausted) return null;
-  const delta = evidence.resetAt === undefined ? MIN_EXHAUSTED_COOLDOWN_MS : evidence.resetAt - now;
-  return Math.min(Math.max(delta, MIN_EXHAUSTED_COOLDOWN_MS), MAX_EXHAUSTED_COOLDOWN_MS);
+  const untilReset = evidence.resetAt === undefined ? MIN_EXHAUSTED_COOLDOWN_MS : evidence.resetAt - now;
+  return Math.min(Math.max(untilReset, MIN_EXHAUSTED_COOLDOWN_MS), MAX_EXHAUSTED_COOLDOWN_MS);
 }

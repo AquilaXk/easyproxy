@@ -1,4 +1,4 @@
-import { createHash } from "node:crypto";
+import { createHash, randomBytes } from "node:crypto";
 import type { EpxContentPart, EpxParsedRequest } from "../types";
 import { antigravityCliUserAgent, antigravityUserAgent } from "./client-fingerprint";
 
@@ -113,7 +113,8 @@ function resolveAccountScope(parsed: EpxParsedRequest, explicitScope?: string): 
 export function antigravitySessionId(parsed: EpxParsedRequest, accountScope?: string): string {
   const { seed } = resolveSessionAnchor(parsed);
   if (!seed) {
-    return `-${Math.floor(Math.random() * 9e18).toString()}`;
+    const rand63 = randomBytes(8).readBigUInt64BE(0) & 0x7fff_ffff_ffff_ffffn;
+    return `-${rand63.toString()}`;
   }
   const scope = resolveAccountScope(parsed, accountScope);
   const preimage = scope.length > 0 ? `acct:${scope}\0${seed}` : seed;

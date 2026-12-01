@@ -28,9 +28,9 @@ export interface AnthropicSlowModeSignal {
   fiveHourResetAtSec?: number;
   weeklyResetAtSec?: number;
   unifiedLimitClaim: boolean;
-  overageInUse: boolean;
   graceUtilization?: { fiveHour: number; sevenDay: number };
-  overageAllowed?: boolean;
+  overageInUse: boolean;
+  overageAllowed: boolean;
   overageStatus?: "allowed" | "allowed_warning" | "rejected";
 }
 
@@ -39,26 +39,9 @@ export interface AnthropicHeaderLookup {
 }
 
 const MAX_HEADER_VALUE_CHARS = 128;
+const DECIMAL_NON_NEGATIVE_RE = /^\d+(?:\.\d+)?$/;
 
-const SLOW_PREFIX = "anthropic-ratelimit-unified-slow-";
-const HEADER_SLOW_OFFER = `${SLOW_PREFIX}offer`;
-const HEADER_SLOW_STATUS = `${SLOW_PREFIX}status`;
-const HEADER_SLOW_RETRY_AFTER = `${SLOW_PREFIX}retry-after`;
-const HEADER_SLOW_MAX_WAIT = `${SLOW_PREFIX}max-wait`;
-const HEADER_SLOW_BUDGET_UTIL = `${SLOW_PREFIX}budget-utilization`;
-const HEADER_SLOW_BUDGET_RESET = `${SLOW_PREFIX}budget-reset`;
-
-const HEADER_UNIFIED_RESET = "anthropic-ratelimit-unified-reset";
-const HEADER_UNIFIED_5H_RESET = "anthropic-ratelimit-unified-5h-reset";
-const HEADER_UNIFIED_7D_RESET = "anthropic-ratelimit-unified-7d-reset";
-const HEADER_UNIFIED_CLAIM = "anthropic-ratelimit-unified-representative-claim";
-const HEADER_UNIFIED_STATUS = "anthropic-ratelimit-unified-status";
-const HEADER_OVERAGE_STATUS = "anthropic-ratelimit-unified-overage-status";
-const HEADER_OVERAGE_IN_USE = "anthropic-ratelimit-unified-overage-in-use";
-const HEADER_GRACE_5H_UTIL = "anthropic-ratelimit-unified-grace-5h-utilization";
-const HEADER_GRACE_7D_UTIL = "anthropic-ratelimit-unified-grace-7d-utilization";
-
-const KNOWN_SLOW_STATUSES = new Set<Exclude<AnthropicSlowStatus, "unrecognized">>([
+const SLOW_STATUS_ALLOWLIST: ReadonlySet<AnthropicSlowStatus> = new Set([
   "active",
   "not_needed",
   "slot_busy",
@@ -68,91 +51,79 @@ const KNOWN_SLOW_STATUSES = new Set<Exclude<AnthropicSlowStatus, "unrecognized">
   "off",
 ]);
 
-const KNOWN_OVERAGE_STATUSES = new Set(["allowed", "allowed_warning", "rejected"]);
+const OVERAGE_STATUS_ALLOWLIST: ReadonlySet<"allowed" | "allowed_warning" | "rejected"> = new Set([
+  "allowed",
+  "allowed_warning",
+  "rejected",
+]);
 
-function headerToken(headers: AnthropicHeaderLookup | null | undefined, name: string): string | undefined {
+function readSafeHeaderToken(headers: AnthropicHeaderLookup | null | undefined, headerName: string): string | undefined {
   if (!headers) return undefined;
-  const raw = headers.get(name);
+  const raw = headers.get(headerName);
   if (raw === null || raw.length > MAX_HEADER_VALUE_CHARS) return undefined;
   const trimmed = raw.trim();
   return trimmed.length > 0 ? trimmed : undefined;
 }
 
-function headerNonNegativeFloat(headers: AnthropicHeaderLookup, name: string): number | undefined {
-  const token = headerToken(headers, name);
-  if (token === undefined) return undefined;
-  const numeric = Number(token);
-  return Number.isFinite(numeric) && numeric >= 0 ? numeric : undefined;
+function parseNonNegativeDecimal(headers: AnthropicHeaderLookup, headerName: string): number | undefined {
+  const token = readSafeHeaderToken(headers, headerName);
+  if (token === undefined || !DECIMAL_NON_NEGATIVE_RE.test(token)) return undefined;
+  const parsed = Number(token);
+  return Number.isFinite(parsed) && parsed >= 0 ? parsed : undefined;
 }
 
-function clampUnitInterval(value: number | undefined): number {
-  return value === undefined ? 0 : Math.min(1, value);
-}
-
-function decodeSlowOffer(raw: string | undefined): AnthropicSlowOffer | undefined {
-  return raw === "treatment" || raw === "control" ? raw : undefined;
-}
-
-function decodeSlowStatus(raw: string | undefined): AnthropicSlowStatus | undefined {
-  if (raw === undefined) return undefined;
-  return KNOWN_SLOW_STATUSES.has(raw as Exclude<AnthropicSlowStatus, "unrecognized">)
-    ? (raw as AnthropicSlowStatus)
-    : "unrecognized";
-}
-
-function decodeOverageStatus(
-  raw: string | undefined,
-): "allowed" | "allowed_warning" | "rejected" | undefined {
-  return raw !== undefined && KNOWN_OVERAGE_STATUSES.has(raw)
-    ? (raw as "allowed" | "allowed_warning" | "rejected")
-    : undefined;
-}
-
-/**
- * Validates and normalizes an inbound `anthropic-usage-limit` header; only `"slow"` is retained.
- */
+/** Validates inbound `anthropic-usage-limit` header values; only `"slow"` is retained. */
 export function normalizeInboundAnthropicUsageLimit(value: string | null | undefined): "slow" | undefined {
   if (typeof value !== "string" || value.length > MAX_HEADER_VALUE_CHARS) return undefined;
-  return value.trim().toLowerCase() === ANTHROPIC_SLOW_USAGE_LIMIT
-    ? ANTHROPIC_SLOW_USAGE_LIMIT
-    : undefined;
+  return value.trim().toLowerCase() === ANTHROPIC_SLOW_USAGE_LIMIT ? ANTHROPIC_SLOW_USAGE_LIMIT : undefined;
 }
 
 /**
- * Decodes Anthropic unified slow-lane, overage, and grace-allowance response headers into a
- * normalized signal structure, returning `undefined` when no rate-limit/slow headers exist.
+ * Extracts slow-lane, overage, and grace-utilization facts from Anthropic rate-limit response headers.
+ * Returns `undefined` when none of the relevant headers are present.
  */
 export function parseAnthropicSlowModeHeaders(
   headers: AnthropicHeaderLookup | null | undefined,
 ): AnthropicSlowModeSignal | undefined {
   if (!headers) return undefined;
 
-  const offer = decodeSlowOffer(headerToken(headers, HEADER_SLOW_OFFER));
-  const status = decodeSlowStatus(headerToken(headers, HEADER_SLOW_STATUS));
-  const retryAfterSec = headerNonNegativeFloat(headers, HEADER_SLOW_RETRY_AFTER);
-  const maxWaitSec = headerNonNegativeFloat(headers, HEADER_SLOW_MAX_WAIT);
-  const budgetUtilization = headerNonNegativeFloat(headers, HEADER_SLOW_BUDGET_UTIL);
-  const budgetResetAtSec = headerNonNegativeFloat(headers, HEADER_SLOW_BUDGET_RESET);
+  const rawOffer = readSafeHeaderToken(headers, "anthropic-ratelimit-unified-slow-offer");
+  const offer: AnthropicSlowOffer | undefined = rawOffer === "treatment" || rawOffer === "control" ? rawOffer : undefined;
 
-  const unifiedResetAtSec = headerNonNegativeFloat(headers, HEADER_UNIFIED_RESET);
-  const fiveHourResetAtSec = headerNonNegativeFloat(headers, HEADER_UNIFIED_5H_RESET);
-  const weeklyResetAtSec = headerNonNegativeFloat(headers, HEADER_UNIFIED_7D_RESET);
-  const representativeClaim = headerToken(headers, HEADER_UNIFIED_CLAIM);
-  const rawOverageStatus = headerToken(headers, HEADER_OVERAGE_STATUS);
-  const overageStatus = decodeOverageStatus(rawOverageStatus);
-  const unifiedLimitClaim = Boolean(representativeClaim || rawOverageStatus);
-  const overageInUse = headerToken(headers, HEADER_OVERAGE_IN_USE) === "true";
+  const rawStatus = readSafeHeaderToken(headers, "anthropic-ratelimit-unified-slow-status");
+  const status: AnthropicSlowStatus | undefined = rawStatus === undefined
+    ? undefined
+    : SLOW_STATUS_ALLOWLIST.has(rawStatus as AnthropicSlowStatus)
+      ? (rawStatus as AnthropicSlowStatus)
+      : "unrecognized";
+
+  const retryAfterSec = parseNonNegativeDecimal(headers, "anthropic-ratelimit-unified-slow-retry-after");
+  const maxWaitSec = parseNonNegativeDecimal(headers, "anthropic-ratelimit-unified-slow-max-wait");
+  const budgetUtilization = parseNonNegativeDecimal(headers, "anthropic-ratelimit-unified-slow-budget-utilization");
+  const budgetResetAtSec = parseNonNegativeDecimal(headers, "anthropic-ratelimit-unified-slow-budget-reset");
+  const unifiedResetAtSec = parseNonNegativeDecimal(headers, "anthropic-ratelimit-unified-reset");
+  const fiveHourResetAtSec = parseNonNegativeDecimal(headers, "anthropic-ratelimit-unified-5h-reset");
+  const weeklyResetAtSec = parseNonNegativeDecimal(headers, "anthropic-ratelimit-unified-7d-reset");
+
+  const representativeClaim = readSafeHeaderToken(headers, "anthropic-ratelimit-unified-representative-claim");
+  const rawOverageStatus = readSafeHeaderToken(headers, "anthropic-ratelimit-unified-overage-status");
+  const overageStatus = rawOverageStatus !== undefined
+    && OVERAGE_STATUS_ALLOWLIST.has(rawOverageStatus as "allowed" | "allowed_warning" | "rejected")
+    ? (rawOverageStatus as "allowed" | "allowed_warning" | "rejected")
+    : undefined;
+  const unifiedLimitClaim = representativeClaim !== undefined || rawOverageStatus !== undefined;
+  const overageInUse = readSafeHeaderToken(headers, "anthropic-ratelimit-unified-overage-in-use") === "true";
   const overageAllowed = overageStatus === "allowed" || overageStatus === "allowed_warning";
 
-  const hasUnifiedStatus = headerToken(headers, HEADER_UNIFIED_STATUS) !== undefined;
+  const hasUnifiedStatus = readSafeHeaderToken(headers, "anthropic-ratelimit-unified-status") !== undefined;
   const graceUtilization = hasUnifiedStatus
     ? {
-        fiveHour: clampUnitInterval(headerNonNegativeFloat(headers, HEADER_GRACE_5H_UTIL)),
-        sevenDay: clampUnitInterval(headerNonNegativeFloat(headers, HEADER_GRACE_7D_UTIL)),
+        fiveHour: Math.min(1, parseNonNegativeDecimal(headers, "anthropic-ratelimit-unified-grace-5h-utilization") ?? 0),
+        sevenDay: Math.min(1, parseNonNegativeDecimal(headers, "anthropic-ratelimit-unified-grace-7d-utilization") ?? 0),
       }
     : undefined;
 
-  const containsSlowMetadata =
+  const hasAnySlowSignal =
     offer !== undefined
     || status !== undefined
     || retryAfterSec !== undefined
@@ -161,7 +132,7 @@ export function parseAnthropicSlowModeHeaders(
     || budgetResetAtSec !== undefined;
 
   if (
-    !containsSlowMetadata
+    !hasAnySlowSignal
     && graceUtilization === undefined
     && !unifiedLimitClaim
     && fiveHourResetAtSec === undefined
@@ -175,15 +146,15 @@ export function parseAnthropicSlowModeHeaders(
     ...(status !== undefined ? { status } : {}),
     ...(retryAfterSec !== undefined ? { retryAfterMs: Math.round(retryAfterSec * 1000) } : {}),
     ...(maxWaitSec !== undefined ? { maxWaitMs: Math.round(maxWaitSec * 1000) } : {}),
-    ...(budgetUtilization !== undefined ? { budgetUtilization: clampUnitInterval(budgetUtilization) } : {}),
+    ...(budgetUtilization !== undefined ? { budgetUtilization: Math.min(1, budgetUtilization) } : {}),
     ...(budgetResetAtSec !== undefined ? { budgetResetAtSec } : {}),
     ...(unifiedResetAtSec !== undefined ? { unifiedResetAtSec } : {}),
     ...(fiveHourResetAtSec !== undefined ? { fiveHourResetAtSec } : {}),
     ...(weeklyResetAtSec !== undefined ? { weeklyResetAtSec } : {}),
     unifiedLimitClaim,
-    overageInUse,
-    ...(overageAllowed ? { overageAllowed } : {}),
-    ...(overageStatus !== undefined ? { overageStatus } : {}),
     ...(graceUtilization !== undefined ? { graceUtilization } : {}),
+    overageInUse,
+    overageAllowed,
+    ...(overageStatus !== undefined ? { overageStatus } : {}),
   };
 }

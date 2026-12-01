@@ -51,27 +51,74 @@ const SAFE_CALL_ID_RE = /^[A-Za-z0-9_.:-]{1,128}$/;
 const DEDUP_MARKER_PREFIX = "[easyproxy deduplicated tool output:";
 const COMPRESSED_MARKER_FRAGMENT = "...[easyproxy compressed ";
 
-const PROGRESS_HAZARD_RE =
-  /(?:error|err!|warn|fail|panic|exception|assert|traceback|fatal|undefined reference|symbol\(s\) not found|unresolved|cannot find|collect2:|(?:\s|^)ld:|segfault|segmentation fault|killed|aborted|permission denied|non-zero|exit status\s+[1-9]|exit code\s*[:=]?\s*[1-9])/i;
-const STACK_FRAME_RE = /^(?:\s+at\s+\S|\s*File\s+"[^"]+",\s+line\s+\d+|Caused by:|Traceback\s+\()/;
-const BUILD_STEP_PREFIX_RE =
-  /^[[(](\d{1,6})\s*\/\s*(\d{1,6})[\])]\s+(Compiling|Building|Linking|Bundling|Transforming|Fetching|Downloading|Extracting|Uploading|Checking|Scanning|Processing|Installing|Unpacking|Copying|Generating)\b/i;
-const BUILD_STEP_VERB_RE =
-  /^(Compiling|Building|Linking|Bundling|Transforming|Fetching|Downloading|Extracting|Uploading|Checking|Scanning|Processing|Installing|Unpacking|Copying|Generating)\s+\S+(?:\s+v?\d+\.\d+(?:\.\d+)?(?:-[\w.]+)?)?\s+[[(](\d{1,6})\s*\/\s*(\d{1,6})[\])]$/i;
+const HAZARD_SUBSTRINGS = [
+  "error",
+  "err!",
+  "warn",
+  "fail",
+  "panic",
+  "exception",
+  "assert",
+  "traceback",
+  "fatal",
+  "undefined reference",
+  "symbol(s) not found",
+  "unresolved",
+  "cannot find",
+  "collect2:",
+  "segfault",
+  "segmentation fault",
+  "killed",
+  "aborted",
+  "permission denied",
+  "non-zero",
+] as const;
 
-const PASS_TRAILING_HAZARD_RE = /\b(?:FAIL(?:ED)?|SKIP(?:PED)?|TODO|IGNORED|XFAIL|ERROR)\s*$/i;
-const PASS_BUN_VITEST_MARK_RE = /^\s*(?:✓|✔)\s+\S.{1,260}$/;
-const PASS_BUN_ASCII_RE = /^\s*\(pass\)\s+\S.{1,260}$/;
-const PASS_JEST_FILE_RE = /^\s*PASS\s+(?:\S+\/)?\S+\.(?:(?:test|spec)\.[A-Za-z0-9]{1,8}|js|ts|jsx|tsx|mjs|cjs)(?:\s+\([^)]+\))?\s*$/;
-const PASS_CARGO_TEST_RE = /^\s*test\s+[A-Za-z0-9_:<>.,/-]+(?:\s+\([^)]*\))?\s+\.\.\.\s+ok\s*$/;
-const PASS_PYTEST_VERBOSE_RE = /^\s*\S+\.py::\S+\s+PASSED(?:\s+\[\s*\d+%\s*\])?\s*$/;
-const PASS_PYTEST_DOTS_RE = /^\s*\S+\.py\s+\.{3,}\s*(?:\[\s*\d+%\s*\])?\s*$/;
-const PASS_GO_RUN_RE = /^\s*===\s+RUN\s+(\S+)\s*$/;
-const PASS_GO_PASS_RE = /^\s*---\s+PASS:\s+(\S+)(?:\s+\([^)]*\))?\s*$/;
-const PASS_GO_PKG_RE = /^\s*ok\s+\S+\s+(?:\d+(?:\.\d+)?s|\(cached\))(?:\s+coverage:[^\r\n]*)?\s*$/;
+const BUILD_STEP_VERBS = new Set([
+  "compiling",
+  "building",
+  "linking",
+  "bundling",
+  "transforming",
+  "fetching",
+  "downloading",
+  "extracting",
+  "uploading",
+  "checking",
+  "scanning",
+  "processing",
+  "installing",
+  "unpacking",
+  "copying",
+  "generating",
+]);
 
-const JSON_ERROR_HEAD_RE = /^\{\s*"(?:error|is_error)"\s*:\s*(?:true|"|\{)/;
-const NONZERO_EXIT_HEAD_RE = /^exit\s+code\s*:\s*[1-9]/i;
+const REDRAW_UNIT_SUFFIXES = [
+  "kb/s",
+  "mb/s",
+  "gb/s",
+  "b/s",
+  "kib",
+  "mib",
+  "gib",
+  "ms",
+  "kb",
+  "mb",
+  "gb",
+  "tb",
+  "s",
+] as const;
+
+const PASS_TRAILING_HAZARDS = [
+  "FAILED",
+  "FAIL",
+  "SKIPPED",
+  "SKIP",
+  "TODO",
+  "IGNORED",
+  "XFAIL",
+  "ERROR",
+] as const;
 
 const enum ContainerExpect {
   ObjFirstKeyOrEnd = 1,
@@ -288,6 +335,10 @@ function readJsonNumberEnd(src: string, start: number): number {
   const lead = src.charCodeAt(idx);
   if (lead === 0x30) {
     idx += 1;
+    if (idx < len) {
+      const next = src.charCodeAt(idx);
+      if (next >= 0x30 && next <= 0x39) return -1;
+    }
   } else if (lead >= 0x31 && lead <= 0x39) {
     idx += 1;
     while (idx < len) {
@@ -335,53 +386,56 @@ function readJsonNumberEnd(src: string, start: number): number {
 }
 
 /**
- * Minifies RFC 8259 JSON objects/arrays strictly at lexical token level so formatting whitespace
- * is stripped while key ordering, duplicate keys, and exact numeric tokens remain untouched.
+ * Minifies RFC 8259 JSON objects/arrays strictly at lexical token level using slice-run emission
+ * and a fixed-depth Uint8Array stack so keys, duplicate entries, and exact numeric tokens hold.
  */
-function lexMinifyRfc8259Json(src: string, maxDepth: number): string | null {
+function lexMinifyRfc8259Json(src: string, startPos: number, maxDepth: number): string | null {
   const len = src.length;
-  let pos = skipWs(src, 0);
-  if (pos >= len) return null;
+  if (startPos >= len) return null;
 
-  const firstCh = src.charCodeAt(pos);
+  const firstCh = src.charCodeAt(startPos);
   if (firstCh !== 0x7b && firstCh !== 0x5b) return null;
 
-  const stack: number[] = [];
-  const emitted: string[] = [];
+  const stack = new Uint8Array(maxDepth);
+  let depth = 0;
 
-  const pushContainer = (initialState: number, braceChar: string): boolean => {
-    if (stack.length >= maxDepth) return false;
-    stack.push(initialState);
-    emitted.push(braceChar);
+  const pushContainer = (initialState: number): boolean => {
+    if (depth >= maxDepth) return false;
+    stack[depth] = initialState;
+    depth += 1;
     return true;
   };
 
-  if (firstCh === 0x7b) {
-    if (!pushContainer(ContainerExpect.ObjFirstKeyOrEnd, "{")) return null;
-  } else {
-    if (!pushContainer(ContainerExpect.ArrFirstValOrEnd, "[")) return null;
+  if (!pushContainer(firstCh === 0x7b ? ContainerExpect.ObjFirstKeyOrEnd : ContainerExpect.ArrFirstValOrEnd)) {
+    return null;
   }
-  pos += 1;
 
-  while (stack.length > 0) {
+  let runStart = startPos;
+  const chunks: string[] = [];
+  let pos = startPos + 1;
+
+  while (depth > 0) {
+    const wsStart = pos;
     pos = skipWs(src, pos);
     if (pos >= len) return null;
+    if (pos > wsStart) {
+      if (wsStart > runStart) chunks.push(src.slice(runStart, wsStart));
+      runStart = pos;
+    }
 
-    const topIdx = stack.length - 1;
+    const topIdx = depth - 1;
     const state = stack[topIdx]!;
     const ch = src.charCodeAt(pos);
 
     if (state === ContainerExpect.ObjFirstKeyOrEnd || state === ContainerExpect.ObjKey) {
       if (ch === 0x7d && state === ContainerExpect.ObjFirstKeyOrEnd) {
-        stack.pop();
-        emitted.push("}");
+        depth -= 1;
         pos += 1;
         continue;
       }
       if (ch !== 0x22) return null;
       const strEnd = readJsonStringEnd(src, pos);
       if (strEnd === -1) return null;
-      emitted.push(src.slice(pos, strEnd));
       pos = strEnd;
       stack[topIdx] = ContainerExpect.ObjColon;
       continue;
@@ -389,7 +443,6 @@ function lexMinifyRfc8259Json(src: string, maxDepth: number): string | null {
 
     if (state === ContainerExpect.ObjColon) {
       if (ch !== 0x3a) return null;
-      emitted.push(":");
       pos += 1;
       stack[topIdx] = ContainerExpect.ObjValue;
       continue;
@@ -397,13 +450,11 @@ function lexMinifyRfc8259Json(src: string, maxDepth: number): string | null {
 
     if (state === ContainerExpect.ObjCommaOrEnd) {
       if (ch === 0x7d) {
-        stack.pop();
-        emitted.push("}");
+        depth -= 1;
         pos += 1;
         continue;
       }
       if (ch === 0x2c) {
-        emitted.push(",");
         pos += 1;
         stack[topIdx] = ContainerExpect.ObjKey;
         continue;
@@ -412,21 +463,18 @@ function lexMinifyRfc8259Json(src: string, maxDepth: number): string | null {
     }
 
     if (state === ContainerExpect.ArrFirstValOrEnd && ch === 0x5d) {
-      stack.pop();
-      emitted.push("]");
+      depth -= 1;
       pos += 1;
       continue;
     }
 
     if (state === ContainerExpect.ArrCommaOrEnd) {
       if (ch === 0x5d) {
-        stack.pop();
-        emitted.push("]");
+        depth -= 1;
         pos += 1;
         continue;
       }
       if (ch === 0x2c) {
-        emitted.push(",");
         pos += 1;
         stack[topIdx] = ContainerExpect.ArrValue;
         continue;
@@ -434,56 +482,66 @@ function lexMinifyRfc8259Json(src: string, maxDepth: number): string | null {
       return null;
     }
 
-    // Parsing a value inside an object slot or array slot.
     stack[topIdx] = state === ContainerExpect.ObjValue
       ? ContainerExpect.ObjCommaOrEnd
       : ContainerExpect.ArrCommaOrEnd;
 
     if (ch === 0x7b) {
-      if (!pushContainer(ContainerExpect.ObjFirstKeyOrEnd, "{")) return null;
+      if (!pushContainer(ContainerExpect.ObjFirstKeyOrEnd)) return null;
       pos += 1;
     } else if (ch === 0x5b) {
-      if (!pushContainer(ContainerExpect.ArrFirstValOrEnd, "[")) return null;
+      if (!pushContainer(ContainerExpect.ArrFirstValOrEnd)) return null;
       pos += 1;
     } else if (ch === 0x22) {
       const strEnd = readJsonStringEnd(src, pos);
       if (strEnd === -1) return null;
-      emitted.push(src.slice(pos, strEnd));
       pos = strEnd;
     } else if (ch === 0x74 && src.startsWith("true", pos)) {
-      emitted.push("true");
       pos += 4;
     } else if (ch === 0x66 && src.startsWith("false", pos)) {
-      emitted.push("false");
       pos += 5;
     } else if (ch === 0x6e && src.startsWith("null", pos)) {
-      emitted.push("null");
       pos += 4;
     } else if (ch === 0x2d || (ch >= 0x30 && ch <= 0x39)) {
       const numEnd = readJsonNumberEnd(src, pos);
       if (numEnd === -1) return null;
-      emitted.push(src.slice(pos, numEnd));
       pos = numEnd;
     } else {
       return null;
     }
   }
 
-  pos = skipWs(src, pos);
-  if (pos !== len) return null;
-  return emitted.join("");
+  const endPos = pos;
+  if (skipWs(src, endPos) !== len) return null;
+  if (endPos > runStart) chunks.push(src.slice(runStart, endPos));
+  return chunks.length === 1 ? chunks[0]! : chunks.join("");
 }
 
 export function compactJsonToolText(input: string): { text: string; compacted: boolean } {
-  const trimmed = input.trim();
-  if (!trimmed.startsWith("{") && !trimmed.startsWith("[")) {
-    return { text: input, compacted: false };
-  }
-  if (!withinStringBytesLimit(trimmed, MAX_JSON_COMPACT_BYTES)) {
+  if (!withinStringBytesLimit(input, MAX_JSON_COMPACT_BYTES)) {
     return { text: input, compacted: false };
   }
 
-  const compact = lexMinifyRfc8259Json(trimmed, MAX_JSON_NESTING_DEPTH);
+  const firstPos = skipWs(input, 0);
+  if (firstPos >= input.length) {
+    return { text: input, compacted: false };
+  }
+  const lead = input.charCodeAt(firstPos);
+  if (lead !== 0x7b && lead !== 0x5b) {
+    return { text: input, compacted: false };
+  }
+  if (
+    firstPos === 0
+    && input.indexOf("\n") === -1
+    && input.indexOf("  ") === -1
+    && input.indexOf("\t") === -1
+    && input.indexOf("\r") === -1
+    && input.indexOf(" ") === -1
+  ) {
+    return { text: input, compacted: false };
+  }
+
+  const compact = lexMinifyRfc8259Json(input, firstPos, MAX_JSON_NESTING_DEPTH);
   if (compact === null || input.length - compact.length < MIN_JSON_COMPACT_SAVINGS) {
     return { text: input, compacted: false };
   }
@@ -506,6 +564,372 @@ function hasUnifiedDiffMarkers(text: string): boolean {
   );
 }
 
+function isAsciiDigit(ch: number): boolean {
+  return ch >= 0x30 && ch <= 0x39;
+}
+
+function isSpaceOrTab(ch: number): boolean {
+  return ch === 0x20 || ch === 0x09;
+}
+
+function isAnyWsChar(ch: number): boolean {
+  return ch === 0x20 || ch === 0x09 || ch === 0x0a || ch === 0x0d;
+}
+
+function isAsciiWordChar(ch: number): boolean {
+  return (
+    (ch >= 0x30 && ch <= 0x39)
+    || (ch >= 0x41 && ch <= 0x5a)
+    || (ch >= 0x61 && ch <= 0x7a)
+    || ch === 0x5f
+  );
+}
+
+function isCargoTargetChar(ch: number): boolean {
+  return (
+    isAsciiWordChar(ch)
+    || ch === 0x3a
+    || ch === 0x3c
+    || ch === 0x3e
+    || ch === 0x2e
+    || ch === 0x2c
+    || ch === 0x2f
+    || ch === 0x2d
+  );
+}
+
+function skipHorizWs(text: string, idx: number): number {
+  let cursor = idx;
+  while (cursor < text.length && isSpaceOrTab(text.charCodeAt(cursor))) cursor += 1;
+  return cursor;
+}
+
+function skipAnyWs(text: string, idx: number): number {
+  let cursor = idx;
+  while (cursor < text.length && isAnyWsChar(text.charCodeAt(cursor))) cursor += 1;
+  return cursor;
+}
+
+function hasHazardSignal(raw: string): boolean {
+  const lower = (raw.length > 4_096 ? raw.slice(0, 4_096) : raw).toLowerCase();
+  for (const token of HAZARD_SUBSTRINGS) {
+    if (lower.includes(token)) return true;
+  }
+
+  let ldIdx = lower.indexOf("ld:");
+  while (ldIdx !== -1) {
+    if (ldIdx === 0 || isAnyWsChar(lower.charCodeAt(ldIdx - 1))) return true;
+    ldIdx = lower.indexOf("ld:", ldIdx + 3);
+  }
+
+  let statusIdx = lower.indexOf("exit status");
+  while (statusIdx !== -1) {
+    let cursor = statusIdx + 11;
+    const afterWs = skipAnyWs(lower, cursor);
+    if (afterWs > cursor && afterWs < lower.length) {
+      const code = lower.charCodeAt(afterWs);
+      if (code >= 0x31 && code <= 0x39) return true;
+    }
+    statusIdx = lower.indexOf("exit status", statusIdx + 11);
+  }
+
+  let codeIdx = lower.indexOf("exit code");
+  while (codeIdx !== -1) {
+    let cursor = skipAnyWs(lower, codeIdx + 9);
+    if (cursor < lower.length && (lower.charCodeAt(cursor) === 0x3a || lower.charCodeAt(cursor) === 0x3d)) {
+      cursor = skipAnyWs(lower, cursor + 1);
+    }
+    if (cursor < lower.length) {
+      const ch = lower.charCodeAt(cursor);
+      if (ch >= 0x31 && ch <= 0x39) return true;
+    }
+    codeIdx = lower.indexOf("exit code", codeIdx + 9);
+  }
+
+  return false;
+}
+
+function isStackTraceLine(line: string): boolean {
+  const indent = skipHorizWs(line, 0);
+  const rest = indent > 0 ? line.slice(indent) : line;
+  if (indent > 0 && rest.startsWith("at ") && rest.length > 3 && !isAnyWsChar(rest.charCodeAt(3))) {
+    return true;
+  }
+  if (rest.startsWith('File "')) {
+    const closeQuote = rest.indexOf('"', 6);
+    if (closeQuote > 6 && rest.startsWith(', line ', closeQuote + 1)) {
+      const numStart = closeQuote + 8;
+      if (numStart < rest.length && isAsciiDigit(rest.charCodeAt(numStart))) {
+        return true;
+      }
+    }
+  }
+  return line.startsWith("Caused by:") || line.startsWith("Traceback (");
+}
+
+function parseRatioTokens(text: string, start: number, end: number): { step: number; total: number } | null {
+  let pos = start;
+  let stepDigits = 0;
+  while (pos < end && isAsciiDigit(text.charCodeAt(pos))) {
+    stepDigits += 1;
+    pos += 1;
+  }
+  if (stepDigits < 1 || stepDigits > 6) return null;
+  const step = Number(text.slice(start, pos));
+
+  pos = skipAnyWs(text, pos);
+  if (pos >= end || text.charCodeAt(pos) !== 0x2f) return null;
+  pos = skipAnyWs(text, pos + 1);
+
+  const totalStart = pos;
+  let totalDigits = 0;
+  while (pos < end && isAsciiDigit(text.charCodeAt(pos))) {
+    totalDigits += 1;
+    pos += 1;
+  }
+  if (totalDigits < 1 || totalDigits > 6 || pos !== end) return null;
+  const total = Number(text.slice(totalStart, pos));
+  return { step, total };
+}
+
+function isBuildVersionToken(token: string): boolean {
+  let cursor = token.startsWith("v") ? 1 : 0;
+  const dot1 = token.indexOf(".", cursor);
+  if (dot1 <= cursor) return false;
+  for (let i = cursor; i < dot1; i += 1) {
+    if (!isAsciiDigit(token.charCodeAt(i))) return false;
+  }
+  cursor = dot1 + 1;
+  let minorDigits = 0;
+  while (cursor < token.length && isAsciiDigit(token.charCodeAt(cursor))) {
+    minorDigits += 1;
+    cursor += 1;
+  }
+  if (minorDigits === 0) return false;
+  if (cursor < token.length && token.charCodeAt(cursor) === 0x2e) {
+    cursor += 1;
+    let patchDigits = 0;
+    while (cursor < token.length && isAsciiDigit(token.charCodeAt(cursor))) {
+      patchDigits += 1;
+      cursor += 1;
+    }
+    if (patchDigits === 0) return false;
+  }
+  if (cursor < token.length && token.charCodeAt(cursor) === 0x2d) {
+    cursor += 1;
+    if (cursor >= token.length) return false;
+    while (cursor < token.length) {
+      const ch = token.charCodeAt(cursor);
+      if (!isAsciiWordChar(ch) && ch !== 0x2e) return false;
+      cursor += 1;
+    }
+  }
+  return cursor === token.length;
+}
+
+function parseBuildStepLine(trimmed: string): ParsedProgress | null {
+  const len = trimmed.length;
+  const first = trimmed.charCodeAt(0);
+  if (first === 0x5b || first === 0x28) {
+    let closeIdx = -1;
+    const scanMax = Math.min(len, 22);
+    for (let i = 1; i < scanMax; i += 1) {
+      const ch = trimmed.charCodeAt(i);
+      if (ch === 0x5d || ch === 0x29) {
+        closeIdx = i;
+        break;
+      }
+    }
+    if (closeIdx > 3) {
+      const pair = parseRatioTokens(trimmed, 1, closeIdx);
+      if (pair && pair.total >= 4 && pair.step >= 1 && pair.step <= pair.total) {
+        const afterBracket = skipAnyWs(trimmed, closeIdx + 1);
+        if (afterBracket > closeIdx + 1) {
+          let wordEnd = afterBracket;
+          while (wordEnd < len && isAsciiWordChar(trimmed.charCodeAt(wordEnd))) wordEnd += 1;
+          const verb = trimmed.slice(afterBracket, wordEnd).toLowerCase();
+          if (BUILD_STEP_VERBS.has(verb)) {
+            return { skeleton: `build:${verb}/${pair.total}`, value: pair.step };
+          }
+        }
+      }
+    }
+  }
+
+  let verbEnd = 0;
+  while (verbEnd < len && !isAnyWsChar(trimmed.charCodeAt(verbEnd))) verbEnd += 1;
+  const verb = trimmed.slice(0, verbEnd).toLowerCase();
+  if (!BUILD_STEP_VERBS.has(verb)) return null;
+
+  const last = trimmed.charCodeAt(len - 1);
+  if (last !== 0x5d && last !== 0x29) return null;
+  let openIdx = -1;
+  const backMin = Math.max(verbEnd + 2, len - 22);
+  for (let i = len - 2; i >= backMin; i -= 1) {
+    const ch = trimmed.charCodeAt(i);
+    if (ch === 0x5b || ch === 0x28) {
+      openIdx = i;
+      break;
+    }
+  }
+  if (openIdx <= verbEnd) return null;
+  if (!isAnyWsChar(trimmed.charCodeAt(openIdx - 1))) return null;
+
+  const pair = parseRatioTokens(trimmed, openIdx + 1, len - 1);
+  if (!pair || pair.total < 4 || pair.step < 1 || pair.step > pair.total) return null;
+
+  const middle = trimmed.slice(verbEnd, openIdx).trim();
+  if (!middle) return null;
+  const parts = middle.split(/\s+/);
+  if (parts.length === 1 || (parts.length === 2 && isBuildVersionToken(parts[1]!))) {
+    return { skeleton: `build:${verb}/${pair.total}`, value: pair.step };
+  }
+  return null;
+}
+
+function normalizeRedrawProgress(trimmed: string): ParsedProgress | null {
+  let hasProgressToken = false;
+  let ratioStep: number | null = null;
+  let pctValue: number | null = null;
+  let barFilled: number | null = null;
+  let invalidRatio = false;
+
+  const len = trimmed.length;
+  const lower = trimmed.toLowerCase();
+  const out: string[] = [];
+  let runStart = 0;
+  let i = 0;
+
+  while (i < len) {
+    const ch = trimmed.charCodeAt(i);
+
+    if (ch === 0x5b) {
+      const closeIdx = trimmed.indexOf("]", i + 1);
+      const innerLen = closeIdx - (i + 1);
+      if (closeIdx !== -1 && innerLen >= 5 && innerLen <= 40) {
+        let validBar = true;
+        let filled = 0;
+        for (let k = i + 1; k < closeIdx; k += 1) {
+          const code = trimmed.charCodeAt(k);
+          if (code === 0x23 || code === 0x3d || code === 0x3e) {
+            filled += 1;
+          } else if (code !== 0x2e && code !== 0x2d && code !== 0x20 && code !== 0x09) {
+            validBar = false;
+            break;
+          }
+        }
+        if (validBar) {
+          hasProgressToken = true;
+          if (barFilled === null) barFilled = filled;
+          if (i > runStart) out.push(trimmed.slice(runStart, i));
+          out.push("[<bar>]");
+          i = closeIdx + 1;
+          runStart = i;
+          continue;
+        }
+      }
+    }
+
+    if (ch === 0x28 || ch === 0x5b || ch === 0x20) {
+      let c = i + 1;
+      const stepStart = c;
+      let stepDigits = 0;
+      while (c < len && isAsciiDigit(trimmed.charCodeAt(c))) {
+        stepDigits += 1;
+        c += 1;
+      }
+      if (stepDigits >= 1 && stepDigits <= 6) {
+        const afterStep = skipAnyWs(trimmed, c);
+        if (afterStep < len && trimmed.charCodeAt(afterStep) === 0x2f) {
+          const totalStart = skipAnyWs(trimmed, afterStep + 1);
+          let t = totalStart;
+          let totalDigits = 0;
+          while (t < len && isAsciiDigit(trimmed.charCodeAt(t))) {
+            totalDigits += 1;
+            t += 1;
+          }
+          const validPost =
+            t === len
+            || trimmed.charCodeAt(t) === 0x29
+            || trimmed.charCodeAt(t) === 0x5d
+            || isAnyWsChar(trimmed.charCodeAt(t));
+          if (totalDigits >= 1 && totalDigits <= 6 && validPost) {
+            const step = Number(trimmed.slice(stepStart, c));
+            const total = Number(trimmed.slice(totalStart, t));
+            if (total < 4 || step < 0 || step > total) {
+              invalidRatio = true;
+            } else {
+              hasProgressToken = true;
+              if (ratioStep === null) ratioStep = step;
+              out.push(trimmed.slice(runStart, i + 1));
+              out.push(`<step>/${total}`);
+              i = t;
+              runStart = i;
+              continue;
+            }
+          }
+        }
+      }
+    }
+
+    if (isAsciiDigit(ch) && (i === 0 || !isAsciiWordChar(trimmed.charCodeAt(i - 1)))) {
+      let c = i;
+      let intDigits = 0;
+      while (c < len && isAsciiDigit(trimmed.charCodeAt(c))) {
+        intDigits += 1;
+        c += 1;
+      }
+      let hasFrac = false;
+      if (c < len && trimmed.charCodeAt(c) === 0x2e && c + 1 < len && isAsciiDigit(trimmed.charCodeAt(c + 1))) {
+        hasFrac = true;
+        c += 1;
+        while (c < len && isAsciiDigit(trimmed.charCodeAt(c))) c += 1;
+      }
+
+      if (c < len && trimmed.charCodeAt(c) === 0x25 && intDigits >= 1 && intDigits <= 3) {
+        const numeric = Number(trimmed.slice(i, c));
+        if (numeric <= 100) {
+          hasProgressToken = true;
+          if (pctValue === null) pctValue = numeric;
+          if (i > runStart) out.push(trimmed.slice(runStart, i));
+          out.push("<pct>");
+          i = c + 1;
+          runStart = i;
+          continue;
+        }
+      }
+
+      const unitStart = skipAnyWs(lower, c);
+      let matchedUnitEnd = -1;
+      for (const suffix of REDRAW_UNIT_SUFFIXES) {
+        if (lower.startsWith(suffix, unitStart)) {
+          const endIdx = unitStart + suffix.length;
+          if (endIdx === len || !isAsciiWordChar(lower.charCodeAt(endIdx))) {
+            matchedUnitEnd = endIdx;
+            break;
+          }
+        }
+      }
+      if (matchedUnitEnd !== -1 && (hasFrac || intDigits >= 1)) {
+        if (i > runStart) out.push(trimmed.slice(runStart, i));
+        out.push("<unit>");
+        i = matchedUnitEnd;
+        runStart = i;
+        continue;
+      }
+    }
+
+    i += 1;
+  }
+
+  if (!hasProgressToken || invalidRatio) return null;
+  if (runStart < len) out.push(trimmed.slice(runStart));
+  return {
+    skeleton: `redraw:${out.join("")}`,
+    value: ratioStep ?? pctValue ?? barFilled ?? 0,
+  };
+}
+
 function classifyProgressLine(line: string): ParsedProgress | null {
   const trimmed = line.trim();
   if (trimmed.length < 16 || trimmed.length > 240) return null;
@@ -514,109 +938,222 @@ function classifyProgressLine(line: string): ParsedProgress | null {
   if (firstCode === 0x2b || firstCode === 0x2d || firstCode === 0x40 || firstCode === 0x7c) {
     return null;
   }
-  if (STACK_FRAME_RE.test(line) || PROGRESS_HAZARD_RE.test(trimmed)) {
+  if (isStackTraceLine(line) || hasHazardSignal(trimmed)) {
     return null;
   }
 
-  const leadMatch = BUILD_STEP_PREFIX_RE.exec(trimmed);
-  if (leadMatch) {
-    const step = Number(leadMatch[1]);
-    const total = Number(leadMatch[2]);
-    if (total >= 4 && step >= 1 && step <= total) {
-      return { skeleton: `build:${leadMatch[3]!.toLowerCase()}/${total}`, value: step };
-    }
+  return parseBuildStepLine(trimmed) ?? normalizeRedrawProgress(trimmed);
+}
+
+function parseGoRunName(line: string): string | null {
+  const trimmed = line.trim();
+  if (!trimmed.startsWith("=== RUN")) return null;
+  const nameStart = skipHorizWs(trimmed, 7);
+  if (nameStart === 7 || nameStart >= trimmed.length) return null;
+  for (let i = nameStart; i < trimmed.length; i += 1) {
+    if (isAnyWsChar(trimmed.charCodeAt(i))) return null;
   }
+  return trimmed.slice(nameStart);
+}
 
-  const verbMatch = BUILD_STEP_VERB_RE.exec(trimmed);
-  if (verbMatch) {
-    const step = Number(verbMatch[2]);
-    const total = Number(verbMatch[3]);
-    if (total >= 4 && step >= 1 && step <= total) {
-      return { skeleton: `build:${verbMatch[1]!.toLowerCase()}/${total}`, value: step };
-    }
+function parseGoPassName(line: string): string | null {
+  const trimmed = line.trim();
+  if (!trimmed.startsWith("--- PASS:")) return null;
+  const nameStart = skipHorizWs(trimmed, 9);
+  if (nameStart === 9 || nameStart >= trimmed.length) return null;
+  let nameEnd = nameStart;
+  while (nameEnd < trimmed.length && !isAnyWsChar(trimmed.charCodeAt(nameEnd))) nameEnd += 1;
+  if (nameEnd === nameStart) return null;
+  const name = trimmed.slice(nameStart, nameEnd);
+  if (nameEnd === trimmed.length) return name;
+
+  const parenStart = skipHorizWs(trimmed, nameEnd);
+  if (parenStart === nameEnd || trimmed.charCodeAt(parenStart) !== 0x28 || !trimmed.endsWith(")")) {
+    return null;
   }
+  const innerClose = trimmed.indexOf(")", parenStart + 1);
+  return innerClose === trimmed.length - 1 ? name : null;
+}
 
-  let hasProgressToken = false;
-  let ratioStep: number | null = null;
-  let pctValue: number | null = null;
-  let barFilled: number | null = null;
-  let invalidRatio = false;
-
-  const skeleton = trimmed
-    .replace(/\b(\d{1,3}(?:\.\d+)?)%/g, (full, numText: string) => {
-      const numeric = Number(numText);
-      if (numeric > 100) return full;
-      hasProgressToken = true;
-      if (pctValue === null) pctValue = numeric;
-      return "<pct>";
-    })
-    .replace(
-      /([([ ])(\d{1,6})\s*\/\s*(\d{1,6})([)\]\s]|$)/g,
-      (full, pre: string, stepStr: string, totalStr: string, post: string) => {
-        const step = Number(stepStr);
-        const total = Number(totalStr);
-        if (total < 4 || step < 0 || step > total) {
-          invalidRatio = true;
-          return full;
-        }
-        hasProgressToken = true;
-        if (ratioStep === null) ratioStep = step;
-        return `${pre}<step>/${total}${post}`;
-      },
-    )
-    .replace(/\[([#=>.\-\s]{5,40})\]/g, (_full, inner: string) => {
-      hasProgressToken = true;
-      if (barFilled === null) {
-        let filled = 0;
-        for (let k = 0; k < inner.length; k += 1) {
-          const code = inner.charCodeAt(k);
-          if (code === 0x23 || code === 0x3d || code === 0x3e) filled += 1;
-        }
-        barFilled = filled;
+function endsWithPassHazardWord(trimmed: string): boolean {
+  const upper = trimmed.toUpperCase();
+  for (const word of PASS_TRAILING_HAZARDS) {
+    if (upper.endsWith(word)) {
+      const boundIdx = upper.length - word.length;
+      if (boundIdx === 0 || !isAsciiWordChar(upper.charCodeAt(boundIdx - 1))) {
+        return true;
       }
-      return "[<bar>]";
-    });
+    }
+  }
+  return false;
+}
 
-  if (!hasProgressToken || invalidRatio) return null;
+function stripOptionalTrailingParenNotes(trimmed: string): string {
+  if (!trimmed.endsWith(")")) return trimmed;
+  const openIdx = trimmed.lastIndexOf("(");
+  if (openIdx <= 0 || !isAnyWsChar(trimmed.charCodeAt(openIdx - 1))) return trimmed;
+  const closeBeforeEnd = trimmed.indexOf(")", openIdx + 1);
+  if (closeBeforeEnd !== trimmed.length - 1) return trimmed;
+  return trimmed.slice(0, openIdx).trimEnd();
+}
 
-  const normalized = skeleton.replace(
-    /\b\d+(?:\.\d+)?\s*(?:ms|s|kb|mb|gb|tb|kib|mib|gib|b\/s|kb\/s|mb\/s|gb\/s)\b/gi,
-    "<unit>",
-  );
-  return {
-    skeleton: `redraw:${normalized}`,
-    value: ratioStep ?? pctValue ?? barFilled ?? 0,
-  };
+function stripTrailingPytestPercent(trimmed: string): string {
+  if (!trimmed.endsWith("]")) return trimmed;
+  const openIdx = trimmed.lastIndexOf("[");
+  if (openIdx <= 0 || !isAnyWsChar(trimmed.charCodeAt(openIdx - 1))) return trimmed;
+  const inner = trimmed.slice(openIdx + 1, -1).trim();
+  if (!inner.endsWith("%") || inner.length < 2) return trimmed;
+  for (let i = 0; i < inner.length - 1; i += 1) {
+    if (!isAsciiDigit(inner.charCodeAt(i))) return trimmed;
+  }
+  return trimmed.slice(0, openIdx).trimEnd();
+}
+
+function isJestOrVitestSuiteFilename(pathToken: string): boolean {
+  if (!pathToken || pathToken.length < 4) return false;
+  const slashIdx = pathToken.lastIndexOf("/");
+  const base = slashIdx === -1 ? pathToken : pathToken.slice(slashIdx + 1);
+  if (!base) return false;
+  const lastDot = base.lastIndexOf(".");
+  if (lastDot <= 0 || lastDot === base.length - 1) return false;
+  const ext = base.slice(lastDot + 1);
+  if (ext === "js" || ext === "ts" || ext === "jsx" || ext === "tsx" || ext === "mjs" || ext === "cjs") {
+    return true;
+  }
+  if (ext.length > 8) return false;
+  for (let i = 0; i < ext.length; i += 1) {
+    if (!isAsciiWordChar(ext.charCodeAt(i)) || ext.charCodeAt(i) === 0x5f) return false;
+  }
+  const stem = base.slice(0, lastDot);
+  return stem.endsWith(".test") || stem.endsWith(".spec");
+}
+
+function isCargoPassLine(trimmed: string): boolean {
+  if (!trimmed.startsWith("test") || !trimmed.endsWith("... ok")) return false;
+  const bodyStart = skipHorizWs(trimmed, 4);
+  const okIdx = trimmed.length - 6;
+  if (bodyStart === 4 || bodyStart >= okIdx || !isSpaceOrTab(trimmed.charCodeAt(okIdx - 1))) {
+    return false;
+  }
+  const middle = stripOptionalTrailingParenNotes(trimmed.slice(bodyStart, okIdx).trimEnd());
+  if (!middle) return false;
+  for (let i = 0; i < middle.length; i += 1) {
+    if (!isCargoTargetChar(middle.charCodeAt(i))) return false;
+  }
+  return true;
+}
+
+function isPytestVerbosePassLine(trimmed: string): boolean {
+  const withoutPct = stripTrailingPytestPercent(trimmed);
+  if (!withoutPct.endsWith("PASSED")) return false;
+  const beforePassed = withoutPct.slice(0, -6);
+  if (beforePassed.length === withoutPct.length || !isSpaceOrTab(beforePassed.charCodeAt(beforePassed.length - 1))) {
+    return false;
+  }
+  const nodeId = beforePassed.trimEnd();
+  if (!nodeId || nodeId.indexOf(" ") !== -1 || nodeId.indexOf("\t") !== -1) return false;
+  const sepIdx = nodeId.indexOf(".py::");
+  return sepIdx > 0 && sepIdx + 5 < nodeId.length;
+}
+
+function isPytestDotsPassLine(trimmed: string): boolean {
+  const withoutPct = stripTrailingPytestPercent(trimmed);
+  let dotStart = withoutPct.length;
+  while (dotStart > 0 && withoutPct.charCodeAt(dotStart - 1) === 0x2e) dotStart -= 1;
+  if (withoutPct.length - dotStart < 3) return false;
+  if (dotStart === 0 || !isSpaceOrTab(withoutPct.charCodeAt(dotStart - 1))) return false;
+  const filePart = withoutPct.slice(0, dotStart).trimEnd();
+  return filePart.length > 3 && filePart.endsWith(".py") && filePart.indexOf(" ") === -1 && filePart.indexOf("\t") === -1;
+}
+
+function isGoPkgPassLine(trimmed: string): boolean {
+  if (!trimmed.startsWith("ok")) return false;
+  const pkgStart = skipHorizWs(trimmed, 2);
+  if (pkgStart === 2 || pkgStart >= trimmed.length) return false;
+  let pkgEnd = pkgStart;
+  while (pkgEnd < trimmed.length && !isAnyWsChar(trimmed.charCodeAt(pkgEnd))) pkgEnd += 1;
+  const durStart = skipHorizWs(trimmed, pkgEnd);
+  if (durStart === pkgEnd || durStart >= trimmed.length) return false;
+
+  let durEnd = durStart;
+  if (trimmed.startsWith("(cached)", durStart)) {
+    durEnd = durStart + 8;
+  } else {
+    let digits = 0;
+    while (durEnd < trimmed.length && isAsciiDigit(trimmed.charCodeAt(durEnd))) {
+      digits += 1;
+      durEnd += 1;
+    }
+    if (digits === 0) return false;
+    if (durEnd < trimmed.length && trimmed.charCodeAt(durEnd) === 0x2e) {
+      durEnd += 1;
+      let frac = 0;
+      while (durEnd < trimmed.length && isAsciiDigit(trimmed.charCodeAt(durEnd))) {
+        frac += 1;
+        durEnd += 1;
+      }
+      if (frac === 0) return false;
+    }
+    if (durEnd >= trimmed.length || trimmed.charCodeAt(durEnd) !== 0x73) return false;
+    durEnd += 1;
+  }
+
+  if (durEnd === trimmed.length) return true;
+  const covStart = skipHorizWs(trimmed, durEnd);
+  return covStart > durEnd && trimmed.startsWith("coverage:", covStart);
 }
 
 function classifyPassingTestLine(lines: readonly string[], index: number): PassingTestRunUnit | null {
   const line = lines[index]!;
   if (line.length === 0 || line.length > 320 || line.indexOf("\x00") !== -1) return null;
-  if (STACK_FRAME_RE.test(line)) return null;
+  if (isStackTraceLine(line)) return null;
 
   if (index + 1 < lines.length) {
-    const goRun = PASS_GO_RUN_RE.exec(line);
-    if (goRun) {
-      const goPass = PASS_GO_PASS_RE.exec(lines[index + 1]!);
-      if (goPass && goPass[1] === goRun[1]) {
-        return { family: "go_test_case", lineCount: 2 };
-      }
-      return null;
+    const runName = parseGoRunName(line);
+    if (runName !== null) {
+      return parseGoPassName(lines[index + 1]!) === runName
+        ? { family: "go_test_case", lineCount: 2 }
+        : null;
     }
   }
 
-  if (line.includes("✗") || line.includes("×") || PASS_TRAILING_HAZARD_RE.test(line)) {
+  const trimmed = line.trim();
+  if (!trimmed || trimmed.includes("✗") || trimmed.includes("×") || endsWithPassHazardWord(trimmed)) {
     return null;
   }
 
-  if (PASS_BUN_VITEST_MARK_RE.test(line)) return { family: "bun_vitest_mark", lineCount: 1 };
-  if (PASS_BUN_ASCII_RE.test(line)) return { family: "bun_ascii_pass", lineCount: 1 };
-  if (PASS_JEST_FILE_RE.test(line)) return { family: "jest_vitest_file", lineCount: 1 };
-  if (PASS_CARGO_TEST_RE.test(line)) return { family: "cargo_test", lineCount: 1 };
-  if (PASS_PYTEST_VERBOSE_RE.test(line)) return { family: "pytest_verbose", lineCount: 1 };
-  if (PASS_PYTEST_DOTS_RE.test(line)) return { family: "pytest_dots", lineCount: 1 };
-  if (PASS_GO_PASS_RE.test(line)) return { family: "go_test_case", lineCount: 1 };
-  if (PASS_GO_PKG_RE.test(line)) return { family: "go_test_pkg", lineCount: 1 };
+  const firstCh = trimmed.charCodeAt(0);
+  if (firstCh === 0x2713 || firstCh === 0x2714) {
+    const bodyStart = skipHorizWs(trimmed, 1);
+    const bodyLen = trimmed.length - bodyStart;
+    if (bodyStart > 1 && bodyLen >= 2 && bodyLen <= 261) {
+      return { family: "bun_vitest_mark", lineCount: 1 };
+    }
+  }
+
+  if (trimmed.startsWith("(pass)")) {
+    const bodyStart = skipHorizWs(trimmed, 6);
+    const bodyLen = trimmed.length - bodyStart;
+    if (bodyStart > 6 && bodyLen >= 2 && bodyLen <= 261) {
+      return { family: "bun_ascii_pass", lineCount: 1 };
+    }
+  }
+
+  if (trimmed.startsWith("PASS")) {
+    const pathStart = skipHorizWs(trimmed, 4);
+    if (pathStart > 4) {
+      const pathToken = stripOptionalTrailingParenNotes(trimmed.slice(pathStart));
+      if (pathToken.indexOf(" ") === -1 && pathToken.indexOf("\t") === -1 && isJestOrVitestSuiteFilename(pathToken)) {
+        return { family: "jest_vitest_file", lineCount: 1 };
+      }
+    }
+  }
+
+  if (isCargoPassLine(trimmed)) return { family: "cargo_test", lineCount: 1 };
+  if (isPytestVerbosePassLine(trimmed)) return { family: "pytest_verbose", lineCount: 1 };
+  if (isPytestDotsPassLine(trimmed)) return { family: "pytest_dots", lineCount: 1 };
+  if (parseGoPassName(trimmed) !== null) return { family: "go_test_case", lineCount: 1 };
+  if (isGoPkgPassLine(trimmed)) return { family: "go_test_pkg", lineCount: 1 };
   return null;
 }
 
@@ -639,7 +1176,7 @@ export function foldRepetitiveLogLines(input: string): { text: string; folded: b
   if (newlineCount < 2) return { text: input, folded: false };
 
   const lines = input.split("\n");
-  const containsStackFrame = lines.some(l => STACK_FRAME_RE.test(l));
+  const containsStackFrame = lines.some(l => isStackTraceLine(l));
 
   const outputLines: string[] = [];
   let changed = false;
@@ -650,7 +1187,7 @@ export function foldRepetitiveLogLines(input: string): { text: string; folded: b
     const trimmed = line.trim();
 
     if (!containsStackFrame) {
-      if (trimmed.length >= 4 && !PROGRESS_HAZARD_RE.test(trimmed)) {
+      if (trimmed.length >= 4 && !hasHazardSignal(trimmed)) {
         let runEnd = idx + 1;
         while (runEnd < lines.length && lines[runEnd] === line) {
           runEnd += 1;
@@ -753,6 +1290,36 @@ function hasExplicitErrorFlags(container?: Record<string, unknown>): boolean {
     && (container.is_error === true || container.status === "error" || container.status === "failed");
 }
 
+function startsWithJsonErrorObject(lead: string): boolean {
+  if (!lead.startsWith("{")) return false;
+  let cursor = skipAnyWs(lead, 1);
+  if (lead.startsWith('"error"', cursor)) {
+    cursor += 7;
+  } else if (lead.startsWith('"is_error"', cursor)) {
+    cursor += 10;
+  } else {
+    return false;
+  }
+  cursor = skipAnyWs(lead, cursor);
+  if (cursor >= lead.length || lead.charCodeAt(cursor) !== 0x3a) return false;
+  cursor = skipAnyWs(lead, cursor + 1);
+  if (cursor >= lead.length) return false;
+  const ch = lead.charCodeAt(cursor);
+  return ch === 0x22 || ch === 0x7b || (ch === 0x74 && lead.startsWith("true", cursor));
+}
+
+function startsWithNonZeroExitHead(lead: string): boolean {
+  if (lead.length < 11 || lead.slice(0, 4).toLowerCase() !== "exit") return false;
+  let cursor = skipAnyWs(lead, 4);
+  if (cursor === 4 || lead.slice(cursor, cursor + 4).toLowerCase() !== "code") return false;
+  cursor = skipAnyWs(lead, cursor + 4);
+  if (cursor >= lead.length || lead.charCodeAt(cursor) !== 0x3a) return false;
+  cursor = skipAnyWs(lead, cursor + 1);
+  if (cursor >= lead.length) return false;
+  const code = lead.charCodeAt(cursor);
+  return code >= 0x31 && code <= 0x39;
+}
+
 function isErrorLikeOutput(
   container: Record<string, unknown>,
   previewText: string,
@@ -772,8 +1339,8 @@ function isErrorLikeOutput(
     || lead.startsWith("[error]")
     || lead.startsWith("npm ERR!")
     || lead.startsWith("panic:")
-    || JSON_ERROR_HEAD_RE.test(lead)
-    || NONZERO_EXIT_HEAD_RE.test(lead)
+    || startsWithJsonErrorObject(lead)
+    || startsWithNonZeroExitHead(lead)
   );
 }
 

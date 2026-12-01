@@ -1,9 +1,8 @@
 /**
- * Anthropic Messages fast mode (`speed: "fast"`) wire constants and refusal recognition.
+ * Anthropic Messages fast mode (`speed: "fast"`) wire constants and refusal classifier.
  *
- * Fast mode exposes an independently metered low-latency lane that returns specific HTTP 400
- * validation messages or HTTP 429 quota/overage headers when disabled, unsupported, or temporarily
- * exhausted. Standard account-level rate limits must continue flowing into normal cooldown/rotation.
+ * Identifies fast-lane-specific HTTP 400 (disabled/unsupported) and HTTP 429 (depleted fast token
+ * pool or overage-disabled) refusals while preserving standard rate-limit cooldown/rotation.
  */
 
 export const ANTHROPIC_FAST_MODE_BETA = "fast-mode-2026-02-01";
@@ -11,34 +10,40 @@ export const ANTHROPIC_OVERAGE_DISABLED_REASON_HEADER = "anthropic-ratelimit-uni
 
 export type AnthropicFastRefusalClass = "transient" | "disabled" | "unsupported";
 
-const MAX_ERROR_PREVIEW_CHARS = 8_192;
+const MAX_ERROR_SCAN_CHARS = 8_192;
 
-const HEADER_REPRESENTATIVE_CLAIM = "anthropic-ratelimit-unified-representative-claim";
-const HEADER_UNIFIED_STATUS = "anthropic-ratelimit-unified-status";
-const HEADER_OVERAGE_STATUS = "anthropic-ratelimit-unified-overage-status";
-const HEADER_5H_STATUS = "anthropic-ratelimit-unified-5h-status";
-const HEADER_7D_STATUS = "anthropic-ratelimit-unified-7d-status";
-const HEADER_7D_OI_STATUS = "anthropic-ratelimit-unified-7d_oi-status";
-
-const FAST_REMAINING_HEADER_RE = /^anthropic-fast-(?:input|output)-tokens-remaining$/i;
-const FAST_LANE_PHRASE_RE = /\bfast mode\b|\bspeed\b\W{0,2} parameter/i;
-const FAST_UNSUPPORTED_MODEL_RE = /does not support\b[\s\S]*\bspeed\b|\bspeed\b\W{0,2} parameter/i;
-const STANDARD_CLAIM_RE = /^(?:five_hour|seven_day(?:_oauth_apps|_opus|_sonnet|_overage_included)?)$/i;
-
-const OVERAGE_REASON_CLASSES: ReadonlyMap<string, AnthropicFastRefusalClass> = new Map([
-  ["org_level_disabled_until", "transient"],
-  ["out_of_credits", "transient"],
-  ["overage_not_provisioned", "disabled"],
-  ["org_level_disabled", "disabled"],
+const STANDARD_CLAIM_NAMES: ReadonlySet<string> = new Set([
+  "five_hour",
+  "seven_day",
+  "seven_day_oauth_apps",
+  "seven_day_opus",
+  "seven_day_sonnet",
+  "seven_day_overage_included",
 ]);
 
-function extractErrorEnvelopeMessage(bodyText: string | undefined): string | undefined {
+const OVERAGE_REASON_MAPPING: Readonly<Record<string, AnthropicFastRefusalClass>> = {
+  org_level_disabled_until: "transient",
+  out_of_credits: "transient",
+  overage_not_provisioned: "disabled",
+  org_level_disabled: "disabled",
+};
+
+function readLowerTrimmedHeader(headers: Headers, name: string): string | undefined {
+  const raw = headers.get(name);
+  if (raw === null) return undefined;
+  const normalized = raw.trim().toLowerCase();
+  return normalized.length > 0 ? normalized : undefined;
+}
+
+function readAnthropicEnvelopeMessage(bodyText: string | undefined): string | undefined {
   if (typeof bodyText !== "string" || bodyText.length === 0) return undefined;
   try {
-    const parsed: unknown = JSON.parse(bodyText.slice(0, MAX_ERROR_PREVIEW_CHARS));
-    if (!parsed || typeof parsed !== "object") return undefined;
+    const parsed: unknown = JSON.parse(
+      bodyText.length > MAX_ERROR_SCAN_CHARS ? bodyText.slice(0, MAX_ERROR_SCAN_CHARS) : bodyText,
+    );
+    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) return undefined;
     const errorNode = (parsed as { error?: unknown }).error;
-    if (!errorNode || typeof errorNode !== "object") return undefined;
+    if (!errorNode || typeof errorNode !== "object" || Array.isArray(errorNode)) return undefined;
     const message = (errorNode as { message?: unknown }).message;
     return typeof message === "string" ? message : undefined;
   } catch {
@@ -46,46 +51,101 @@ function extractErrorEnvelopeMessage(bodyText: string | undefined): string | und
   }
 }
 
-function normalizedHeaderValue(headers: Headers, name: string): string | undefined {
-  const raw = headers.get(name);
-  if (raw === null) return undefined;
-  const normalized = raw.trim().toLowerCase();
-  return normalized.length > 0 ? normalized : undefined;
+function isAsciiWordChar(code: number): boolean {
+  return (code >= 0x30 && code <= 0x39) || (code >= 0x61 && code <= 0x7a) || code === 0x5f;
 }
 
-function hasEmptyFastTokenPool(headers: Headers): boolean {
-  let zeroRemaining = false;
-  headers.forEach((value, key) => {
-    if (!zeroRemaining && FAST_REMAINING_HEADER_RE.test(key) && value.trim() === "0") {
-      zeroRemaining = true;
+function containsWholeWords(lowerText: string, phrase: string): boolean {
+  let start = 0;
+  for (;;) {
+    const idx = lowerText.indexOf(phrase, start);
+    if (idx === -1) return false;
+    const leftOk = idx === 0 || !isAsciiWordChar(lowerText.charCodeAt(idx - 1));
+    const rightIdx = idx + phrase.length;
+    const rightOk = rightIdx >= lowerText.length || !isAsciiWordChar(lowerText.charCodeAt(rightIdx));
+    if (leftOk && rightOk) return true;
+    start = idx + 1;
+  }
+}
+
+function mentionsSpeedParameter(lowerText: string): boolean {
+  let start = 0;
+  for (;;) {
+    const idx = lowerText.indexOf("speed", start);
+    if (idx === -1) return false;
+    const leftOk = idx === 0 || !isAsciiWordChar(lowerText.charCodeAt(idx - 1));
+    const rightIdx = idx + 5;
+    const rightOk = rightIdx >= lowerText.length || !isAsciiWordChar(lowerText.charCodeAt(rightIdx));
+    if (leftOk && rightOk) {
+      let cursor = rightIdx;
+      let nonWordCount = 0;
+      while (cursor < lowerText.length && nonWordCount <= 2) {
+        const ch = lowerText.charCodeAt(cursor);
+        if (isAsciiWordChar(ch)) break;
+        nonWordCount += 1;
+        cursor += 1;
+      }
+      if (lowerText.startsWith("parameter", cursor)) {
+        const afterParam = cursor + 9;
+        if (afterParam >= lowerText.length || !isAsciiWordChar(lowerText.charCodeAt(afterParam))) {
+          return true;
+        }
+      }
     }
-  });
-  return zeroRemaining;
+    start = idx + 1;
+  }
 }
 
-function isStandardWindowRateLimit(headers: Headers): boolean {
-  for (const name of [HEADER_5H_STATUS, HEADER_7D_STATUS, HEADER_7D_OI_STATUS]) {
-    if (normalizedHeaderValue(headers, name) === "rejected") return true;
+function messageTargetsFastLane(message: string | undefined): boolean {
+  if (!message) return false;
+  const lower = message.slice(0, MAX_ERROR_SCAN_CHARS).toLowerCase();
+  return containsWholeWords(lower, "fast mode") || mentionsSpeedParameter(lower);
+}
+
+function messageDeniesSpeedSupport(message: string): boolean {
+  const lower = message.slice(0, MAX_ERROR_SCAN_CHARS).toLowerCase();
+  if (mentionsSpeedParameter(lower)) return true;
+  const unsupportedIdx = lower.indexOf("does not support");
+  if (unsupportedIdx === -1) return false;
+  const after = lower.slice(unsupportedIdx + "does not support".length);
+  return containsWholeWords(after, "speed");
+}
+
+function isFastTokenPoolZero(headers: Headers): boolean {
+  for (const headerName of ["anthropic-fast-input-tokens-remaining", "anthropic-fast-output-tokens-remaining"]) {
+    if (headers.get(headerName)?.trim() === "0") return true;
+  }
+  return false;
+}
+
+function isStandardAccountWindowRejection(headers: Headers): boolean {
+  for (const name of [
+    "anthropic-ratelimit-unified-5h-status",
+    "anthropic-ratelimit-unified-7d-status",
+    "anthropic-ratelimit-unified-7d_oi-status",
+  ]) {
+    if (readLowerTrimmedHeader(headers, name) === "rejected") return true;
   }
 
-  const claim = normalizedHeaderValue(headers, HEADER_REPRESENTATIVE_CLAIM);
-  if (claim !== undefined && STANDARD_CLAIM_RE.test(claim)) return true;
+  const claim = readLowerTrimmedHeader(headers, "anthropic-ratelimit-unified-representative-claim");
+  if (claim !== undefined && STANDARD_CLAIM_NAMES.has(claim)) return true;
 
-  if (normalizedHeaderValue(headers, HEADER_UNIFIED_STATUS) !== "rejected") return false;
+  if (readLowerTrimmedHeader(headers, "anthropic-ratelimit-unified-status") !== "rejected") {
+    return false;
+  }
 
-  const overageStatus = normalizedHeaderValue(headers, HEADER_OVERAGE_STATUS);
-  const fiveHour = normalizedHeaderValue(headers, HEADER_5H_STATUS);
-  const sevenDay = normalizedHeaderValue(headers, HEADER_7D_STATUS);
-  const standardWindowAllowed =
+  const overageStatus = readLowerTrimmedHeader(headers, "anthropic-ratelimit-unified-overage-status");
+  if (overageStatus === "rejected" || claim === "overage" || claim === "slow") {
+    return false;
+  }
+
+  const fiveHour = readLowerTrimmedHeader(headers, "anthropic-ratelimit-unified-5h-status");
+  const sevenDay = readLowerTrimmedHeader(headers, "anthropic-ratelimit-unified-7d-status");
+  const standardAllowed =
     fiveHour === "allowed" || fiveHour === "allowed_warning"
     || sevenDay === "allowed" || sevenDay === "allowed_warning";
 
-  return (
-    overageStatus !== "rejected"
-    && claim !== "overage"
-    && claim !== "slow"
-    && !standardWindowAllowed
-  );
+  return !standardAllowed;
 }
 
 /**
@@ -97,25 +157,26 @@ export function classifyAnthropicFastRefusal(
   headers: Headers,
   bodyText: string | undefined,
 ): AnthropicFastRefusalClass | null {
-  const errorMessage = extractErrorEnvelopeMessage(bodyText);
+  const errorMessage = readAnthropicEnvelopeMessage(bodyText);
 
   if (status === 400) {
-    if (!errorMessage || !FAST_LANE_PHRASE_RE.test(errorMessage)) return null;
-    return FAST_UNSUPPORTED_MODEL_RE.test(errorMessage) ? "unsupported" : "disabled";
+    if (!errorMessage || !messageTargetsFastLane(errorMessage)) return null;
+    return messageDeniesSpeedSupport(errorMessage) ? "unsupported" : "disabled";
   }
 
   if (status !== 429) return null;
 
-  const poolEmpty = hasEmptyFastTokenPool(headers);
-  const messageExplicitlyFast = errorMessage !== undefined && FAST_LANE_PHRASE_RE.test(errorMessage);
-  const overageReason = normalizedHeaderValue(headers, ANTHROPIC_OVERAGE_DISABLED_REASON_HEADER);
+  const poolEmpty = isFastTokenPoolZero(headers);
+  const messageExplicitlyFast = messageTargetsFastLane(errorMessage);
+  const overageReason = readLowerTrimmedHeader(headers, ANTHROPIC_OVERAGE_DISABLED_REASON_HEADER);
 
   if (overageReason !== undefined) {
-    if (isStandardWindowRateLimit(headers) && !poolEmpty && !messageExplicitlyFast) {
+    if (isStandardAccountWindowRejection(headers) && !poolEmpty && !messageExplicitlyFast) {
       return null;
     }
-    const mappedClass = OVERAGE_REASON_CLASSES.get(overageReason);
-    if (mappedClass !== undefined) return mappedClass;
+    if (Object.hasOwn(OVERAGE_REASON_MAPPING, overageReason)) {
+      return OVERAGE_REASON_MAPPING[overageReason]!;
+    }
   }
 
   if (poolEmpty || messageExplicitlyFast) return "transient";

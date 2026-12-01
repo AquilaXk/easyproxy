@@ -331,4 +331,69 @@ describe("P2(c) manual prompt-cache breakeven diagnostic calculation", () => {
       breakevenHitCount: 2,
     });
   });
+
+  test("macOS power checker rejects backward clock skew and reset() cancels in-flight cache population", async () => {
+    let calls = 0;
+    const checker = createMacOSPowerReadyChecker(async () => {
+      calls += 1;
+      return calls === 1
+        ? "Current System Capabilities are: CPU Network \n"
+        : "Current System Capabilities are: CPU Audio Network \n";
+    }, 5_000);
+
+    const first = await checker.check({ platform: "darwin", now: 10_000 });
+    expect(first).toEqual({ ready: false, reason: "dark_wake_missing_capabilities" });
+
+    // Backward clock jump must not treat cachedAt (10_000) as still valid.
+    const skewed = await checker.check({ platform: "darwin", now: 9_000 });
+    expect(skewed).toEqual({ ready: true, reason: "interactive_ready" });
+    expect(calls).toBe(2);
+
+    // An in-flight probe started before reset() must not repopulate cache after reset().
+    let releaseFirstProbe!: () => void;
+    let probeCount = 0;
+    const raceChecker = createMacOSPowerReadyChecker(async () => {
+      probeCount += 1;
+      if (probeCount === 1) {
+        await new Promise<void>(resolve => {
+          releaseFirstProbe = resolve;
+        });
+        return "Current System Capabilities are: CPU Network \n";
+      }
+      return "Current System Capabilities are: CPU Audio Network \n";
+    }, 5_000);
+
+    const pendingPreReset = raceChecker.check({ platform: "darwin", now: 20_000 });
+    raceChecker.reset();
+    releaseFirstProbe();
+    expect(await pendingPreReset).toEqual({ ready: false, reason: "dark_wake_missing_capabilities" });
+
+    const freshPostReset = await raceChecker.check({ platform: "darwin", now: 20_100 });
+    expect(freshPostReset).toEqual({ ready: true, reason: "interactive_ready" });
+    expect(probeCount).toBe(2);
+  });
+
+  test("context inspector classifies input_image, input_file, and input_audio inside messages[].content[] as attachments", () => {
+    const report = inspectPromptContextJson(JSON.stringify({
+      model: "claude-sonnet-4-6",
+      messages: [
+        {
+          role: "user",
+          content: [
+            { type: "input_text", text: "inspect media" },
+            { type: "input_image", image_url: "https://example.test/a.png" },
+            { type: "input_file", file_id: "file_1" },
+            { type: "input_audio", input_audio: { data: "AA==", format: "wav" } },
+          ],
+        },
+      ],
+    }));
+    expect(report.ok).toBe(true);
+    const attachmentSegs = report.entries.filter(s => s.category === "attachments");
+    expect(attachmentSegs.map(s => s.label)).toEqual([
+      "input_image[0]",
+      "input_file[0]",
+      "input_audio[0]",
+    ]);
+  });
 });

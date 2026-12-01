@@ -34,27 +34,31 @@ const MAX_PART_SCAN = 16;
 const LOOKBACK_BLOCK_WINDOW = 20;
 
 const SKIPPED_SCAN_KEYS = new Set(["cache_control", "input", "input_schema", "input_examples"]);
-const VERTEX_NO_1H_MODELS = [
+const VERTEX_NO_1H_SUFFIXES = [
   "claude-3-7-sonnet",
   "claude-3-5-sonnet-v2",
   "claude-3-5-sonnet",
   "claude-3-opus",
 ] as const;
-const TURN_REMINDER_TAGS = ["<system-reminder>", "<ephemeral-reminder>", "<turn-context>"] as const;
-const CACHEABLE_NON_TEXT_BLOCK_TYPES = new Set(["tool_result", "document", "image", "tool_use"]);
-const CLOCK_LINE_RE =
-  /^(\s*(?:[-*]\s*)?(?:current|system|local|utc)\s+(?:date\s*(?:and|&)?\s*time|datetime|time|timestamp)\s*:\s*)(\d{4}-\d{2}-\d{2})[T ]\d{2}:\d{2}:\d{2}(?:\.\d{1,9})?(?:\s*(?:Z|UTC|GMT|[+-]\d{2}:?\d{2}))?(\s*)$/gim;
+const TURN_REMINDER_PREFIXES = ["<system-reminder>", "<ephemeral-reminder>", "<turn-context>"] as const;
+const CACHEABLE_NON_TEXT_TYPES = new Set(["tool_result", "document", "image", "tool_use"]);
+const CLOCK_SCOPE_WORDS = new Set(["current", "system", "local", "utc"]);
+
+const enum TtlPrecedence {
+  FiveMinute = 1,
+  DefaultEphemeral = 2,
+  OneHour = 3,
+}
 
 type Rec = Record<string, unknown>;
-type TtlOrderRank = 1 | 1.5 | 2;
 
-interface SectionStats {
+interface SectionBreakpoints {
   count: number;
-  ranks: TtlOrderRank[];
+  precedences: TtlPrecedence[];
   aborted: boolean;
 }
 
-interface BreakpointCandidate {
+interface BreakpointSlot {
   messageIdx: number;
   blockIdx: number | null;
   blockOrdinal: number;
@@ -68,72 +72,177 @@ function asRecord(value: unknown): Rec | undefined {
     : undefined;
 }
 
-function rankForTtl(ttl: unknown): TtlOrderRank {
-  if (ttl === "1h") return 2;
-  if (ttl === undefined) return 1.5;
-  return 1;
+function precedenceOfTtl(ttl: unknown): TtlPrecedence {
+  if (ttl === "1h") return TtlPrecedence.OneHour;
+  if (ttl === undefined) return TtlPrecedence.DefaultEphemeral;
+  return TtlPrecedence.FiveMinute;
 }
 
-function redactWallClockTimestamps(text: string): { text: string; replacements: number } {
-  if (
-    text.length === 0
-    || text.length > MAX_CLOCK_TEXT_CHARS
-    || !/\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}:\d{2}/.test(text)
-  ) {
+function isDigitAt(text: string, idx: number): boolean {
+  if (idx < 0 || idx >= text.length) return false;
+  const code = text.charCodeAt(idx);
+  return code >= 0x30 && code <= 0x39;
+}
+
+function hasIsoDateTimePrefix(value: string): boolean {
+  if (value.length < 19) return false;
+  const sep = value.charCodeAt(10);
+  if (sep !== 0x54 && sep !== 0x20) return false;
+  if (value.charCodeAt(4) !== 0x2d || value.charCodeAt(7) !== 0x2d) return false;
+  if (value.charCodeAt(13) !== 0x3a || value.charCodeAt(16) !== 0x3a) return false;
+  for (const pos of [0, 1, 2, 3, 5, 6, 8, 9, 11, 12, 14, 15, 17, 18]) {
+    if (!isDigitAt(value, pos)) return false;
+  }
+  return true;
+}
+
+function parseClockLabelPrefix(label: string): boolean {
+  let cursor = label.trim().toLowerCase();
+  if (cursor.startsWith("- ") || cursor.startsWith("* ")) {
+    cursor = cursor.slice(2).trimStart();
+  }
+  const tokens = cursor.split(/\s+/).filter(Boolean);
+  if (tokens.length < 2 || !CLOCK_SCOPE_WORDS.has(tokens[0]!)) return false;
+  const tail = tokens.slice(1).join(" ");
+  return (
+    tail === "time"
+    || tail === "datetime"
+    || tail === "timestamp"
+    || tail === "date time"
+    || tail === "date and time"
+    || tail === "date & time"
+  );
+}
+
+function consumeOptionalTimestampTail(value: string, startPos: number): number {
+  let pos = startPos;
+  if (pos < value.length && value.charCodeAt(pos) === 0x2e) {
+    let fracEnd = pos + 1;
+    let fracDigits = 0;
+    while (fracEnd < value.length && fracDigits < 9 && isDigitAt(value, fracEnd)) {
+      fracEnd += 1;
+      fracDigits += 1;
+    }
+    if (fracDigits === 0) return -1;
+    pos = fracEnd;
+  }
+
+  while (pos < value.length && (value.charCodeAt(pos) === 0x20 || value.charCodeAt(pos) === 0x09)) {
+    pos += 1;
+  }
+  if (pos >= value.length) return pos;
+
+  const rest = value.slice(pos);
+  const upperRest = rest.toUpperCase();
+  if (upperRest.startsWith("UTC") || upperRest.startsWith("GMT")) {
+    pos += 3;
+  } else if (upperRest.startsWith("Z")) {
+    pos += 1;
+  } else if ((rest[0] === "+" || rest[0] === "-") && isDigitAt(rest, 1) && isDigitAt(rest, 2)) {
+    if (rest[3] === ":" && isDigitAt(rest, 4) && isDigitAt(rest, 5)) {
+      pos += 6;
+    } else if (isDigitAt(rest, 3) && isDigitAt(rest, 4)) {
+      pos += 5;
+    } else {
+      return -1;
+    }
+  } else {
+    return -1;
+  }
+
+  while (pos < value.length && (value.charCodeAt(pos) === 0x20 || value.charCodeAt(pos) === 0x09)) {
+    pos += 1;
+  }
+  return pos === value.length ? pos : -1;
+}
+
+function stripClockTimeFromLine(line: string): { line: string; changed: boolean } {
+  const colonIdx = line.indexOf(":");
+  if (colonIdx <= 0) return { line, changed: false };
+  const label = line.slice(0, colonIdx);
+  if (!parseClockLabelPrefix(label)) return { line, changed: false };
+
+  let valStart = colonIdx + 1;
+  while (valStart < line.length && (line.charCodeAt(valStart) === 0x20 || line.charCodeAt(valStart) === 0x09)) {
+    valStart += 1;
+  }
+  const value = line.slice(valStart);
+  if (!hasIsoDateTimePrefix(value)) return { line, changed: false };
+
+  const consumed = consumeOptionalTimestampTail(value, 19);
+  if (consumed === -1) return { line, changed: false };
+
+  let trailingStart = value.length;
+  while (trailingStart > 0 && (value.charCodeAt(trailingStart - 1) === 0x20 || value.charCodeAt(trailingStart - 1) === 0x09)) {
+    trailingStart -= 1;
+  }
+  const trailingWs = value.slice(trailingStart);
+  return {
+    line: `${line.slice(0, valStart)}${value.slice(0, 10)}${trailingWs}`,
+    changed: true,
+  };
+}
+
+function stripVolatileClockText(text: string): { text: string; replacements: number } {
+  if (text.length === 0 || text.length > MAX_CLOCK_TEXT_CHARS || !text.includes(":")) {
     return { text, replacements: 0 };
   }
+  let hasTimestampMarker = false;
+  for (let i = 0; i + 18 < text.length; i += 1) {
+    if (text.charCodeAt(i + 4) === 0x2d && text.charCodeAt(i + 7) === 0x2d && hasIsoDateTimePrefix(text.slice(i, i + 19))) {
+      hasTimestampMarker = true;
+      break;
+    }
+  }
+  if (!hasTimestampMarker) return { text, replacements: 0 };
+
+  const lines = text.split("\n");
   let replacements = 0;
-  const cleaned = text.replace(CLOCK_LINE_RE, (_all, prefix: string, isoDate: string, suffix: string) => {
-    replacements += 1;
-    return `${prefix}${isoDate}${suffix}`;
-  });
-  return { text: cleaned, replacements };
+  for (let i = 0; i < lines.length; i += 1) {
+    const rawLine = lines[i]!;
+    const hasCr = rawLine.endsWith("\r");
+    const core = hasCr ? rawLine.slice(0, -1) : rawLine;
+    const stripped = stripClockTimeFromLine(core);
+    if (stripped.changed) {
+      lines[i] = hasCr ? `${stripped.line}\r` : stripped.line;
+      replacements += 1;
+    }
+  }
+  return replacements > 0 ? { text: lines.join("\n"), replacements } : { text, replacements: 0 };
 }
 
-function writeField(
-  root: Rec,
+function mutateField(
   mutator: CopyOnWriteMutator | undefined,
   trail: Array<{ container: Rec | unknown[]; key: string | number }>,
-  leafContainer: Rec,
+  leafObj: Rec,
   leafKey: string,
-  value: unknown,
+  nextValue: unknown,
 ): void {
-  if (mutator) {
-    mutator.write(trail, value);
-  } else {
-    void root;
-    leafContainer[leafKey] = value;
-  }
+  if (mutator) mutator.write(trail, nextValue);
+  else leafObj[leafKey] = nextValue;
 }
 
 /**
- * Strips wall-clock time-of-day components from dedicated date/time lines inside `instructions`,
- * `system`, and leading `system`/`developer` message blocks so byte prefixes stabilize across seconds.
+ * Removes wall-clock time-of-day suffixes from dedicated timestamp lines inside `instructions`,
+ * `system`, and `system`/`developer` message headers so prompt prefixes stay cache-stable.
  */
 export function normalizeVolatileSystemTimestampsInPlace(body: Rec, mutator?: CopyOnWriteMutator): number {
-  let count = 0;
+  let normalizedCount = 0;
 
   if (typeof body.instructions === "string") {
-    const res = redactWallClockTimestamps(body.instructions);
+    const res = stripVolatileClockText(body.instructions);
     if (res.replacements > 0) {
-      writeField(body, mutator, [{ container: body, key: "instructions" }], body, "instructions", res.text);
-      count += res.replacements;
+      mutateField(mutator, [{ container: body, key: "instructions" }], body, "instructions", res.text);
+      normalizedCount += res.replacements;
     }
   }
 
   const rootAfterInstr = (mutator ? mutator.root : body) as Rec;
   if (typeof rootAfterInstr.system === "string") {
-    const res = redactWallClockTimestamps(rootAfterInstr.system);
+    const res = stripVolatileClockText(rootAfterInstr.system);
     if (res.replacements > 0) {
-      writeField(
-        rootAfterInstr,
-        mutator,
-        [{ container: rootAfterInstr, key: "system" }],
-        rootAfterInstr,
-        "system",
-        res.text,
-      );
-      count += res.replacements;
+      mutateField(mutator, [{ container: rootAfterInstr, key: "system" }], rootAfterInstr, "system", res.text);
+      normalizedCount += res.replacements;
     }
   } else if (Array.isArray(rootAfterInstr.system)) {
     const sysArr = rootAfterInstr.system;
@@ -141,86 +250,83 @@ export function normalizeVolatileSystemTimestampsInPlace(body: Rec, mutator?: Co
     for (let i = 0; i < cap; i += 1) {
       const block = asRecord(sysArr[i]);
       if (!block || block.type !== "text" || typeof block.text !== "string") continue;
-      const res = redactWallClockTimestamps(block.text);
+      const res = stripVolatileClockText(block.text);
       if (res.replacements > 0) {
-        writeField(
-          rootAfterInstr,
+        mutateField(
           mutator,
           [{ container: rootAfterInstr, key: "system" }, { container: sysArr, key: i }, { container: block, key: "text" }],
           block,
           "text",
           res.text,
         );
-        count += res.replacements;
+        normalizedCount += res.replacements;
       }
     }
   }
 
   for (const field of ["messages", "input"] as const) {
-    const curRoot = (mutator ? mutator.root : body) as Rec;
-    const list = curRoot[field];
-    if (!Array.isArray(list) || list.length === 0) continue;
+    const startRoot = (mutator ? mutator.root : body) as Rec;
+    const startList = startRoot[field];
+    if (!Array.isArray(startList) || startList.length === 0) continue;
 
-    const msgLimit = Math.min(list.length, MAX_MSG_SCAN);
+    const msgLimit = Math.min(startList.length, MAX_MSG_SCAN);
     for (let mIdx = 0; mIdx < msgLimit; mIdx += 1) {
-      const activeRoot = (mutator ? mutator.root : body) as Rec;
-      const activeList = activeRoot[field];
-      if (!Array.isArray(activeList)) break;
-      const msg = asRecord(activeList[mIdx]);
+      const curRoot = (mutator ? mutator.root : body) as Rec;
+      const curList = curRoot[field];
+      if (!Array.isArray(curList)) break;
+      const msg = asRecord(curList[mIdx]);
       if (!msg || (msg.role !== "system" && msg.role !== "developer")) continue;
 
       if (typeof msg.content === "string") {
-        const res = redactWallClockTimestamps(msg.content);
+        const res = stripVolatileClockText(msg.content);
         if (res.replacements > 0) {
-          writeField(
-            activeRoot,
+          mutateField(
             mutator,
-            [{ container: activeRoot, key: field }, { container: activeList, key: mIdx }, { container: msg, key: "content" }],
+            [{ container: curRoot, key: field }, { container: curList, key: mIdx }, { container: msg, key: "content" }],
             msg,
             "content",
             res.text,
           );
-          count += res.replacements;
+          normalizedCount += res.replacements;
         }
       } else if (Array.isArray(msg.content)) {
         const partLimit = Math.min(msg.content.length, MAX_PART_SCAN);
         for (let pIdx = 0; pIdx < partLimit; pIdx += 1) {
-          const partRoot = (mutator ? mutator.root : body) as Rec;
-          const partList = partRoot[field];
-          if (!Array.isArray(partList)) break;
-          const partMsg = asRecord(partList[mIdx]);
-          if (!partMsg || !Array.isArray(partMsg.content)) break;
-          const part = asRecord(partMsg.content[pIdx]);
+          const pRoot = (mutator ? mutator.root : body) as Rec;
+          const pList = pRoot[field];
+          if (!Array.isArray(pList)) break;
+          const pMsg = asRecord(pList[mIdx]);
+          if (!pMsg || !Array.isArray(pMsg.content)) break;
+          const part = asRecord(pMsg.content[pIdx]);
           if (!part || typeof part.text !== "string") continue;
 
-          const res = redactWallClockTimestamps(part.text);
+          const res = stripVolatileClockText(part.text);
           if (res.replacements > 0) {
-            writeField(
-              partRoot,
+            mutateField(
               mutator,
               [
-                { container: partRoot, key: field },
-                { container: partList, key: mIdx },
-                { container: partMsg, key: "content" },
-                { container: partMsg.content, key: pIdx },
+                { container: pRoot, key: field },
+                { container: pList, key: mIdx },
+                { container: pMsg, key: "content" },
+                { container: pMsg.content, key: pIdx },
                 { container: part, key: "text" },
               ],
               part,
               "text",
               res.text,
             );
-            count += res.replacements;
+            normalizedCount += res.replacements;
           }
         }
       }
     }
   }
 
-  return count;
+  return normalizedCount;
 }
 
-function collectSectionBreakpoints(root: unknown): SectionStats {
-  const ranks: TtlOrderRank[] = [];
+function scanSectionBreakpoints(root: unknown): SectionBreakpoints {
+  const precedences: TtlPrecedence[] = [];
   let visited = 0;
   let aborted = false;
 
@@ -245,7 +351,7 @@ function collectSectionBreakpoints(root: unknown): SectionStats {
 
     const cc = asRecord(obj.cache_control);
     if (cc) {
-      ranks.push(rankForTtl(cc.ttl));
+      precedences.push(precedenceOfTtl(cc.ttl));
     }
 
     const keys = Object.keys(obj);
@@ -259,33 +365,29 @@ function collectSectionBreakpoints(root: unknown): SectionStats {
     }
   }
 
-  return { count: ranks.length, ranks, aborted };
+  return { count: precedences.length, precedences, aborted };
 }
 
-function isLegacyCachelessModel(model: unknown): boolean {
-  if (typeof model !== "string") return false;
-  const lower = model.trim().toLowerCase();
-  return lower.length > 0 && (lower.includes("claude-2") || lower.includes("claude-instant"));
-}
-
-/**
- * True for Vertex `@`-versioned Claude 3.x models whose prompt-cache validator rejects `ttl: "1h"`.
- */
+/** True for Vertex `@`-versioned legacy Claude 3.x models whose validator refuses `ttl: "1h"`. */
 export function rejectsOneHourCacheTtl(model: unknown): boolean {
   if (typeof model !== "string") return false;
   const lower = model.trim().toLowerCase();
-  const atIndex = lower.indexOf("@");
-  if (atIndex < 0) return false;
-  const baseId = lower.slice(0, atIndex);
-  return VERTEX_NO_1H_MODELS.some(suffix => baseId.endsWith(suffix));
+  const atPos = lower.indexOf("@");
+  if (atPos < 0) return false;
+  const baseId = lower.slice(0, atPos);
+  return VERTEX_NO_1H_SUFFIXES.some(suffix => baseId.endsWith(suffix));
 }
 
-function isAnthropicMessagesWireBody(body: Rec): boolean {
-  if (!Array.isArray(body.messages) || body.messages.length === 0) return false;
-  if (Array.isArray(body.input)) return false;
-  if (isLegacyCachelessModel(body.model)) return false;
+function isEligibleAnthropicMessagesPayload(body: Rec): boolean {
+  if (!Array.isArray(body.messages) || body.messages.length === 0 || Array.isArray(body.input)) {
+    return false;
+  }
+  if (typeof body.model === "string") {
+    const lowerModel = body.model.trim().toLowerCase();
+    if (lowerModel.includes("claude-2") || lowerModel.includes("claude-instant")) return false;
+  }
 
-  let hasAnthropicShape =
+  let confirmedAnthropic =
     typeof body.max_tokens === "number"
     || body.system !== undefined
     || asRecord(body.thinking) !== undefined;
@@ -296,22 +398,22 @@ function isAnthropicMessagesWireBody(body: Rec): boolean {
     if (!msg) return false;
     if (msg.role !== "user" && msg.role !== "assistant") return false;
     if (Array.isArray(msg.tool_calls) || msg.function_call !== undefined) return false;
-    if (!hasAnthropicShape && Array.isArray(msg.content)) {
+    if (!confirmedAnthropic && Array.isArray(msg.content)) {
       const blockCap = Math.min(msg.content.length, 16);
       for (let b = 0; b < blockCap; b += 1) {
         const block = asRecord(msg.content[b]);
         if (block && (block.type === "tool_use" || block.type === "tool_result" || block.type === "thinking")) {
-          hasAnthropicShape = true;
+          confirmedAnthropic = true;
           break;
         }
       }
     }
   }
 
-  return hasAnthropicShape;
+  return confirmedAnthropic;
 }
 
-function boundedCharLength(root: unknown, charCap = 16_384): number {
+function boundedSectionCharCount(root: unknown, charCap = 16_384): number {
   let chars = 0;
   let nodes = 0;
   const stack: Array<{ node: unknown; depth: number }> = [{ node: root, depth: 0 }];
@@ -345,75 +447,69 @@ function boundedCharLength(root: unknown, charCap = 16_384): number {
 
 function isTurnScopedReminder(text: string): boolean {
   const leading = text.trimStart();
-  return TURN_REMINDER_TAGS.some(tag => leading.startsWith(tag));
+  return TURN_REMINDER_PREFIXES.some(prefix => leading.startsWith(prefix));
 }
 
-function buildCacheControlBlock(
+function selectCacheControlMarker(
   preferredTtl: PromptCacheInjectionTtl,
-  downstreamFloorRank: 1 | 2,
-  upstreamCeilingRank: TtlOrderRank,
+  downstreamMin: TtlPrecedence,
+  upstreamMax: TtlPrecedence,
 ): Rec | null {
-  if (downstreamFloorRank > upstreamCeilingRank) {
-    return downstreamFloorRank === 2 && upstreamCeilingRank === 1.5
-      ? { type: "ephemeral" }
-      : null;
-  }
+  if (downstreamMin > upstreamMax) return null;
 
   if (preferredTtl === "1h") {
-    if (upstreamCeilingRank >= 2) return { type: "ephemeral", ttl: "1h" };
-    if (upstreamCeilingRank === 1.5) return { type: "ephemeral" };
-    return downstreamFloorRank <= 1 ? { type: "ephemeral", ttl: "5m" } : null;
+    if (upstreamMax >= TtlPrecedence.OneHour) return { type: "ephemeral", ttl: "1h" };
+    if (upstreamMax === TtlPrecedence.DefaultEphemeral) return { type: "ephemeral" };
+    return downstreamMin <= TtlPrecedence.FiveMinute ? { type: "ephemeral", ttl: "5m" } : null;
   }
 
   if (preferredTtl === "5m") {
-    return downstreamFloorRank >= 2
+    return downstreamMin >= TtlPrecedence.OneHour
       ? { type: "ephemeral", ttl: "1h" }
       : { type: "ephemeral", ttl: "5m" };
   }
 
-  return downstreamFloorRank >= 2
+  return downstreamMin >= TtlPrecedence.OneHour
     ? { type: "ephemeral", ttl: "1h" }
     : { type: "ephemeral" };
 }
 
-function isCacheableMessageBlock(block: Rec): boolean {
+function isCacheableBlock(block: Rec): boolean {
   const kind = block.type;
   if (kind === "thinking" || kind === "redacted_thinking") return false;
   if (kind === "text") {
-    return typeof block.text === "string"
-      && block.text.trim().length > 0
-      && !isTurnScopedReminder(block.text);
+    return typeof block.text === "string" && block.text.trim().length > 0 && !isTurnScopedReminder(block.text);
   }
-  return typeof kind === "string" && CACHEABLE_NON_TEXT_BLOCK_TYPES.has(kind);
+  return typeof kind === "string" && CACHEABLE_NON_TEXT_TYPES.has(kind);
 }
 
-function tailCharsSinceLastBreakpoint(messages: unknown[]): number {
-  let trailingChars = 0;
-  for (const item of messages) {
-    const msg = asRecord(item);
+function charsAfterLastMessageBreakpoint(messages: unknown[]): number {
+  let trailing = 0;
+  for (const rawMsg of messages) {
+    const msg = asRecord(rawMsg);
     if (!msg) continue;
     if (asRecord(msg.cache_control)) {
-      trailingChars = 0;
+      trailing = 0;
       continue;
     }
     if (typeof msg.content === "string") {
-      trailingChars += msg.content.length;
+      trailing += msg.content.length;
     } else if (Array.isArray(msg.content)) {
       for (const rawBlock of msg.content) {
         const block = asRecord(rawBlock);
         if (!block) continue;
         if (asRecord(block.cache_control)) {
-          trailingChars = 0;
-        } else if (trailingChars < MIN_CACHEABLE_SECTION_CHARS) {
-          trailingChars += boundedCharLength(block, MIN_CACHEABLE_SECTION_CHARS);
+          trailing = 0;
+        } else if (trailing < MIN_CACHEABLE_SECTION_CHARS) {
+          trailing += boundedSectionCharCount(block, MIN_CACHEABLE_SECTION_CHARS);
         }
       }
     }
   }
-  return trailingChars;
+  return trailing;
 }
 
-function findLastBreakpointAnchor(messages: unknown[]): { startMsgIdx: number; startBlockIdx: number } {
+function locateLastBreakpointAnchor(messages: unknown[]): { startMsgIdx: number; startBlockIdx: number } {
   for (let mIdx = messages.length - 1; mIdx >= 0; mIdx -= 1) {
     const msg = asRecord(messages[mIdx]);
     if (!msg) continue;
@@ -430,6 +526,35 @@ function findLastBreakpointAnchor(messages: unknown[]): { startMsgIdx: number; s
     }
   }
   return { startMsgIdx: 0, startBlockIdx: 0 };
+}
+
+function selectIntermediateLookbackTarget(
+  slots: readonly BreakpointSlot[],
+  tailSlot: BreakpointSlot,
+  hadExistingMessageBreakpoints: boolean,
+): BreakpointSlot | undefined {
+  const preceding = slots.filter(slot => slot.messageIdx < tailSlot.messageIdx);
+  if (preceding.length === 0) return undefined;
+
+  if (tailSlot.blockOrdinal > LOOKBACK_BLOCK_WINDOW) {
+    const closeToTail = preceding.filter(slot => tailSlot.blockOrdinal - slot.blockOrdinal < LOOKBACK_BLOCK_WINDOW);
+    const tailPool = closeToTail.length > 0 ? closeToTail : preceding;
+    const withinStart = tailPool.filter(slot => slot.blockOrdinal <= LOOKBACK_BLOCK_WINDOW);
+    const startPool = withinStart.length > 0 ? withinStart : tailPool;
+    const turnEnds = startPool.filter(slot => slot.endsTurn);
+    const chosenPool = turnEnds.length > 0 ? turnEnds : startPool;
+    return chosenPool[chosenPool.length - 1];
+  }
+
+  if (!hadExistingMessageBreakpoints) {
+    const sizedTurns = preceding.filter(
+      slot => slot.endsTurn && slot.cumulativeChars >= MIN_CACHEABLE_SECTION_CHARS,
+    );
+    if (sizedTurns.length > 0) {
+      return sizedTurns[sizedTurns.length - 1];
+    }
+  }
+  return undefined;
 }
 
 /**
@@ -451,16 +576,16 @@ export function injectPromptCacheBreakpointsInPlace(
     : 0;
   let workingBody = cow.root as Rec;
 
-  if (config?.enabled !== true || !isAnthropicMessagesWireBody(workingBody)) {
+  if (config?.enabled !== true || !isEligibleAnthropicMessagesPayload(workingBody)) {
     return { injectedBreakpoints: 0, existingBreakpoints: 0, normalizedTimestamps, body: workingBody };
   }
   if (asRecord(workingBody.cache_control)) {
     return { injectedBreakpoints: 0, existingBreakpoints: 1, normalizedTimestamps, body: workingBody };
   }
 
-  const toolsScan = collectSectionBreakpoints(workingBody.tools);
-  const systemScan = collectSectionBreakpoints(workingBody.system);
-  const messagesScan = collectSectionBreakpoints(workingBody.messages);
+  const toolsScan = scanSectionBreakpoints(workingBody.tools);
+  const systemScan = scanSectionBreakpoints(workingBody.system);
+  const messagesScan = scanSectionBreakpoints(workingBody.messages);
   if (toolsScan.aborted || systemScan.aborted || messagesScan.aborted) {
     return { injectedBreakpoints: 0, existingBreakpoints: 0, normalizedTimestamps, body: workingBody };
   }
@@ -476,19 +601,21 @@ export function injectPromptCacheBreakpointsInPlace(
     requestedTtl === "1h" && rejectsOneHourCacheTtl(workingBody.model) ? "5m" : requestedTtl;
   let injected = 0;
 
-  // 1) Static `tools` section breakpoint.
-  const toolsDownstreamFloor: 1 | 2 =
-    systemScan.ranks.includes(2) || messagesScan.ranks.includes(2) ? 2 : 1;
-  let minRankAfterTools: TtlOrderRank = toolsScan.ranks.length > 0
-    ? (Math.min(...toolsScan.ranks) as TtlOrderRank)
-    : 2;
+  // 1) Static `tools` declaration breakpoint.
+  const toolsDownstreamMin = systemScan.precedences.includes(TtlPrecedence.OneHour)
+    || messagesScan.precedences.includes(TtlPrecedence.OneHour)
+    ? TtlPrecedence.OneHour
+    : TtlPrecedence.FiveMinute;
+  let toolsCeiling: TtlPrecedence = toolsScan.precedences.length > 0
+    ? (Math.min(...toolsScan.precedences) as TtlPrecedence)
+    : TtlPrecedence.OneHour;
 
   if (
     freeSlots > 0
     && toolsScan.count === 0
     && Array.isArray(workingBody.tools)
     && workingBody.tools.length > 0
-    && boundedCharLength(workingBody.tools, MIN_CACHEABLE_SECTION_CHARS) >= MIN_CACHEABLE_SECTION_CHARS
+    && boundedSectionCharCount(workingBody.tools, MIN_CACHEABLE_SECTION_CHARS) >= MIN_CACHEABLE_SECTION_CHARS
   ) {
     const toolsArr = workingBody.tools;
     for (let idx = toolsArr.length - 1; idx >= 0; idx -= 1) {
@@ -497,14 +624,14 @@ export function injectPromptCacheBreakpointsInPlace(
       const toolKind = typeof tool.type === "string" ? tool.type : "custom";
       if (toolKind !== "custom" && !("input_schema" in tool)) continue;
 
-      const cc = buildCacheControlBlock(effectiveTtl, toolsDownstreamFloor, 2);
-      if (cc) {
+      const marker = selectCacheControlMarker(effectiveTtl, toolsDownstreamMin, TtlPrecedence.OneHour);
+      if (marker) {
         cow.write(
           [{ container: workingBody, key: "tools" }, { container: toolsArr, key: idx }, { container: tool, key: "cache_control" }],
-          cc,
+          marker,
         );
         workingBody = cow.root as Rec;
-        minRankAfterTools = rankForTtl(cc.ttl);
+        toolsCeiling = precedenceOfTtl(marker.ttl);
         injected += 1;
         freeSlots -= 1;
       }
@@ -512,27 +639,29 @@ export function injectPromptCacheBreakpointsInPlace(
     }
   }
 
-  // 2) Static `system` section breakpoint.
-  const systemDownstreamFloor: 1 | 2 = messagesScan.ranks.includes(2) ? 2 : 1;
-  let minRankAfterSystem: TtlOrderRank = systemScan.ranks.length > 0
-    ? (Math.min(minRankAfterTools, ...systemScan.ranks) as TtlOrderRank)
-    : minRankAfterTools;
+  // 2) Static `system` prompt breakpoint.
+  const systemDownstreamMin = messagesScan.precedences.includes(TtlPrecedence.OneHour)
+    ? TtlPrecedence.OneHour
+    : TtlPrecedence.FiveMinute;
+  let systemCeiling: TtlPrecedence = systemScan.precedences.length > 0
+    ? (Math.min(toolsCeiling, ...systemScan.precedences) as TtlPrecedence)
+    : toolsCeiling;
 
   if (
     freeSlots > 0
     && systemScan.count === 0
     && workingBody.system !== undefined
-    && boundedCharLength(workingBody.system, MIN_CACHEABLE_SECTION_CHARS) >= MIN_CACHEABLE_SECTION_CHARS
+    && boundedSectionCharCount(workingBody.system, MIN_CACHEABLE_SECTION_CHARS) >= MIN_CACHEABLE_SECTION_CHARS
   ) {
-    const cc = buildCacheControlBlock(effectiveTtl, systemDownstreamFloor, minRankAfterTools);
-    if (cc) {
+    const marker = selectCacheControlMarker(effectiveTtl, systemDownstreamMin, toolsCeiling);
+    if (marker) {
       if (typeof workingBody.system === "string" && !isTurnScopedReminder(workingBody.system)) {
         cow.write(
           [{ container: workingBody, key: "system" }],
-          [{ type: "text", text: workingBody.system, cache_control: cc }],
+          [{ type: "text", text: workingBody.system, cache_control: marker }],
         );
         workingBody = cow.root as Rec;
-        minRankAfterSystem = Math.min(minRankAfterSystem, rankForTtl(cc.ttl)) as TtlOrderRank;
+        systemCeiling = Math.min(systemCeiling, precedenceOfTtl(marker.ttl)) as TtlPrecedence;
         injected += 1;
         freeSlots -= 1;
       } else if (Array.isArray(workingBody.system)) {
@@ -544,10 +673,10 @@ export function injectPromptCacheBreakpointsInPlace(
               && block.text.trim().length > 0 && !isTurnScopedReminder(block.text)) {
             cow.write(
               [{ container: workingBody, key: "system" }, { container: sysArr, key: idx }, { container: block, key: "cache_control" }],
-              cc,
+              marker,
             );
             workingBody = cow.root as Rec;
-            minRankAfterSystem = Math.min(minRankAfterSystem, rankForTtl(cc.ttl)) as TtlOrderRank;
+            systemCeiling = Math.min(systemCeiling, precedenceOfTtl(marker.ttl)) as TtlPrecedence;
             injected += 1;
             freeSlots -= 1;
             break;
@@ -557,23 +686,23 @@ export function injectPromptCacheBreakpointsInPlace(
     }
   }
 
-  // 3) Conversation `messages` rolling tail + lookback intermediate turn breakpoint.
-  const minRankBeforeMessages: TtlOrderRank = messagesScan.ranks.length > 0
-    ? (Math.min(minRankAfterSystem, ...messagesScan.ranks) as TtlOrderRank)
-    : minRankAfterSystem;
+  // 3) Conversation `messages` rolling tail + 20-block lookback anchor.
+  const messagesCeiling: TtlPrecedence = messagesScan.precedences.length > 0
+    ? (Math.min(systemCeiling, ...messagesScan.precedences) as TtlPrecedence)
+    : systemCeiling;
 
   if (
     freeSlots > 0
     && Array.isArray(workingBody.messages)
     && workingBody.messages.length > 0
     && (messagesScan.count === 0
-      ? boundedCharLength(workingBody.messages, MIN_CACHEABLE_SECTION_CHARS) >= MIN_CACHEABLE_SECTION_CHARS
-      : tailCharsSinceLastBreakpoint(workingBody.messages) >= MIN_CACHEABLE_SECTION_CHARS)
+      ? boundedSectionCharCount(workingBody.messages, MIN_CACHEABLE_SECTION_CHARS) >= MIN_CACHEABLE_SECTION_CHARS
+      : charsAfterLastMessageBreakpoint(workingBody.messages) >= MIN_CACHEABLE_SECTION_CHARS)
   ) {
     const messagesArr = workingBody.messages;
-    const { startMsgIdx, startBlockIdx } = findLastBreakpointAnchor(messagesArr);
+    const { startMsgIdx, startBlockIdx } = locateLastBreakpointAnchor(messagesArr);
 
-    const candidates: BreakpointCandidate[] = [];
+    const slots: BreakpointSlot[] = [];
     let blockOrdinal = 0;
     let cumulativeChars = 0;
 
@@ -585,88 +714,71 @@ export function injectPromptCacheBreakpointsInPlace(
         blockOrdinal += 1;
         cumulativeChars += msg.content.length;
         if (msg.content.trim().length > 0 && !isTurnScopedReminder(msg.content)) {
-          candidates.push({ messageIdx: mIdx, blockIdx: null, blockOrdinal, cumulativeChars, endsTurn: true });
+          slots.push({ messageIdx: mIdx, blockIdx: null, blockOrdinal, cumulativeChars, endsTurn: true });
         }
       } else if (Array.isArray(msg.content)) {
         const firstBlock = mIdx === startMsgIdx ? startBlockIdx : 0;
-        let lastTurnCandidateIdx = -1;
+        let lastMsgSlotIdx = -1;
         for (let bIdx = firstBlock; bIdx < msg.content.length; bIdx += 1) {
           const rawBlock = msg.content[bIdx];
           blockOrdinal += 1;
-          cumulativeChars += boundedCharLength(rawBlock, MIN_CACHEABLE_SECTION_CHARS);
+          cumulativeChars += boundedSectionCharCount(rawBlock, MIN_CACHEABLE_SECTION_CHARS);
           const block = asRecord(rawBlock);
-          if (block && isCacheableMessageBlock(block)) {
-            candidates.push({ messageIdx: mIdx, blockIdx: bIdx, blockOrdinal, cumulativeChars, endsTurn: false });
-            lastTurnCandidateIdx = candidates.length - 1;
+          if (block && isCacheableBlock(block)) {
+            slots.push({ messageIdx: mIdx, blockIdx: bIdx, blockOrdinal, cumulativeChars, endsTurn: false });
+            lastMsgSlotIdx = slots.length - 1;
           }
         }
-        if (lastTurnCandidateIdx >= 0) {
-          candidates[lastTurnCandidateIdx]!.endsTurn = true;
+        if (lastMsgSlotIdx >= 0) {
+          slots[lastMsgSlotIdx]!.endsTurn = true;
         }
       }
     }
 
-    const tailTarget = candidates.length > 0 ? candidates[candidates.length - 1] : undefined;
-    const tailCc = tailTarget ? buildCacheControlBlock(effectiveTtl, 1, minRankBeforeMessages) : null;
+    const tailSlot = slots.length > 0 ? slots[slots.length - 1] : undefined;
+    const tailMarker = tailSlot ? selectCacheControlMarker(effectiveTtl, TtlPrecedence.FiveMinute, messagesCeiling) : null;
 
-    if (tailTarget && tailCc) {
-      let intermediateTarget: BreakpointCandidate | undefined;
-      if (freeSlots >= 2) {
-        const earlier = candidates.filter(c => c.messageIdx < tailTarget.messageIdx);
-        if (tailTarget.blockOrdinal > LOOKBACK_BLOCK_WINDOW && earlier.length > 0) {
-          const inTailLookback = earlier.filter(c => tailTarget.blockOrdinal - c.blockOrdinal < LOOKBACK_BLOCK_WINDOW);
-          const step1 = inTailLookback.length > 0 ? inTailLookback : earlier;
-          const inStartLookback = step1.filter(c => c.blockOrdinal <= LOOKBACK_BLOCK_WINDOW);
-          const step2 = inStartLookback.length > 0 ? inStartLookback : step1;
-          const turnBoundaryPool = step2.filter(c => c.endsTurn);
-          const finalPool = turnBoundaryPool.length > 0 ? turnBoundaryPool : step2;
-          intermediateTarget = finalPool[finalPool.length - 1];
-        } else if (messagesScan.count === 0) {
-          const sizedBoundaries = earlier.filter(
-            c => c.endsTurn && c.cumulativeChars >= MIN_CACHEABLE_SECTION_CHARS,
-          );
-          if (sizedBoundaries.length > 0) {
-            intermediateTarget = sizedBoundaries[sizedBoundaries.length - 1];
-          }
-        }
-      }
+    if (tailSlot && tailMarker) {
+      const anchorSlot = freeSlots >= 2
+        ? selectIntermediateLookbackTarget(slots, tailSlot, messagesScan.count > 0)
+        : undefined;
+      const anchorMarker = anchorSlot
+        ? selectCacheControlMarker(effectiveTtl, precedenceOfTtl(tailMarker.ttl), messagesCeiling)
+        : null;
 
-      const attachBreakpoint = (target: BreakpointCandidate, cc: Rec): void => {
+      const writeMessageSlot = (slot: BreakpointSlot, marker: Rec): void => {
         const curRoot = cow.root as Rec;
         const curMsgs = curRoot.messages as unknown[];
-        const curMsg = curMsgs[target.messageIdx] as Rec;
-        if (target.blockIdx === null) {
+        const curMsg = curMsgs[slot.messageIdx] as Rec;
+        if (slot.blockIdx === null) {
           cow.write(
-            [{ container: curRoot, key: "messages" }, { container: curMsgs, key: target.messageIdx }, { container: curMsg, key: "content" }],
-            [{ type: "text", text: curMsg.content, cache_control: cc }],
+            [{ container: curRoot, key: "messages" }, { container: curMsgs, key: slot.messageIdx }, { container: curMsg, key: "content" }],
+            [{ type: "text", text: curMsg.content, cache_control: marker }],
           );
         } else {
           const curContent = curMsg.content as unknown[];
-          const curBlock = curContent[target.blockIdx] as Rec;
+          const curBlock = curContent[slot.blockIdx] as Rec;
           cow.write(
             [
               { container: curRoot, key: "messages" },
-              { container: curMsgs, key: target.messageIdx },
+              { container: curMsgs, key: slot.messageIdx },
               { container: curMsg, key: "content" },
-              { container: curContent, key: target.blockIdx },
+              { container: curContent, key: slot.blockIdx },
               { container: curBlock, key: "cache_control" },
             ],
-            cc,
+            marker,
           );
         }
         workingBody = cow.root as Rec;
       };
 
-      const intermediateCc = intermediateTarget
-        ? buildCacheControlBlock(effectiveTtl, rankForTtl(tailCc.ttl) === 2 ? 2 : 1, minRankBeforeMessages)
-        : null;
-      if (intermediateTarget && intermediateCc) {
-        attachBreakpoint(intermediateTarget, intermediateCc);
+      if (anchorSlot && anchorMarker) {
+        writeMessageSlot(anchorSlot, anchorMarker);
         injected += 1;
         freeSlots -= 1;
       }
       if (freeSlots > 0) {
-        attachBreakpoint(tailTarget, tailCc);
+        writeMessageSlot(tailSlot, tailMarker);
         injected += 1;
         freeSlots -= 1;
       }

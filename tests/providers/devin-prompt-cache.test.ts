@@ -41,8 +41,8 @@ describe("prompt cache options on the wire", () => {
   });
 
   test("it is sent even when the turn has no tools", () => {
-    // CLIProxyAPIPlus appends it outside its tools gate, and the native client
-    // caches the system prefix regardless of whether tools were declared.
+    // Wire-protocol clients emit PromptCacheOptions outside the tools gate so
+    // the system prefix is cached regardless of whether tools were declared.
     expect(buildRequest({ tools: [] }).includes(EXPECTED)).toBe(true);
     expect(buildRequest({ tools: undefined }).includes(EXPECTED)).toBe(true);
   });

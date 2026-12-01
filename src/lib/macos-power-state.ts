@@ -131,6 +131,7 @@ export function createMacOSPowerReadyChecker(
 ) {
   let cached: { checkedAt: number; platform: NodeJS.Platform; result: MacOSPowerReadiness } | null = null;
   let inFlight: Promise<MacOSPowerReadiness> | null = null;
+  let resetGeneration = 0;
 
   return {
     async check(options: MacOSPowerStateOptions = {}): Promise<MacOSPowerReadiness> {
@@ -144,7 +145,13 @@ export function createMacOSPowerReadyChecker(
       const customReader = options.readState;
       const canUseCache = !options.skipCache && !customReader && cacheTtlMs > 0;
 
-      if (canUseCache && cached && cached.platform === platform && now - cached.checkedAt < cacheTtlMs) {
+      if (
+        canUseCache
+        && cached
+        && cached.platform === platform
+        && now >= cached.checkedAt
+        && now - cached.checkedAt < cacheTtlMs
+      ) {
         return { ...cached.result, cached: true };
       }
 
@@ -152,6 +159,7 @@ export function createMacOSPowerReadyChecker(
         return inFlight;
       }
 
+      const probeGen = resetGeneration;
       const reader = customReader ?? defaultReadState;
       const probePromise = (async (): Promise<MacOSPowerReadiness> => {
         let result: MacOSPowerReadiness;
@@ -163,7 +171,7 @@ export function createMacOSPowerReadyChecker(
         } catch {
           result = { ready: true, reason: "probe_failed" };
         }
-        if (!customReader && !options.skipCache && cacheTtlMs > 0) {
+        if (!customReader && !options.skipCache && cacheTtlMs > 0 && probeGen === resetGeneration) {
           cached = { checkedAt: options.now ?? Date.now(), platform, result };
         }
         return result;
@@ -184,6 +192,7 @@ export function createMacOSPowerReadyChecker(
     },
 
     reset(): void {
+      resetGeneration += 1;
       cached = null;
       inFlight = null;
     },

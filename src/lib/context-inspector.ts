@@ -905,7 +905,7 @@ export function inspectPromptContextPayload(
           } else if (blockType === "thinking" || blockType === "redacted_thinking") {
             const previewSrc = typeof block.thinking === "string" ? block.thinking : `[${blockType}]`;
             appendSegment("reasoning", `${blockType}[${i}]`, estimatePayloadNodeTokens(block).tokens, block.cache_control, previewSrc);
-          } else if (blockType === "image" || blockType === "image_url" || blockType === "document" || blockType === "audio") {
+          } else if (MEDIA_PART_TYPES.has(blockType)) {
             appendSegment("attachments", `${blockType}[${i}]`, MEDIA_ATTACHMENT_TOKEN_COST, block.cache_control, `[${blockType} attachment]`);
           } else if (blockType === "tool_use") {
             const label = typeof block.name === "string" ? `tool_use:${block.name}` : `tool_use[${i}]`;

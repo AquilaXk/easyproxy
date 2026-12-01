@@ -1129,4 +1129,30 @@ describe("thought-signature validator-bypass fallback (#2693)", () => {
     applyAntigravityThoughtSignatureFallback(MODEL, contents);
     expect(sigOf(contents[0].parts[0])).toBeUndefined();
   });
+
+  test("evicts expired session ledgers immediately even within the lazy-sweep window", () => {
+    const originalNow = Date.now;
+    let clock = 10_000_000;
+    Date.now = () => clock;
+    try {
+      observeAntigravityReplay(MODEL, "sess-short-ttl", [
+        { functionCall: { name: "lookup", args: { id: 1 } }, thoughtSignature: SIG },
+      ]);
+      // Trigger another sweep just before expiry so the 30s lazy-sweep cooldown is active.
+      clock += 60 * 60 * 1000 - 1_000;
+      observeAntigravityReplay(MODEL, "sess-keepalive", [
+        { functionCall: { name: "ping", args: {} }, thoughtSignature: SIG },
+      ]);
+      clock += 2_000; // Now past sess-short-ttl's 1h TTL, but only 2s since last lazy sweep.
+
+      const contents = [{ role: "model", parts: [{ functionCall: { name: "lookup", args: { id: 1 } } }] }];
+      applyAntigravityReplay(MODEL, "sess-short-ttl", contents);
+      expect(sigOf(contents[0].parts[0])).toBeUndefined();
+      expect(antigravityReplaySessionKeysForTests()).not.toContain(
+        antigravityReplayKeyForTests(MODEL, "sess-short-ttl"),
+      );
+    } finally {
+      Date.now = originalNow;
+    }
+  });
 });

@@ -558,4 +558,12 @@ describe("tool-output-compression", () => {
     expect((geminiBody.contents[3]!.parts[0] as { functionResponse: { response: { result: string } } }).functionResponse.response.result).toContain("identical to call_id=gcall_1");
     expect((geminiBody.contents[5]!.parts[0] as { functionResponse: { response: { result: string } } }).functionResponse.response.result).toBe(geminiErr);
   });
+
+  test("compactJsonToolText rejects whitespace-padded JSON exceeding MAX_JSON_COMPACT_BYTES before trimming", () => {
+    const oversizedPadded = `${" ".repeat(MAX_JSON_COMPACT_BYTES + 32)}{"ok":true,"payload":"${"x".repeat(64)}"}`;
+    expect(compactJsonToolText(oversizedPadded)).toEqual({
+      text: oversizedPadded,
+      compacted: false,
+    });
+  });
 });

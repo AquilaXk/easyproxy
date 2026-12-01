@@ -1890,4 +1890,31 @@ describe("P1-D(c): Anthropic thinking.budget_tokens pre-rectifier and reactive H
     expect(mixedLogCtx.attempts?.[1]?.recoveryKinds).toEqual(["key-401"]);
     expect(mixedLogCtx.attempts?.[2]?.recoveryKinds).toEqual(["key-429"]);
   });
+
+  test("thinking-rectifier guards null bodies, ignores impossibly small caps, clamps max_tokens to physical ceiling, and preserves valid max_tokens on 400 retry", () => {
+    expect(rectifyAnthropicThinkingBudgetPreRequest(null as unknown as Record<string, unknown>, { modelId: "claude-3-7-sonnet-20250219" }).applied).toBe(false);
+    const tinyCapRes = rectifyAnthropicThinkingBudgetPreRequest({ thinking: { type: "enabled", budget_tokens: 1024 } }, { modelId: "claude-3-7-sonnet-20250219", modelMaxOutputTokens: 512 });
+    expect(tinyCapRes.applied).toBe(true);
+    expect((tinyCapRes.body.max_tokens as number)).toBeGreaterThan(1024);
+
+    const highTokens: Record<string, unknown> = {
+      model: "claude-3-7-sonnet-20250219",
+      max_tokens: 80_000,
+      thinking: { type: "enabled", budget_tokens: 64_000 },
+    };
+    const clamped = rectifyAnthropicThinkingBudgetPreRequest(highTokens, { modelId: "claude-3-7-sonnet-20250219" });
+    expect(clamped.applied).toBe(true);
+    expect(clamped.body.max_tokens).toBe(64_000);
+    expect((clamped.body.thinking as { budget_tokens: number }).budget_tokens).toBe(63_999);
+
+    const errRetry: Record<string, unknown> = {
+      model: "claude-unknown-model",
+      max_tokens: 80_000,
+      thinking: { type: "enabled", budget_tokens: 1024 },
+    };
+    const retried = rectifyAnthropicThinkingBudgetOnError(errRetry, { modelId: "claude-unknown-model" });
+    expect(retried.applied).toBe(true);
+    expect(retried.body.max_tokens).toBe(80_000);
+    expect((retried.body.thinking as { budget_tokens: number }).budget_tokens).toBe(32_000);
+  });
 });

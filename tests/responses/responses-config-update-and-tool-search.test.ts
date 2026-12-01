@@ -1324,4 +1324,70 @@ describe("P1-D(b): Opt-in gateway defer_loading (epx_tool_search) emulation", ()
       expect(sseText).not.toContain("event: response.failed");
     }
   });
+
+  test("searchDeferredTools handles NaN limit and stream guard emits search tool calls emitted after a regular tool", async () => {
+    const tools: EpxTool[] = [
+      { name: "alpha_lookup", description: "Lookup alpha record", parameters: { type: "object" } },
+      { name: "beta_lookup", description: "Lookup beta record", parameters: { type: "object" } },
+    ];
+    expect(searchDeferredTools(tools, "lookup", Number.NaN)).toHaveLength(2);
+    expect(searchDeferredTools(tools, "lookup", Number.POSITIVE_INFINITY)).toHaveLength(2);
+
+    const upstream = Bun.serve({
+      port: 0,
+      fetch() {
+        const sse = [
+          `event: response.created\ndata: ${JSON.stringify({ type: "response.created", response: { id: "resp_mix_gw", status: "in_progress", model: "gpt-5.4", output: [] } })}`,
+          `event: response.output_item.added\ndata: ${JSON.stringify({ type: "response.output_item.added", output_index: 0, item: { id: "fc_ping", call_id: "call_ping", type: "function_call", name: "ping", arguments: "" } })}`,
+          `event: response.function_call_arguments.delta\ndata: ${JSON.stringify({ type: "response.function_call_arguments.delta", item_id: "fc_ping", output_index: 0, delta: "{}" })}`,
+          `event: response.output_item.done\ndata: ${JSON.stringify({ type: "response.output_item.done", output_index: 0, item: { id: "fc_ping", call_id: "call_ping", type: "function_call", name: "ping", status: "completed", arguments: "{}" } })}`,
+          `event: response.output_item.added\ndata: ${JSON.stringify({ type: "response.output_item.added", output_index: 1, item: { id: "fc_srch", call_id: "call_srch", type: "function_call", name: GATEWAY_TOOL_SEARCH_TOOL_NAME, arguments: "" } })}`,
+          `event: response.function_call_arguments.delta\ndata: ${JSON.stringify({ type: "response.function_call_arguments.delta", item_id: "fc_srch", output_index: 1, delta: "{\"query\":\"invoice\"}" })}`,
+          `event: response.output_item.done\ndata: ${JSON.stringify({ type: "response.output_item.done", output_index: 1, item: { id: "fc_srch", call_id: "call_srch", type: "function_call", name: GATEWAY_TOOL_SEARCH_TOOL_NAME, status: "completed", arguments: "{\"query\":\"invoice\"}" } })}`,
+          `event: response.completed\ndata: ${JSON.stringify({ type: "response.completed", response: { id: "resp_mix_gw", status: "completed", output: [{ id: "fc_ping", call_id: "call_ping", type: "function_call", name: "ping", status: "completed", arguments: "{}" }, { id: "fc_srch", call_id: "call_srch", type: "function_call", name: GATEWAY_TOOL_SEARCH_TOOL_NAME, status: "completed", arguments: "{\"query\":\"invoice\"}" }] } })}`,
+        ].join("\n\n") + "\n\n";
+        return new Response(sse, { headers: { "content-type": "text/event-stream" } });
+      },
+    });
+    servers.push(upstream);
+
+    const cfg: EpxConfig = {
+      port: 0,
+      defaultProvider: "gw-mix",
+      providers: {
+        "gw-mix": {
+          adapter: "openai-responses",
+          baseUrl: `${upstream.url.toString().replace(/\/$/, "")}/v1`,
+          apiKey: "sk-gw-mix",
+          allowPrivateNetwork: true,
+          gatewayToolSearch: true,
+          models: ["gpt-5.4"],
+        },
+      },
+    };
+    saveConfig(cfg);
+
+    const res = await handleResponses(
+      new Request("http://127.0.0.1/v1/responses", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({
+          model: "gw-mix/gpt-5.4",
+          stream: true,
+          input: "ping then search",
+          tools: [
+            { type: "function", name: "invoice_lookup", defer_loading: true, parameters: { type: "object", properties: { id: { type: "string" } } } },
+            { type: "function", name: "ping", parameters: { type: "object", properties: {} } },
+          ],
+        }),
+      }),
+      cfg,
+      { model: "", provider: "" } as RequestLogContext,
+    );
+    expect(res.status).toBe(200);
+    const sseText = await res.text();
+    expect(sseText).toContain(`"name":"ping"`);
+    expect(sseText).not.toContain("undeclared client tool");
+    expect(sseText).not.toContain(GATEWAY_TOOL_SEARCH_TOOL_NAME);
+  });
 });

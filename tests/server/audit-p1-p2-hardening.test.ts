@@ -185,7 +185,7 @@ describe("P1 NaN/Infinity comparator and finite filters", () => {
   });
 });
 
-describe("P2 enhancements from oh-my-pi (MIT) and mixdog (Apache-2.0)", () => {
+describe("P2 enhancements: overage-disabled fast-tier handling, prompt-cache breakeven, and routing limits", () => {
   afterEach(() => {
     clearAccountQuotaCache();
   });

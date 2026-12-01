@@ -632,7 +632,12 @@ export function observeAntigravityReplay(
   maybeSweepExpired(now);
 
   const sessionKey = deriveSessionKey(model, sessionId);
-  const existing = sessionLedgers.get(sessionKey);
+  let existing = sessionLedgers.get(sessionKey);
+  if (existing && existing.expiresAtMs > 0 && existing.expiresAtMs <= now) {
+    removeSession(sessionKey);
+    scheduleSnapshotPersist();
+    existing = undefined;
+  }
   const ledger: StoredSessionLedger = existing ?? {
     byCall: new Map<string, StoredCallSignatures>(),
     bytes: SESSION_KEY_OVERHEAD_BYTES,
@@ -762,6 +767,11 @@ export function applyAntigravityReplay(model: string, sessionId: string, content
   const sessionKey = deriveSessionKey(model, sessionId);
   const ledger = sessionLedgers.get(sessionKey);
   if (!ledger) return contents;
+  if (ledger.expiresAtMs > 0 && ledger.expiresAtMs <= now) {
+    removeSession(sessionKey);
+    scheduleSnapshotPersist();
+    return contents;
+  }
 
   let modified = false;
   const reverseCounts = new Map<string, number>();
@@ -791,10 +801,6 @@ export function applyAntigravityReplay(model: string, sessionId: string, content
       }
 
       if (!matchedKey) {
-        if (part.thoughtSignature === undefined && part.thought_signature === undefined && call) {
-          part.thoughtSignature = call.signature;
-          modified = true;
-        }
         continue;
       }
 
