@@ -318,6 +318,61 @@ describe("antigravity project discovery", () => {
     expect(await discoverAntigravityProject("tok")).toBe("proj-std");
     expect(onboardTierId).toBe("standard-tier");
   });
+
+  test("rejects oversized loadCodeAssist and onboardUser streams over 256 KiB without leaks and supports bodyless mock responses", async () => {
+    const pad = "x".repeat(1024 * 1024);
+    const oversizedLoad = JSON.stringify({ padding: pad, cloudaicompanionProject: "proj-huge-load" });
+    const oversizedOnboard = JSON.stringify({ padding: pad, done: true, response: { cloudaicompanionProject: "proj-huge-onboard" } });
+    let loadReadsAfterCap = 0;
+    const hugeStream = (payload: string, onAfterCap?: () => void) => {
+      const bytes = new TextEncoder().encode(payload);
+      const chunk = 64 * 1024;
+      let off = 0;
+      return new ReadableStream<Uint8Array>({
+        pull(controller) {
+          if (off >= bytes.length) {
+            controller.close();
+            return;
+          }
+          if (off >= 512 * 1024 && onAfterCap) onAfterCap();
+          controller.enqueue(bytes.subarray(off, off + chunk));
+          off += chunk;
+        },
+      });
+    };
+
+    const msg = await failedDiscoveryLogin(
+      () => new Response(hugeStream(oversizedLoad, () => { loadReadsAfterCap += 1; }), { status: 200 }),
+      () => new Response(hugeStream(oversizedOnboard), { status: 200 }),
+    );
+    expect(msg).toContain('"stage":"loadCodeAssist","status":200,"root":"unparseable","outcome":"unparseable"');
+    expect(msg).toContain('"stage":"onboardUser","status":200,"root":"unparseable","outcome":"unparseable"');
+    expect(msg).not.toContain("proj-huge-load");
+    expect(msg).not.toContain("proj-huge-onboard");
+    expect(loadReadsAfterCap).toBe(0);
+
+    // Mock Response objects without a ReadableStream body remain supported via .json() fallback.
+    routeFetch((url) => {
+      if (url.includes(":loadCodeAssist")) {
+        return Promise.resolve({
+          ok: true,
+          status: 200,
+          body: null,
+          json: async () => ({ allowedTiers: [{ id: "free-tier", isDefault: true }] }),
+        } as unknown as Response);
+      }
+      if (url.includes(":onboardUser")) {
+        return Promise.resolve({
+          ok: true,
+          status: 200,
+          body: null,
+          json: async () => ({ done: true, response: { cloudaicompanionProject: "proj-mock-bodyless" } }),
+        } as unknown as Response);
+      }
+      return new Response("no", { status: 404 });
+    });
+    expect(await discoverAntigravityProject("tok")).toBe("proj-mock-bodyless");
+  });
 });
 
 describe("antigravity refresh", () => {

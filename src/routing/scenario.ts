@@ -414,12 +414,12 @@ export function classifyRequestScenario(input: ScenarioClassifyInput): ScenarioC
   return { matched, matchedScenarios, estimatedTokens, signals, truncated };
 }
 
-const OUTPUT_CONFIG_EFFORT_MIN_VERSION_BY_FAMILY: Readonly<Record<string, number>> = {
-  opus: (4 << 10) | 6,
-  sonnet: (4 << 10) | 6,
-  haiku: (5 << 10) | 5,
-  fable: 0,
-  mythos: (5 << 10) | 0,
+const OUTPUT_CONFIG_EFFORT_MIN_VERSION_BY_FAMILY: Readonly<Record<string, readonly [major: number, minor: number]>> = {
+  opus: [4, 6],
+  sonnet: [4, 6],
+  haiku: [5, 5],
+  fable: [0, 0],
+  mythos: [5, 0],
 };
 
 /**
@@ -428,11 +428,11 @@ const OUTPUT_CONFIG_EFFORT_MIN_VERSION_BY_FAMILY: Readonly<Record<string, number
  */
 export function supportsAnthropicOutputConfigEffort(modelId: string): boolean {
   const parsed = claudeFamilyVersion(modelId);
-  if (!parsed) return false;
-  const floorPacked = OUTPUT_CONFIG_EFFORT_MIN_VERSION_BY_FAMILY[parsed.family];
-  if (floorPacked === undefined) return false;
-  const currentPacked = (parsed.major << 10) | parsed.minor;
-  return currentPacked >= floorPacked;
+  if (!parsed || !Object.hasOwn(OUTPUT_CONFIG_EFFORT_MIN_VERSION_BY_FAMILY, parsed.family)) {
+    return false;
+  }
+  const [minMajor, minMinor] = OUTPUT_CONFIG_EFFORT_MIN_VERSION_BY_FAMILY[parsed.family]!;
+  return parsed.major > minMajor || (parsed.major === minMajor && parsed.minor >= minMinor);
 }
 
 /**

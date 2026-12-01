@@ -715,6 +715,18 @@ describe("P1-D(c): Anthropic thinking.budget_tokens pre-rectifier and reactive H
     expect(shouldRectifyAnthropicThinkingBudgetError(
       "max_tokens must be greater than thinking.budget_tokens",
     )).toBe(true);
+    expect(shouldRectifyAnthropicThinkingBudgetError(
+      "thinking.budget_tokens (1024) must be less than max_tokens",
+    )).toBe(true);
+    expect(shouldRectifyAnthropicThinkingBudgetError(
+      "max_tokens (1024) must be greater than thinking.budget_tokens",
+    )).toBe(true);
+    expect(shouldRectifyAnthropicThinkingBudgetError(
+      "max_tokens (1024) must be greater than thinking.budget_tokens (1024)",
+    )).toBe(true);
+    expect(shouldRectifyAnthropicThinkingBudgetError(
+      "thinking.budget_tokens (1024) unrelated error mentioning max_tokens",
+    )).toBe(false);
     expect(shouldRectifyAnthropicThinkingBudgetError("unrelated validation error")).toBe(false);
 
     const errRectified = rectifyAnthropicThinkingBudgetOnError({

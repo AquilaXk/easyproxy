@@ -309,11 +309,14 @@ export function rankAccountsByHeadroom(
     m.exhausted ? CandidateTier.Exhausted : m.hasEvidence ? CandidateTier.Healthy : CandidateTier.Unmeasured;
 
   metrics.sort((a, b) => {
-    const tierDiff = tierOf(a) - tierOf(b);
+    const aTier = tierOf(a);
+    const tierDiff = aTier - tierOf(b);
     if (tierDiff !== 0) return tierDiff;
-    const aScore = a.headroom ?? Number.NEGATIVE_INFINITY;
-    const bScore = b.headroom ?? Number.NEGATIVE_INFINITY;
-    if (aScore !== bScore) return bScore - aScore;
+    if (aTier === CandidateTier.Healthy) {
+      const aScore = a.headroom ?? Number.NEGATIVE_INFINITY;
+      const bScore = b.headroom ?? Number.NEGATIVE_INFINITY;
+      if (aScore !== bScore) return bScore - aScore;
+    }
     return a.orderIndex - b.orderIndex;
   });
 

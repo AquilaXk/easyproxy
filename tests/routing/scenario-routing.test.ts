@@ -8,7 +8,12 @@ import { handleAgentCommand } from "../../src/cli/agent";
 import { getConfigDir, getConfigPath, loadConfig, saveConfig } from "../../src/config";
 import { scenarioRoutingConfigError, scenarioRoutingSchema } from "../../src/config/schema/scenario-routing";
 import { previewRouteModel, routeModel } from "../../src/router";
-import { classifyRequestScenario, SCENARIO_KINDS } from "../../src/routing/scenario";
+import {
+  applyAnthropicEffortInPlace,
+  classifyRequestScenario,
+  SCENARIO_KINDS,
+  supportsAnthropicOutputConfigEffort,
+} from "../../src/routing/scenario";
 import type { EpxConfig } from "../../src/types";
 import { createTempHome, type TempHome } from "../helpers/temp-home";
 import { SPAWN_BUDGET_MS } from "../helpers/test-budget";
@@ -420,5 +425,26 @@ describe("heuristic scenario classifier & routing", () => {
     const saved = JSON.parse(readFileSync(getConfigPath(), "utf8")) as Record<string, unknown>;
     expect(saved.scenarioRouting).toBeUndefined();
     expect(SCENARIO_KINDS).toHaveLength(4);
+  });
+
+  test("supportsAnthropicOutputConfigEffort handles 7+ digit date majors and high versions without 32-bit shift overflow", () => {
+    // 20251001 << 10 overflows 32-bit signed integer in JS; tuple comparison must preserve >= floor checks.
+    expect(supportsAnthropicOutputConfigEffort("claude-opus-20251001")).toBe(true);
+    expect(supportsAnthropicOutputConfigEffort("claude-sonnet-20260101")).toBe(true);
+    expect(supportsAnthropicOutputConfigEffort("claude-haiku-20260501")).toBe(true);
+    expect(supportsAnthropicOutputConfigEffort("claude-opus-4194304")).toBe(true);
+    expect(supportsAnthropicOutputConfigEffort("claude-opus-10-0")).toBe(true);
+    expect(supportsAnthropicOutputConfigEffort("claude-mythos-5-0")).toBe(true);
+    expect(supportsAnthropicOutputConfigEffort("claude-mythos-4-9")).toBe(false);
+    expect(supportsAnthropicOutputConfigEffort("claude-fable-0-0")).toBe(true);
+    expect(supportsAnthropicOutputConfigEffort("claude-haiku-5-4")).toBe(false);
+    expect(supportsAnthropicOutputConfigEffort("claude-constructor-5-0")).toBe(false);
+
+    const body: Record<string, unknown> = {
+      model: "claude-opus-20251001",
+      messages: [{ role: "user", content: "hi" }],
+    };
+    expect(applyAnthropicEffortInPlace(body, "claude-opus-20251001", "high")).toBe("high");
+    expect(body.output_config).toEqual({ effort: "high" });
   });
 });

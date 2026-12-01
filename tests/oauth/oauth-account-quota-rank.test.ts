@@ -24,6 +24,13 @@ import {
   clearAccountQuotaCache,
   setCachedProviderAccountQuotaForTests,
 } from "../../src/providers/quota";
+import { accountQuotaCache } from "../../src/providers/quota/account-cache";
+import {
+  clearKiroAccountUsageState,
+  commitKiroAccountUsageState,
+} from "../../src/providers/kiro-usage";
+import { kiroEvidenceIdentity } from "../../src/providers/kiro-account-state-disk";
+import type { ProviderAccount } from "../../src/oauth/types";
 import {
   getAccountSet,
   saveCredential,
@@ -49,6 +56,8 @@ afterEach(() => {
   clearGenericFailoverHealth();
   clearAccountQuotaCache("google-antigravity");
   clearAccountQuotaCache("xai");
+  clearAccountQuotaCache("kiro");
+  clearKiroAccountUsageState();
   if (originalHome === undefined) delete process.env.EASYPROXY_HOME;
   else process.env.EASYPROXY_HOME = originalHome;
   removeTreeWithRetry(home);
@@ -473,5 +482,79 @@ describe("Antigravity reset-first weekly prioritization", () => {
     } finally {
       clearAntigravityAccountRosters("google-antigravity");
     }
+  });
+
+  test("preserves ring order for exhausted tail candidates across headroom and reset-first (both < 2 and >= 2 healthy)", () => {
+    const now = Date.now();
+    // Two exhausted Antigravity accounts with different negative/zero headrooms: e-deep (-20) then e-zero (0).
+    setCachedProviderAccountQuotaForTests("google-antigravity", "e-deep", {
+      updatedAt: now,
+      customWindows: [
+        { label: "Gem", percent: 120, resetAt: now + 3_600_000 },
+        { label: "Gem (Weekly)", percent: 120, resetAt: now + 86_400_000 },
+      ],
+    });
+    setCachedProviderAccountQuotaForTests("google-antigravity", "e-zero", {
+      updatedAt: now,
+      customWindows: [
+        { label: "Gem", percent: 100, resetAt: now + 3_600_000 },
+        { label: "Gem (Weekly)", percent: 100, resetAt: now + 86_400_000 },
+      ],
+    });
+    setCachedProviderAccountQuotaForTests("google-antigravity", "h-soon", {
+      updatedAt: now,
+      customWindows: [
+        { label: "Gem", percent: 10, resetAt: now + 3_600_000 },
+        { label: "Gem (Weekly)", percent: 50, resetAt: now + 2 * 86_400_000 },
+      ],
+    });
+    setCachedProviderAccountQuotaForTests("google-antigravity", "h-later", {
+      updatedAt: now,
+      customWindows: [
+        { label: "Gem", percent: 5, resetAt: now + 3_600_000 },
+        { label: "Gem (Weekly)", percent: 10, resetAt: now + 7 * 86_400_000 },
+      ],
+    });
+
+    // Ring order of exhausted entries ("e-deep" before "e-zero") must hold identically across all three paths.
+    expect(
+      rankAccountsByHeadroom("google-antigravity", ["e-deep", "h-soon", "e-zero", "h-later"], "gemini-3.8-flash", undefined, now),
+    ).toEqual(["h-later", "h-soon", "e-deep", "e-zero"]);
+    expect(
+      rankAccountsByResetFirst("google-antigravity", ["e-deep", "h-soon", "e-zero"], "gemini-3.8-flash", now),
+    ).toEqual(["h-soon", "e-deep", "e-zero"]);
+    expect(
+      rankAccountsByResetFirst("google-antigravity", ["e-deep", "h-later", "e-zero", "h-soon"], "gemini-3.8-flash", now),
+    ).toEqual(["h-soon", "h-later", "e-deep", "e-zero"]);
+
+    // Kiro exhausted accounts with differing remaining percentages (0% vs 95%) also keep ring order in exhausted tail.
+    const kiroAccount = (id: string): ProviderAccount => ({
+      id,
+      credential: { access: `acc-${id}`, refresh: `ref-${id}`, expires: now + 3_600_000 },
+    });
+    const kiroRoster = new Map<string, ProviderAccount>([
+      ["k-exh-100", kiroAccount("k-exh-100")],
+      ["k-exh-5", kiroAccount("k-exh-5")],
+      ["k-ok-1", kiroAccount("k-ok-1")],
+      ["k-ok-2", kiroAccount("k-ok-2")],
+    ]);
+    const seedKiro = (id: string, monthlyPercent: number, exhausted: boolean) => {
+      const acct = kiroRoster.get(id)!;
+      const identity = kiroEvidenceIdentity(acct);
+      setCachedProviderAccountQuotaForTests("kiro", id, { monthlyPercent, updatedAt: now });
+      accountQuotaCache.get(`kiro\u0000${id}`)!.identity = identity;
+      commitKiroAccountUsageState(`kiro\u0000${id}`, { exhausted }, identity);
+    };
+    seedKiro("k-exh-100", 100, true);
+    seedKiro("k-exh-5", 5, true);
+    seedKiro("k-ok-1", 30, false);
+    seedKiro("k-ok-2", 10, false);
+
+    expect(
+      rankAccountsByHeadroom("kiro", ["k-exh-100", "k-ok-1", "k-exh-5", "k-ok-2"], undefined, kiroRoster, now),
+    ).toEqual(["k-ok-2", "k-ok-1", "k-exh-100", "k-exh-5"]);
+    expect(
+      rankAccountsByResetFirst("kiro", ["k-exh-100", "k-ok-1", "k-exh-5", "k-ok-2"], undefined, now, kiroRoster),
+    ).toEqual(["k-ok-2", "k-ok-1", "k-exh-100", "k-exh-5"]);
   });
 });

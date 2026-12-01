@@ -157,28 +157,36 @@ function readDefaultTierId(allowedTiers: unknown): string | undefined {
 
 const OAUTH_JSON_MAX_BYTES = 256 * 1024;
 
+class OversizedOAuthResponseError extends Error {}
+
+async function readBoundedOAuthJson(
+  response: Response,
+  signal: AbortSignal,
+  label: string,
+): Promise<unknown> {
+  if (!response.body) {
+    return await response.json();
+  }
+  const readRes = await readBoundedResponseBytes(response, {
+    maxBytes: OAUTH_JSON_MAX_BYTES,
+    signal,
+  });
+  if (readRes.oversized) {
+    throw new OversizedOAuthResponseError(`${label} response exceeded ${OAUTH_JSON_MAX_BYTES} bytes`);
+  }
+  try {
+    return JSON.parse(new TextDecoder().decode(readRes.bytes));
+  } catch {
+    throw new Error(`${label} response was not valid JSON`);
+  }
+}
+
 async function readBoundedOAuthJsonObject(
   response: Response,
   signal: AbortSignal,
   label: string,
 ): Promise<Record<string, unknown>> {
-  let rawValue: unknown;
-  if (response.body) {
-    const readRes = await readBoundedResponseBytes(response, {
-      maxBytes: OAUTH_JSON_MAX_BYTES,
-      signal,
-    });
-    if (readRes.oversized) {
-      throw new Error(`${label} response exceeded ${OAUTH_JSON_MAX_BYTES} bytes`);
-    }
-    try {
-      rawValue = JSON.parse(new TextDecoder().decode(readRes.bytes));
-    } catch {
-      throw new Error(`${label} response was not valid JSON`);
-    }
-  } else {
-    rawValue = await response.json();
-  }
+  const rawValue = await readBoundedOAuthJson(response, signal, label);
   const record = asRecord(rawValue);
   if (!record) {
     throw new Error(`${label} response must be a JSON object`);
@@ -239,6 +247,7 @@ async function queryLoadCodeAssist(
   egress?: AntigravityOAuthEgressOptions,
 ): Promise<DiscoveredAccountState | undefined> {
   const fetchFn = resolveTransport(egress);
+  const reqSignal = combinedRequestSignal(signal);
   const response = await fetchFn(`${CCA_PROD_ENDPOINT}/${CCA_API_VERSION}:loadCodeAssist`, {
     method: "POST",
     headers: {
@@ -248,7 +257,7 @@ async function queryLoadCodeAssist(
       "User-Agent": antigravityUserAgent(undefined, undefined, egress?.hostPlatform),
     },
     body: JSON.stringify({ metadata: { ideType: "ANTIGRAVITY" } }),
-    signal: combinedRequestSignal(signal),
+    signal: reqSignal,
   });
 
   if (!response.ok) {
@@ -256,7 +265,13 @@ async function queryLoadCodeAssist(
     return undefined;
   }
 
-  const parsed: unknown = await response.json().catch(() => undefined);
+  let parsed: unknown;
+  try {
+    parsed = await readBoundedOAuthJson(response, reqSignal, "Antigravity loadCodeAssist");
+  } catch (err) {
+    if (signal?.aborted || reqSignal.aborted) throw err;
+    parsed = undefined;
+  }
   diagnostics?.observe("loadCodeAssist", response.status, parsed);
   const body = asRecord(parsed);
   if (!body) return undefined;
@@ -285,6 +300,7 @@ async function provisionOnboardProject(
       throw signal.reason ?? new Error("Antigravity onboarding aborted");
     }
 
+    const reqSignal = combinedRequestSignal(signal);
     const response = await fetchFn(url, {
       method: "POST",
       headers: {
@@ -301,7 +317,7 @@ async function provisionOnboardProject(
           ide_version: ANTIGRAVITY_IDE_VERSION,
         },
       }),
-      signal: combinedRequestSignal(signal),
+      signal: reqSignal,
     });
 
     if (!response.ok) {
@@ -314,10 +330,18 @@ async function provisionOnboardProject(
     }
 
     let parseFailed = false;
-    const raw: unknown = await response.json().catch(() => {
+    let raw: unknown;
+    try {
+      raw = await readBoundedOAuthJson(response, reqSignal, "Antigravity onboardUser");
+    } catch (err) {
+      if (signal?.aborted || reqSignal.aborted) throw err;
+      if (err instanceof OversizedOAuthResponseError) {
+        diagnostics?.observe("onboardUser", response.status, undefined);
+        return undefined;
+      }
       parseFailed = true;
-      return undefined;
-    });
+      raw = undefined;
+    }
     diagnostics?.observe("onboardUser", response.status, parseFailed ? undefined : raw);
     if (raw === null) return undefined;
 

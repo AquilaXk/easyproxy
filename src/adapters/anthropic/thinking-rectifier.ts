@@ -118,22 +118,28 @@ export function shouldRectifyAnthropicThinkingBudgetError(errorText?: string | n
   const mentionsBudgetField = text.includes("budget_tokens") || text.includes("budget tokens");
   if (!mentionsBudgetField) return false;
 
-  if (text.includes("1024")) {
-    return (
+  if (
+    text.includes("1024")
+    && (
       text.includes(">= 1024")
       || text.includes("greater than or equal to 1024")
       || text.includes("at least 1024")
       || text.includes("input should be")
-    );
+    )
+  ) {
+    return true;
   }
 
-  if (text.includes("max_tokens")) {
-    return (
+  if (
+    text.includes("max_tokens")
+    && (
       text.includes("max_tokens must be greater than")
       || text.includes("must be less than max_tokens")
       || text.includes("less than or equal to")
       || text.includes("must be greater than thinking")
-    );
+    )
+  ) {
+    return true;
   }
 
   return false;
