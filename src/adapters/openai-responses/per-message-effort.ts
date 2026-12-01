@@ -1,6 +1,6 @@
-/*
- * Adapted from can1357/oh-my-pi (packages/ai/src/providers/openai-configuration-update.ts),
- * licensed under the MIT License.
+/**
+ * OpenAI Responses cache-preserving per-message reasoning effort injector using stable
+ * `configuration_update` timeline items inside a bounded session LRU store.
  */
 import { createHmac, randomBytes } from "node:crypto";
 import { isOpenAiOperatedResponsesDestination } from "../../providers/openai-tiers";
@@ -9,7 +9,7 @@ import type { IncomingMeta } from "../base";
 import { destinationHostOfUrl, isConfigurationUpdateUnsupportedMemoized } from "./config-update-fallback";
 import { isPlainObject } from "./internal";
 
-const SESSION_KEY_HMAC = randomBytes(32);
+const HMAC_SECRET = randomBytes(32);
 
 export const MAX_OPENAI_EFFORT_SESSIONS = 128;
 export const MAX_OPENAI_EFFORT_TRANSITIONS = 64;
@@ -34,146 +34,6 @@ export interface OpenAIEffortControlState {
   updatedAt: number;
 }
 
-const sessions = new Map<string, OpenAIEffortControlState>();
-
-export function resetOpenAIEffortControlStoreForTests(): void {
-  sessions.clear();
-}
-
-export function openAIEffortControlStoreSizeForTests(): number {
-  return sessions.size;
-}
-
-function stableHash(value: string): string {
-  return createHmac("sha256", SESSION_KEY_HMAC).update(value).digest("hex").slice(0, 32);
-}
-
-function sweepSessions(now: number): void {
-  for (const [key, entry] of sessions) {
-    if (now - entry.updatedAt > OPENAI_EFFORT_SESSION_TTL_MS) {
-      sessions.delete(key);
-    }
-  }
-}
-
-function getOrCreateSessionState(scopeKey: string, now: number): OpenAIEffortControlState {
-  sweepSessions(now);
-  const existing = sessions.get(scopeKey);
-  if (existing) {
-    sessions.delete(scopeKey);
-    existing.updatedAt = now;
-    sessions.set(scopeKey, existing);
-    return existing;
-  }
-  const fresh: OpenAIEffortControlState = {
-    sessionId: scopeKey,
-    baseEffort: undefined,
-    currentEffort: undefined,
-    transitions: [],
-    updatedAt: now,
-  };
-  sessions.set(scopeKey, fresh);
-  while (sessions.size > MAX_OPENAI_EFFORT_SESSIONS) {
-    const oldest = sessions.keys().next().value;
-    if (oldest === undefined) break;
-    sessions.delete(oldest);
-  }
-  return fresh;
-}
-
-function resetState(state: OpenAIEffortControlState): void {
-  state.baseEffort = undefined;
-  state.currentEffort = undefined;
-  state.transitions = [];
-}
-
-/**
- * Fingerprint of the item a transition sits after. Output-only lifecycle
- * fields (`id`, `status`) are excluded so live vs sanitized history replay matches.
- */
-function effortControlAnchor(input: readonly unknown[], index: number): string {
-  if (index === 0) return "";
-  const item = input[index - 1];
-  if (!isPlainObject(item)) return "";
-  const { id: _id, status: _status, ...stable } = item;
-  return stableHash(JSON.stringify(stable));
-}
-
-function syncState(state: OpenAIEffortControlState, input: readonly unknown[]): void {
-  for (const transition of state.transitions) {
-    if (transition.index > input.length || transition.anchor !== effortControlAnchor(input, transition.index)) {
-      resetState(state);
-      return;
-    }
-  }
-}
-
-/**
- * Plan baseline request-level `reasoning.effort` + splice any mid-conversation
- * `configuration_update` transitions into `input` (mutated in place).
- */
-export function planStableOpenAIEffort(
-  state: OpenAIEffortControlState,
-  input: Array<unknown>,
-  requested: string,
-): string {
-  syncState(state, input);
-  if (state.baseEffort === undefined) {
-    state.baseEffort = requested;
-    state.currentEffort = requested;
-    return requested;
-  }
-  if (state.currentEffort !== requested) {
-    const last = input[input.length - 1];
-    const index = isPlainObject(last) && last.role === "user" ? input.length - 1 : input.length;
-    const existing = state.transitions.find(transition => transition.index === index);
-    if (existing) {
-      existing.effort = requested;
-    } else if (state.transitions.length < MAX_OPENAI_EFFORT_TRANSITIONS) {
-      state.transitions.push({ index, anchor: effortControlAnchor(input, index), effort: requested });
-    } else {
-      // Bounded transition table exhausted; rebase cleanly from this request's effort.
-      resetState(state);
-      state.baseEffort = requested;
-      state.currentEffort = requested;
-      return requested;
-    }
-    let preceding = state.baseEffort;
-    let precedingIndex = -1;
-    for (const transition of state.transitions) {
-      if (transition.index < index && transition.index > precedingIndex) {
-        preceding = transition.effort;
-        precedingIndex = transition.index;
-      }
-    }
-    if (requested === preceding) {
-      state.transitions = state.transitions.filter(transition => transition.index !== index);
-    }
-    state.currentEffort = requested;
-  }
-  state.transitions.sort((a, b) => a.index - b.index);
-  let offset = 0;
-  for (const transition of state.transitions) {
-    input.splice(transition.index + offset, 0, {
-      type: "configuration_update",
-      reasoning: { effort: transition.effort },
-    } satisfies ConfigurationUpdateItem);
-    offset += 1;
-  }
-  return state.baseEffort;
-}
-
-function conversationIdentity(parsed: EpxParsedRequest, body: Record<string, unknown>, incoming?: IncomingMeta): string | undefined {
-  const promptCacheKey = typeof body.prompt_cache_key === "string" && body.prompt_cache_key.trim()
-    ? body.prompt_cache_key.trim()
-    : undefined;
-  const headerSession = incoming?.headers?.get("session_id")?.trim()
-    || incoming?.headers?.get("x-claude-code-session-id")?.trim()
-    || incoming?.headers?.get("thread-id")?.trim();
-  const internalSession = parsed._codexOwnThreadId?.trim() || parsed._clientThreadId?.trim();
-  return internalSession || headerSession || promptCacheKey;
-}
-
 export interface OpenAIPerMessageEffortBuild {
   provider: EpxProviderConfig;
   parsed: EpxParsedRequest;
@@ -183,45 +43,211 @@ export interface OpenAIPerMessageEffortBuild {
   now?: number;
 }
 
+const sessionStore = new Map<string, OpenAIEffortControlState>();
+
+export function resetOpenAIEffortControlStoreForTests(): void {
+  sessionStore.clear();
+}
+
+export function openAIEffortControlStoreSizeForTests(): number {
+  return sessionStore.size;
+}
+
+function digestScopeValue(value: string): string {
+  return createHmac("sha256", HMAC_SECRET).update(value).digest("hex").slice(0, 32);
+}
+
+function evictExpiredSessions(now: number): void {
+  for (const [key, entry] of sessionStore) {
+    if (now - entry.updatedAt > OPENAI_EFFORT_SESSION_TTL_MS) {
+      sessionStore.delete(key);
+    }
+  }
+}
+
+function acquireSessionState(scopeKey: string, now: number): OpenAIEffortControlState {
+  evictExpiredSessions(now);
+  const existing = sessionStore.get(scopeKey);
+  if (existing) {
+    sessionStore.delete(scopeKey);
+    existing.updatedAt = now;
+    sessionStore.set(scopeKey, existing);
+    return existing;
+  }
+
+  const created: OpenAIEffortControlState = {
+    sessionId: scopeKey,
+    baseEffort: undefined,
+    currentEffort: undefined,
+    transitions: [],
+    updatedAt: now,
+  };
+  sessionStore.set(scopeKey, created);
+  while (sessionStore.size > MAX_OPENAI_EFFORT_SESSIONS) {
+    const lruKey = sessionStore.keys().next().value;
+    if (lruKey === undefined) break;
+    sessionStore.delete(lruKey);
+  }
+  return created;
+}
+
+function clearTransitionHistory(state: OpenAIEffortControlState): void {
+  state.baseEffort = undefined;
+  state.currentEffort = undefined;
+  state.transitions = [];
+}
+
+function computePrecedingAnchor(input: readonly unknown[], index: number): string {
+  if (index <= 0) return "";
+  const predecessor = input[index - 1];
+  if (!isPlainObject(predecessor)) return "";
+  const { id: _id, status: _status, ...invariantFields } = predecessor;
+  return digestScopeValue(JSON.stringify(invariantFields));
+}
+
+function validateHistoryAnchors(state: OpenAIEffortControlState, input: readonly unknown[]): void {
+  for (const step of state.transitions) {
+    if (step.index > input.length || step.anchor !== computePrecedingAnchor(input, step.index)) {
+      clearTransitionHistory(state);
+      return;
+    }
+  }
+}
+
+function priorEffortAtIndex(state: OpenAIEffortControlState, index: number): string | undefined {
+  let activeEffort = state.baseEffort;
+  let activePos = -1;
+  for (const step of state.transitions) {
+    if (step.index < index && step.index > activePos) {
+      activeEffort = step.effort;
+      activePos = step.index;
+    }
+  }
+  return activeEffort;
+}
+
 /**
- * Cache-preserving `configuration_update` effort injector for OpenAI-operated Responses routes.
- * Opt-in via `provider.perMessageEffort === true`; returns a cloned body when mutated or leaves
- * the input body untouched on no-op/unsupported/stateless paths.
+ * Maintains stable prefix `reasoning.effort` while splicing `configuration_update` items at effort
+ * transition boundaries inside `input`.
  */
-export function applyOpenAIResponsesPerMessageEffort(build: OpenAIPerMessageEffortBuild): Record<string, unknown> {
+export function planStableOpenAIEffort(
+  state: OpenAIEffortControlState,
+  input: Array<unknown>,
+  requested: string,
+): string {
+  validateHistoryAnchors(state, input);
+  if (state.baseEffort === undefined) {
+    state.baseEffort = requested;
+    state.currentEffort = requested;
+    return requested;
+  }
+
+  if (state.currentEffort !== requested) {
+    const tail = input[input.length - 1];
+    const insertIndex = isPlainObject(tail) && tail.role === "user" ? input.length - 1 : input.length;
+    const matchAtSlot = state.transitions.find(step => step.index === insertIndex);
+
+    if (matchAtSlot) {
+      matchAtSlot.effort = requested;
+    } else if (state.transitions.length < MAX_OPENAI_EFFORT_TRANSITIONS) {
+      state.transitions.push({
+        index: insertIndex,
+        anchor: computePrecedingAnchor(input, insertIndex),
+        effort: requested,
+      });
+    } else {
+      clearTransitionHistory(state);
+      state.baseEffort = requested;
+      state.currentEffort = requested;
+      return requested;
+    }
+
+    if (requested === priorEffortAtIndex(state, insertIndex)) {
+      state.transitions = state.transitions.filter(step => step.index !== insertIndex);
+    }
+    state.currentEffort = requested;
+  }
+
+  state.transitions.sort((a, b) => a.index - b.index);
+  let shift = 0;
+  for (const step of state.transitions) {
+    input.splice(step.index + shift, 0, {
+      type: "configuration_update",
+      reasoning: { effort: step.effort },
+    } satisfies ConfigurationUpdateItem);
+    shift += 1;
+  }
+  return state.baseEffort;
+}
+
+function resolveSessionToken(
+  parsed: EpxParsedRequest,
+  body: Record<string, unknown>,
+  incoming?: IncomingMeta,
+): string | undefined {
+  const internalThread = parsed._codexOwnThreadId?.trim() || parsed._clientThreadId?.trim();
+  if (internalThread) return internalThread;
+
+  const headerThread = incoming?.headers?.get("session_id")?.trim()
+    || incoming?.headers?.get("x-claude-code-session-id")?.trim()
+    || incoming?.headers?.get("thread-id")?.trim();
+  if (headerThread) return headerThread;
+
+  if (typeof body.prompt_cache_key === "string") {
+    const trimmed = body.prompt_cache_key.trim();
+    if (trimmed) return trimmed;
+  }
+  return undefined;
+}
+
+export function applyOpenAIResponsesPerMessageEffort(
+  build: OpenAIPerMessageEffortBuild,
+): Record<string, unknown> {
   const { provider, parsed, incoming, body, url, now = Date.now() } = build;
   if (provider.perMessageEffort !== true || !isOpenAiOperatedResponsesDestination(provider)) return body;
   if (parsed._compactionRequest === true || parsed._stripConfigurationUpdateItems === true) return body;
+
   const host = destinationHostOfUrl(url);
   if (isConfigurationUpdateUnsupportedMemoized(host, parsed.modelId, now)) return body;
   if (typeof body.previous_response_id === "string" && body.previous_response_id.trim()) return body;
   if (!Array.isArray(body.input) || !isPlainObject(body.reasoning) || typeof body.reasoning.effort !== "string") {
     return body;
   }
+
   const requestedEffort = body.reasoning.effort.trim();
   if (!requestedEffort) return body;
-  // Preserve caller-managed configuration_update items untouched.
   if (body.input.some(item => isPlainObject(item) && item.type === "configuration_update")) return body;
-  const sessionKey = conversationIdentity(parsed, body, incoming);
-  if (!sessionKey) return body;
-  const scopeKey = stableHash(JSON.stringify([
-    sessionKey,
+
+  const sessionToken = resolveSessionToken(parsed, body, incoming);
+  if (!sessionToken) return body;
+
+  const keyHash = typeof provider.apiKey === "string" && provider.apiKey
+    ? digestScopeValue(provider.apiKey)
+    : "";
+  const modelLabel = typeof body.model === "string" ? body.model : parsed.modelId;
+  const scopeKey = digestScopeValue(JSON.stringify([
+    sessionToken,
     incoming?.providerName ?? "",
     host ?? "",
-    typeof body.model === "string" ? body.model : parsed.modelId,
+    modelLabel,
     provider.authMode ?? "key",
-    typeof provider.apiKey === "string" && provider.apiKey ? stableHash(provider.apiKey) : "",
+    keyHash,
   ]));
-  const state = getOrCreateSessionState(scopeKey, now);
-  if (parsed._codexNewHistory === true) resetState(state);
+
+  const state = acquireSessionState(scopeKey, now);
+  if (parsed._codexNewHistory === true) {
+    clearTransitionHistory(state);
+  }
+
   const nextInput = [...body.input];
-  const anchorEffort = planStableOpenAIEffort(state, nextInput, requestedEffort);
-  if (nextInput.length === body.input.length && anchorEffort === requestedEffort) {
+  const baseEffort = planStableOpenAIEffort(state, nextInput, requestedEffort);
+  if (nextInput.length === body.input.length && baseEffort === requestedEffort) {
     return body;
   }
+
   return {
     ...body,
     input: nextInput,
-    reasoning: { ...body.reasoning, effort: anchorEffort },
+    reasoning: { ...body.reasoning, effort: baseEffort },
   };
 }

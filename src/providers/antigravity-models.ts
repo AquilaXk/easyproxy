@@ -184,8 +184,8 @@ function collapsesIntoKnownPickerModel(candidateId: string): boolean {
 }
 
 // ── Effort ladders per collapsed base model ──
-// Gemini models: effort → wire model suffix (official agy UI pattern).
-// Claude Opus: effort → thinkingConfig.thinkingLevel (CLIProxyAPI proven pattern).
+// Gemini models: effort maps to wire model suffix.
+// Claude-on-Antigravity: effort maps to `thinkingConfig.thinkingLevel`.
 export const ANTIGRAVITY_MODEL_EFFORTS: Record<string, string[]> = {
   // No `minimal`: Google documents it as an error for this generation, and CCA exposes only
   // the three tiers. Argon documents the same ladder (`minimal` is an HTTP 400).

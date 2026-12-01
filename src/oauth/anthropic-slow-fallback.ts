@@ -1,10 +1,10 @@
-/*
- * Per-instance Anthropic slow-mode / overage / grace eligibility tracker.
- * Wire header parsing adapted from can1357/oh-my-pi (MIT License).
+/**
+ * Per-instance OAuth slow-lane, overage, and grace-utilization eligibility state machine.
  */
 import {
   parseAnthropicSlowModeHeaders,
   type AnthropicHeaderLookup,
+  type AnthropicSlowModeSignal,
   type AnthropicSlowOffer,
   type AnthropicSlowStatus,
 } from "../adapters/anthropic/slow-mode";
@@ -23,63 +23,82 @@ export interface AnthropicAccountSlowState {
   updatedAt: number;
 }
 
-const DEFAULT_SLOW_BLOCK_MS = 10 * 60_000;
-const DEFAULT_SLOW_SLOT_BUSY_MS = 5_000;
-const MAX_SLOW_SLOT_BUSY_MS = 60_000;
+const DEFAULT_BLOCK_DURATION_MS = 10 * 60_000;
+const DEFAULT_SLOT_BUSY_WAIT_MS = 5_000;
+const MIN_SLOT_BUSY_WAIT_MS = 500;
+const MAX_SLOT_BUSY_WAIT_MS = 60_000;
 
-function createAnthropicSlowFallbackState() {
-  const states = new RoutingMap<string, AnthropicAccountSlowState>();
+const HARD_BLOCK_STATUSES = new Set<AnthropicSlowStatus>([
+  "ineligible",
+  "weekly_limit",
+  "budget_exhausted",
+]);
+
+function resolveBlockDeadlineMs(signal: AnthropicSlowModeSignal, now: number): number {
+  const candidateResetSec = signal.status === "weekly_limit"
+    ? (signal.weeklyResetAtSec ?? signal.unifiedResetAtSec)
+    : (signal.budgetResetAtSec ?? signal.weeklyResetAtSec);
+  if (candidateResetSec !== undefined && candidateResetSec * 1000 > now) {
+    return candidateResetSec * 1000;
+  }
+  return now + DEFAULT_BLOCK_DURATION_MS;
+}
+
+function applySignalToState(
+  previous: AnthropicAccountSlowState | undefined,
+  signal: AnthropicSlowModeSignal,
+  now: number,
+): AnthropicAccountSlowState {
+  const state: AnthropicAccountSlowState = {
+    ...(previous ?? {}),
+    updatedAt: now,
+  };
+
+  if (signal.offer !== undefined) state.offer = signal.offer;
+  if (signal.status !== undefined) state.status = signal.status;
+  if (signal.overageStatus !== undefined) state.overageStatus = signal.overageStatus;
+
+  if (signal.overageInUse) {
+    state.overageInUse = true;
+  } else if (signal.overageStatus !== undefined) {
+    state.overageInUse = false;
+  }
+
+  if (signal.graceUtilization !== undefined) {
+    state.graceFiveHour = signal.graceUtilization.fiveHour;
+    state.graceSevenDay = signal.graceUtilization.sevenDay;
+  }
+
+  const isHealthyStatus = signal.status === "active" || signal.status === "not_needed";
+  if (signal.offer === "control" || (signal.status !== undefined && HARD_BLOCK_STATUSES.has(signal.status))) {
+    const deadline = resolveBlockDeadlineMs(signal, now);
+    state.blockedUntil = Math.max(state.blockedUntil ?? 0, deadline);
+  } else if (isHealthyStatus) {
+    delete state.blockedUntil;
+  }
+
+  if (signal.status === "slot_busy") {
+    const retryMs = signal.retryAfterMs ?? DEFAULT_SLOT_BUSY_WAIT_MS;
+    const boundedWait = Math.min(MAX_SLOT_BUSY_WAIT_MS, Math.max(MIN_SLOT_BUSY_WAIT_MS, retryMs));
+    state.slotBusyUntil = Math.max(state.slotBusyUntil ?? 0, now + boundedWait);
+  } else if (isHealthyStatus) {
+    delete state.slotBusyUntil;
+  }
+
+  return state;
+}
+
+function createSlowFallbackTracker() {
+  const accountStates = new RoutingMap<string, AnthropicAccountSlowState>();
 
   function recordSlowHeaders(accountId: string, headers: AnthropicHeaderLookup, now = Date.now()): void {
     const signal = parseAnthropicSlowModeHeaders(headers);
     if (!signal) return;
-    const prev = states.get(accountId);
-    const next: AnthropicAccountSlowState = {
-      ...(prev ?? { updatedAt: now }),
-      updatedAt: now,
-    };
-    if (signal.offer !== undefined) next.offer = signal.offer;
-    if (signal.status !== undefined) next.status = signal.status;
-    if (signal.overageStatus !== undefined) next.overageStatus = signal.overageStatus;
-    if (signal.overageInUse) next.overageInUse = true;
-    else if (signal.overageStatus !== undefined) next.overageInUse = false;
-    if (signal.graceUtilization !== undefined) {
-      next.graceFiveHour = signal.graceUtilization.fiveHour;
-      next.graceSevenDay = signal.graceUtilization.sevenDay;
-    }
-
-    if (
-      signal.offer === "control" ||
-      signal.status === "ineligible" ||
-      signal.status === "weekly_limit" ||
-      signal.status === "budget_exhausted"
-    ) {
-      const resetSec = signal.status === "weekly_limit"
-        ? (signal.weeklyResetAtSec ?? signal.unifiedResetAtSec)
-        : (signal.budgetResetAtSec ?? signal.weeklyResetAtSec);
-      const resetAt = resetSec !== undefined && resetSec * 1000 > now
-        ? resetSec * 1000
-        : now + DEFAULT_SLOW_BLOCK_MS;
-      next.blockedUntil = Math.max(next.blockedUntil ?? 0, resetAt);
-    } else if (signal.status === "active" || signal.status === "not_needed") {
-      delete next.blockedUntil;
-    }
-
-    if (signal.status === "slot_busy") {
-      const waitMs = Math.min(
-        MAX_SLOW_SLOT_BUSY_MS,
-        Math.max(500, signal.retryAfterMs ?? DEFAULT_SLOW_SLOT_BUSY_MS),
-      );
-      next.slotBusyUntil = Math.max(next.slotBusyUntil ?? 0, now + waitMs);
-    } else if (signal.status === "active" || signal.status === "not_needed") {
-      delete next.slotBusyUntil;
-    }
-
-    states.set(accountId, next);
+    accountStates.set(accountId, applySignalToState(accountStates.get(accountId), signal, now));
   }
 
   function isSlowEligible(accountId: string, now = Date.now()): boolean {
-    const state = states.get(accountId);
+    const state = accountStates.get(accountId);
     if (!state) return true;
     if (state.offer === "control") return false;
     if (state.blockedUntil !== undefined && state.blockedUntil > now) return false;
@@ -88,19 +107,19 @@ function createAnthropicSlowFallbackState() {
   }
 
   function getSlowOffer(accountId: string): AnthropicSlowOffer | undefined {
-    return states.get(accountId)?.offer;
+    return accountStates.get(accountId)?.offer;
   }
 
   function getSlowSnapshot(accountId: string): AnthropicAccountSlowState | undefined {
-    return states.get(accountId);
+    return accountStates.get(accountId);
   }
 
   function clearAccount(accountId: string): void {
-    states.delete(accountId);
+    accountStates.delete(accountId);
   }
 
   function clearAll(): void {
-    states.clear();
+    accountStates.clear();
   }
 
   return Object.freeze({
@@ -113,15 +132,15 @@ function createAnthropicSlowFallbackState() {
   });
 }
 
-const instances = new Map<AnthropicInstanceId, ReturnType<typeof createAnthropicSlowFallbackState>>();
+const instanceRegistries = new Map<AnthropicInstanceId, ReturnType<typeof createSlowFallbackTracker>>();
 
 export function anthropicSlowFallbackFor(instance: AnthropicInstanceId) {
-  let state = instances.get(instance);
-  if (!state) {
-    state = createAnthropicSlowFallbackState();
-    instances.set(instance, state);
+  let tracker = instanceRegistries.get(instance);
+  if (!tracker) {
+    tracker = createSlowFallbackTracker();
+    instanceRegistries.set(instance, tracker);
   }
-  return state;
+  return tracker;
 }
 
 export function recordAnthropicSlowSignalForInstance(
@@ -135,12 +154,14 @@ export function recordAnthropicSlowSignalForInstance(
 }
 
 export function clearAllAnthropicSlowFallbackState(): void {
-  for (const state of instances.values()) state.clearAll();
+  for (const tracker of instanceRegistries.values()) {
+    tracker.clearAll();
+  }
 }
 
 /**
- * True when an active cooldown hold represents ONLY a 5-hour quota exhaustion
- * (never an account refusal, weekly 7d rejection, or undated refusal).
+ * Identifies holds that represent strictly a 5-hour quota exhaustion rather than a weekly cap or
+ * non-quota account refusal.
  */
 export function isFiveHourOnlyQuotaHold(entry: AccountHealth | undefined, now: number): boolean {
   if (!entry || entry.cooldownUntil <= now) return false;

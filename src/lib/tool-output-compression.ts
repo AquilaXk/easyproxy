@@ -1,13 +1,10 @@
 /**
  * Outbound tool-output token efficiency pipeline:
- * 1. Linear-time ANSI CSI/OSC stripping and carriage-return progress folding.
- * 2. Bounded, depth-checked lossless JSON minification for pretty-printed tool payloads.
- * 3. Repetitive CLI/build/test log line & progress-counter folding with strict
- *    unified-diff and error/stack-trace preservation.
- * 4. Cross-turn identical non-error tool-output deduplication with unambiguous call-ID guards
- *    (adapted from Apache-2.0 reference gateway patterns — see `THIRD_PARTY_NOTICES.md`).
- * 5. Line-boundary-aware head/tail excerpt slicing with UTF-16 surrogate safety
- *    (adapted from Apache-2.0 reference gateway patterns — see `THIRD_PARTY_NOTICES.md`).
+ * 1. Linear-time ANSI CSI/OSC stripping and carriage-return line-overwrite folding.
+ * 2. Stack-bounded RFC 8259 lexical JSON minification preserving numbers and duplicate keys.
+ * 3. Diff/stack-trace-safe folding of repetitive lines, monotonic progress bars, and passing tests.
+ * 4. Cross-turn identical non-error tool-output deduplication with unambiguous call-ID validation.
+ * 5. Line-boundary and UTF-16 surrogate-pair-safe head/tail excerpt slicing.
  */
 import { createHash } from "node:crypto";
 import { CopyOnWriteMutator, type CopyOnWriteSegment } from "./mutable-json-copy";
@@ -38,453 +35,462 @@ export const MAX_COMPRESSIBLE_STRING_BYTES = 16 * 1024 * 1024;
 export const MAX_JSON_COMPACT_BYTES = 512 * 1024;
 export const MAX_JSON_NESTING_DEPTH = 64;
 export const MAX_FOLD_LINES = 8_192;
+
 const MAX_SCAN_ITEMS = 4_096;
 const MAX_DEDUP_TRACKED = 512;
-const MAX_CSI_SEQUENCE_LEN = 256;
-const MAX_OSC_SEQUENCE_LEN = 4_096;
+const MAX_CSI_BYTES = 256;
+const MAX_OSC_BYTES = 4_096;
 const DEFAULT_MIN_CHARS = 12_000;
 const DEFAULT_HEAD_CHARS = 4_000;
 const DEFAULT_TAIL_CHARS = 4_000;
 const DEFAULT_DEDUP_MIN_CHARS = 512;
 const MIN_USEFUL_SAVINGS = 64;
 const MIN_JSON_COMPACT_SAVINGS = 32;
+
 const SAFE_CALL_ID_RE = /^[A-Za-z0-9_.:-]{1,128}$/;
 const DEDUP_MARKER_PREFIX = "[easyproxy deduplicated tool output:";
 const COMPRESSED_MARKER_FRAGMENT = "...[easyproxy compressed ";
 
-function clampInt(value: unknown, fallback: number, min: number, max: number): number {
-  if (typeof value !== "number" || !Number.isFinite(value)) return fallback;
-  return Math.max(min, Math.min(max, Math.trunc(value)));
+const PROGRESS_HAZARD_RE =
+  /(?:error|err!|warn|fail|panic|exception|assert|traceback|fatal|undefined reference|symbol\(s\) not found|unresolved|cannot find|collect2:|(?:\s|^)ld:|segfault|segmentation fault|killed|aborted|permission denied|non-zero|exit status\s+[1-9]|exit code\s*[:=]?\s*[1-9])/i;
+const STACK_FRAME_RE = /^(?:\s+at\s+\S|\s*File\s+"[^"]+",\s+line\s+\d+|Caused by:|Traceback\s+\()/;
+const BUILD_STEP_PREFIX_RE =
+  /^[[(](\d{1,6})\s*\/\s*(\d{1,6})[\])]\s+(Compiling|Building|Linking|Bundling|Transforming|Fetching|Downloading|Extracting|Uploading|Checking|Scanning|Processing|Installing|Unpacking|Copying|Generating)\b/i;
+const BUILD_STEP_VERB_RE =
+  /^(Compiling|Building|Linking|Bundling|Transforming|Fetching|Downloading|Extracting|Uploading|Checking|Scanning|Processing|Installing|Unpacking|Copying|Generating)\s+\S+(?:\s+v?\d+\.\d+(?:\.\d+)?(?:-[\w.]+)?)?\s+[[(](\d{1,6})\s*\/\s*(\d{1,6})[\])]$/i;
+
+const PASS_TRAILING_HAZARD_RE = /\b(?:FAIL(?:ED)?|SKIP(?:PED)?|TODO|IGNORED|XFAIL|ERROR)\s*$/i;
+const PASS_BUN_VITEST_MARK_RE = /^\s*(?:✓|✔)\s+\S.{1,260}$/;
+const PASS_BUN_ASCII_RE = /^\s*\(pass\)\s+\S.{1,260}$/;
+const PASS_JEST_FILE_RE = /^\s*PASS\s+(?:\S+\/)?\S+\.(?:(?:test|spec)\.[A-Za-z0-9]{1,8}|js|ts|jsx|tsx|mjs|cjs)(?:\s+\([^)]+\))?\s*$/;
+const PASS_CARGO_TEST_RE = /^\s*test\s+[A-Za-z0-9_:<>.,/-]+(?:\s+\([^)]*\))?\s+\.\.\.\s+ok\s*$/;
+const PASS_PYTEST_VERBOSE_RE = /^\s*\S+\.py::\S+\s+PASSED(?:\s+\[\s*\d+%\s*\])?\s*$/;
+const PASS_PYTEST_DOTS_RE = /^\s*\S+\.py\s+\.{3,}\s*(?:\[\s*\d+%\s*\])?\s*$/;
+const PASS_GO_RUN_RE = /^\s*===\s+RUN\s+(\S+)\s*$/;
+const PASS_GO_PASS_RE = /^\s*---\s+PASS:\s+(\S+)(?:\s+\([^)]*\))?\s*$/;
+const PASS_GO_PKG_RE = /^\s*ok\s+\S+\s+(?:\d+(?:\.\d+)?s|\(cached\))(?:\s+coverage:[^\r\n]*)?\s*$/;
+
+const JSON_ERROR_HEAD_RE = /^\{\s*"(?:error|is_error)"\s*:\s*(?:true|"|\{)/;
+const NONZERO_EXIT_HEAD_RE = /^exit\s+code\s*:\s*[1-9]/i;
+
+const enum ContainerExpect {
+  ObjFirstKeyOrEnd = 1,
+  ObjKey = 2,
+  ObjColon = 3,
+  ObjValue = 4,
+  ObjCommaOrEnd = 5,
+  ArrFirstValOrEnd = 6,
+  ArrValue = 7,
+  ArrCommaOrEnd = 8,
+}
+
+type TestFamily =
+  | "bun_vitest_mark"
+  | "bun_ascii_pass"
+  | "jest_vitest_file"
+  | "cargo_test"
+  | "pytest_verbose"
+  | "pytest_dots"
+  | "go_test_case"
+  | "go_test_pkg";
+
+interface ParsedProgress {
+  skeleton: string;
+  value: number;
+}
+
+interface PassingTestRunUnit {
+  family: TestFamily;
+  lineCount: number;
+}
+
+interface DedupEntry {
+  callId: string;
+  canonicalText: string;
+  wireChars: number;
+}
+
+interface WalkStats {
+  compressedItems: number;
+  savedChars: number;
+  compactedJsonItems: number;
+  foldedLogItems: number;
+  deduplicatedItems: number;
+  visited: number;
+  resultIdCounts: Map<string, number>;
+  assistantCallCounts: Map<string, number>;
+  seenByDigest: Map<string, DedupEntry>;
+}
+
+function clampBound(raw: unknown, fallback: number, min: number, max: number): number {
+  if (typeof raw !== "number" || !Number.isFinite(raw)) return fallback;
+  return Math.max(min, Math.min(max, Math.trunc(raw)));
+}
+
+function withinStringBytesLimit(str: string, maxBytes: number): boolean {
+  if (str.length === 0 || str.length > maxBytes) return false;
+  return str.length * 3 <= maxBytes || Buffer.byteLength(str, "utf8") <= maxBytes;
 }
 
 /**
- * Strips ANSI CSI (`ESC [ ... final`) and OSC (`ESC ] ... BEL/ST`) control
- * sequences in a single linear pass with zero regular-expression backtracking.
+ * Strips ANSI CSI (`ESC [ ...`) and OSC (`ESC ] ... BEL/ST`) control sequences in O(n) single pass.
  */
 export function stripAnsiControlSequences(input: string): string {
   const firstEsc = input.indexOf("\x1b");
   if (firstEsc === -1) return input;
 
-  let out = input.slice(0, firstEsc);
-  let i = firstEsc;
+  const chunks: string[] = [input.slice(0, firstEsc)];
+  let pos = firstEsc;
   const len = input.length;
 
-  while (i < len) {
-    const code = input.charCodeAt(i);
-    if (code !== 0x1b) {
-      const nextEsc = input.indexOf("\x1b", i);
+  while (pos < len) {
+    if (input.charCodeAt(pos) !== 0x1b) {
+      const nextEsc = input.indexOf("\x1b", pos);
       if (nextEsc === -1) {
-        out += input.slice(i);
+        chunks.push(input.slice(pos));
         break;
       }
-      out += input.slice(i, nextEsc);
-      i = nextEsc;
+      chunks.push(input.slice(pos, nextEsc));
+      pos = nextEsc;
       continue;
     }
 
-    const next = i + 1 < len ? input.charCodeAt(i + 1) : -1;
-    if (next === 0x5b) {
-      const csiLimit = Math.min(len, i + MAX_CSI_SEQUENCE_LEN);
-      let j = i + 2;
-      while (j < csiLimit) {
-        const ch = input.charCodeAt(j);
-        if (ch >= 0x20 && ch <= 0x3f) {
-          j += 1;
+    const codeAfter = pos + 1 < len ? input.charCodeAt(pos + 1) : -1;
+    if (codeAfter === 0x5b) {
+      const csiMax = Math.min(len, pos + MAX_CSI_BYTES);
+      let cursor = pos + 2;
+      while (cursor < csiMax) {
+        const b = input.charCodeAt(cursor);
+        if (b >= 0x20 && b <= 0x3f) {
+          cursor += 1;
           continue;
         }
         break;
       }
-      if (j < csiLimit && j < len) {
-        const finalByte = input.charCodeAt(j);
+      if (cursor < csiMax && cursor < len) {
+        const finalByte = input.charCodeAt(cursor);
         if (finalByte >= 0x40 && finalByte <= 0x7e) {
-          i = j + 1;
+          pos = cursor + 1;
           continue;
         }
       }
-      i += 2;
-    } else if (next === 0x5d) {
-      const oscLimit = Math.min(len, i + MAX_OSC_SEQUENCE_LEN);
-      let j = i + 2;
-      let terminated = false;
-      while (j < oscLimit) {
-        const ch = input.charCodeAt(j);
+      pos += 2;
+    } else if (codeAfter === 0x5d) {
+      const oscMax = Math.min(len, pos + MAX_OSC_BYTES);
+      let cursor = pos + 2;
+      let closed = false;
+      while (cursor < oscMax) {
+        const ch = input.charCodeAt(cursor);
         if (ch === 0x0a || ch === 0x0d) break;
         if (ch === 0x07) {
-          j += 1;
-          terminated = true;
+          cursor += 1;
+          closed = true;
           break;
         }
-        if (ch === 0x1b && j + 1 < len && input.charCodeAt(j + 1) === 0x5c) {
-          j += 2;
-          terminated = true;
+        if (ch === 0x1b && cursor + 1 < len && input.charCodeAt(cursor + 1) === 0x5c) {
+          cursor += 2;
+          closed = true;
           break;
         }
-        j += 1;
+        cursor += 1;
       }
-      i = terminated ? j : i + 2;
-    } else if (next === 0x0a || next === 0x0d) {
-      i += 1;
+      pos = closed ? cursor : pos + 2;
+    } else if (codeAfter === 0x0a || codeAfter === 0x0d) {
+      pos += 1;
     } else {
-      i += next === -1 ? 1 : 2;
+      pos += codeAfter === -1 ? 1 : 2;
     }
   }
-  return out;
+
+  return chunks.join("");
 }
 
 /**
- * Collapses standalone carriage-return (`\r`) progress bar overwrites per line
- * and normalizes 4+ consecutive newlines to 2 blank lines (`\n\n\n`).
+ * Resolves carriage-return (`\r`) overwrites line-by-line and collapses excess blank runs (`\n{4,}`).
  */
 export function normalizeToolLogText(input: string, stripAnsi: boolean): string {
   let text = stripAnsi ? stripAnsiControlSequences(input) : input;
 
   if (text.indexOf("\r") !== -1) {
-    let out = "";
-    let lineStart = 0;
+    const normalizedLines: string[] = [];
+    let start = 0;
     const len = text.length;
-    while (lineStart <= len) {
-      const nl = text.indexOf("\n", lineStart);
+    while (start <= len) {
+      const nl = text.indexOf("\n", start);
       const rawEnd = nl === -1 ? len : nl;
-      let end = rawEnd;
-      while (end > lineStart && text.charCodeAt(end - 1) === 0x0d) end -= 1;
-      const lastCr = text.lastIndexOf("\r", end - 1);
-      const keepStart = lastCr >= lineStart ? lastCr + 1 : lineStart;
-      out += nl === -1 ? text.slice(keepStart, end) : `${text.slice(keepStart, end)}\n`;
+      let trimEnd = rawEnd;
+      while (trimEnd > start && text.charCodeAt(trimEnd - 1) === 0x0d) {
+        trimEnd -= 1;
+      }
+      const lastCr = text.lastIndexOf("\r", trimEnd - 1);
+      const segmentStart = lastCr >= start ? lastCr + 1 : start;
+      normalizedLines.push(text.slice(segmentStart, trimEnd));
       if (nl === -1) break;
-      lineStart = nl + 1;
+      start = nl + 1;
     }
-    text = out;
+    text = normalizedLines.join("\n");
   }
 
   return text.indexOf("\n\n\n\n") === -1 ? text : text.replace(/\n{4,}/g, "\n\n\n");
 }
 
-const RFC_OBJ_FIRST = 1;
-const RFC_OBJ_KEY   = 2;
-const RFC_OBJ_COLON = 3;
-const RFC_OBJ_VAL   = 4;
-const RFC_OBJ_NEXT  = 5;
-const RFC_ARR_FIRST = 6;
-const RFC_ARR_VAL   = 7;
-const RFC_ARR_NEXT  = 8;
-
-function isRfc8259Whitespace(ch: number): boolean {
+function isJsonWs(ch: number): boolean {
   return ch === 0x20 || ch === 0x09 || ch === 0x0a || ch === 0x0d;
 }
 
-function isHexDigit(ch: number): boolean {
-  return (ch >= 0x30 && ch <= 0x39)
-    || (ch >= 0x41 && ch <= 0x46)
-    || (ch >= 0x61 && ch <= 0x66);
+function isHexChar(ch: number): boolean {
+  return (ch >= 0x30 && ch <= 0x39) || (ch >= 0x41 && ch <= 0x46) || (ch >= 0x61 && ch <= 0x66);
 }
 
-function scanJsonStringEnd(src: string, start: number): number {
-  const len = src.length;
-  let i = start + 1;
-  while (i < len) {
-    const ch = src.charCodeAt(i);
-    if (ch === 0x22) return i + 1;
+function skipWs(src: string, idx: number): number {
+  while (idx < src.length && isJsonWs(src.charCodeAt(idx))) idx += 1;
+  return idx;
+}
+
+function readJsonStringEnd(src: string, openQuoteIdx: number): number {
+  let idx = openQuoteIdx + 1;
+  while (idx < src.length) {
+    const ch = src.charCodeAt(idx);
+    if (ch === 0x22) return idx + 1;
     if (ch < 0x20) return -1;
     if (ch === 0x5c) {
-      if (i + 1 >= len) return -1;
-      const esc = src.charCodeAt(i + 1);
-      if (esc === 0x75) {
-        if (i + 5 >= len) return -1;
-        if (
-          !isHexDigit(src.charCodeAt(i + 2))
-          || !isHexDigit(src.charCodeAt(i + 3))
-          || !isHexDigit(src.charCodeAt(i + 4))
-          || !isHexDigit(src.charCodeAt(i + 5))
-        ) {
-          return -1;
-        }
-        i += 6;
+      if (idx + 1 >= src.length) return -1;
+      const esc = src.charCodeAt(idx + 1);
+      if (
+        esc === 0x22 || esc === 0x5c || esc === 0x2f
+        || esc === 0x62 || esc === 0x66 || esc === 0x6e
+        || esc === 0x72 || esc === 0x74
+      ) {
+        idx += 2;
         continue;
       }
-      if (
-        esc !== 0x22 && esc !== 0x5c && esc !== 0x2f && esc !== 0x62
-        && esc !== 0x66 && esc !== 0x6e && esc !== 0x72 && esc !== 0x74
-      ) {
-        return -1;
+      if (esc === 0x75) {
+        if (idx + 5 >= src.length) return -1;
+        for (let k = 2; k <= 5; k += 1) {
+          if (!isHexChar(src.charCodeAt(idx + k))) return -1;
+        }
+        idx += 6;
+        continue;
       }
-      i += 2;
-      continue;
+      return -1;
     }
-    i += 1;
+    idx += 1;
   }
   return -1;
 }
 
-function scanJsonNumberEnd(src: string, start: number): number {
+function readJsonNumberEnd(src: string, start: number): number {
+  let idx = start;
   const len = src.length;
-  let i = start;
-  if (i < len && src.charCodeAt(i) === 0x2d) i += 1;
-  if (i >= len) return -1;
-  const firstDigit = src.charCodeAt(i);
-  if (firstDigit === 0x30) {
-    i += 1;
-    if (i < len) {
-      const next = src.charCodeAt(i);
-      if (next >= 0x30 && next <= 0x39) return -1;
-    }
-  } else if (firstDigit >= 0x31 && firstDigit <= 0x39) {
-    i += 1;
-    while (i < len) {
-      const ch = src.charCodeAt(i);
-      if (ch < 0x30 || ch > 0x39) break;
-      i += 1;
+  if (idx < len && src.charCodeAt(idx) === 0x2d) idx += 1;
+  if (idx >= len) return -1;
+
+  const lead = src.charCodeAt(idx);
+  if (lead === 0x30) {
+    idx += 1;
+  } else if (lead >= 0x31 && lead <= 0x39) {
+    idx += 1;
+    while (idx < len) {
+      const d = src.charCodeAt(idx);
+      if (d < 0x30 || d > 0x39) break;
+      idx += 1;
     }
   } else {
     return -1;
   }
-  if (i < len && src.charCodeAt(i) === 0x2e) {
-    i += 1;
-    if (i >= len) return -1;
-    const fracDigit = src.charCodeAt(i);
-    if (fracDigit < 0x30 || fracDigit > 0x39) return -1;
-    i += 1;
-    while (i < len) {
-      const ch = src.charCodeAt(i);
-      if (ch < 0x30 || ch > 0x39) break;
-      i += 1;
+
+  if (idx < len && src.charCodeAt(idx) === 0x2e) {
+    idx += 1;
+    if (idx >= len) return -1;
+    const fracLead = src.charCodeAt(idx);
+    if (fracLead < 0x30 || fracLead > 0x39) return -1;
+    idx += 1;
+    while (idx < len) {
+      const d = src.charCodeAt(idx);
+      if (d < 0x30 || d > 0x39) break;
+      idx += 1;
     }
   }
-  if (i < len) {
-    const exp = src.charCodeAt(i);
+
+  if (idx < len) {
+    const exp = src.charCodeAt(idx);
     if (exp === 0x65 || exp === 0x45) {
-      i += 1;
-      if (i < len) {
-        const sign = src.charCodeAt(i);
-        if (sign === 0x2b || sign === 0x2d) i += 1;
+      idx += 1;
+      if (idx < len && (src.charCodeAt(idx) === 0x2b || src.charCodeAt(idx) === 0x2d)) {
+        idx += 1;
       }
-      if (i >= len) return -1;
-      const expDigit = src.charCodeAt(i);
-      if (expDigit < 0x30 || expDigit > 0x39) return -1;
-      i += 1;
-      while (i < len) {
-        const ch = src.charCodeAt(i);
-        if (ch < 0x30 || ch > 0x39) break;
-        i += 1;
+      if (idx >= len) return -1;
+      const expLead = src.charCodeAt(idx);
+      if (expLead < 0x30 || expLead > 0x39) return -1;
+      idx += 1;
+      while (idx < len) {
+        const d = src.charCodeAt(idx);
+        if (d < 0x30 || d > 0x39) break;
+        idx += 1;
       }
     }
   }
-  return i;
+
+  return idx;
 }
 
 /**
- * Single-pass iterative RFC 8259 JSON validator and lossless lexical minifier.
- * Preserves exact original number, escape, and duplicate-key token substrings verbatim.
+ * Minifies RFC 8259 JSON objects/arrays strictly at lexical token level so formatting whitespace
+ * is stripped while key ordering, duplicate keys, and exact numeric tokens remain untouched.
  */
-function minifyRfc8259JsonBounded(input: string, maxDepth: number): string | null {
-  const len = input.length;
-  let i = 0;
-  while (i < len && isRfc8259Whitespace(input.charCodeAt(i))) i += 1;
-  if (i >= len) return null;
+function lexMinifyRfc8259Json(src: string, maxDepth: number): string | null {
+  const len = src.length;
+  let pos = skipWs(src, 0);
+  if (pos >= len) return null;
 
-  const first = input.charCodeAt(i);
-  if (first !== 0x7b && first !== 0x5b) return null;
+  const firstCh = src.charCodeAt(pos);
+  if (firstCh !== 0x7b && firstCh !== 0x5b) return null;
 
-  const stack = new Uint8Array(maxDepth);
-  stack[0] = first === 0x7b ? RFC_OBJ_FIRST : RFC_ARR_FIRST;
-  let depth = 1;
-  let keepStart = i;
-  i += 1;
-  let out = "";
+  const stack: number[] = [];
+  const emitted: string[] = [];
 
-  const finishValue = () => {
-    if (depth === 0) return;
-    const top = stack[depth - 1]!;
-    if (top === RFC_OBJ_VAL) stack[depth - 1] = RFC_OBJ_NEXT;
-    else if (top === RFC_ARR_FIRST || top === RFC_ARR_VAL) stack[depth - 1] = RFC_ARR_NEXT;
+  const pushContainer = (initialState: number, braceChar: string): boolean => {
+    if (stack.length >= maxDepth) return false;
+    stack.push(initialState);
+    emitted.push(braceChar);
+    return true;
   };
 
-  while (i < len) {
-    if (isRfc8259Whitespace(input.charCodeAt(i))) {
-      if (i > keepStart) out += input.slice(keepStart, i);
-      while (i < len && isRfc8259Whitespace(input.charCodeAt(i))) i += 1;
-      keepStart = i;
-      if (i >= len) break;
-    }
+  if (firstCh === 0x7b) {
+    if (!pushContainer(ContainerExpect.ObjFirstKeyOrEnd, "{")) return null;
+  } else {
+    if (!pushContainer(ContainerExpect.ArrFirstValOrEnd, "[")) return null;
+  }
+  pos += 1;
 
-    if (depth === 0) return null;
-    const ch = input.charCodeAt(i);
-    const state = stack[depth - 1]!;
+  while (stack.length > 0) {
+    pos = skipWs(src, pos);
+    if (pos >= len) return null;
 
-    if (state === RFC_OBJ_FIRST || state === RFC_OBJ_KEY) {
-      if (ch === 0x7d && state === RFC_OBJ_FIRST) {
-        depth -= 1;
-        i += 1;
-        if (depth === 0) break;
-        finishValue();
+    const topIdx = stack.length - 1;
+    const state = stack[topIdx]!;
+    const ch = src.charCodeAt(pos);
+
+    if (state === ContainerExpect.ObjFirstKeyOrEnd || state === ContainerExpect.ObjKey) {
+      if (ch === 0x7d && state === ContainerExpect.ObjFirstKeyOrEnd) {
+        stack.pop();
+        emitted.push("}");
+        pos += 1;
         continue;
       }
       if (ch !== 0x22) return null;
-      const end = scanJsonStringEnd(input, i);
-      if (end < 0) return null;
-      i = end;
-      stack[depth - 1] = RFC_OBJ_COLON;
+      const strEnd = readJsonStringEnd(src, pos);
+      if (strEnd === -1) return null;
+      emitted.push(src.slice(pos, strEnd));
+      pos = strEnd;
+      stack[topIdx] = ContainerExpect.ObjColon;
       continue;
     }
 
-    if (state === RFC_OBJ_COLON) {
+    if (state === ContainerExpect.ObjColon) {
       if (ch !== 0x3a) return null;
-      i += 1;
-      stack[depth - 1] = RFC_OBJ_VAL;
+      emitted.push(":");
+      pos += 1;
+      stack[topIdx] = ContainerExpect.ObjValue;
       continue;
     }
 
-    if (state === RFC_OBJ_NEXT) {
-      if (ch === 0x2c) {
-        i += 1;
-        stack[depth - 1] = RFC_OBJ_KEY;
-        continue;
-      }
+    if (state === ContainerExpect.ObjCommaOrEnd) {
       if (ch === 0x7d) {
-        depth -= 1;
-        i += 1;
-        if (depth === 0) break;
-        finishValue();
+        stack.pop();
+        emitted.push("}");
+        pos += 1;
         continue;
       }
-      return null;
-    }
-
-    if (state === RFC_ARR_NEXT) {
       if (ch === 0x2c) {
-        i += 1;
-        stack[depth - 1] = RFC_ARR_VAL;
-        continue;
-      }
-      if (ch === 0x5d) {
-        depth -= 1;
-        i += 1;
-        if (depth === 0) break;
-        finishValue();
+        emitted.push(",");
+        pos += 1;
+        stack[topIdx] = ContainerExpect.ObjKey;
         continue;
       }
       return null;
     }
 
-    if (ch === 0x5d && state === RFC_ARR_FIRST) {
-      depth -= 1;
-      i += 1;
-      if (depth === 0) break;
-      finishValue();
+    if (state === ContainerExpect.ArrFirstValOrEnd && ch === 0x5d) {
+      stack.pop();
+      emitted.push("]");
+      pos += 1;
       continue;
     }
+
+    if (state === ContainerExpect.ArrCommaOrEnd) {
+      if (ch === 0x5d) {
+        stack.pop();
+        emitted.push("]");
+        pos += 1;
+        continue;
+      }
+      if (ch === 0x2c) {
+        emitted.push(",");
+        pos += 1;
+        stack[topIdx] = ContainerExpect.ArrValue;
+        continue;
+      }
+      return null;
+    }
+
+    // Parsing a value inside an object slot or array slot.
+    stack[topIdx] = state === ContainerExpect.ObjValue
+      ? ContainerExpect.ObjCommaOrEnd
+      : ContainerExpect.ArrCommaOrEnd;
+
     if (ch === 0x7b) {
-      if (depth >= maxDepth) return null;
-      stack[depth++] = RFC_OBJ_FIRST;
-      i += 1;
-      continue;
+      if (!pushContainer(ContainerExpect.ObjFirstKeyOrEnd, "{")) return null;
+      pos += 1;
+    } else if (ch === 0x5b) {
+      if (!pushContainer(ContainerExpect.ArrFirstValOrEnd, "[")) return null;
+      pos += 1;
+    } else if (ch === 0x22) {
+      const strEnd = readJsonStringEnd(src, pos);
+      if (strEnd === -1) return null;
+      emitted.push(src.slice(pos, strEnd));
+      pos = strEnd;
+    } else if (ch === 0x74 && src.startsWith("true", pos)) {
+      emitted.push("true");
+      pos += 4;
+    } else if (ch === 0x66 && src.startsWith("false", pos)) {
+      emitted.push("false");
+      pos += 5;
+    } else if (ch === 0x6e && src.startsWith("null", pos)) {
+      emitted.push("null");
+      pos += 4;
+    } else if (ch === 0x2d || (ch >= 0x30 && ch <= 0x39)) {
+      const numEnd = readJsonNumberEnd(src, pos);
+      if (numEnd === -1) return null;
+      emitted.push(src.slice(pos, numEnd));
+      pos = numEnd;
+    } else {
+      return null;
     }
-    if (ch === 0x5b) {
-      if (depth >= maxDepth) return null;
-      stack[depth++] = RFC_ARR_FIRST;
-      i += 1;
-      continue;
-    }
-    if (ch === 0x22) {
-      const end = scanJsonStringEnd(input, i);
-      if (end < 0) return null;
-      i = end;
-      finishValue();
-      continue;
-    }
-    if (ch === 0x74 && input.startsWith("true", i)) {
-      i += 4;
-      finishValue();
-      continue;
-    }
-    if (ch === 0x66 && input.startsWith("false", i)) {
-      i += 5;
-      finishValue();
-      continue;
-    }
-    if (ch === 0x6e && input.startsWith("null", i)) {
-      i += 4;
-      finishValue();
-      continue;
-    }
-    if (ch === 0x2d || (ch >= 0x30 && ch <= 0x39)) {
-      const end = scanJsonNumberEnd(input, i);
-      if (end < 0) return null;
-      i = end;
-      finishValue();
-      continue;
-    }
-    return null;
   }
 
-  if (depth !== 0) return null;
-  if (i > keepStart) out += input.slice(keepStart, i);
-  while (i < len) {
-    if (!isRfc8259Whitespace(input.charCodeAt(i))) return null;
-    i += 1;
-  }
-  return out;
+  pos = skipWs(src, pos);
+  if (pos !== len) return null;
+  return emitted.join("");
 }
 
-/**
- * Losslessly minifies pretty-printed JSON tool payloads when within strict byte
- * and nesting-depth bounds and when minification saves meaningful characters.
- */
 export function compactJsonToolText(input: string): { text: string; compacted: boolean } {
-  if (input.length < 64 || input.length > MAX_JSON_COMPACT_BYTES) {
+  const trimmed = input.trim();
+  if (!trimmed.startsWith("{") && !trimmed.startsWith("[")) {
     return { text: input, compacted: false };
   }
-  if (input.indexOf("\n") === -1 && input.indexOf("  ") === -1 && input.indexOf("\t") === -1) {
+  if (!withinStringBytesLimit(trimmed, MAX_JSON_COMPACT_BYTES)) {
     return { text: input, compacted: false };
   }
-  if (input.length * 3 > MAX_JSON_COMPACT_BYTES && Buffer.byteLength(input, "utf8") > MAX_JSON_COMPACT_BYTES) {
+
+  const compact = lexMinifyRfc8259Json(trimmed, MAX_JSON_NESTING_DEPTH);
+  if (compact === null || input.length - compact.length < MIN_JSON_COMPACT_SAVINGS) {
     return { text: input, compacted: false };
   }
-  const minified = minifyRfc8259JsonBounded(input, MAX_JSON_NESTING_DEPTH);
-  if (minified !== null && input.length - minified.length >= MIN_JSON_COMPACT_SAVINGS) {
-    return { text: minified, compacted: true };
-  }
-  return { text: input, compacted: false };
+  return { text: compact, compacted: true };
 }
 
-function snapSliceBounds(text: string, headChars: number, tailChars: number): { headEnd: number; tailStart: number } {
-  let headEnd = headChars;
-  if (headEnd > 0 && headEnd < text.length) {
-    const nl = text.lastIndexOf("\n", headEnd);
-    if (nl > 0 && nl >= Math.floor(headEnd * 0.75)) {
-      headEnd = nl;
-    } else {
-      const last = text.charCodeAt(headEnd - 1);
-      if (last >= 0xd800 && last <= 0xdbff) headEnd -= 1;
-    }
-  }
-
-  let tailStart = tailChars > 0 ? text.length - tailChars : text.length;
-  if (tailStart > 0 && tailStart < text.length) {
-    const nl = text.indexOf("\n", tailStart);
-    if (nl !== -1 && nl + 1 < text.length && nl + 1 <= tailStart + Math.floor(tailChars * 0.25)) {
-      tailStart = nl + 1;
-    } else {
-      const first = text.charCodeAt(tailStart);
-      if (first >= 0xdc00 && first <= 0xdfff) tailStart += 1;
-    }
-  }
-  return { headEnd, tailStart };
-}
-
-const PROGRESS_SKELETON_HAZARD_RE =
-  /(?:error|err!|warn|fail|panic|exception|assert|traceback|fatal|undefined reference|symbol\(s\) not found|unresolved|cannot find|collect2:|(?:\s|^)ld:|segfault|segmentation fault|killed|aborted|permission denied|non-zero|exit status\s+[1-9]|exit code\s*[:=]?\s*[1-9])/i;
-const STACK_FRAME_LINE_RE = /^(?:\s+at\s+\S|\s*File\s+"[^"]+",\s+line\s+\d+|Caused by:|Traceback\s+\()/;
-const BUILD_STEP_LEADING_RE =
-  /^[[(](\d{1,6})\s*\/\s*(\d{1,6})[\])]\s+(Compiling|Building|Linking|Bundling|Transforming|Fetching|Downloading|Extracting|Uploading|Checking|Scanning|Processing|Installing|Unpacking|Copying|Generating)\b/i;
-const BUILD_STEP_VERB_RATIO_RE =
-  /^(Compiling|Building|Linking|Bundling|Transforming|Fetching|Downloading|Extracting|Uploading|Checking|Scanning|Processing|Installing|Unpacking|Copying|Generating)\s+\S+(?:\s+v?\d+\.\d+(?:\.\d+)?(?:-[\w.]+)?)?\s+[[(](\d{1,6})\s*\/\s*(\d{1,6})[\])]$/i;
-
-interface ParsedProgressLine {
-  skeleton: string;
-  value: number;
-}
-
-function looksLikeUnifiedDiffText(text: string): boolean {
+function hasUnifiedDiffMarkers(text: string): boolean {
   if (
     text.startsWith("diff --git ")
     || text.startsWith("--- ")
@@ -500,17 +506,19 @@ function looksLikeUnifiedDiffText(text: string): boolean {
   );
 }
 
-function parseProgressLine(line: string): ParsedProgressLine | null {
+function classifyProgressLine(line: string): ParsedProgress | null {
   const trimmed = line.trim();
   if (trimmed.length < 16 || trimmed.length > 240) return null;
-  const first = trimmed.charCodeAt(0);
-  // Never treat diff hunk lines, markdown table rows, or stack frames as progress lines.
-  if (first === 0x2b || first === 0x2d || first === 0x40 || first === 0x7c) return null;
-  if (STACK_FRAME_LINE_RE.test(line) || PROGRESS_SKELETON_HAZARD_RE.test(trimmed)) return null;
 
-  // 1. Multi-file build step counters (`[12/400] Building ...` or `Compiling foo v1.0 (12/42)`)
-  //    keyed by exact build verb + fixed total denominator, requiring monotonic step progression.
-  const leadMatch = BUILD_STEP_LEADING_RE.exec(trimmed);
+  const firstCode = trimmed.charCodeAt(0);
+  if (firstCode === 0x2b || firstCode === 0x2d || firstCode === 0x40 || firstCode === 0x7c) {
+    return null;
+  }
+  if (STACK_FRAME_RE.test(line) || PROGRESS_HAZARD_RE.test(trimmed)) {
+    return null;
+  }
+
+  const leadMatch = BUILD_STEP_PREFIX_RE.exec(trimmed);
   if (leadMatch) {
     const step = Number(leadMatch[1]);
     const total = Number(leadMatch[2]);
@@ -518,7 +526,8 @@ function parseProgressLine(line: string): ParsedProgressLine | null {
       return { skeleton: `build:${leadMatch[3]!.toLowerCase()}/${total}`, value: step };
     }
   }
-  const verbMatch = BUILD_STEP_VERB_RATIO_RE.exec(trimmed);
+
+  const verbMatch = BUILD_STEP_VERB_RE.exec(trimmed);
   if (verbMatch) {
     const step = Number(verbMatch[2]);
     const total = Number(verbMatch[3]);
@@ -527,94 +536,76 @@ function parseProgressLine(line: string): ParsedProgressLine | null {
     }
   }
 
-  // 2. Single-subject progress redraws (`Downloading bundle (1/18) 6%`, `Uploading [===>  ] 45% 12MB/s`):
-  //    non-progress subject words/identifiers (`node-1`, `row 2`) are NEVER wildcarded, denominator
-  //    in `step/total` stays fixed, and progress value must advance monotonically.
   let hasProgressToken = false;
   let ratioStep: number | null = null;
   let pctValue: number | null = null;
-  let barFillValue: number | null = null;
+  let barFilled: number | null = null;
   let invalidRatio = false;
 
   const skeleton = trimmed
-    .replace(/\b(\d{1,3}(?:\.\d+)?)%/g, (_m, num: string) => {
-      const parsed = Number(num);
-      if (parsed > 100) return _m;
+    .replace(/\b(\d{1,3}(?:\.\d+)?)%/g, (full, numText: string) => {
+      const numeric = Number(numText);
+      if (numeric > 100) return full;
       hasProgressToken = true;
-      if (pctValue === null) pctValue = parsed;
+      if (pctValue === null) pctValue = numeric;
       return "<pct>";
     })
-    .replace(/([([ ])(\d{1,6})\s*\/\s*(\d{1,6})([)\]\s]|$)/g, (full, pre: string, sRaw: string, tRaw: string, post: string) => {
-      const step = Number(sRaw);
-      const total = Number(tRaw);
-      if (total < 4 || step < 0 || step > total) {
-        invalidRatio = true;
-        return full;
-      }
-      hasProgressToken = true;
-      if (ratioStep === null) ratioStep = step;
-      return `${pre}<step>/${total}${post}`;
-    })
-    .replace(/\[([#=>.\-\s]{5,40})\]/g, (_m, inner: string) => {
-      hasProgressToken = true;
-      if (barFillValue === null) {
-        let filled = 0;
-        for (let k = 0; k < inner.length; k++) {
-          const ch = inner.charCodeAt(k);
-          if (ch === 0x23 || ch === 0x3d || ch === 0x3e) filled += 1;
+    .replace(
+      /([([ ])(\d{1,6})\s*\/\s*(\d{1,6})([)\]\s]|$)/g,
+      (full, pre: string, stepStr: string, totalStr: string, post: string) => {
+        const step = Number(stepStr);
+        const total = Number(totalStr);
+        if (total < 4 || step < 0 || step > total) {
+          invalidRatio = true;
+          return full;
         }
-        barFillValue = filled;
+        hasProgressToken = true;
+        if (ratioStep === null) ratioStep = step;
+        return `${pre}<step>/${total}${post}`;
+      },
+    )
+    .replace(/\[([#=>.\-\s]{5,40})\]/g, (_full, inner: string) => {
+      hasProgressToken = true;
+      if (barFilled === null) {
+        let filled = 0;
+        for (let k = 0; k < inner.length; k += 1) {
+          const code = inner.charCodeAt(k);
+          if (code === 0x23 || code === 0x3d || code === 0x3e) filled += 1;
+        }
+        barFilled = filled;
       }
       return "[<bar>]";
     });
 
   if (!hasProgressToken || invalidRatio) return null;
-  // Normalize only unit-qualified telemetry figures (e.g. `14ms`, `4.2 MB/s`), never bare entity IDs (`node-1`).
-  const normalizedSkeleton = skeleton.replace(
+
+  const normalized = skeleton.replace(
     /\b\d+(?:\.\d+)?\s*(?:ms|s|kb|mb|gb|tb|kib|mib|gib|b\/s|kb\/s|mb\/s|gb\/s)\b/gi,
     "<unit>",
   );
-  const value = ratioStep ?? pctValue ?? barFillValue ?? 0;
-  return { skeleton: `redraw:${normalizedSkeleton}`, value };
+  return {
+    skeleton: `redraw:${normalized}`,
+    value: ratioStep ?? pctValue ?? barFilled ?? 0,
+  };
 }
 
-// Command-aware consecutive passing test line matcher (adapted from rtk-ai/rtk, Apache-2.0).
-// Explicitly matches unambiguous passing test status lines across Bun/Vitest/Jest/Cargo/Pytest/Go,
-// while leaving failures, skips, stack traces, warnings, and summaries completely untouched.
-const PASS_TRAILING_HAZARD_RE = /\b(?:FAIL(?:ED)?|SKIP(?:PED)?|TODO|IGNORED|XFAIL|ERROR)\s*$/i;
-const PASS_BUN_VITEST_MARK_RE = /^\s*(?:✓|✔)\s+\S.{1,260}$/;
-const PASS_BUN_ASCII_RE = /^\s*\(pass\)\s+\S.{1,260}$/;
-const PASS_JEST_FILE_RE = /^\s*PASS\s+(?:\S+\/)?\S+\.(?:(?:test|spec)\.[A-Za-z0-9]{1,8}|js|ts|jsx|tsx|mjs|cjs)(?:\s+\([^)]+\))?\s*$/;
-const PASS_CARGO_TEST_RE = /^\s*test\s+[A-Za-z0-9_:<>.,/-]+(?:\s+\([^)]*\))?\s+\.\.\.\s+ok\s*$/;
-const PASS_PYTEST_VERBOSE_RE = /^\s*\S+\.py::\S+\s+PASSED(?:\s+\[\s*\d+%\s*\])?\s*$/;
-const PASS_PYTEST_DOTS_RE = /^\s*\S+\.py\s+\.{3,}\s*(?:\[\s*\d+%\s*\])?\s*$/;
-const PASS_GO_RUN_RE = /^\s*===\s+RUN\s+(\S+)\s*$/;
-const PASS_GO_PASS_RE = /^\s*---\s+PASS:\s+(\S+)(?:\s+\([^)]*\))?\s*$/;
-const PASS_GO_PKG_RE = /^\s*ok\s+\S+\s+(?:\d+(?:\.\d+)?s|\(cached\))(?:\s+coverage:[^\r\n]*)?\s*$/;
-
-interface PassingTestUnit {
-  family: string;
-  lineCount: number;
-}
-
-function classifyPassingTestUnit(lines: string[], index: number): PassingTestUnit | null {
+function classifyPassingTestLine(lines: readonly string[], index: number): PassingTestRunUnit | null {
   const line = lines[index]!;
   if (line.length === 0 || line.length > 320 || line.indexOf("\x00") !== -1) return null;
-  if (STACK_FRAME_LINE_RE.test(line)) return null;
+  if (STACK_FRAME_RE.test(line)) return null;
 
-  // Go verbose pair: exact `=== RUN <name>` immediately followed by `--- PASS: <name>`.
   if (index + 1 < lines.length) {
-    const runMatch = PASS_GO_RUN_RE.exec(line);
-    if (runMatch) {
-      const passMatch = PASS_GO_PASS_RE.exec(lines[index + 1]!);
-      if (passMatch && passMatch[1] === runMatch[1]) {
+    const goRun = PASS_GO_RUN_RE.exec(line);
+    if (goRun) {
+      const goPass = PASS_GO_PASS_RE.exec(lines[index + 1]!);
+      if (goPass && goPass[1] === goRun[1]) {
         return { family: "go_test_case", lineCount: 2 };
       }
       return null;
     }
   }
 
-  if (line.indexOf("✗") !== -1 || line.indexOf("×") !== -1 || PASS_TRAILING_HAZARD_RE.test(line)) {
+  if (line.includes("✗") || line.includes("×") || PASS_TRAILING_HAZARD_RE.test(line)) {
     return null;
   }
 
@@ -630,15 +621,11 @@ function classifyPassingTestUnit(lines: string[], index: number): PassingTestUni
 }
 
 /**
- * Folds runs of identical non-error CLI/log lines (3+), multi-step progress counter
- * sequences (4+), and consecutive passing test lines (4+) in O(N) time while strictly
- * preserving unified diffs, stack traces, and error outputs.
+ * Losslessly folds 3+ identical non-error lines, 4+ monotonic progress counter lines, and
+ * 4+ consecutive passing test units while leaving unified diffs, stack traces, and errors intact.
  */
 export function foldRepetitiveLogLines(input: string): { text: string; folded: boolean } {
-  if (input.length < 160 || input.indexOf("\n") === -1) {
-    return { text: input, folded: false };
-  }
-  if (looksLikeUnifiedDiffText(input)) {
+  if (input.length < 160 || !input.includes("\n") || hasUnifiedDiffMarkers(input)) {
     return { text: input, folded: false };
   }
 
@@ -652,141 +639,190 @@ export function foldRepetitiveLogLines(input: string): { text: string; folded: b
   if (newlineCount < 2) return { text: input, folded: false };
 
   const lines = input.split("\n");
-  let hasStackFrame = false;
-  for (let i = 0; i < lines.length; i++) {
-    if (STACK_FRAME_LINE_RE.test(lines[i]!)) {
-      hasStackFrame = true;
-      break;
-    }
-  }
+  const containsStackFrame = lines.some(l => STACK_FRAME_RE.test(l));
 
-  const out: string[] = [];
+  const outputLines: string[] = [];
   let changed = false;
-  let i = 0;
-  while (i < lines.length) {
-    const line = lines[i]!;
+  let idx = 0;
+
+  while (idx < lines.length) {
+    const line = lines[idx]!;
     const trimmed = line.trim();
 
-    if (!hasStackFrame) {
-      // 1. Fold 3+ consecutive byte-identical non-trivial lines.
-      if (trimmed.length >= 4 && !PROGRESS_SKELETON_HAZARD_RE.test(trimmed)) {
-        let runEnd = i + 1;
+    if (!containsStackFrame) {
+      if (trimmed.length >= 4 && !PROGRESS_HAZARD_RE.test(trimmed)) {
+        let runEnd = idx + 1;
         while (runEnd < lines.length && lines[runEnd] === line) {
           runEnd += 1;
         }
-        const count = runEnd - i;
-        if (count >= 3) {
-          out.push(line);
-          out.push(`[... repeated ${count - 1} more times]`);
+        const runLength = runEnd - idx;
+        if (runLength >= 3) {
+          outputLines.push(line);
+          outputLines.push(`[... repeated ${runLength - 1} more times]`);
           changed = true;
-          i = runEnd;
+          idx = runEnd;
           continue;
         }
       }
 
-      // 2. Fold 4+ consecutive monotonic progress/counter lines sharing an identical skeleton, keeping first & last.
-      const firstProg = parseProgressLine(line);
-      if (firstProg !== null) {
-        let runEnd = i + 1;
-        let lastValue = firstProg.value;
+      const startProgress = classifyProgressLine(line);
+      if (startProgress !== null) {
+        let runEnd = idx + 1;
+        let lastVal = startProgress.value;
         while (runEnd < lines.length) {
-          const nextProg = parseProgressLine(lines[runEnd]!);
-          if (nextProg === null || nextProg.skeleton !== firstProg.skeleton || nextProg.value < lastValue) {
+          const nextProg = classifyProgressLine(lines[runEnd]!);
+          if (nextProg === null || nextProg.skeleton !== startProgress.skeleton || nextProg.value < lastVal) {
             break;
           }
-          lastValue = nextProg.value;
+          lastVal = nextProg.value;
           runEnd += 1;
         }
-        const count = runEnd - i;
-        if (count >= 4 && lastValue > firstProg.value) {
-          out.push(line);
-          out.push(`[... ${count - 2} intermediate progress lines folded]`);
-          out.push(lines[runEnd - 1]!);
+        const runLength = runEnd - idx;
+        if (runLength >= 4 && lastVal > startProgress.value) {
+          outputLines.push(line);
+          outputLines.push(`[... ${runLength - 2} intermediate progress lines folded]`);
+          outputLines.push(lines[runEnd - 1]!);
           changed = true;
-          i = runEnd;
+          idx = runEnd;
           continue;
         }
       }
     }
 
-    // 3. Fold 4+ consecutive unambiguous passing test units from the same runner family,
-    //    preserving the first, last, and any subsequent failure/summary blocks losslessly.
-    const firstPass = classifyPassingTestUnit(lines, i);
-    if (firstPass !== null) {
-      const units: Array<{ start: number; end: number }> = [{ start: i, end: i + firstPass.lineCount }];
-      let cursor = i + firstPass.lineCount;
+    const headPass = classifyPassingTestLine(lines, idx);
+    if (headPass !== null) {
+      const units: Array<{ start: number; end: number }> = [{ start: idx, end: idx + headPass.lineCount }];
+      let cursor = idx + headPass.lineCount;
       while (cursor < lines.length) {
-        const nextPass = classifyPassingTestUnit(lines, cursor);
-        if (nextPass === null || nextPass.family !== firstPass.family) break;
+        const nextPass = classifyPassingTestLine(lines, cursor);
+        if (nextPass === null || nextPass.family !== headPass.family) break;
         units.push({ start: cursor, end: cursor + nextPass.lineCount });
         cursor += nextPass.lineCount;
       }
       if (units.length >= 4) {
         const firstUnit = units[0]!;
         const lastUnit = units[units.length - 1]!;
-        for (let k = firstUnit.start; k < firstUnit.end; k++) out.push(lines[k]!);
-        out.push(`[... ${units.length - 2} intermediate passing tests folded]`);
-        for (let k = lastUnit.start; k < lastUnit.end; k++) out.push(lines[k]!);
+        for (let k = firstUnit.start; k < firstUnit.end; k += 1) outputLines.push(lines[k]!);
+        outputLines.push(`[... ${units.length - 2} intermediate passing tests folded]`);
+        for (let k = lastUnit.start; k < lastUnit.end; k += 1) outputLines.push(lines[k]!);
         changed = true;
-        i = cursor;
+        idx = cursor;
         continue;
       }
     }
 
-    out.push(line);
-    i += 1;
+    outputLines.push(line);
+    idx += 1;
   }
 
   if (!changed) return { text: input, folded: false };
-  const candidate = out.join("\n");
-  if (input.length - candidate.length < MIN_USEFUL_SAVINGS) {
+  const foldedText = outputLines.join("\n");
+  if (input.length - foldedText.length < MIN_USEFUL_SAVINGS) {
     return { text: input, folded: false };
   }
-  return { text: candidate, folded: true };
+  return { text: foldedText, folded: true };
 }
 
-function canonicalizeToolText(
-  text: string,
+function alignExcerptBounds(text: string, headLimit: number, tailLimit: number): { headEnd: number; tailStart: number } {
+  let headEnd = headLimit;
+  if (headEnd > 0 && headEnd < text.length) {
+    const lineBreak = text.lastIndexOf("\n", headEnd);
+    if (lineBreak > 0 && lineBreak >= Math.floor(headEnd * 0.75)) {
+      headEnd = lineBreak;
+    } else {
+      const code = text.charCodeAt(headEnd - 1);
+      if (code >= 0xd800 && code <= 0xdbff) headEnd -= 1;
+    }
+  }
+
+  let tailStart = tailLimit > 0 ? text.length - tailLimit : text.length;
+  if (tailStart > 0 && tailStart < text.length) {
+    const lineBreak = text.indexOf("\n", tailStart);
+    if (lineBreak !== -1 && lineBreak + 1 < text.length && lineBreak + 1 <= tailStart + Math.floor(tailLimit * 0.25)) {
+      tailStart = lineBreak + 1;
+    } else {
+      const code = text.charCodeAt(tailStart);
+      if (code >= 0xdc00 && code <= 0xdfff) tailStart += 1;
+    }
+  }
+  return { headEnd, tailStart };
+}
+
+function hasExplicitErrorFlags(container?: Record<string, unknown>): boolean {
+  return container !== undefined
+    && (container.is_error === true || container.status === "error" || container.status === "failed");
+}
+
+function isErrorLikeOutput(
+  container: Record<string, unknown>,
+  previewText: string,
+  parentContainer?: Record<string, unknown>,
+): boolean {
+  if (hasExplicitErrorFlags(container) || hasExplicitErrorFlags(parentContainer)) return true;
+  const lead = previewText.slice(0, 192).trimStart();
+  if (!lead) return false;
+  return (
+    lead.startsWith("Error:")
+    || lead.startsWith("error:")
+    || lead.startsWith("ERROR:")
+    || lead.startsWith("Traceback (most recent call last)")
+    || lead.startsWith("Exception:")
+    || lead.startsWith("Fatal:")
+    || lead.startsWith("FAIL ")
+    || lead.startsWith("[error]")
+    || lead.startsWith("npm ERR!")
+    || lead.startsWith("panic:")
+    || JSON_ERROR_HEAD_RE.test(lead)
+    || NONZERO_EXIT_HEAD_RE.test(lead)
+  );
+}
+
+function canonicalizeOutputText(
+  raw: string,
   stripAnsi: boolean,
   compactJson: boolean,
-  foldRepetitiveLines: boolean,
-  skipFolding = false,
+  foldLines: boolean,
+  skipFolding: boolean,
 ): { canonical: string; compactedJson: boolean; foldedLog: boolean } {
-  let canonical = normalizeToolLogText(text, stripAnsi);
+  let canonical = normalizeToolLogText(raw, stripAnsi);
   let compactedJson = false;
   let foldedLog = false;
+
   if (compactJson) {
-    const jsonPass = compactJsonToolText(canonical);
-    canonical = jsonPass.text;
-    compactedJson = jsonPass.compacted;
+    const res = compactJsonToolText(canonical);
+    canonical = res.text;
+    compactedJson = res.compacted;
   }
-  if (!compactedJson && foldRepetitiveLines && !skipFolding) {
-    const foldPass = foldRepetitiveLogLines(canonical);
-    canonical = foldPass.text;
-    foldedLog = foldPass.folded;
+  if (!compactedJson && foldLines && !skipFolding) {
+    const res = foldRepetitiveLogLines(canonical);
+    canonical = res.text;
+    foldedLog = res.folded;
   }
   return { canonical, compactedJson, foldedLog };
 }
 
-function truncateCanonicalToolText(
+function sliceHeadTailExcerpt(
   canonical: string,
   compactedJson: boolean,
   foldedLog: boolean,
   config: ToolOutputCompressionConfig,
 ): { text: string; compactedJson: boolean; foldedLog: boolean } {
-  const minChars = clampInt(config.minChars, DEFAULT_MIN_CHARS, 512, 500_000);
-  const headChars = clampInt(config.headChars, DEFAULT_HEAD_CHARS, 0, 100_000);
-  const tailChars = clampInt(config.tailChars, DEFAULT_TAIL_CHARS, 0, 100_000);
+  const minChars = clampBound(config.minChars, DEFAULT_MIN_CHARS, 512, 500_000);
+  const headChars = clampBound(config.headChars, DEFAULT_HEAD_CHARS, 0, 100_000);
+  const tailChars = clampBound(config.tailChars, DEFAULT_TAIL_CHARS, 0, 100_000);
 
   if (canonical.length <= minChars) return { text: canonical, compactedJson, foldedLog };
   if (headChars + tailChars + MIN_USEFUL_SAVINGS >= canonical.length) {
     return { text: canonical, compactedJson, foldedLog };
   }
 
-  const { headEnd, tailStart } = snapSliceBounds(canonical, headChars, tailChars);
-  const omitted = tailStart - headEnd;
-  if (omitted <= MIN_USEFUL_SAVINGS) return { text: canonical, compactedJson, foldedLog };
-  const marker = `\n\n...[easyproxy compressed ${omitted} chars]...\n\n`;
+  const { headEnd, tailStart } = alignExcerptBounds(canonical, headChars, tailChars);
+  const omittedChars = tailStart - headEnd;
+  if (omittedChars <= MIN_USEFUL_SAVINGS) {
+    return { text: canonical, compactedJson, foldedLog };
+  }
+
+  const marker = `\n\n...[easyproxy compressed ${omittedChars} chars]...\n\n`;
   if (headEnd + (canonical.length - tailStart) + marker.length >= canonical.length) {
     return { text: canonical, compactedJson, foldedLog };
   }
@@ -798,299 +834,219 @@ function truncateCanonicalToolText(
   };
 }
 
-function compressSingleTextWithStats(
-  text: string,
-  config?: ToolOutputCompressionConfig,
-): { text: string; compactedJson: boolean; foldedLog: boolean } {
-  if (!config?.enabled) return { text, compactedJson: false, foldedLog: false };
-  if (text.length === 0 || text.length > MAX_COMPRESSIBLE_STRING_BYTES) return { text, compactedJson: false, foldedLog: false };
-  if (text.length * 3 > MAX_COMPRESSIBLE_STRING_BYTES && Buffer.byteLength(text, "utf8") > MAX_COMPRESSIBLE_STRING_BYTES) {
-    return { text, compactedJson: false, foldedLog: false };
+export function compressToolOutputText(text: string, config?: ToolOutputCompressionConfig): string {
+  if (!config?.enabled || !withinStringBytesLimit(text, MAX_COMPRESSIBLE_STRING_BYTES)) {
+    return text;
   }
-
-  const isErrHead = looksLikeErrorOutput({}, text.slice(0, 256));
-  const { canonical, compactedJson, foldedLog } = canonicalizeToolText(
+  const errLike = isErrorLikeOutput({}, text.slice(0, 256));
+  const { canonical, compactedJson, foldedLog } = canonicalizeOutputText(
     text,
     config.stripAnsi !== false,
     config.compactJson !== false,
     config.foldRepetitiveLines !== false,
-    isErrHead,
+    errLike,
   );
-  return truncateCanonicalToolText(canonical, compactedJson, foldedLog, config);
+  return sliceHeadTailExcerpt(canonical, compactedJson, foldedLog, config).text;
 }
 
-export function compressToolOutputText(
-  text: string,
-  config?: ToolOutputCompressionConfig,
-): string {
-  return compressSingleTextWithStats(text, config).text;
-}
-
-const JSON_ERROR_HEAD_RE = /^\{\s*"(?:error|is_error)"\s*:\s*(?:true|"|\{)/;
-const NONZERO_EXIT_HEAD_RE = /^exit\s+code\s*:\s*[1-9]/i;
-
-function hasContainerErrorFlag(container?: Record<string, unknown>): boolean {
-  return container !== undefined
-    && (container.is_error === true || container.status === "error" || container.status === "failed");
-}
-
-function looksLikeErrorOutput(
-  container: Record<string, unknown>,
-  normalizedText: string,
-  parentContainer?: Record<string, unknown>,
-): boolean {
-  if (hasContainerErrorFlag(container) || hasContainerErrorFlag(parentContainer)) {
-    return true;
+function countSafeId(map: Map<string, number>, rawId: unknown): void {
+  if (typeof rawId === "string" && SAFE_CALL_ID_RE.test(rawId)) {
+    map.set(rawId, (map.get(rawId) ?? 0) + 1);
   }
-  const head = normalizedText.slice(0, 192).trimStart();
-  if (!head) return false;
-  return (
-    head.startsWith("Error:")
-    || head.startsWith("error:")
-    || head.startsWith("ERROR:")
-    || head.startsWith("Traceback (most recent call last)")
-    || head.startsWith("Exception:")
-    || head.startsWith("Fatal:")
-    || head.startsWith("FAIL ")
-    || head.startsWith("[error]")
-    || head.startsWith("npm ERR!")
-    || head.startsWith("panic:")
-    || JSON_ERROR_HEAD_RE.test(head)
-    || NONZERO_EXIT_HEAD_RE.test(head)
-  );
 }
 
-interface DedupSeenEntry {
-  callId: string;
-  canonicalText: string;
-  wireChars: number;
-}
-
-interface CompressionWalkState {
-  compressedItems: number;
-  savedChars: number;
-  compactedJsonItems: number;
-  foldedLogItems: number;
-  deduplicatedItems: number;
-  visited: number;
-  dedupScanComplete: boolean;
-  resultIdCounts: Map<string, number>;
-  assistantCallCounts: Map<string, number>;
-  seenByDigest: Map<string, DedupSeenEntry>;
-}
-
-function recordCallId(counts: Map<string, number>, rawId: unknown): void {
-  if (typeof rawId !== "string" || !SAFE_CALL_ID_RE.test(rawId)) return;
-  counts.set(rawId, (counts.get(rawId) ?? 0) + 1);
-}
-
-/**
- * Counts tool-call and tool-result IDs across the scanned prefix (up to `MAX_SCAN_ITEMS`)
- * so prefix tool outputs remain deterministically deduplicated even when a conversation
- * grows beyond `MAX_SCAN_ITEMS`, while any IDs beyond the horizon remain unrecorded.
- */
-function precountToolCallIds(
-  record: Record<string, unknown>,
+function indexToolCallIds(
+  body: Record<string, unknown>,
   resultCounts: Map<string, number>,
-  assistantCallCounts: Map<string, number>,
-): boolean {
+  callCounts: Map<string, number>,
+): void {
   let visited = 0;
-  if (Array.isArray(record.input)) {
-    for (const item of record.input) {
-      if (visited >= MAX_SCAN_ITEMS) return false;
+
+  if (Array.isArray(body.input)) {
+    for (const item of body.input) {
+      if (visited >= MAX_SCAN_ITEMS) return;
       visited += 1;
       if (!item || typeof item !== "object" || Array.isArray(item)) continue;
-      const entry = item as Record<string, unknown>;
-      if (entry.type === "function_call_output" || entry.type === "custom_tool_call_output") {
-        recordCallId(resultCounts, entry.call_id);
-      } else if (entry.type === "function_call" || entry.type === "custom_tool_call") {
-        recordCallId(assistantCallCounts, entry.call_id);
+      const rec = item as Record<string, unknown>;
+      if (rec.type === "function_call_output" || rec.type === "custom_tool_call_output") {
+        countSafeId(resultCounts, rec.call_id);
+      } else if (rec.type === "function_call" || rec.type === "custom_tool_call") {
+        countSafeId(callCounts, rec.call_id);
       }
     }
   }
-  if (Array.isArray(record.messages)) {
-    for (const msg of record.messages) {
-      if (visited >= MAX_SCAN_ITEMS) return false;
+
+  if (Array.isArray(body.messages)) {
+    for (const msg of body.messages) {
+      if (visited >= MAX_SCAN_ITEMS) return;
       visited += 1;
       if (!msg || typeof msg !== "object" || Array.isArray(msg)) continue;
-      const entry = msg as Record<string, unknown>;
-      if (entry.role === "tool") {
-        recordCallId(resultCounts, entry.tool_call_id);
-      } else if (entry.role === "assistant") {
-        if (Array.isArray(entry.tool_calls)) {
-          for (const tc of entry.tool_calls) {
-            if (visited >= MAX_SCAN_ITEMS) return false;
+      const rec = msg as Record<string, unknown>;
+      if (rec.role === "tool") {
+        countSafeId(resultCounts, rec.tool_call_id);
+      } else if (rec.role === "assistant") {
+        if (Array.isArray(rec.tool_calls)) {
+          for (const tc of rec.tool_calls) {
+            if (visited >= MAX_SCAN_ITEMS) return;
             visited += 1;
-            if (!tc || typeof tc !== "object" || Array.isArray(tc)) continue;
-            recordCallId(assistantCallCounts, (tc as Record<string, unknown>).id);
-          }
-        }
-        if (Array.isArray(entry.content)) {
-          for (const block of entry.content) {
-            if (visited >= MAX_SCAN_ITEMS) return false;
-            visited += 1;
-            if (!block || typeof block !== "object" || Array.isArray(block)) continue;
-            const blockRec = block as Record<string, unknown>;
-            if (blockRec.type === "tool_use") {
-              recordCallId(assistantCallCounts, blockRec.id);
+            if (tc && typeof tc === "object" && !Array.isArray(tc)) {
+              countSafeId(callCounts, (tc as Record<string, unknown>).id);
             }
           }
         }
-      } else if (entry.role === "user" && Array.isArray(entry.content)) {
-        for (const block of entry.content) {
-          if (visited >= MAX_SCAN_ITEMS) return false;
+        if (Array.isArray(rec.content)) {
+          for (const block of rec.content) {
+            if (visited >= MAX_SCAN_ITEMS) return;
+            visited += 1;
+            if (block && typeof block === "object" && !Array.isArray(block)) {
+              const bRec = block as Record<string, unknown>;
+              if (bRec.type === "tool_use") countSafeId(callCounts, bRec.id);
+            }
+          }
+        }
+      } else if (rec.role === "user" && Array.isArray(rec.content)) {
+        for (const block of rec.content) {
+          if (visited >= MAX_SCAN_ITEMS) return;
           visited += 1;
-          if (!block || typeof block !== "object" || Array.isArray(block)) continue;
-          const blockRec = block as Record<string, unknown>;
-          if (blockRec.type === "tool_result") {
-            recordCallId(resultCounts, blockRec.tool_use_id);
+          if (block && typeof block === "object" && !Array.isArray(block)) {
+            const bRec = block as Record<string, unknown>;
+            if (bRec.type === "tool_result") countSafeId(resultCounts, bRec.tool_use_id);
           }
         }
       }
     }
   }
-  if (Array.isArray(record.contents)) {
-    for (const content of record.contents) {
-      if (visited >= MAX_SCAN_ITEMS) return false;
+
+  if (Array.isArray(body.contents)) {
+    for (const turn of body.contents) {
+      if (visited >= MAX_SCAN_ITEMS) return;
       visited += 1;
-      if (!content || typeof content !== "object" || Array.isArray(content)) continue;
-      const parts = (content as Record<string, unknown>).parts;
+      if (!turn || typeof turn !== "object" || Array.isArray(turn)) continue;
+      const parts = (turn as Record<string, unknown>).parts;
       if (!Array.isArray(parts)) continue;
       for (const part of parts) {
-        if (visited >= MAX_SCAN_ITEMS) return false;
+        if (visited >= MAX_SCAN_ITEMS) return;
         visited += 1;
         if (!part || typeof part !== "object" || Array.isArray(part)) continue;
-        const partRec = part as Record<string, unknown>;
-        const fnCall = partRec.functionCall;
-        if (fnCall && typeof fnCall === "object" && !Array.isArray(fnCall)) {
-          recordCallId(assistantCallCounts, (fnCall as Record<string, unknown>).id);
+        const pRec = part as Record<string, unknown>;
+        if (pRec.functionCall && typeof pRec.functionCall === "object" && !Array.isArray(pRec.functionCall)) {
+          countSafeId(callCounts, (pRec.functionCall as Record<string, unknown>).id);
         }
-        const fnResp = partRec.functionResponse;
-        if (fnResp && typeof fnResp === "object" && !Array.isArray(fnResp)) {
-          recordCallId(resultCounts, (fnResp as Record<string, unknown>).id);
+        if (pRec.functionResponse && typeof pRec.functionResponse === "object" && !Array.isArray(pRec.functionResponse)) {
+          countSafeId(resultCounts, (pRec.functionResponse as Record<string, unknown>).id);
         }
       }
     }
   }
-  return true;
 }
 
-function isUnambiguousCallId(callId: unknown, state: CompressionWalkState): callId is string {
+function hasUniqueCallId(callId: unknown, stats: WalkStats): callId is string {
   if (typeof callId !== "string" || !SAFE_CALL_ID_RE.test(callId)) return false;
-  if (state.resultIdCounts.get(callId) !== 1) return false;
-  return (state.assistantCallCounts.get(callId) ?? 0) <= 1;
+  if (stats.resultIdCounts.get(callId) !== 1) return false;
+  return (stats.assistantCallCounts.get(callId) ?? 0) <= 1;
 }
 
-function compressOutputPart(
-  obj: Record<string, unknown>,
-  field: string,
+function processFieldString(
+  container: Record<string, unknown>,
+  fieldKey: string,
   config: ToolOutputCompressionConfig,
-  state: CompressionWalkState,
-  callId?: unknown,
-  parentContainer?: Record<string, unknown>,
-  mutator?: CopyOnWriteMutator,
-  path?: readonly CopyOnWriteSegment[],
+  stats: WalkStats,
+  callId: unknown,
+  parentContainer: Record<string, unknown> | undefined,
+  mutator: CopyOnWriteMutator,
+  path: readonly CopyOnWriteSegment[],
 ): void {
-  const value = obj[field];
-  if (typeof value !== "string") return;
-  if (value.length === 0 || value.length > MAX_COMPRESSIBLE_STRING_BYTES) return;
-  if (value.length * 3 > MAX_COMPRESSIBLE_STRING_BYTES && Buffer.byteLength(value, "utf8") > MAX_COMPRESSIBLE_STRING_BYTES) {
+  const original = container[fieldKey];
+  if (typeof original !== "string" || !withinStringBytesLimit(original, MAX_COMPRESSIBLE_STRING_BYTES)) {
     return;
   }
 
-  const isErrorLike = looksLikeErrorOutput(obj, value.slice(0, 256), parentContainer);
-  const { canonical, compactedJson, foldedLog } = canonicalizeToolText(
-    value,
+  const errLike = isErrorLikeOutput(container, original.slice(0, 256), parentContainer);
+  const { canonical, compactedJson, foldedLog } = canonicalizeOutputText(
+    original,
     config.stripAnsi !== false,
     config.compactJson !== false,
     config.foldRepetitiveLines !== false,
-    isErrorLike,
+    errLike,
   );
 
-  let recordedEntry: DedupSeenEntry | undefined;
+  let registeredDedup: DedupEntry | undefined;
   if (
     callId !== undefined
     && config.deduplicateIdentical !== false
-    && isUnambiguousCallId(callId, state)
-    && !value.startsWith(DEDUP_MARKER_PREFIX)
-    && !value.includes(COMPRESSED_MARKER_FRAGMENT)
-    && !isErrorLike
-    && !looksLikeErrorOutput(obj, canonical, parentContainer)
+    && hasUniqueCallId(callId, stats)
+    && !original.startsWith(DEDUP_MARKER_PREFIX)
+    && !original.includes(COMPRESSED_MARKER_FRAGMENT)
+    && !errLike
+    && !isErrorLikeOutput(container, canonical, parentContainer)
   ) {
-    const dedupMinChars = clampInt(config.dedupMinChars, DEFAULT_DEDUP_MIN_CHARS, 128, 500_000);
-    if (canonical.length >= dedupMinChars) {
+    const dedupFloor = clampBound(config.dedupMinChars, DEFAULT_DEDUP_MIN_CHARS, 128, 500_000);
+    if (canonical.length >= dedupFloor) {
       const digest = createHash("sha256").update(canonical).digest("hex");
-      const prior = state.seenByDigest.get(digest);
-      if (prior && prior.callId !== callId && prior.canonicalText === canonical) {
-        const stub = `${DEDUP_MARKER_PREFIX} identical to call_id=${prior.callId} (${prior.wireChars} chars)]`;
-        if (value.length - stub.length >= MIN_USEFUL_SAVINGS) {
-          if (mutator && path) mutator.write(path, stub);
-          else obj[field] = stub;
-          state.compressedItems += 1;
-          state.deduplicatedItems += 1;
-          state.savedChars += value.length - stub.length;
+      const existing = stats.seenByDigest.get(digest);
+      if (existing && existing.callId !== callId && existing.canonicalText === canonical) {
+        const placeholder = `${DEDUP_MARKER_PREFIX} identical to call_id=${existing.callId} (${existing.wireChars} chars)]`;
+        if (original.length - placeholder.length >= MIN_USEFUL_SAVINGS) {
+          mutator.write(path, placeholder);
+          stats.compressedItems += 1;
+          stats.deduplicatedItems += 1;
+          stats.savedChars += original.length - placeholder.length;
           return;
         }
-      } else if (!prior && state.seenByDigest.size < MAX_DEDUP_TRACKED) {
-        recordedEntry = { callId, canonicalText: canonical, wireChars: canonical.length };
-        state.seenByDigest.set(digest, recordedEntry);
+      } else if (!existing && stats.seenByDigest.size < MAX_DEDUP_TRACKED) {
+        registeredDedup = { callId, canonicalText: canonical, wireChars: canonical.length };
+        stats.seenByDigest.set(digest, registeredDedup);
       }
     }
   }
 
-  const { text: compressed } = truncateCanonicalToolText(canonical, compactedJson, foldedLog, config);
-  if (recordedEntry) {
-    recordedEntry.wireChars = compressed !== value ? compressed.length : value.length;
+  const { text: compressed } = sliceHeadTailExcerpt(canonical, compactedJson, foldedLog, config);
+  if (registeredDedup) {
+    registeredDedup.wireChars = compressed !== original ? compressed.length : original.length;
   }
-  if (compressed === value) return;
-  if (mutator && path) mutator.write(path, compressed);
-  else obj[field] = compressed;
-  const saved = Math.max(0, value.length - compressed.length);
+  if (compressed === original) return;
+
+  mutator.write(path, compressed);
+  const saved = Math.max(0, original.length - compressed.length);
   if (saved > 0) {
-    state.compressedItems += 1;
-    state.savedChars += saved;
-    if (compactedJson) state.compactedJsonItems += 1;
-    if (foldedLog) state.foldedLogItems += 1;
+    stats.compressedItems += 1;
+    stats.savedChars += saved;
+    if (compactedJson) stats.compactedJsonItems += 1;
+    if (foldedLog) stats.foldedLogItems += 1;
   }
 }
 
-function compressTextBlocks(
+function processBlockArray(
   blocks: unknown[],
   config: ToolOutputCompressionConfig,
-  state: CompressionWalkState,
-  singleTextCallId?: unknown,
-  parentContainer?: Record<string, unknown>,
-  mutator?: CopyOnWriteMutator,
-  blocksPath?: readonly CopyOnWriteSegment[],
+  stats: WalkStats,
+  callId: unknown,
+  parentContainer: Record<string, unknown>,
+  mutator: CopyOnWriteMutator,
+  blocksPath: readonly CopyOnWriteSegment[],
 ): void {
-  const canDedupSinglePart = singleTextCallId !== undefined
-    && parentContainer !== undefined
-    && blocks.length === 1;
+  const allowDedup = callId !== undefined && blocks.length === 1;
   for (let i = 0; i < blocks.length; i += 1) {
-    const part = blocks[i];
-    if (state.visited >= MAX_SCAN_ITEMS) break;
-    state.visited += 1;
-    if (!part || typeof part !== "object" || Array.isArray(part)) continue;
-    const partRec = part as Record<string, unknown>;
-    if (partRec.type !== "input_text" && partRec.type !== "output_text" && partRec.type !== "text") continue;
-    compressOutputPart(
-      partRec,
+    if (stats.visited >= MAX_SCAN_ITEMS) break;
+    stats.visited += 1;
+    const rawBlock = blocks[i];
+    if (!rawBlock || typeof rawBlock !== "object" || Array.isArray(rawBlock)) continue;
+    const block = rawBlock as Record<string, unknown>;
+    if (block.type !== "input_text" && block.type !== "output_text" && block.type !== "text") continue;
+
+    processFieldString(
+      block,
       "text",
       config,
-      state,
-      canDedupSinglePart ? singleTextCallId : undefined,
+      stats,
+      allowDedup ? callId : undefined,
       parentContainer,
       mutator,
-      blocksPath ? [...blocksPath, { container: blocks, key: i }, { container: partRec, key: "text" }] : undefined,
+      [...blocksPath, { container: blocks, key: i }, { container: block, key: "text" }],
     );
   }
 }
 
-/**
- * Deterministically compresses historical tool-output entries inside Responses `input[]`
- * or Chat/Messages `messages[]` (including Anthropic `tool_result` blocks) without mutating
- * system instructions, developer/user prompts, or tool definitions.
- */
 export function compressResponsesToolOutputsInPlace(
   body: unknown,
   config?: ToolOutputCompressionConfig,
@@ -1107,184 +1063,137 @@ export function compressResponsesToolOutputsInPlace(
     };
   }
 
-  const record = body as Record<string, unknown>;
-  const mutator = new CopyOnWriteMutator(body);
-  const state: CompressionWalkState = {
+  const root = body as Record<string, unknown>;
+  const cow = new CopyOnWriteMutator(body);
+  const stats: WalkStats = {
     compressedItems: 0,
     savedChars: 0,
     compactedJsonItems: 0,
     foldedLogItems: 0,
     deduplicatedItems: 0,
     visited: 0,
-    dedupScanComplete: false,
     resultIdCounts: new Map(),
     assistantCallCounts: new Map(),
     seenByDigest: new Map(),
   };
 
   if (config.deduplicateIdentical !== false) {
-    state.dedupScanComplete = precountToolCallIds(record, state.resultIdCounts, state.assistantCallCounts);
+    indexToolCallIds(root, stats.resultIdCounts, stats.assistantCallCounts);
   }
 
-  if (Array.isArray(record.input)) {
-    for (let i = 0; i < record.input.length; i += 1) {
-      const item = record.input[i];
-      if (state.visited >= MAX_SCAN_ITEMS) break;
-      state.visited += 1;
+  if (Array.isArray(root.input)) {
+    for (let i = 0; i < root.input.length; i += 1) {
+      if (stats.visited >= MAX_SCAN_ITEMS) break;
+      stats.visited += 1;
+      const item = root.input[i];
       if (!item || typeof item !== "object" || Array.isArray(item)) continue;
-      const entry = item as Record<string, unknown>;
-      if (entry.type !== "function_call_output" && entry.type !== "custom_tool_call_output") {
-        continue;
-      }
-      const entryPath: CopyOnWriteSegment[] = [
-        { container: record, key: "input" },
-        { container: record.input, key: i },
+      const rec = item as Record<string, unknown>;
+      if (rec.type !== "function_call_output" && rec.type !== "custom_tool_call_output") continue;
+
+      const basePath: CopyOnWriteSegment[] = [
+        { container: root, key: "input" },
+        { container: root.input, key: i },
+        { container: rec, key: "output" },
       ];
-      if (typeof entry.output === "string") {
-        compressOutputPart(
-          entry,
-          "output",
-          config,
-          state,
-          entry.call_id,
-          undefined,
-          mutator,
-          [...entryPath, { container: entry, key: "output" }],
-        );
-      } else if (Array.isArray(entry.output)) {
-        compressTextBlocks(
-          entry.output,
-          config,
-          state,
-          entry.call_id,
-          entry,
-          mutator,
-          [...entryPath, { container: entry, key: "output" }],
-        );
+      if (typeof rec.output === "string") {
+        processFieldString(rec, "output", config, stats, rec.call_id, undefined, cow, basePath);
+      } else if (Array.isArray(rec.output)) {
+        processBlockArray(rec.output, config, stats, rec.call_id, rec, cow, basePath);
       }
     }
   }
 
-  if (Array.isArray(record.messages)) {
-    for (let i = 0; i < record.messages.length; i += 1) {
-      const msg = record.messages[i];
-      if (state.visited >= MAX_SCAN_ITEMS) break;
-      state.visited += 1;
+  if (Array.isArray(root.messages)) {
+    for (let i = 0; i < root.messages.length; i += 1) {
+      if (stats.visited >= MAX_SCAN_ITEMS) break;
+      stats.visited += 1;
+      const msg = root.messages[i];
       if (!msg || typeof msg !== "object" || Array.isArray(msg)) continue;
-      const entry = msg as Record<string, unknown>;
+      const rec = msg as Record<string, unknown>;
       const msgPath: CopyOnWriteSegment[] = [
-        { container: record, key: "messages" },
-        { container: record.messages, key: i },
+        { container: root, key: "messages" },
+        { container: root.messages, key: i },
       ];
-      if (entry.role === "tool") {
-        if (typeof entry.content === "string") {
-          compressOutputPart(
-            entry,
-            "content",
-            config,
-            state,
-            entry.tool_call_id,
-            undefined,
-            mutator,
-            [...msgPath, { container: entry, key: "content" }],
-          );
-        } else if (Array.isArray(entry.content)) {
-          compressTextBlocks(
-            entry.content,
-            config,
-            state,
-            entry.tool_call_id,
-            entry,
-            mutator,
-            [...msgPath, { container: entry, key: "content" }],
-          );
+
+      if (rec.role === "tool") {
+        const contentPath: CopyOnWriteSegment[] = [...msgPath, { container: rec, key: "content" }];
+        if (typeof rec.content === "string") {
+          processFieldString(rec, "content", config, stats, rec.tool_call_id, undefined, cow, contentPath);
+        } else if (Array.isArray(rec.content)) {
+          processBlockArray(rec.content, config, stats, rec.tool_call_id, rec, cow, contentPath);
         }
-      } else if (entry.role === "user" && Array.isArray(entry.content)) {
-        for (let j = 0; j < entry.content.length; j += 1) {
-          const block = entry.content[j];
-          if (state.visited >= MAX_SCAN_ITEMS) break;
-          state.visited += 1;
+      } else if (rec.role === "user" && Array.isArray(rec.content)) {
+        for (let j = 0; j < rec.content.length; j += 1) {
+          if (stats.visited >= MAX_SCAN_ITEMS) break;
+          stats.visited += 1;
+          const block = rec.content[j];
           if (!block || typeof block !== "object" || Array.isArray(block)) continue;
-          const blockRec = block as Record<string, unknown>;
-          if (blockRec.type !== "tool_result") continue;
-          const blockPath: CopyOnWriteSegment[] = [
+          const bRec = block as Record<string, unknown>;
+          if (bRec.type !== "tool_result") continue;
+
+          const bPath: CopyOnWriteSegment[] = [
             ...msgPath,
-            { container: entry, key: "content" },
-            { container: entry.content, key: j },
+            { container: rec, key: "content" },
+            { container: rec.content, key: j },
+            { container: bRec, key: "content" },
           ];
-          if (typeof blockRec.content === "string") {
-            compressOutputPart(
-              blockRec,
-              "content",
-              config,
-              state,
-              blockRec.tool_use_id,
-              undefined,
-              mutator,
-              [...blockPath, { container: blockRec, key: "content" }],
-            );
-          } else if (Array.isArray(blockRec.content)) {
-            compressTextBlocks(
-              blockRec.content,
-              config,
-              state,
-              blockRec.tool_use_id,
-              blockRec,
-              mutator,
-              [...blockPath, { container: blockRec, key: "content" }],
-            );
+          if (typeof bRec.content === "string") {
+            processFieldString(bRec, "content", config, stats, bRec.tool_use_id, undefined, cow, bPath);
+          } else if (Array.isArray(bRec.content)) {
+            processBlockArray(bRec.content, config, stats, bRec.tool_use_id, bRec, cow, bPath);
           }
         }
       }
     }
   }
 
-  if (Array.isArray(record.contents)) {
-    for (let i = 0; i < record.contents.length; i += 1) {
-      const content = record.contents[i];
-      if (state.visited >= MAX_SCAN_ITEMS) break;
-      state.visited += 1;
-      if (!content || typeof content !== "object" || Array.isArray(content)) continue;
-      const contentRec = content as Record<string, unknown>;
-      if (!Array.isArray(contentRec.parts)) continue;
-      const contentPath: CopyOnWriteSegment[] = [
-        { container: record, key: "contents" },
-        { container: record.contents, key: i },
-        { container: contentRec, key: "parts" },
+  if (Array.isArray(root.contents)) {
+    for (let i = 0; i < root.contents.length; i += 1) {
+      if (stats.visited >= MAX_SCAN_ITEMS) break;
+      stats.visited += 1;
+      const turn = root.contents[i];
+      if (!turn || typeof turn !== "object" || Array.isArray(turn)) continue;
+      const tRec = turn as Record<string, unknown>;
+      if (!Array.isArray(tRec.parts)) continue;
+      const partsPath: CopyOnWriteSegment[] = [
+        { container: root, key: "contents" },
+        { container: root.contents, key: i },
+        { container: tRec, key: "parts" },
       ];
-      for (let j = 0; j < contentRec.parts.length; j += 1) {
-        const part = contentRec.parts[j];
-        if (state.visited >= MAX_SCAN_ITEMS) break;
-        state.visited += 1;
+      for (let j = 0; j < tRec.parts.length; j += 1) {
+        if (stats.visited >= MAX_SCAN_ITEMS) break;
+        stats.visited += 1;
+        const part = tRec.parts[j];
         if (!part || typeof part !== "object" || Array.isArray(part)) continue;
-        const partRec = part as Record<string, unknown>;
-        const fnResp = partRec.functionResponse;
+        const pRec = part as Record<string, unknown>;
+        const fnResp = pRec.functionResponse;
         if (!fnResp || typeof fnResp !== "object" || Array.isArray(fnResp)) continue;
         const fnRespRec = fnResp as Record<string, unknown>;
         const respObj = fnRespRec.response;
         if (!respObj || typeof respObj !== "object" || Array.isArray(respObj)) continue;
         const respRec = respObj as Record<string, unknown>;
+
         const respPath: CopyOnWriteSegment[] = [
-          ...contentPath,
-          { container: contentRec.parts, key: j },
-          { container: partRec, key: "functionResponse" },
+          ...partsPath,
+          { container: tRec.parts, key: j },
+          { container: pRec, key: "functionResponse" },
           { container: fnRespRec, key: "response" },
         ];
-        const hasErrorField = respRec.error !== undefined || respRec.is_error === true;
-        const errorHint = hasErrorField ? { ...fnRespRec, is_error: true } : fnRespRec;
+        const hasError = respRec.error !== undefined || respRec.is_error === true;
+        const errorHint = hasError ? { ...fnRespRec, is_error: true } : fnRespRec;
         const callId = typeof fnRespRec.id === "string" ? fnRespRec.id : undefined;
-        const stringKeys = Object.keys(respRec).filter(k => typeof respRec[k] === "string");
-        const canDedupField = callId !== undefined && stringKeys.length === 1;
-        for (const key of stringKeys) {
-          compressOutputPart(
+        const strKeys = Object.keys(respRec).filter(k => typeof respRec[k] === "string");
+        const allowDedup = callId !== undefined && strKeys.length === 1;
+        for (const k of strKeys) {
+          processFieldString(
             respRec,
-            key,
+            k,
             config,
-            state,
-            canDedupField ? callId : undefined,
+            stats,
+            allowDedup ? callId : undefined,
             errorHint,
-            mutator,
-            [...respPath, { container: respRec, key }],
+            cow,
+            [...respPath, { container: respRec, key: k }],
           );
         }
       }
@@ -1292,12 +1201,12 @@ export function compressResponsesToolOutputsInPlace(
   }
 
   return {
-    compressedItems: state.compressedItems,
-    savedChars: state.savedChars,
-    compactedJsonItems: state.compactedJsonItems,
-    foldedLogItems: state.foldedLogItems,
-    deduplicatedItems: state.deduplicatedItems,
-    estimatedSavedTokens: Math.floor(state.savedChars / 4),
-    body: mutator.root,
+    compressedItems: stats.compressedItems,
+    savedChars: stats.savedChars,
+    compactedJsonItems: stats.compactedJsonItems,
+    foldedLogItems: stats.foldedLogItems,
+    deduplicatedItems: stats.deduplicatedItems,
+    estimatedSavedTokens: Math.floor(stats.savedChars / 4),
+    body: cow.root,
   };
 }

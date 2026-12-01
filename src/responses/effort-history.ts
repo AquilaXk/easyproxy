@@ -37,28 +37,30 @@ const MAX_CAPABILITY = 256;
 /** A pending slot expires this long after admission. */
 export const PENDING_TTL_MS = 10 * 60 * 1000;
 export const SCOPE_PARTS = ["cohort", "provider", "destination", "adapter", "model", "credential", "authMode"] as const;
-// api.anthropic.com only. Family minimum version floors adapted from `tribgames/mixdog`
-// (`claude_floors.rs` / `effort_updates.rs`, Apache-2.0): keeps existing 5.x gates while
-// admitting newer numeric versions (e.g. opus-5-6, sonnet-5-6, opus-6-0) without regex churn.
-const PER_MESSAGE_EFFORT_FLOORS: Readonly<Record<string, { major: number; minor: number; allowBareMajor?: boolean }>> = {
-  mythos: { major: 5, minor: 1 },
-  opus: { major: 5, minor: 0, allowBareMajor: true },
-  sonnet: { major: 5, minor: 5 },
-  haiku: { major: 5, minor: 5 },
-  fable: { major: 5, minor: 1 },
-};
-const CLAUDE_FAMILY_VERSION_RE = /^(?:claude-)?(mythos|opus|sonnet|haiku|fable)-(\d{1,3})(?:-(\d{1,3}))?$/;
+// api.anthropic.com only: minimum (major, minor) floor per Claude family accepting
+// mid-conversation `output_config.effort` system messages without prefix invalidation.
+const PER_MESSAGE_EFFORT_FLOORS: ReadonlyMap<
+  string,
+  { minPackedVersion: number; requiresExplicitMinor: boolean }
+> = new Map([
+  ["mythos", { minPackedVersion: (5 << 10) | 1, requiresExplicitMinor: true }],
+  ["opus", { minPackedVersion: (5 << 10) | 0, requiresExplicitMinor: false }],
+  ["sonnet", { minPackedVersion: (5 << 10) | 5, requiresExplicitMinor: true }],
+  ["haiku", { minPackedVersion: (5 << 10) | 5, requiresExplicitMinor: true }],
+  ["fable", { minPackedVersion: (5 << 10) | 1, requiresExplicitMinor: true }],
+]);
+const CLAUDE_FAMILY_VERSION_TOKEN_RE = /^(?:claude-)?([a-z]+)-(\d{1,3})(?:-(\d{1,3}))?$/;
 
 export function isInScopePerMessageEffortModel(model: string): boolean {
   if (typeof model !== "string" || model.length === 0 || model.length > 128) return false;
-  const match = CLAUDE_FAMILY_VERSION_RE.exec(model);
+  const match = CLAUDE_FAMILY_VERSION_TOKEN_RE.exec(model);
   if (!match) return false;
-  const floor = PER_MESSAGE_EFFORT_FLOORS[match[1]!];
-  if (!floor) return false;
+  const policy = PER_MESSAGE_EFFORT_FLOORS.get(match[1]!);
+  if (!policy) return false;
+  if (match[3] === undefined && policy.requiresExplicitMinor) return false;
   const major = Number(match[2]);
-  if (match[3] === undefined && !floor.allowBareMajor) return false;
   const minor = match[3] !== undefined ? Number(match[3]) : 0;
-  return major > floor.major || (major === floor.major && minor >= floor.minor);
+  return ((major << 10) | minor) >= policy.minPackedVersion;
 }
 const ENDPOINT = "api.anthropic.com";
 // Effort names the serializer can emit (anthropic.ts adaptiveEffort / reasoningBudget).

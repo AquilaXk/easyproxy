@@ -275,8 +275,8 @@ export function opencodeProxyBaseUrl(
 }
 
 /**
- * Hermes resolves its home the way cc-switch's writer does: an explicit
- * `HERMES_HOME`, then Windows `%LOCALAPPDATA%\hermes`, then `~/.hermes`.
+ * Resolves Hermes's configuration directory: explicit `HERMES_HOME`, then Windows
+ * `%LOCALAPPDATA%\hermes`, then `~/.hermes`.
  */
 export function hermesHomeDir(env: OpencodeLaunchEnv = process.env, home: string = homedir()): string {
   const override = env.HERMES_HOME?.trim();

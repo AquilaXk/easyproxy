@@ -1,6 +1,7 @@
-// Ported from can1357/oh-my-pi and Portkey-AI/gateway (MIT License) following EasyProxy's
-// embeddings data-plane security, SSRF, key-scope, budget, hygiene, and combo-failover contracts.
-
+/**
+ * Cohere-compatible `/v1/rerank` data-plane handler enforcing request bounds, SSRF/DNS policy,
+ * key scope & spend budget holds, outbound secret hygiene, and combo failover.
+ */
 import {
   getCombo,
   NoAvailableComboTargetsError,
@@ -32,109 +33,150 @@ import { applyOutboundPayloadHygiene, OUTBOUND_SECRET_BLOCKED_MESSAGE } from "./
 import { readJsonRequestBody, resolveInboundBodyLimitBytes } from "./request-decompress";
 import { addFinalRequestLog, markLocalRequestLogRefusal, type RequestLogContext } from "./request-log";
 
-const MAX_RERANK_DOCUMENTS = 1_000;
-const MAX_RERANK_QUERY_CHARS = 128_000;
-const MAX_RERANK_TOTAL_DOC_CHARS = 2_000_000;
-const MAX_RERANK_RESPONSE_BYTES = 16 * 1024 * 1024;
-const RERANK_TIMEOUT_MS = 120_000;
+const MAX_RERANK_DOCS = 1_000;
+const MAX_QUERY_CHARS = 128_000;
+const MAX_TOTAL_PAYLOAD_CHARS = 2_000_000;
+const MAX_UPSTREAM_RESPONSE_BYTES = 16 * 1024 * 1024;
+const UPSTREAM_TIMEOUT_MS = 120_000;
+const MAX_CHUNK_DOCS_CAP = 10_000;
+const MAX_RANK_FIELDS = 64;
+const MAX_RANK_FIELD_LEN = 128;
 
-type RerankDocumentInput = string | Record<string, unknown>;
+const STRIP_PATH_SUFFIXES = ["/embeddings", "/responses", "/chat/completions"] as const;
+const API_VERSION_SEGMENT_RE = /\/v\d+(?:alpha|beta)?$/i;
+const FAILOVER_HTTP_STATUSES = new Set([401, 402, 403, 408, 429]);
 
-type ValidatedRerankRequest = {
+type RerankDocument = string | Record<string, unknown>;
+
+interface ParsedRerankBody {
   model: string;
   query: string;
-  documents: RerankDocumentInput[];
+  documents: RerankDocument[];
   topN?: number;
   returnDocuments?: boolean;
   maxChunksPerDoc?: number;
   rawScores?: boolean;
   rankFields?: string[];
   estimatedTokens: number;
-};
+}
 
-type Rec = Record<string, unknown>;
-const isRec = (value: unknown): value is Rec =>
-  typeof value === "object" && value !== null && !Array.isArray(value);
+interface RerankCandidate {
+  providerName: string;
+  modelId: string;
+  provider: EpxProviderConfig;
+  comboTarget?: NormalizedComboTarget;
+}
 
-function validateRerankBody(raw: unknown): { ok: true; body: ValidatedRerankRequest } | { ok: false; message: string } {
-  if (!isRec(raw)) return { ok: false, message: "request body must be a JSON object" };
-  if (typeof raw.model !== "string" || !raw.model.trim() || raw.model.length > 256) {
-    return { ok: false, message: "model must be a non-empty string (<= 256 chars)" };
+interface RerankHandlerOptions {
+  requestId: string;
+  start: number;
+  admission?: DataPlaneAdmission;
+  onRequestBodyRead?: () => void;
+}
+
+function asObject(value: unknown): Record<string, unknown> | undefined {
+  return value !== null && typeof value === "object" && !Array.isArray(value)
+    ? (value as Record<string, unknown>)
+    : undefined;
+}
+
+function parseRerankRequest(raw: unknown): { ok: true; value: ParsedRerankBody } | { ok: false; error: string } {
+  const obj = asObject(raw);
+  if (!obj) return { ok: false, error: "request body must be a JSON object" };
+
+  if (typeof obj.model !== "string" || !obj.model.trim() || obj.model.length > 256) {
+    return { ok: false, error: "model must be a non-empty string (<= 256 chars)" };
   }
-  const model = raw.model.trim();
-  if (typeof raw.query !== "string" || raw.query.trim().length === 0) {
-    return { ok: false, message: "query must be a non-empty string" };
+  const model = obj.model.trim();
+
+  if (typeof obj.query !== "string" || obj.query.trim().length === 0) {
+    return { ok: false, error: "query must be a non-empty string" };
   }
-  if (raw.query.length > MAX_RERANK_QUERY_CHARS) {
-    return { ok: false, message: `query exceeds ${MAX_RERANK_QUERY_CHARS} characters` };
-  }
-  if (!Array.isArray(raw.documents) || raw.documents.length === 0) {
-    return { ok: false, message: "documents must be a non-empty array" };
-  }
-  if (raw.documents.length > MAX_RERANK_DOCUMENTS) {
-    return { ok: false, message: `documents exceeds ${MAX_RERANK_DOCUMENTS} items` };
+  if (obj.query.length > MAX_QUERY_CHARS) {
+    return { ok: false, error: `query exceeds ${MAX_QUERY_CHARS} characters` };
   }
 
-  let totalChars = raw.query.length;
-  for (const doc of raw.documents) {
-    if (typeof doc === "string") {
-      totalChars += doc.length;
-    } else if (isRec(doc)) {
-      totalChars += JSON.stringify(doc).length;
+  if (!Array.isArray(obj.documents) || obj.documents.length === 0) {
+    return { ok: false, error: "documents must be a non-empty array" };
+  }
+  if (obj.documents.length > MAX_RERANK_DOCS) {
+    return { ok: false, error: `documents exceeds ${MAX_RERANK_DOCS} items` };
+  }
+
+  let totalChars = obj.query.length;
+  for (const item of obj.documents) {
+    if (typeof item === "string") {
+      totalChars += item.length;
+    } else if (asObject(item)) {
+      totalChars += JSON.stringify(item).length;
     } else {
-      return { ok: false, message: "documents items must be strings or objects" };
+      return { ok: false, error: "documents items must be strings or objects" };
     }
-    if (totalChars > MAX_RERANK_TOTAL_DOC_CHARS) {
-      return { ok: false, message: `rerank payload exceeds ${MAX_RERANK_TOTAL_DOC_CHARS} total characters` };
+    if (totalChars > MAX_TOTAL_PAYLOAD_CHARS) {
+      return { ok: false, error: `rerank payload exceeds ${MAX_TOTAL_PAYLOAD_CHARS} total characters` };
     }
   }
 
   let topN: number | undefined;
-  if (raw.top_n !== undefined) {
-    if (typeof raw.top_n !== "number" || !Number.isSafeInteger(raw.top_n) || raw.top_n < 1 || raw.top_n > MAX_RERANK_DOCUMENTS) {
-      return { ok: false, message: `top_n must be an integer between 1 and ${MAX_RERANK_DOCUMENTS}` };
+  if (obj.top_n !== undefined) {
+    if (
+      typeof obj.top_n !== "number"
+      || !Number.isSafeInteger(obj.top_n)
+      || obj.top_n < 1
+      || obj.top_n > MAX_RERANK_DOCS
+    ) {
+      return { ok: false, error: `top_n must be an integer between 1 and ${MAX_RERANK_DOCS}` };
     }
-    topN = raw.top_n;
+    topN = obj.top_n;
   }
 
   let returnDocuments: boolean | undefined;
-  if (raw.return_documents !== undefined) {
-    if (typeof raw.return_documents !== "boolean") {
-      return { ok: false, message: "return_documents must be a boolean" };
+  if (obj.return_documents !== undefined) {
+    if (typeof obj.return_documents !== "boolean") {
+      return { ok: false, error: "return_documents must be a boolean" };
     }
-    returnDocuments = raw.return_documents;
+    returnDocuments = obj.return_documents;
   }
 
   let maxChunksPerDoc: number | undefined;
-  if (raw.max_chunks_per_doc !== undefined) {
-    if (typeof raw.max_chunks_per_doc !== "number" || !Number.isSafeInteger(raw.max_chunks_per_doc) || raw.max_chunks_per_doc < 1 || raw.max_chunks_per_doc > 10_000) {
-      return { ok: false, message: "max_chunks_per_doc must be a positive integer" };
+  if (obj.max_chunks_per_doc !== undefined) {
+    if (
+      typeof obj.max_chunks_per_doc !== "number"
+      || !Number.isSafeInteger(obj.max_chunks_per_doc)
+      || obj.max_chunks_per_doc < 1
+      || obj.max_chunks_per_doc > MAX_CHUNK_DOCS_CAP
+    ) {
+      return { ok: false, error: "max_chunks_per_doc must be a positive integer" };
     }
-    maxChunksPerDoc = raw.max_chunks_per_doc;
+    maxChunksPerDoc = obj.max_chunks_per_doc;
   }
 
   let rawScores: boolean | undefined;
-  if (raw.raw_scores !== undefined) {
-    if (typeof raw.raw_scores !== "boolean") {
-      return { ok: false, message: "raw_scores must be a boolean" };
+  if (obj.raw_scores !== undefined) {
+    if (typeof obj.raw_scores !== "boolean") {
+      return { ok: false, error: "raw_scores must be a boolean" };
     }
-    rawScores = raw.raw_scores;
+    rawScores = obj.raw_scores;
   }
 
   let rankFields: string[] | undefined;
-  if (raw.rank_fields !== undefined) {
-    if (!Array.isArray(raw.rank_fields) || raw.rank_fields.length > 64 || !raw.rank_fields.every(f => typeof f === "string" && f.length > 0 && f.length <= 128)) {
-      return { ok: false, message: "rank_fields must be a bounded array of non-empty strings" };
+  if (obj.rank_fields !== undefined) {
+    if (
+      !Array.isArray(obj.rank_fields)
+      || obj.rank_fields.length > MAX_RANK_FIELDS
+      || !obj.rank_fields.every(field => typeof field === "string" && field.length > 0 && field.length <= MAX_RANK_FIELD_LEN)
+    ) {
+      return { ok: false, error: "rank_fields must be a bounded array of non-empty strings" };
     }
-    rankFields = raw.rank_fields;
+    rankFields = obj.rank_fields;
   }
 
   return {
     ok: true,
-    body: {
+    value: {
       model,
-      query: raw.query,
-      documents: raw.documents as RerankDocumentInput[],
+      query: obj.query,
+      documents: obj.documents as RerankDocument[],
       ...(topN !== undefined ? { topN } : {}),
       ...(returnDocuments !== undefined ? { returnDocuments } : {}),
       ...(maxChunksPerDoc !== undefined ? { maxChunksPerDoc } : {}),
@@ -145,42 +187,32 @@ function validateRerankBody(raw: unknown): { ok: true; body: ValidatedRerankRequ
   };
 }
 
-export function resolveRerankUrl(provider: Pick<EpxProviderConfig, "baseUrl">): string {
-  const trimmed = provider.baseUrl.trim();
-  const rewritePath = (path: string): string => {
-    let p = path;
-    while (p.endsWith("/")) p = p.slice(0, -1);
-    if (!p.endsWith("/rerank")) {
-      if (p.endsWith("/embeddings")) p = p.slice(0, -"/embeddings".length);
-      else if (p.endsWith("/responses")) p = p.slice(0, -"/responses".length);
-      else if (p.endsWith("/chat/completions")) p = p.slice(0, -"/chat/completions".length);
-      while (p.endsWith("/")) p = p.slice(0, -1);
-      p = /\/v\d+(?:alpha|beta)?$/i.test(p) ? `${p}/rerank` : `${p}/v1/rerank`;
+function normalizeRerankEndpointPath(rawPath: string): string {
+  let normalized = rawPath.replace(/\/+$/, "");
+  if (normalized.endsWith("/rerank")) return normalized;
+  for (const suffix of STRIP_PATH_SUFFIXES) {
+    if (normalized.endsWith(suffix)) {
+      normalized = normalized.slice(0, -suffix.length);
+      break;
     }
-    return p;
-  };
+  }
+  normalized = normalized.replace(/\/+$/, "");
+  return API_VERSION_SEGMENT_RE.test(normalized) ? `${normalized}/rerank` : `${normalized}/v1/rerank`;
+}
+
+export function resolveRerankUrl(provider: Pick<EpxProviderConfig, "baseUrl">): string {
+  const baseUrl = provider.baseUrl.trim();
   try {
-    const parsed = new URL(trimmed);
-    parsed.pathname = rewritePath(parsed.pathname);
+    const parsed = new URL(baseUrl);
+    parsed.pathname = normalizeRerankEndpointPath(parsed.pathname);
     return parsed.toString();
   } catch {
-    return rewritePath(trimmed);
+    return normalizeRerankEndpointPath(baseUrl);
   }
 }
 
-function adapterSupportsRerank(provider: Pick<EpxProviderConfig, "adapter" | "authMode" | "baseUrl">): boolean {
-  return adapterSupportsAuxiliaryEndpoint(provider);
-}
-
-interface ResolvedRerankCandidate {
-  providerName: string;
-  modelId: string;
-  provider: EpxProviderConfig;
-  comboTarget?: NormalizedComboTarget;
-}
-
-function resolveRerankCandidates(route: RouteResult, config: EpxConfig): ResolvedRerankCandidate[] {
-  const candidates: ResolvedRerankCandidate[] = [
+function expandRouteCandidates(route: RouteResult, config: EpxConfig): RerankCandidate[] {
+  const candidates: RerankCandidate[] = [
     {
       providerName: route.providerName,
       modelId: route.modelId,
@@ -188,178 +220,218 @@ function resolveRerankCandidates(route: RouteResult, config: EpxConfig): Resolve
       ...(route.combo ? { comboTarget: route.combo.target } : {}),
     },
   ];
-  if (route.combo) {
-    const combo = getCombo(config, route.combo.comboId);
-    if (combo?.targets?.length) {
-      const excluded = new Set<string>([targetKey(route.combo.target)]);
-      const reprobeEntries = route.combo.cooldownReprobeTargets
-        ? Object.entries(route.combo.cooldownReprobeTargets)
-        : undefined;
-      for (let step = 0; step < combo.targets.length; step += 1) {
-        const nextPick = pickComboTarget(config, route.combo.comboId, {
-          exclude: excluded,
-          allowCooldownReprobe: false,
-          cooldownReprobeTargets: reprobeEntries,
-          preview: true,
-          eligible: target => {
-            try {
-              const resolved = routeConcreteModel(config, `${target.provider}/${target.model}`);
-              return resolved.provider.disabled !== true && adapterSupportsRerank(resolved.provider);
-            } catch {
-              return false;
-            }
-          },
-        });
-        if (!nextPick) break;
-        const key = targetKey(nextPick.target);
-        if (excluded.has(key)) break;
-        excluded.add(key);
+  if (!route.combo) return candidates;
+
+  const combo = getCombo(config, route.combo.comboId);
+  if (!combo?.targets?.length) return candidates;
+
+  const seen = new Set<string>([targetKey(route.combo.target)]);
+  const reprobeTargets = route.combo.cooldownReprobeTargets
+    ? Object.entries(route.combo.cooldownReprobeTargets)
+    : undefined;
+
+  for (let idx = 0; idx < combo.targets.length; idx += 1) {
+    const picked = pickComboTarget(config, route.combo.comboId, {
+      exclude: seen,
+      allowCooldownReprobe: false,
+      cooldownReprobeTargets: reprobeTargets,
+      preview: true,
+      eligible: target => {
         try {
-          const resolved = routeConcreteModel(config, key);
-          if (!resolved.provider.disabled) {
-            candidates.push({
-              providerName: resolved.providerName,
-              modelId: resolved.modelId,
-              provider: resolved.provider,
-              comboTarget: nextPick.target,
-            });
-          }
+          const resolved = routeConcreteModel(config, `${target.provider}/${target.model}`);
+          return resolved.provider.disabled !== true && adapterSupportsAuxiliaryEndpoint(resolved.provider);
         } catch {
-          // Skip targets whose resolved route fails during candidate expansion.
+          return false;
         }
+      },
+    });
+    if (!picked) break;
+    const key = targetKey(picked.target);
+    if (seen.has(key)) break;
+    seen.add(key);
+
+    try {
+      const resolved = routeConcreteModel(config, key);
+      if (!resolved.provider.disabled) {
+        candidates.push({
+          providerName: resolved.providerName,
+          modelId: resolved.modelId,
+          provider: resolved.provider,
+          comboTarget: picked.target,
+        });
       }
+    } catch {
+      // Ignore unreachable targets while building failover order.
     }
   }
   return candidates;
 }
 
-function releaseRerankLeaseOnRefusal(logCtx: RequestLogContext, upstreamAttempted: boolean): void {
+function releaseBudgetLease(logCtx: RequestLogContext, upstreamAttempted: boolean): void {
   if (upstreamAttempted) logCtx.apiKeyBudgetLease?.releaseHoldOnly();
   else logCtx.apiKeyBudgetLease?.releaseUnused();
 }
 
-function parseRerankUsage(payload: unknown, fallbackTokens: number): { usage: EpxUsage; totalTokens: number } {
-  if (isRec(payload)) {
-    const metaTokens = isRec(payload.meta) && isRec(payload.meta.tokens) ? payload.meta.tokens : undefined;
-    const rawUsage = isRec(payload.usage) ? payload.usage : undefined;
-    const inputRaw = metaTokens?.input_tokens ?? rawUsage?.prompt_tokens ?? rawUsage?.total_tokens;
-    const totalRaw = rawUsage?.total_tokens ?? metaTokens?.input_tokens;
-    const input = typeof inputRaw === "number" && Number.isFinite(inputRaw) && inputRaw >= 0
-      ? Math.trunc(inputRaw) : undefined;
-    const total = typeof totalRaw === "number" && Number.isFinite(totalRaw) && totalRaw >= 0
-      ? Math.trunc(totalRaw) : undefined;
+function emitProxyRefusal(
+  logCtx: RequestLogContext,
+  opts: RerankHandlerOptions,
+  status: number,
+  errorType: string,
+  code: string,
+  message: string,
+  upstreamAttempted: boolean,
+  wrapProxyError = true,
+): Response {
+  releaseBudgetLease(logCtx, upstreamAttempted);
+  markLocalRequestLogRefusal(logCtx, code);
+  logCtx.errorCode = code;
+  addFinalRequestLog(opts.requestId, opts.start, logCtx, status, { closeReason: "non_stream" });
+  const res = formatErrorResponse(status, errorType, message);
+  return wrapProxyError ? markProxyError(res) : res;
+}
+
+function extractRerankUsage(payload: unknown, fallbackTokens: number): EpxUsage {
+  const root = asObject(payload);
+  if (root) {
+    const meta = asObject(root.meta);
+    const metaTokens = asObject(meta?.tokens);
+    const usageObj = asObject(root.usage);
+
+    const rawInput = metaTokens?.input_tokens ?? usageObj?.prompt_tokens ?? usageObj?.total_tokens;
+    const rawTotal = usageObj?.total_tokens ?? metaTokens?.input_tokens;
+
+    const input = typeof rawInput === "number" && Number.isFinite(rawInput) && rawInput >= 0
+      ? Math.trunc(rawInput)
+      : undefined;
+    const total = typeof rawTotal === "number" && Number.isFinite(rawTotal) && rawTotal >= 0
+      ? Math.trunc(rawTotal)
+      : undefined;
+
     if (input !== undefined || total !== undefined) {
       const resolvedInput = input ?? total ?? fallbackTokens;
       const resolvedTotal = total ?? resolvedInput;
       return {
-        usage: {
-          inputTokens: resolvedInput,
-          outputTokens: 0,
-          totalTokens: resolvedTotal,
-          upstreamReported: true as const,
-        },
+        inputTokens: resolvedInput,
+        outputTokens: 0,
         totalTokens: resolvedTotal,
+        upstreamReported: true,
       };
     }
   }
   return {
-    usage: { inputTokens: fallbackTokens, outputTokens: 0, totalTokens: fallbackTokens, estimated: true },
+    inputTokens: fallbackTokens,
+    outputTokens: 0,
     totalTokens: fallbackTokens,
+    estimated: true,
   };
+}
+
+function classifyRouteError(error: unknown, requestedModel: string): {
+  status: number;
+  errorType: string;
+  code: string;
+  message: string;
+} {
+  const message = error instanceof Error ? error.message : `unknown model ${requestedModel}`;
+  const isBlockedDestination = message.includes("baseUrl targets a blocked metadata endpoint")
+    || message.includes("baseUrl points to a ")
+    || message.includes("baseUrl must use https:");
+  if (isBlockedDestination) {
+    return { status: 400, errorType: "invalid_request_error", code: "destination_rejected", message };
+  }
+  if (error instanceof NoAvailableComboTargetsError) {
+    return { status: 503, errorType: "upstream_error", code: "combo_unavailable", message };
+  }
+  return { status: 404, errorType: "invalid_request_error", code: "model_not_found", message };
+}
+
+function shouldFailoverStatus(status: number): boolean {
+  return isTransientUpstreamStatus(status) || status >= 500 || FAILOVER_HTTP_STATUSES.has(status);
 }
 
 export async function handleRerank(
   req: Request,
   config: EpxConfig,
   logCtx: RequestLogContext,
-  options: {
-    requestId: string;
-    start: number;
-    admission?: DataPlaneAdmission;
-    onRequestBodyRead?: () => void;
-  },
+  options: RerankHandlerOptions,
 ): Promise<Response> {
   const maxBodyBytes = resolveInboundBodyLimitBytes(config.maxInboundBodyBytes);
   let rawBody: unknown;
   try {
     rawBody = await readJsonRequestBody(req, undefined, maxBodyBytes);
     options.onRequestBodyRead?.();
-  } catch (error) {
-    const status = (error as { status?: number })?.status ?? 400;
-    const code = (error as { code?: string })?.code ?? "invalid_json";
-    releaseRerankLeaseOnRefusal(logCtx, false);
-    markLocalRequestLogRefusal(logCtx, code);
-    logCtx.errorCode = code;
-    addFinalRequestLog(options.requestId, options.start, logCtx, status, { closeReason: "non_stream" });
-    return markProxyError(formatErrorResponse(status, status === 413 ? "request_too_large" : "invalid_request_error", error instanceof Error ? error.message : "invalid request body"));
+  } catch (err) {
+    const status = (err as { status?: number })?.status ?? 400;
+    const code = (err as { code?: string })?.code ?? "invalid_json";
+    return emitProxyRefusal(
+      logCtx,
+      options,
+      status,
+      status === 413 ? "request_too_large" : "invalid_request_error",
+      code,
+      err instanceof Error ? err.message : "invalid request body",
+      false,
+    );
   }
 
-  const validated = validateRerankBody(rawBody);
-  if (!validated.ok) {
-    releaseRerankLeaseOnRefusal(logCtx, false);
-    markLocalRequestLogRefusal(logCtx, "invalid_rerank_request");
-    logCtx.errorCode = "invalid_rerank_request";
-    addFinalRequestLog(options.requestId, options.start, logCtx, 400, { closeReason: "non_stream" });
-    return markProxyError(formatErrorResponse(400, "invalid_request_error", validated.message));
+  const parsedResult = parseRerankRequest(rawBody);
+  if (!parsedResult.ok) {
+    return emitProxyRefusal(
+      logCtx,
+      options,
+      400,
+      "invalid_request_error",
+      "invalid_rerank_request",
+      parsedResult.error,
+      false,
+    );
   }
 
-  const parsed = validated.body;
-  const hygienePayload: { query: string; documents: RerankDocumentInput[] } = {
-    query: parsed.query,
-    documents: parsed.documents,
-  };
-  const hygiene = applyOutboundPayloadHygiene(hygienePayload, config, logCtx);
+  const parsed = parsedResult.value;
+  const hygieneInput = { query: parsed.query, documents: parsed.documents };
+  const hygiene = applyOutboundPayloadHygiene(hygieneInput, config, logCtx);
   if (hygiene.blocked) {
-    releaseRerankLeaseOnRefusal(logCtx, false);
+    releaseBudgetLease(logCtx, false);
     addFinalRequestLog(options.requestId, options.start, logCtx, 400, { closeReason: "non_stream" });
     return markProxyError(formatErrorResponse(400, "invalid_request_error", OUTBOUND_SECRET_BLOCKED_MESSAGE));
   }
-  const sanitized = hygiene.body as typeof hygienePayload;
-  parsed.query = sanitized.query;
-  parsed.documents = sanitized.documents;
+  const cleanPayload = hygiene.body as typeof hygieneInput;
+  parsed.query = cleanPayload.query;
+  parsed.documents = cleanPayload.documents;
   logCtx.requestedModel = parsed.model;
 
   let route: RouteResult;
   try {
     route = routeModel(config, parsed.model);
-  } catch (error) {
-    releaseRerankLeaseOnRefusal(logCtx, false);
-    if (error instanceof NoEligiblePolicyCandidateError) logCtx.routeDecision = error.trace;
-    const msg = error instanceof Error ? error.message : `unknown model ${parsed.model}`;
-    const isDestinationBlocked = msg.includes("baseUrl targets a blocked metadata endpoint")
-      || msg.includes("baseUrl points to a ")
-      || msg.includes("baseUrl must use https:");
-    const isUnavailableCombo = error instanceof NoAvailableComboTargetsError;
-    const status = isDestinationBlocked ? 400 : isUnavailableCombo ? 503 : 404;
-    const code = isDestinationBlocked ? "destination_rejected" : isUnavailableCombo ? "combo_unavailable" : "model_not_found";
-    markLocalRequestLogRefusal(logCtx, code);
-    logCtx.errorCode = code;
-    addFinalRequestLog(options.requestId, options.start, logCtx, status, { closeReason: "non_stream" });
-    return markProxyError(formatErrorResponse(status, isUnavailableCombo ? "upstream_error" : "invalid_request_error", msg));
+  } catch (err) {
+    if (err instanceof NoEligiblePolicyCandidateError) logCtx.routeDecision = err.trace;
+    const mapped = classifyRouteError(err, parsed.model);
+    return emitProxyRefusal(logCtx, options, mapped.status, mapped.errorType, mapped.code, mapped.message, false);
   }
 
-  const candidates = resolveRerankCandidates(route, config);
+  const candidates = expandRouteCandidates(route, config);
   const admissionScope = resolveAdmissionModelScope(config, options.admission);
   const comboConfig = route.combo ? getCombo(config, route.combo.comboId) : undefined;
-  const isEwmaCombo = comboConfig?.strategy === "ewma-latency";
-  const recordComboFailure = (candidate: ResolvedRerankCandidate): void => {
+  const isEwma = comboConfig?.strategy === "ewma-latency";
+
+  const failCandidate = (candidate: RerankCandidate): void => {
     if (!route.combo) return;
     noteComboFailure(
       route.combo.comboId,
       candidate.comboTarget ?? { provider: candidate.providerName, model: candidate.modelId },
       route.combo.writerGeneration,
-      { recordEwma: isEwmaCombo, ewmaLatency: comboConfig?.ewmaLatency },
+      { recordEwma: isEwma, ewmaLatency: comboConfig?.ewmaLatency },
     );
   };
 
   let upstreamAttempted = false;
-  let lastErrorStatus = 502;
-  let lastErrorMessage = "upstream rerank request failed";
-  let lastErrorCode = "upstream_error";
+  let lastStatus = 502;
+  let lastMessage = "upstream rerank request failed";
+  let lastCode = "upstream_error";
 
-  for (let i = 0; i < candidates.length; i += 1) {
-    const candidate = candidates[i]!;
-    const hasMore = i < candidates.length - 1;
+  for (let index = 0; index < candidates.length; index += 1) {
+    const candidate = candidates[index]!;
+    const hasMore = index < candidates.length - 1;
     logCtx.provider = candidate.providerName;
     logCtx.model = candidate.modelId;
 
@@ -368,28 +440,24 @@ export async function handleRerank(
         providerName: candidate.providerName,
         modelId: candidate.modelId,
       });
-    } catch (error) {
-      if (error instanceof AdmissionModelDeniedError) {
-        releaseRerankLeaseOnRefusal(logCtx, upstreamAttempted);
-        markLocalRequestLogRefusal(logCtx, "api_key_scope_denied");
-        logCtx.errorCode = "api_key_scope_denied";
-        addFinalRequestLog(options.requestId, options.start, logCtx, 403, { closeReason: "non_stream" });
-        return markProxyError(formatErrorResponse(403, "permission_error", error.message));
+    } catch (err) {
+      if (err instanceof AdmissionModelDeniedError) {
+        return emitProxyRefusal(logCtx, options, 403, "permission_error", "api_key_scope_denied", err.message, upstreamAttempted);
       }
-      throw error;
+      throw err;
     }
 
-    if (!adapterSupportsRerank(candidate.provider)) {
+    if (!adapterSupportsAuxiliaryEndpoint(candidate.provider)) {
       if (hasMore) continue;
-      releaseRerankLeaseOnRefusal(logCtx, upstreamAttempted);
-      logCtx.errorCode = "rerank_unsupported_provider";
-      markLocalRequestLogRefusal(logCtx, "rerank_unsupported_provider");
-      addFinalRequestLog(options.requestId, options.start, logCtx, 400, { closeReason: "non_stream" });
-      return markProxyError(formatErrorResponse(
+      return emitProxyRefusal(
+        logCtx,
+        options,
         400,
         "invalid_request_error",
+        "rerank_unsupported_provider",
         `provider ${candidate.providerName} (${candidate.provider.adapter}) does not support /v1/rerank`,
-      ));
+        upstreamAttempted,
+      );
     }
 
     const holdRefusal = await reservePreDispatchApiKeyHold({
@@ -410,55 +478,42 @@ export async function handleRerank(
     const syncDestErr = providerDestinationConfigError(candidate.providerName, candidate.provider);
     if (syncDestErr) {
       if (hasMore) {
-        recordComboFailure(candidate);
-        lastErrorStatus = 400;
-        lastErrorMessage = syncDestErr;
-        lastErrorCode = "destination_rejected";
+        failCandidate(candidate);
+        lastStatus = 400;
+        lastMessage = syncDestErr;
+        lastCode = "destination_rejected";
         continue;
       }
-      releaseRerankLeaseOnRefusal(logCtx, upstreamAttempted);
-      markLocalRequestLogRefusal(logCtx, "destination_rejected");
-      logCtx.errorCode = "destination_rejected";
-      addFinalRequestLog(options.requestId, options.start, logCtx, 400, { closeReason: "non_stream" });
-      return markProxyError(formatErrorResponse(400, "invalid_request_error", syncDestErr));
+      return emitProxyRefusal(logCtx, options, 400, "invalid_request_error", "destination_rejected", syncDestErr, upstreamAttempted);
     }
-    const candidateTransport = candidate.provider as EpxProviderTransport;
-    if (typeof candidateTransport.fetch !== "function") {
+
+    const transport = candidate.provider as EpxProviderTransport;
+    if (typeof transport.fetch !== "function") {
       const dnsErr = await providerDestinationResolvedError(candidate.providerName, candidate.provider);
       if (dnsErr) {
         if (hasMore) {
-          recordComboFailure(candidate);
-          lastErrorStatus = 400;
-          lastErrorMessage = dnsErr;
-          lastErrorCode = "destination_rejected";
+          failCandidate(candidate);
+          lastStatus = 400;
+          lastMessage = dnsErr;
+          lastCode = "destination_rejected";
           continue;
         }
-        releaseRerankLeaseOnRefusal(logCtx, upstreamAttempted);
-        markLocalRequestLogRefusal(logCtx, "destination_rejected");
-        logCtx.errorCode = "destination_rejected";
-        addFinalRequestLog(options.requestId, options.start, logCtx, 400, { closeReason: "non_stream" });
-        return markProxyError(formatErrorResponse(400, "invalid_request_error", dnsErr));
+        return emitProxyRefusal(logCtx, options, 400, "invalid_request_error", "destination_rejected", dnsErr, upstreamAttempted);
       }
     }
 
-    const url = resolveRerankUrl(candidate.provider);
-    const headerResolution = await resolveAuxiliaryUpstreamHeaders(req, config, candidate, logCtx);
-    if ("error" in headerResolution) {
-      const authErr = headerResolution.error;
-      if (authErr.shouldFailover) recordComboFailure(candidate);
-      lastErrorStatus = authErr.status;
-      lastErrorMessage = authErr.message;
-      lastErrorCode = authErr.code;
+    const headerRes = await resolveAuxiliaryUpstreamHeaders(req, config, candidate, logCtx);
+    if ("error" in headerRes) {
+      const authErr = headerRes.error;
+      if (authErr.shouldFailover) failCandidate(candidate);
+      lastStatus = authErr.status;
+      lastMessage = authErr.message;
+      lastCode = authErr.code;
       if (authErr.shouldFailover && hasMore) continue;
-      releaseRerankLeaseOnRefusal(logCtx, upstreamAttempted);
-      markLocalRequestLogRefusal(logCtx, lastErrorCode);
-      logCtx.errorCode = lastErrorCode;
-      addFinalRequestLog(options.requestId, options.start, logCtx, authErr.status, { closeReason: "non_stream" });
-      return markProxyError(formatErrorResponse(authErr.status, authErr.errorType, lastErrorMessage));
+      return emitProxyRefusal(logCtx, options, authErr.status, authErr.errorType, lastCode, lastMessage, upstreamAttempted);
     }
-    const { headers } = headerResolution;
 
-    const upstreamPayload: Record<string, unknown> = {
+    const upstreamBody: Record<string, unknown> = {
       model: candidate.modelId,
       query: parsed.query,
       documents: parsed.documents,
@@ -469,128 +524,130 @@ export async function handleRerank(
       ...(parsed.rankFields !== undefined ? { rank_fields: parsed.rankFields } : {}),
     };
 
-    const fetchImpl = candidateTransport.fetch ?? globalThis.fetch;
-    const attemptStartMs = Date.now();
+    const startedMs = Date.now();
     const outcome = await sendAuxiliaryUpstreamRequest({
-      url,
-      headers,
-      payload: upstreamPayload,
+      url: resolveRerankUrl(candidate.provider),
+      headers: headerRes.headers,
+      payload: upstreamBody,
       reqSignal: req.signal,
-      fetchImpl,
+      fetchImpl: transport.fetch ?? globalThis.fetch,
       config,
       provider: candidate.provider,
-      maxResponseBytes: MAX_RERANK_RESPONSE_BYTES,
-      defaultBodyTimeoutMs: RERANK_TIMEOUT_MS,
+      maxResponseBytes: MAX_UPSTREAM_RESPONSE_BYTES,
+      defaultBodyTimeoutMs: UPSTREAM_TIMEOUT_MS,
       onAttemptStart: () => {
         upstreamAttempted = true;
       },
     });
+
     if (outcome.kind === "client_cancel") {
       logCtx.errorCode = "client_cancel";
       addFinalRequestLog(options.requestId, options.start, logCtx, 499, { closeReason: "client_cancel" });
       return formatErrorResponse(499, "client_closed_request", "request cancelled by client");
     }
+
     if (outcome.kind === "fetch_error") {
-      lastErrorStatus = 502;
-      lastErrorMessage = outcome.message;
-      lastErrorCode = "upstream_fetch_failed";
-      recordComboFailure(candidate);
+      failCandidate(candidate);
+      lastStatus = 502;
+      lastMessage = outcome.message;
+      lastCode = "upstream_fetch_failed";
       if (hasMore) continue;
-      logCtx.errorCode = lastErrorCode;
+      logCtx.errorCode = lastCode;
       addFinalRequestLog(options.requestId, options.start, logCtx, 502, { closeReason: "non_stream" });
-      return formatErrorResponse(502, "upstream_error", lastErrorMessage);
+      return formatErrorResponse(502, "upstream_error", lastMessage);
     }
+
     if (outcome.kind === "redirect") {
-      recordComboFailure(candidate);
-      lastErrorStatus = 502;
-      lastErrorMessage = `upstream redirected with HTTP ${outcome.status}`;
-      lastErrorCode = "upstream_redirect_rejected";
+      failCandidate(candidate);
+      lastStatus = 502;
+      lastMessage = `upstream redirected with HTTP ${outcome.status}`;
+      lastCode = "upstream_redirect_rejected";
       if (hasMore) continue;
-      logCtx.errorCode = lastErrorCode;
+      logCtx.errorCode = lastCode;
       addFinalRequestLog(options.requestId, options.start, logCtx, 502, { closeReason: "non_stream" });
-      return markProxyError(formatErrorResponse(502, "upstream_error", lastErrorMessage));
+      return markProxyError(formatErrorResponse(502, "upstream_error", lastMessage));
     }
+
     if (outcome.kind === "oversized") {
-      recordComboFailure(candidate);
-      lastErrorStatus = 502;
-      lastErrorMessage = `upstream rerank response exceeded ${MAX_RERANK_RESPONSE_BYTES} bytes`;
-      lastErrorCode = "upstream_response_too_large";
+      failCandidate(candidate);
+      lastStatus = 502;
+      lastMessage = `upstream rerank response exceeded ${MAX_UPSTREAM_RESPONSE_BYTES} bytes`;
+      lastCode = "upstream_response_too_large";
       if (hasMore) continue;
-      logCtx.errorCode = lastErrorCode;
+      logCtx.errorCode = lastCode;
       addFinalRequestLog(options.requestId, options.start, logCtx, 502, { closeReason: "non_stream" });
-      return markProxyError(formatErrorResponse(502, "upstream_error", lastErrorMessage));
+      return markProxyError(formatErrorResponse(502, "upstream_error", lastMessage));
     }
-    const { upstreamRes, bytes } = outcome;
-    const text = new TextDecoder().decode(bytes);
-    if (!upstreamRes.ok) {
-      lastErrorStatus = upstreamRes.status;
-      lastErrorMessage = sanitizeUpstreamErrorText(text) || `upstream returned HTTP ${upstreamRes.status}`;
-      lastErrorCode = `upstream_${upstreamRes.status}`;
-      const shouldFailoverOrPenalize =
-        isTransientUpstreamStatus(upstreamRes.status)
-        || upstreamRes.status >= 500
-        || upstreamRes.status === 429
-        || upstreamRes.status === 401
-        || upstreamRes.status === 403
-        || upstreamRes.status === 408
-        || upstreamRes.status === 402;
-      if (shouldFailoverOrPenalize) {
-        recordComboFailure(candidate);
+
+    const text = new TextDecoder().decode(outcome.bytes);
+    if (!outcome.upstreamRes.ok) {
+      const upstreamStatus = outcome.upstreamRes.status;
+      lastStatus = upstreamStatus;
+      lastMessage = sanitizeUpstreamErrorText(text) || `upstream returned HTTP ${upstreamStatus}`;
+      lastCode = `upstream_${upstreamStatus}`;
+      if (shouldFailoverStatus(upstreamStatus)) {
+        failCandidate(candidate);
         if (hasMore) continue;
       }
-      logCtx.errorCode = lastErrorCode;
-      addFinalRequestLog(options.requestId, options.start, logCtx, upstreamRes.status, { closeReason: "non_stream" });
-      return formatErrorResponse(upstreamRes.status, upstreamRes.status === 429 ? "rate_limit_error" : "upstream_error", lastErrorMessage);
+      logCtx.errorCode = lastCode;
+      addFinalRequestLog(options.requestId, options.start, logCtx, upstreamStatus, { closeReason: "non_stream" });
+      return formatErrorResponse(
+        upstreamStatus,
+        upstreamStatus === 429 ? "rate_limit_error" : "upstream_error",
+        lastMessage,
+      );
     }
 
-    let json: unknown;
+    let payload: unknown;
     try {
-      json = JSON.parse(text);
+      payload = JSON.parse(text);
     } catch {
-      recordComboFailure(candidate);
-      lastErrorStatus = 502;
-      lastErrorMessage = "upstream returned invalid JSON for rerank";
-      lastErrorCode = "invalid_upstream_json";
+      failCandidate(candidate);
+      lastStatus = 502;
+      lastMessage = "upstream returned invalid JSON for rerank";
+      lastCode = "invalid_upstream_json";
       if (hasMore) continue;
-      logCtx.errorCode = lastErrorCode;
+      logCtx.errorCode = lastCode;
       addFinalRequestLog(options.requestId, options.start, logCtx, 502, { closeReason: "non_stream" });
-      return formatErrorResponse(502, "upstream_error", lastErrorMessage);
+      return formatErrorResponse(502, "upstream_error", lastMessage);
     }
 
-    if (!isRec(json) || !Array.isArray(json.results)) {
-      recordComboFailure(candidate);
-      lastErrorStatus = 502;
-      lastErrorMessage = "upstream returned a malformed rerank payload";
-      lastErrorCode = "invalid_upstream_payload";
+    const payloadObj = asObject(payload);
+    if (!payloadObj || !Array.isArray(payloadObj.results)) {
+      failCandidate(candidate);
+      lastStatus = 502;
+      lastMessage = "upstream returned a malformed rerank payload";
+      lastCode = "invalid_upstream_payload";
       if (hasMore) continue;
-      logCtx.errorCode = lastErrorCode;
+      logCtx.errorCode = lastCode;
       addFinalRequestLog(options.requestId, options.start, logCtx, 502, { closeReason: "non_stream" });
-      return formatErrorResponse(502, "upstream_error", lastErrorMessage);
+      return formatErrorResponse(502, "upstream_error", lastMessage);
     }
 
-    const { usage } = parseRerankUsage(json, parsed.estimatedTokens);
     if (route.combo && comboConfig && candidate.comboTarget) {
       noteComboSuccess(
         route.combo.comboId,
         comboConfig,
         candidate.comboTarget,
         route.combo.writerGeneration,
-        { latencyMs: Math.max(1, Date.now() - attemptStartMs) },
+        { latencyMs: Math.max(1, Date.now() - startedMs) },
       );
       if (targetKey(candidate.comboTarget) === targetKey(route.combo.target)) {
         settleComboReprobeSuccess(route.combo);
       }
     }
+
+    const usage = extractRerankUsage(payloadObj, parsed.estimatedTokens);
     logCtx.usage = usage;
     logCtx.usageWireParsed = !usage.estimated;
     addFinalRequestLog(options.requestId, options.start, logCtx, 200, { closeReason: "non_stream" });
-    return new Response(JSON.stringify(json), {
+    return new Response(JSON.stringify(payloadObj), {
       status: 200,
       headers: { "Content-Type": "application/json", "cache-control": "no-store" },
     });
   }
 
-  logCtx.errorCode = lastErrorCode;
-  addFinalRequestLog(options.requestId, options.start, logCtx, lastErrorStatus, { closeReason: "non_stream" });
-  return formatErrorResponse(lastErrorStatus, "upstream_error", lastErrorMessage);
+  logCtx.errorCode = lastCode;
+  addFinalRequestLog(options.requestId, options.start, logCtx, lastStatus, { closeReason: "non_stream" });
+  return formatErrorResponse(lastStatus, "upstream_error", lastMessage);
 }

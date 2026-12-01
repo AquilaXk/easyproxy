@@ -1,17 +1,10 @@
 /**
- * Opt-in provider-aware prompt-cache breakpoint injection and volatile prefix hygiene.
+ * Anthropic Messages API prompt-cache breakpoint planner and volatile system-clock hygiene.
  *
- * Adapted from Apache-2.0 and MIT gateway reference designs (see `THIRD_PARTY_NOTICES.md`):
- * - Respects Anthropic's 4-breakpoint ceiling (`MAX_ANTHROPIC_CACHE_BREAKPOINTS = 4`).
- * - Enforces non-increasing TTL ordering across `tools -> system -> messages` so a `1h`
- *   entry is never placed after a `5m` entry.
- * - Skips `thinking`, `redacted_thinking`, empty text blocks, and turn-scoped
- *   `<system-reminder>` blocks that would churn cache writes every turn.
- * - Optionally normalizes per-second wall-clock timestamps on explicit system clock
- *   lines (`Current time: 2026-11-27T03:14:22Z` -> `Current time: 2026-11-27`) to
- *   prevent needless byte-prefix cache invalidation.
+ * Implements Anthropic's 4-breakpoint cap, monotonic non-increasing TTL ordering across
+ * `tools -> system -> messages`, 20-block cache lookback spacing, Vertex legacy `@`-model TTL
+ * compatibility, and turn-scoped reminder exclusion using copy-on-write JSON mutation.
  */
-
 import { CopyOnWriteMutator } from "./mutable-json-copy";
 
 export type PromptCacheInjectionTtl = "auto" | "5m" | "1h";
@@ -30,451 +23,533 @@ export interface PromptCacheInjectionResult {
 }
 
 export const MAX_ANTHROPIC_CACHE_BREAKPOINTS = 4;
+
 const MAX_SCAN_DEPTH = 16;
 const MAX_SCAN_NODES = 4_096;
 const MIN_CACHEABLE_SECTION_CHARS = 2_048;
+const MAX_CLOCK_TEXT_CHARS = 512 * 1024;
+const MAX_SYSTEM_BLOCKS_SCAN = 32;
+const MAX_MSG_SCAN = 32;
+const MAX_PART_SCAN = 16;
+const LOOKBACK_BLOCK_WINDOW = 20;
 
-type Rec = Record<string, unknown>;
-
-function isRec(value: unknown): value is Rec {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
-}
-
-const DATA_KEYS = new Set(["cache_control", "input", "input_schema", "input_examples"]);
-
-const VOLATILE_SYSTEM_CLOCK_LINE_RE =
+const SKIPPED_SCAN_KEYS = new Set(["cache_control", "input", "input_schema", "input_examples"]);
+const VERTEX_NO_1H_MODELS = [
+  "claude-3-7-sonnet",
+  "claude-3-5-sonnet-v2",
+  "claude-3-5-sonnet",
+  "claude-3-opus",
+] as const;
+const TURN_REMINDER_TAGS = ["<system-reminder>", "<ephemeral-reminder>", "<turn-context>"] as const;
+const CACHEABLE_NON_TEXT_BLOCK_TYPES = new Set(["tool_result", "document", "image", "tool_use"]);
+const CLOCK_LINE_RE =
   /^(\s*(?:[-*]\s*)?(?:current|system|local|utc)\s+(?:date\s*(?:and|&)?\s*time|datetime|time|timestamp)\s*:\s*)(\d{4}-\d{2}-\d{2})[T ]\d{2}:\d{2}:\d{2}(?:\.\d{1,9})?(?:\s*(?:Z|UTC|GMT|[+-]\d{2}:?\d{2}))?(\s*)$/gim;
 
-function normalizeSystemClockText(text: string): { text: string; count: number } {
-  if (text.length === 0 || text.length > 512 * 1024 || !/\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}:\d{2}/.test(text)) {
-    return { text, count: 0 };
-  }
-  let count = 0;
-  const next = text.replace(VOLATILE_SYSTEM_CLOCK_LINE_RE, (_full, prefix: string, date: string, suffix: string) => {
-    count += 1;
-    return `${prefix}${date}${suffix}`;
-  });
-  return { text: next, count };
+type Rec = Record<string, unknown>;
+type TtlOrderRank = 1 | 1.5 | 2;
+
+interface SectionStats {
+  count: number;
+  ranks: TtlOrderRank[];
+  aborted: boolean;
 }
 
-export function normalizeVolatileSystemTimestampsInPlace(body: Rec, mutator?: CopyOnWriteMutator): number {
-  let normalized = 0;
-
-  if (typeof body.instructions === "string") {
-    const res = normalizeSystemClockText(body.instructions);
-    if (res.count > 0) {
-      if (mutator) mutator.write([{ container: body, key: "instructions" }], res.text);
-      else body.instructions = res.text;
-      normalized += res.count;
-    }
-  }
-
-  const curBody = (mutator ? mutator.root : body) as Rec;
-  if (typeof curBody.system === "string") {
-    const res = normalizeSystemClockText(curBody.system);
-    if (res.count > 0) {
-      if (mutator) mutator.write([{ container: curBody, key: "system" }], res.text);
-      else curBody.system = res.text;
-      normalized += res.count;
-    }
-  } else if (Array.isArray(curBody.system)) {
-    const systemArr = curBody.system;
-    const limit = Math.min(systemArr.length, 32);
-    for (let i = 0; i < limit; i++) {
-      const block = systemArr[i];
-      if (isRec(block) && block.type === "text" && typeof block.text === "string") {
-        const res = normalizeSystemClockText(block.text);
-        if (res.count > 0) {
-          if (mutator) {
-            mutator.write(
-              [{ container: curBody, key: "system" }, { container: systemArr, key: i }, { container: block, key: "text" }],
-              res.text,
-            );
-          } else {
-            block.text = res.text;
-          }
-          normalized += res.count;
-        }
-      }
-    }
-  }
-
-  const latestBody = (mutator ? mutator.root : body) as Rec;
-  const normalizeMessageList = (
-    containerKey: "messages" | "input",
-    list: unknown,
-  ): void => {
-    if (!Array.isArray(list) || list.length === 0) return;
-    const msgLimit = Math.min(list.length, 32);
-    for (let mIdx = 0; mIdx < msgLimit; mIdx++) {
-      const latestRoot = (mutator ? mutator.root : body) as Rec;
-      const arr = latestRoot[containerKey];
-      if (!Array.isArray(arr)) break;
-      const entry = arr[mIdx];
-      if (!isRec(entry) || (entry.role !== "system" && entry.role !== "developer")) continue;
-      if (typeof entry.content === "string") {
-        const res = normalizeSystemClockText(entry.content);
-        if (res.count > 0) {
-          if (mutator) {
-            mutator.write(
-              [{ container: latestRoot, key: containerKey }, { container: arr, key: mIdx }, { container: entry, key: "content" }],
-              res.text,
-            );
-          } else {
-            entry.content = res.text;
-          }
-          normalized += res.count;
-        }
-      } else if (Array.isArray(entry.content)) {
-        const contentLimit = Math.min(entry.content.length, 16);
-        for (let pIdx = 0; pIdx < contentLimit; pIdx++) {
-          const curRoot = (mutator ? mutator.root : body) as Rec;
-          const curArr = curRoot[containerKey];
-          if (!Array.isArray(curArr)) break;
-          const curEntry = curArr[mIdx];
-          if (!isRec(curEntry) || !Array.isArray(curEntry.content)) break;
-          const part = curEntry.content[pIdx];
-          if (isRec(part) && typeof part.text === "string") {
-            const res = normalizeSystemClockText(part.text);
-            if (res.count > 0) {
-              if (mutator) {
-                mutator.write(
-                  [
-                    { container: curRoot, key: containerKey },
-                    { container: curArr, key: mIdx },
-                    { container: curEntry, key: "content" },
-                    { container: curEntry.content, key: pIdx },
-                    { container: part, key: "text" },
-                  ],
-                  res.text,
-                );
-              } else {
-                part.text = res.text;
-              }
-              normalized += res.count;
-            }
-          }
-        }
-      }
-    }
-  };
-
-  normalizeMessageList("messages", latestBody.messages);
-  normalizeMessageList("input", latestBody.input);
-
-  return normalized;
+interface BreakpointCandidate {
+  messageIdx: number;
+  blockIdx: number | null;
+  blockOrdinal: number;
+  cumulativeChars: number;
+  endsTurn: boolean;
 }
 
-// 2 = explicit "1h", 1.5 = omitted ttl (ephemeral without ttl), 1 = explicit "5m"
-type NormalizedTtlRank = 1 | 1.5 | 2;
+function asRecord(value: unknown): Rec | undefined {
+  return value !== null && typeof value === "object" && !Array.isArray(value)
+    ? (value as Rec)
+    : undefined;
+}
 
-function ttlRank(ttl: unknown): NormalizedTtlRank {
+function rankForTtl(ttl: unknown): TtlOrderRank {
   if (ttl === "1h") return 2;
   if (ttl === undefined) return 1.5;
   return 1;
 }
 
-interface SectionScan {
-  count: number;
-  ranks: NormalizedTtlRank[];
-  aborted: boolean;
+function redactWallClockTimestamps(text: string): { text: string; replacements: number } {
+  if (
+    text.length === 0
+    || text.length > MAX_CLOCK_TEXT_CHARS
+    || !/\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}:\d{2}/.test(text)
+  ) {
+    return { text, replacements: 0 };
+  }
+  let replacements = 0;
+  const cleaned = text.replace(CLOCK_LINE_RE, (_all, prefix: string, isoDate: string, suffix: string) => {
+    replacements += 1;
+    return `${prefix}${isoDate}${suffix}`;
+  });
+  return { text: cleaned, replacements };
 }
 
-function scanSectionBreakpoints(node: unknown): SectionScan {
-  let visited = 0;
-  let aborted = false;
-  const ranks: NormalizedTtlRank[] = [];
+function writeField(
+  root: Rec,
+  mutator: CopyOnWriteMutator | undefined,
+  trail: Array<{ container: Rec | unknown[]; key: string | number }>,
+  leafContainer: Rec,
+  leafKey: string,
+  value: unknown,
+): void {
+  if (mutator) {
+    mutator.write(trail, value);
+  } else {
+    void root;
+    leafContainer[leafKey] = value;
+  }
+}
 
-  const visit = (cur: unknown, depth: number): void => {
-    if (aborted) return;
-    if (depth > MAX_SCAN_DEPTH || visited >= MAX_SCAN_NODES) {
-      aborted = true;
-      return;
+/**
+ * Strips wall-clock time-of-day components from dedicated date/time lines inside `instructions`,
+ * `system`, and leading `system`/`developer` message blocks so byte prefixes stabilize across seconds.
+ */
+export function normalizeVolatileSystemTimestampsInPlace(body: Rec, mutator?: CopyOnWriteMutator): number {
+  let count = 0;
+
+  if (typeof body.instructions === "string") {
+    const res = redactWallClockTimestamps(body.instructions);
+    if (res.replacements > 0) {
+      writeField(body, mutator, [{ container: body, key: "instructions" }], body, "instructions", res.text);
+      count += res.replacements;
     }
-    visited += 1;
-    if (Array.isArray(cur)) {
-      for (const item of cur) visit(item, depth + 1);
-      return;
+  }
+
+  const rootAfterInstr = (mutator ? mutator.root : body) as Rec;
+  if (typeof rootAfterInstr.system === "string") {
+    const res = redactWallClockTimestamps(rootAfterInstr.system);
+    if (res.replacements > 0) {
+      writeField(
+        rootAfterInstr,
+        mutator,
+        [{ container: rootAfterInstr, key: "system" }],
+        rootAfterInstr,
+        "system",
+        res.text,
+      );
+      count += res.replacements;
     }
-    if (!isRec(cur)) return;
-    if (isRec(cur.cache_control)) {
-      ranks.push(ttlRank(cur.cache_control.ttl));
-    }
-    for (const [k, v] of Object.entries(cur)) {
-      if (!DATA_KEYS.has(k) && (Array.isArray(v) || isRec(v))) {
-        visit(v, depth + 1);
+  } else if (Array.isArray(rootAfterInstr.system)) {
+    const sysArr = rootAfterInstr.system;
+    const cap = Math.min(sysArr.length, MAX_SYSTEM_BLOCKS_SCAN);
+    for (let i = 0; i < cap; i += 1) {
+      const block = asRecord(sysArr[i]);
+      if (!block || block.type !== "text" || typeof block.text !== "string") continue;
+      const res = redactWallClockTimestamps(block.text);
+      if (res.replacements > 0) {
+        writeField(
+          rootAfterInstr,
+          mutator,
+          [{ container: rootAfterInstr, key: "system" }, { container: sysArr, key: i }, { container: block, key: "text" }],
+          block,
+          "text",
+          res.text,
+        );
+        count += res.replacements;
       }
     }
-  };
+  }
 
-  if (node !== undefined) visit(node, 0);
+  for (const field of ["messages", "input"] as const) {
+    const curRoot = (mutator ? mutator.root : body) as Rec;
+    const list = curRoot[field];
+    if (!Array.isArray(list) || list.length === 0) continue;
+
+    const msgLimit = Math.min(list.length, MAX_MSG_SCAN);
+    for (let mIdx = 0; mIdx < msgLimit; mIdx += 1) {
+      const activeRoot = (mutator ? mutator.root : body) as Rec;
+      const activeList = activeRoot[field];
+      if (!Array.isArray(activeList)) break;
+      const msg = asRecord(activeList[mIdx]);
+      if (!msg || (msg.role !== "system" && msg.role !== "developer")) continue;
+
+      if (typeof msg.content === "string") {
+        const res = redactWallClockTimestamps(msg.content);
+        if (res.replacements > 0) {
+          writeField(
+            activeRoot,
+            mutator,
+            [{ container: activeRoot, key: field }, { container: activeList, key: mIdx }, { container: msg, key: "content" }],
+            msg,
+            "content",
+            res.text,
+          );
+          count += res.replacements;
+        }
+      } else if (Array.isArray(msg.content)) {
+        const partLimit = Math.min(msg.content.length, MAX_PART_SCAN);
+        for (let pIdx = 0; pIdx < partLimit; pIdx += 1) {
+          const partRoot = (mutator ? mutator.root : body) as Rec;
+          const partList = partRoot[field];
+          if (!Array.isArray(partList)) break;
+          const partMsg = asRecord(partList[mIdx]);
+          if (!partMsg || !Array.isArray(partMsg.content)) break;
+          const part = asRecord(partMsg.content[pIdx]);
+          if (!part || typeof part.text !== "string") continue;
+
+          const res = redactWallClockTimestamps(part.text);
+          if (res.replacements > 0) {
+            writeField(
+              partRoot,
+              mutator,
+              [
+                { container: partRoot, key: field },
+                { container: partList, key: mIdx },
+                { container: partMsg, key: "content" },
+                { container: partMsg.content, key: pIdx },
+                { container: part, key: "text" },
+              ],
+              part,
+              "text",
+              res.text,
+            );
+            count += res.replacements;
+          }
+        }
+      }
+    }
+  }
+
+  return count;
+}
+
+function collectSectionBreakpoints(root: unknown): SectionStats {
+  const ranks: TtlOrderRank[] = [];
+  let visited = 0;
+  let aborted = false;
+
+  const stack: Array<{ node: unknown; depth: number }> = root === undefined ? [] : [{ node: root, depth: 0 }];
+  while (stack.length > 0) {
+    const frame = stack.pop()!;
+    if (frame.depth > MAX_SCAN_DEPTH || visited >= MAX_SCAN_NODES) {
+      aborted = true;
+      break;
+    }
+    visited += 1;
+
+    const current = frame.node;
+    if (Array.isArray(current)) {
+      for (let i = current.length - 1; i >= 0; i -= 1) {
+        stack.push({ node: current[i], depth: frame.depth + 1 });
+      }
+      continue;
+    }
+    const obj = asRecord(current);
+    if (!obj) continue;
+
+    const cc = asRecord(obj.cache_control);
+    if (cc) {
+      ranks.push(rankForTtl(cc.ttl));
+    }
+
+    const keys = Object.keys(obj);
+    for (let i = keys.length - 1; i >= 0; i -= 1) {
+      const key = keys[i]!;
+      if (SKIPPED_SCAN_KEYS.has(key)) continue;
+      const val = obj[key];
+      if (Array.isArray(val) || asRecord(val)) {
+        stack.push({ node: val, depth: frame.depth + 1 });
+      }
+    }
+  }
+
   return { count: ranks.length, ranks, aborted };
 }
 
-function isCacheUnsupportedAnthropicModel(model: unknown): boolean {
+function isLegacyCachelessModel(model: unknown): boolean {
   if (typeof model !== "string") return false;
   const lower = model.trim().toLowerCase();
-  if (!lower) return false;
-  return lower.includes("claude-2") || lower.includes("claude-instant");
+  return lower.length > 0 && (lower.includes("claude-2") || lower.includes("claude-instant"));
 }
 
+/**
+ * True for Vertex `@`-versioned Claude 3.x models whose prompt-cache validator rejects `ttl: "1h"`.
+ */
 export function rejectsOneHourCacheTtl(model: unknown): boolean {
   if (typeof model !== "string") return false;
   const lower = model.trim().toLowerCase();
-  // Vertex-addressed Claude 3.x IDs (`claude-3-7-sonnet@20250219`, `claude-3-5-sonnet-v2@...`, `claude-3-opus@...`)
-  // reject the 1-hour TTL; downgrade explicit `"1h"` to `"5m"` on those IDs.
-  if (!lower.includes("@")) return false;
-  const base = lower.split("@")[0] ?? "";
-  return (
-    base.endsWith("claude-3-7-sonnet")
-    || base.endsWith("claude-3-5-sonnet-v2")
-    || base.endsWith("claude-3-5-sonnet")
-    || base.endsWith("claude-3-opus")
-  );
+  const atIndex = lower.indexOf("@");
+  if (atIndex < 0) return false;
+  const baseId = lower.slice(0, atIndex);
+  return VERTEX_NO_1H_MODELS.some(suffix => baseId.endsWith(suffix));
 }
 
-function looksLikeAnthropicMessagesWire(body: Rec): boolean {
+function isAnthropicMessagesWireBody(body: Rec): boolean {
   if (!Array.isArray(body.messages) || body.messages.length === 0) return false;
   if (Array.isArray(body.input)) return false;
-  if (isCacheUnsupportedAnthropicModel(body.model)) return false;
+  if (isLegacyCachelessModel(body.model)) return false;
 
-  let hasAnthropicCue = typeof body.max_tokens === "number" || body.system !== undefined || isRec(body.thinking);
-  const scanLimit = Math.min(body.messages.length, 64);
-  for (let i = 0; i < scanLimit; i++) {
-    const msg = body.messages[i];
-    if (!isRec(msg)) return false;
-    const role = msg.role;
-    // OpenAI Chat Completions roles (`system`, `developer`, `tool`, `function`) or `tool_calls`
-    // never belong in native Anthropic `/v1/messages` wire payloads.
-    if (role !== "user" && role !== "assistant") return false;
+  let hasAnthropicShape =
+    typeof body.max_tokens === "number"
+    || body.system !== undefined
+    || asRecord(body.thinking) !== undefined;
+
+  const limit = Math.min(body.messages.length, 64);
+  for (let i = 0; i < limit; i += 1) {
+    const msg = asRecord(body.messages[i]);
+    if (!msg) return false;
+    if (msg.role !== "user" && msg.role !== "assistant") return false;
     if (Array.isArray(msg.tool_calls) || msg.function_call !== undefined) return false;
-    if (Array.isArray(msg.content)) {
-      for (let j = 0; j < Math.min(msg.content.length, 16); j++) {
-        const block = msg.content[j];
-        if (isRec(block) && (block.type === "tool_use" || block.type === "tool_result" || block.type === "thinking")) {
-          hasAnthropicCue = true;
+    if (!hasAnthropicShape && Array.isArray(msg.content)) {
+      const blockCap = Math.min(msg.content.length, 16);
+      for (let b = 0; b < blockCap; b += 1) {
+        const block = asRecord(msg.content[b]);
+        if (block && (block.type === "tool_use" || block.type === "tool_result" || block.type === "thinking")) {
+          hasAnthropicShape = true;
+          break;
         }
       }
     }
   }
-  return hasAnthropicCue;
+
+  return hasAnthropicShape;
 }
 
-function estimateBoundedChars(node: unknown, cap = 16_384): number {
-  let total = 0;
-  let visited = 0;
-  const walk = (cur: unknown, depth: number): void => {
-    if (total >= cap || depth > 12 || visited >= 512) return;
-    visited += 1;
-    if (typeof cur === "string") {
-      total += cur.length;
-      return;
+function boundedCharLength(root: unknown, charCap = 16_384): number {
+  let chars = 0;
+  let nodes = 0;
+  const stack: Array<{ node: unknown; depth: number }> = [{ node: root, depth: 0 }];
+
+  while (stack.length > 0 && chars < charCap && nodes < 512) {
+    const { node, depth } = stack.pop()!;
+    if (depth > 12) continue;
+    nodes += 1;
+
+    if (typeof node === "string") {
+      chars += node.length;
+      continue;
     }
-    if (Array.isArray(cur)) {
-      for (const item of cur) {
-        walk(item, depth + 1);
-        if (total >= cap) return;
+    if (Array.isArray(node)) {
+      for (let i = node.length - 1; i >= 0; i -= 1) {
+        stack.push({ node: node[i], depth: depth + 1 });
       }
-      return;
+      continue;
     }
-    if (isRec(cur)) {
-      for (const [k, v] of Object.entries(cur)) {
-        total += k.length;
-        walk(v, depth + 1);
-        if (total >= cap) return;
+    const obj = asRecord(node);
+    if (obj) {
+      for (const [k, v] of Object.entries(obj)) {
+        chars += k.length;
+        stack.push({ node: v, depth: depth + 1 });
       }
     }
-  };
-  walk(node, 0);
-  return total;
+  }
+
+  return chars;
 }
 
-function isTurnScopedReminderText(text: string): boolean {
-  const trimmed = text.trimStart();
-  return (
-    trimmed.startsWith("<system-reminder>")
-    || trimmed.startsWith("<ephemeral-reminder>")
-    || trimmed.startsWith("<turn-context>")
-  );
+function isTurnScopedReminder(text: string): boolean {
+  const leading = text.trimStart();
+  return TURN_REMINDER_TAGS.some(tag => leading.startsWith(tag));
 }
 
-function makeCacheControl(
+function buildCacheControlBlock(
   preferredTtl: PromptCacheInjectionTtl,
-  minAllowedRank: 1 | 2,
-  maxAllowedRank: NormalizedTtlRank,
+  downstreamFloorRank: 1 | 2,
+  upstreamCeilingRank: TtlOrderRank,
 ): Rec | null {
-  if (minAllowedRank > maxAllowedRank) {
-    // Upstream has an unset ephemeral breakpoint and downstream pinned "1h": emit an unset
-    // breakpoint so downstream retention promotion can upgrade the chain consistently.
-    if (minAllowedRank === 2 && maxAllowedRank === 1.5) return { type: "ephemeral" };
-    return null;
+  if (downstreamFloorRank > upstreamCeilingRank) {
+    return downstreamFloorRank === 2 && upstreamCeilingRank === 1.5
+      ? { type: "ephemeral" }
+      : null;
   }
+
   if (preferredTtl === "1h") {
-    if (maxAllowedRank >= 2) return { type: "ephemeral", ttl: "1h" };
-    // Preserve unset upstream ttl without downgrading downstream sections to explicit "5m",
-    // allowing downstream native/forward 1h promotion to upgrade all unset breakpoints together.
-    if (maxAllowedRank === 1.5) return { type: "ephemeral" };
-    return minAllowedRank <= 1 ? { type: "ephemeral", ttl: "5m" } : null;
+    if (upstreamCeilingRank >= 2) return { type: "ephemeral", ttl: "1h" };
+    if (upstreamCeilingRank === 1.5) return { type: "ephemeral" };
+    return downstreamFloorRank <= 1 ? { type: "ephemeral", ttl: "5m" } : null;
   }
+
   if (preferredTtl === "5m") {
-    if (minAllowedRank >= 2) return { type: "ephemeral", ttl: "1h" };
-    return { type: "ephemeral", ttl: "5m" };
+    return downstreamFloorRank >= 2
+      ? { type: "ephemeral", ttl: "1h" }
+      : { type: "ephemeral", ttl: "5m" };
   }
-  // "auto": omit explicit ttl unless a downstream caller breakpoint already pinned "1h",
-  // in which case we must also emit "1h" upstream to preserve non-increasing TTL order.
-  if (minAllowedRank >= 2) return { type: "ephemeral", ttl: "1h" };
-  return { type: "ephemeral" };
+
+  return downstreamFloorRank >= 2
+    ? { type: "ephemeral", ttl: "1h" }
+    : { type: "ephemeral" };
 }
 
-function isEligibleMessageBlock(block: Rec): boolean {
-  const type = block.type;
-  if (type === "thinking" || type === "redacted_thinking") return false;
-  if (type === "text") {
+function isCacheableMessageBlock(block: Rec): boolean {
+  const kind = block.type;
+  if (kind === "thinking" || kind === "redacted_thinking") return false;
+  if (kind === "text") {
     return typeof block.text === "string"
       && block.text.trim().length > 0
-      && !isTurnScopedReminderText(block.text);
+      && !isTurnScopedReminder(block.text);
   }
-  return type === "tool_result" || type === "document" || type === "image" || type === "tool_use";
+  return typeof kind === "string" && CACHEABLE_NON_TEXT_BLOCK_TYPES.has(kind);
 }
 
-function uncachedMessagesTailChars(messages: unknown[]): number {
-  let charsAfterLastBp = 0;
-  for (let i = 0; i < messages.length; i++) {
-    const msg = messages[i];
-    if (!isRec(msg)) continue;
-    if (isRec(msg.cache_control)) {
-      charsAfterLastBp = 0;
+function tailCharsSinceLastBreakpoint(messages: unknown[]): number {
+  let trailingChars = 0;
+  for (const item of messages) {
+    const msg = asRecord(item);
+    if (!msg) continue;
+    if (asRecord(msg.cache_control)) {
+      trailingChars = 0;
       continue;
     }
     if (typeof msg.content === "string") {
-      charsAfterLastBp += msg.content.length;
+      trailingChars += msg.content.length;
     } else if (Array.isArray(msg.content)) {
-      for (let b = 0; b < msg.content.length; b++) {
-        const block = msg.content[b];
-        if (!isRec(block)) continue;
-        if (isRec(block.cache_control)) {
-          charsAfterLastBp = 0;
-        } else if (charsAfterLastBp < MIN_CACHEABLE_SECTION_CHARS) {
-          charsAfterLastBp += estimateBoundedChars(block, MIN_CACHEABLE_SECTION_CHARS);
+      for (const rawBlock of msg.content) {
+        const block = asRecord(rawBlock);
+        if (!block) continue;
+        if (asRecord(block.cache_control)) {
+          trailingChars = 0;
+        } else if (trailingChars < MIN_CACHEABLE_SECTION_CHARS) {
+          trailingChars += boundedCharLength(block, MIN_CACHEABLE_SECTION_CHARS);
         }
       }
     }
   }
-  return charsAfterLastBp;
+  return trailingChars;
 }
 
+function findLastBreakpointAnchor(messages: unknown[]): { startMsgIdx: number; startBlockIdx: number } {
+  for (let mIdx = messages.length - 1; mIdx >= 0; mIdx -= 1) {
+    const msg = asRecord(messages[mIdx]);
+    if (!msg) continue;
+    if (asRecord(msg.cache_control)) {
+      return { startMsgIdx: mIdx + 1, startBlockIdx: 0 };
+    }
+    if (Array.isArray(msg.content)) {
+      for (let bIdx = msg.content.length - 1; bIdx >= 0; bIdx -= 1) {
+        const block = asRecord(msg.content[bIdx]);
+        if (block && asRecord(block.cache_control)) {
+          return { startMsgIdx: mIdx, startBlockIdx: bIdx + 1 };
+        }
+      }
+    }
+  }
+  return { startMsgIdx: 0, startBlockIdx: 0 };
+}
+
+/**
+ * Applies prompt-cache normalization and breakpoint injection over an Anthropic Messages request
+ * body using copy-on-write mutation so caller objects remain untouched when unchanged.
+ */
 export function injectPromptCacheBreakpointsInPlace(
   body: unknown,
   config?: PromptCacheInjectionConfig,
 ): PromptCacheInjectionResult {
-  if (!isRec(body)) {
+  const rootObj = asRecord(body);
+  if (!rootObj) {
     return { injectedBreakpoints: 0, existingBreakpoints: 0, normalizedTimestamps: 0, body };
   }
 
-  const mutator = new CopyOnWriteMutator(body);
+  const cow = new CopyOnWriteMutator(rootObj);
   const normalizedTimestamps = config?.stripVolatileSystemTimestamps === true
-    ? normalizeVolatileSystemTimestampsInPlace(body, mutator)
+    ? normalizeVolatileSystemTimestampsInPlace(rootObj, cow)
     : 0;
-  let workingBody = mutator.root as Rec;
+  let workingBody = cow.root as Rec;
 
-  if (config?.enabled !== true || !looksLikeAnthropicMessagesWire(workingBody)) {
+  if (config?.enabled !== true || !isAnthropicMessagesWireBody(workingBody)) {
     return { injectedBreakpoints: 0, existingBreakpoints: 0, normalizedTimestamps, body: workingBody };
   }
-  if (isRec(workingBody.cache_control)) {
+  if (asRecord(workingBody.cache_control)) {
     return { injectedBreakpoints: 0, existingBreakpoints: 1, normalizedTimestamps, body: workingBody };
   }
 
-  const toolsScan = scanSectionBreakpoints(workingBody.tools);
-  const systemScan = scanSectionBreakpoints(workingBody.system);
-  const messagesScan = scanSectionBreakpoints(workingBody.messages);
+  const toolsScan = collectSectionBreakpoints(workingBody.tools);
+  const systemScan = collectSectionBreakpoints(workingBody.system);
+  const messagesScan = collectSectionBreakpoints(workingBody.messages);
   if (toolsScan.aborted || systemScan.aborted || messagesScan.aborted) {
     return { injectedBreakpoints: 0, existingBreakpoints: 0, normalizedTimestamps, body: workingBody };
   }
 
   const existingBreakpoints = toolsScan.count + systemScan.count + messagesScan.count;
-  let remaining = MAX_ANTHROPIC_CACHE_BREAKPOINTS - existingBreakpoints;
-  if (remaining <= 0) {
+  let freeSlots = MAX_ANTHROPIC_CACHE_BREAKPOINTS - existingBreakpoints;
+  if (freeSlots <= 0) {
     return { injectedBreakpoints: 0, existingBreakpoints, normalizedTimestamps, body: workingBody };
   }
 
-  // Anthropic wire evaluation order for TTL non-increasing check: tools -> system -> messages.
-  const rawPreferred: PromptCacheInjectionTtl = config.ttl ?? "auto";
-  const preferredTtl: PromptCacheInjectionTtl =
-    rawPreferred === "1h" && rejectsOneHourCacheTtl(workingBody.model) ? "5m" : rawPreferred;
+  const requestedTtl: PromptCacheInjectionTtl = config.ttl ?? "auto";
+  const effectiveTtl: PromptCacheInjectionTtl =
+    requestedTtl === "1h" && rejectsOneHourCacheTtl(workingBody.model) ? "5m" : requestedTtl;
   let injected = 0;
 
-  const maxDownstreamOfTools: 1 | 2 = systemScan.ranks.includes(2) || messagesScan.ranks.includes(2) ? 2 : 1;
-  let minSeenInTools: NormalizedTtlRank = toolsScan.ranks.length > 0
-    ? (Math.min(...toolsScan.ranks) as NormalizedTtlRank)
+  // 1) Static `tools` section breakpoint.
+  const toolsDownstreamFloor: 1 | 2 =
+    systemScan.ranks.includes(2) || messagesScan.ranks.includes(2) ? 2 : 1;
+  let minRankAfterTools: TtlOrderRank = toolsScan.ranks.length > 0
+    ? (Math.min(...toolsScan.ranks) as TtlOrderRank)
     : 2;
 
-  // 1. Static tool definitions tail
   if (
-    remaining > 0
+    freeSlots > 0
     && toolsScan.count === 0
     && Array.isArray(workingBody.tools)
     && workingBody.tools.length > 0
-    && estimateBoundedChars(workingBody.tools, MIN_CACHEABLE_SECTION_CHARS) >= MIN_CACHEABLE_SECTION_CHARS
+    && boundedCharLength(workingBody.tools, MIN_CACHEABLE_SECTION_CHARS) >= MIN_CACHEABLE_SECTION_CHARS
   ) {
     const toolsArr = workingBody.tools;
-    for (let i = toolsArr.length - 1; i >= 0; i--) {
-      const tool = toolsArr[i];
-      if (!isRec(tool) || isRec(tool.cache_control)) continue;
-      // Skip provider-executed server tools whose schema may reject client cache_control.
-      const toolType = typeof tool.type === "string" ? tool.type : "custom";
-      if (toolType !== "custom" && !("input_schema" in tool)) continue;
-      const cc = makeCacheControl(preferredTtl, maxDownstreamOfTools, 2);
+    for (let idx = toolsArr.length - 1; idx >= 0; idx -= 1) {
+      const tool = asRecord(toolsArr[idx]);
+      if (!tool || asRecord(tool.cache_control)) continue;
+      const toolKind = typeof tool.type === "string" ? tool.type : "custom";
+      if (toolKind !== "custom" && !("input_schema" in tool)) continue;
+
+      const cc = buildCacheControlBlock(effectiveTtl, toolsDownstreamFloor, 2);
       if (cc) {
-        mutator.write(
-          [{ container: workingBody, key: "tools" }, { container: toolsArr, key: i }, { container: tool, key: "cache_control" }],
+        cow.write(
+          [{ container: workingBody, key: "tools" }, { container: toolsArr, key: idx }, { container: tool, key: "cache_control" }],
           cc,
         );
-        workingBody = mutator.root as Rec;
-        minSeenInTools = ttlRank(cc.ttl);
+        workingBody = cow.root as Rec;
+        minRankAfterTools = rankForTtl(cc.ttl);
         injected += 1;
-        remaining -= 1;
+        freeSlots -= 1;
       }
       break;
     }
   }
 
-  const maxDownstreamOfSystem: 1 | 2 = messagesScan.ranks.includes(2) ? 2 : 1;
-  let minSeenUpToSystem: NormalizedTtlRank = systemScan.ranks.length > 0
-    ? (Math.min(minSeenInTools, ...systemScan.ranks) as NormalizedTtlRank)
-    : minSeenInTools;
+  // 2) Static `system` section breakpoint.
+  const systemDownstreamFloor: 1 | 2 = messagesScan.ranks.includes(2) ? 2 : 1;
+  let minRankAfterSystem: TtlOrderRank = systemScan.ranks.length > 0
+    ? (Math.min(minRankAfterTools, ...systemScan.ranks) as TtlOrderRank)
+    : minRankAfterTools;
 
-  // 2. Static system instructions tail
   if (
-    remaining > 0
+    freeSlots > 0
     && systemScan.count === 0
     && workingBody.system !== undefined
-    && estimateBoundedChars(workingBody.system, MIN_CACHEABLE_SECTION_CHARS) >= MIN_CACHEABLE_SECTION_CHARS
+    && boundedCharLength(workingBody.system, MIN_CACHEABLE_SECTION_CHARS) >= MIN_CACHEABLE_SECTION_CHARS
   ) {
-    const cc = makeCacheControl(preferredTtl, maxDownstreamOfSystem, minSeenInTools);
+    const cc = buildCacheControlBlock(effectiveTtl, systemDownstreamFloor, minRankAfterTools);
     if (cc) {
-      if (typeof workingBody.system === "string" && !isTurnScopedReminderText(workingBody.system)) {
-        mutator.write(
+      if (typeof workingBody.system === "string" && !isTurnScopedReminder(workingBody.system)) {
+        cow.write(
           [{ container: workingBody, key: "system" }],
           [{ type: "text", text: workingBody.system, cache_control: cc }],
         );
-        workingBody = mutator.root as Rec;
-        minSeenUpToSystem = Math.min(minSeenUpToSystem, ttlRank(cc.ttl)) as NormalizedTtlRank;
+        workingBody = cow.root as Rec;
+        minRankAfterSystem = Math.min(minRankAfterSystem, rankForTtl(cc.ttl)) as TtlOrderRank;
         injected += 1;
-        remaining -= 1;
+        freeSlots -= 1;
       } else if (Array.isArray(workingBody.system)) {
-        const systemArr = workingBody.system;
-        for (let i = systemArr.length - 1; i >= 0; i--) {
-          const block = systemArr[i];
-          if (!isRec(block) || isRec(block.cache_control)) continue;
-          if (block.type === "text" && typeof block.text === "string" && block.text.trim().length > 0 && !isTurnScopedReminderText(block.text)) {
-            mutator.write(
-              [{ container: workingBody, key: "system" }, { container: systemArr, key: i }, { container: block, key: "cache_control" }],
+        const sysArr = workingBody.system;
+        for (let idx = sysArr.length - 1; idx >= 0; idx -= 1) {
+          const block = asRecord(sysArr[idx]);
+          if (!block || asRecord(block.cache_control)) continue;
+          if (block.type === "text" && typeof block.text === "string"
+              && block.text.trim().length > 0 && !isTurnScopedReminder(block.text)) {
+            cow.write(
+              [{ container: workingBody, key: "system" }, { container: sysArr, key: idx }, { container: block, key: "cache_control" }],
               cc,
             );
-            workingBody = mutator.root as Rec;
-            minSeenUpToSystem = Math.min(minSeenUpToSystem, ttlRank(cc.ttl)) as NormalizedTtlRank;
+            workingBody = cow.root as Rec;
+            minRankAfterSystem = Math.min(minRankAfterSystem, rankForTtl(cc.ttl)) as TtlOrderRank;
             injected += 1;
-            remaining -= 1;
+            freeSlots -= 1;
             break;
           }
         }
@@ -482,150 +557,118 @@ export function injectPromptCacheBreakpointsInPlace(
     }
   }
 
-  // 3. Conversation messages: inject rolling tail breakpoint AND, when the 4th breakpoint slot
-  //    is still free, a previous turn boundary breakpoint so multi-turn or >20-block histories
-  //    stay within Anthropic's 20-block cache lookback window.
-  const minSeenBeforeTail: NormalizedTtlRank = messagesScan.ranks.length > 0
-    ? (Math.min(minSeenUpToSystem, ...messagesScan.ranks) as NormalizedTtlRank)
-    : minSeenUpToSystem;
+  // 3) Conversation `messages` rolling tail + lookback intermediate turn breakpoint.
+  const minRankBeforeMessages: TtlOrderRank = messagesScan.ranks.length > 0
+    ? (Math.min(minRankAfterSystem, ...messagesScan.ranks) as TtlOrderRank)
+    : minRankAfterSystem;
+
   if (
-    remaining > 0
+    freeSlots > 0
     && Array.isArray(workingBody.messages)
     && workingBody.messages.length > 0
     && (messagesScan.count === 0
-      ? estimateBoundedChars(workingBody.messages, MIN_CACHEABLE_SECTION_CHARS) >= MIN_CACHEABLE_SECTION_CHARS
-      : uncachedMessagesTailChars(workingBody.messages) >= MIN_CACHEABLE_SECTION_CHARS)
+      ? boundedCharLength(workingBody.messages, MIN_CACHEABLE_SECTION_CHARS) >= MIN_CACHEABLE_SECTION_CHARS
+      : tailCharsSinceLastBreakpoint(workingBody.messages) >= MIN_CACHEABLE_SECTION_CHARS)
   ) {
-    interface EligibleMsgTarget {
-      mIdx: number;
-      bIdx: number | null;
-      blockOrdinal: number;
-      cumulativeChars: number;
-      isTurnBoundary: boolean;
-    }
-
     const messagesArr = workingBody.messages;
-    // Locate the last existing breakpoint in messages so new breakpoints follow it strictly in order.
-    let startMsgIdx = 0;
-    let startBlockOffset = 0;
-    for (let mIdx = messagesArr.length - 1; mIdx >= 0; mIdx--) {
-      const msg = messagesArr[mIdx];
-      if (!isRec(msg)) continue;
-      if (isRec(msg.cache_control)) {
-        startMsgIdx = mIdx + 1;
-        startBlockOffset = 0;
-        break;
-      }
-      if (Array.isArray(msg.content)) {
-        let foundBlock = -1;
-        for (let bIdx = msg.content.length - 1; bIdx >= 0; bIdx--) {
-          const block = msg.content[bIdx];
-          if (isRec(block) && isRec(block.cache_control)) {
-            foundBlock = bIdx;
-            break;
-          }
-        }
-        if (foundBlock >= 0) {
-          startMsgIdx = mIdx;
-          startBlockOffset = foundBlock + 1;
-          break;
-        }
-      }
-    }
+    const { startMsgIdx, startBlockIdx } = findLastBreakpointAnchor(messagesArr);
 
-    const candidates: EligibleMsgTarget[] = [];
+    const candidates: BreakpointCandidate[] = [];
     let blockOrdinal = 0;
     let cumulativeChars = 0;
-    for (let mIdx = startMsgIdx; mIdx < messagesArr.length; mIdx++) {
-      const msg = messagesArr[mIdx];
-      if (!isRec(msg)) continue;
+
+    for (let mIdx = startMsgIdx; mIdx < messagesArr.length; mIdx += 1) {
+      const msg = asRecord(messagesArr[mIdx]);
+      if (!msg) continue;
+
       if (typeof msg.content === "string") {
         blockOrdinal += 1;
         cumulativeChars += msg.content.length;
-        if (msg.content.trim().length > 0 && !isTurnScopedReminderText(msg.content)) {
-          candidates.push({ mIdx, bIdx: null, blockOrdinal, cumulativeChars, isTurnBoundary: true });
+        if (msg.content.trim().length > 0 && !isTurnScopedReminder(msg.content)) {
+          candidates.push({ messageIdx: mIdx, blockIdx: null, blockOrdinal, cumulativeChars, endsTurn: true });
         }
       } else if (Array.isArray(msg.content)) {
-        const beginIdx = mIdx === startMsgIdx ? startBlockOffset : 0;
-        let lastEligibleForMsgIdx = -1;
-        for (let bIdx = beginIdx; bIdx < msg.content.length; bIdx++) {
-          const block = msg.content[bIdx];
+        const firstBlock = mIdx === startMsgIdx ? startBlockIdx : 0;
+        let lastTurnCandidateIdx = -1;
+        for (let bIdx = firstBlock; bIdx < msg.content.length; bIdx += 1) {
+          const rawBlock = msg.content[bIdx];
           blockOrdinal += 1;
-          cumulativeChars += estimateBoundedChars(block, MIN_CACHEABLE_SECTION_CHARS);
-          if (isRec(block) && isEligibleMessageBlock(block)) {
-            candidates.push({ mIdx, bIdx, blockOrdinal, cumulativeChars, isTurnBoundary: false });
-            lastEligibleForMsgIdx = candidates.length - 1;
+          cumulativeChars += boundedCharLength(rawBlock, MIN_CACHEABLE_SECTION_CHARS);
+          const block = asRecord(rawBlock);
+          if (block && isCacheableMessageBlock(block)) {
+            candidates.push({ messageIdx: mIdx, blockIdx: bIdx, blockOrdinal, cumulativeChars, endsTurn: false });
+            lastTurnCandidateIdx = candidates.length - 1;
           }
         }
-        if (lastEligibleForMsgIdx >= 0) {
-          candidates[lastEligibleForMsgIdx]!.isTurnBoundary = true;
+        if (lastTurnCandidateIdx >= 0) {
+          candidates[lastTurnCandidateIdx]!.endsTurn = true;
         }
       }
     }
 
     const tailTarget = candidates.length > 0 ? candidates[candidates.length - 1] : undefined;
-    const tailCc = tailTarget ? makeCacheControl(preferredTtl, 1, minSeenBeforeTail) : null;
+    const tailCc = tailTarget ? buildCacheControlBlock(effectiveTtl, 1, minRankBeforeMessages) : null;
 
     if (tailTarget && tailCc) {
-      let prevTarget: EligibleMsgTarget | undefined;
-      if (remaining >= 2) {
-        const earlier = candidates.filter(c => c.mIdx < tailTarget.mIdx);
-        if (tailTarget.blockOrdinal > 20 && earlier.length > 0) {
-          // Anthropic looks back up to 20 blocks from each breakpoint: pick a previous turn
-          // boundary within 20 blocks of the tail and ideally within 20 blocks of the prior bp.
-          const withinTail = earlier.filter(c => tailTarget.blockOrdinal - c.blockOrdinal <= 19);
-          const pool = withinTail.length > 0 ? withinTail : earlier;
-          const withinStart = pool.filter(c => c.blockOrdinal <= 20);
-          const bestPool = withinStart.length > 0 ? withinStart : pool;
-          const boundaryPool = bestPool.filter(c => c.isTurnBoundary);
-          const finalPool = boundaryPool.length > 0 ? boundaryPool : bestPool;
-          prevTarget = finalPool[finalPool.length - 1];
+      let intermediateTarget: BreakpointCandidate | undefined;
+      if (freeSlots >= 2) {
+        const earlier = candidates.filter(c => c.messageIdx < tailTarget.messageIdx);
+        if (tailTarget.blockOrdinal > LOOKBACK_BLOCK_WINDOW && earlier.length > 0) {
+          const inTailLookback = earlier.filter(c => tailTarget.blockOrdinal - c.blockOrdinal < LOOKBACK_BLOCK_WINDOW);
+          const step1 = inTailLookback.length > 0 ? inTailLookback : earlier;
+          const inStartLookback = step1.filter(c => c.blockOrdinal <= LOOKBACK_BLOCK_WINDOW);
+          const step2 = inStartLookback.length > 0 ? inStartLookback : step1;
+          const turnBoundaryPool = step2.filter(c => c.endsTurn);
+          const finalPool = turnBoundaryPool.length > 0 ? turnBoundaryPool : step2;
+          intermediateTarget = finalPool[finalPool.length - 1];
         } else if (messagesScan.count === 0) {
-          const turnBoundaries = earlier.filter(c => c.isTurnBoundary && c.cumulativeChars >= MIN_CACHEABLE_SECTION_CHARS);
-          if (turnBoundaries.length > 0) {
-            prevTarget = turnBoundaries[turnBoundaries.length - 1];
+          const sizedBoundaries = earlier.filter(
+            c => c.endsTurn && c.cumulativeChars >= MIN_CACHEABLE_SECTION_CHARS,
+          );
+          if (sizedBoundaries.length > 0) {
+            intermediateTarget = sizedBoundaries[sizedBoundaries.length - 1];
           }
         }
       }
 
-      const writeMessageBreakpoint = (target: EligibleMsgTarget, cc: Rec): void => {
-        const root = mutator.root as Rec;
-        const curMessages = root.messages as unknown[];
-        const curMsg = curMessages[target.mIdx] as Rec;
-        if (target.bIdx === null) {
-          mutator.write(
-            [{ container: root, key: "messages" }, { container: curMessages, key: target.mIdx }, { container: curMsg, key: "content" }],
+      const attachBreakpoint = (target: BreakpointCandidate, cc: Rec): void => {
+        const curRoot = cow.root as Rec;
+        const curMsgs = curRoot.messages as unknown[];
+        const curMsg = curMsgs[target.messageIdx] as Rec;
+        if (target.blockIdx === null) {
+          cow.write(
+            [{ container: curRoot, key: "messages" }, { container: curMsgs, key: target.messageIdx }, { container: curMsg, key: "content" }],
             [{ type: "text", text: curMsg.content, cache_control: cc }],
           );
         } else {
           const curContent = curMsg.content as unknown[];
-          const curBlock = curContent[target.bIdx] as Rec;
-          mutator.write(
+          const curBlock = curContent[target.blockIdx] as Rec;
+          cow.write(
             [
-              { container: root, key: "messages" },
-              { container: curMessages, key: target.mIdx },
+              { container: curRoot, key: "messages" },
+              { container: curMsgs, key: target.messageIdx },
               { container: curMsg, key: "content" },
-              { container: curContent, key: target.bIdx },
+              { container: curContent, key: target.blockIdx },
               { container: curBlock, key: "cache_control" },
             ],
             cc,
           );
         }
-        workingBody = mutator.root as Rec;
+        workingBody = cow.root as Rec;
       };
 
-      const prevCc = prevTarget
-        ? makeCacheControl(preferredTtl, ttlRank(tailCc.ttl) === 2 ? 2 : 1, minSeenBeforeTail)
+      const intermediateCc = intermediateTarget
+        ? buildCacheControlBlock(effectiveTtl, rankForTtl(tailCc.ttl) === 2 ? 2 : 1, minRankBeforeMessages)
         : null;
-      if (prevTarget && prevCc) {
-        writeMessageBreakpoint(prevTarget, prevCc);
+      if (intermediateTarget && intermediateCc) {
+        attachBreakpoint(intermediateTarget, intermediateCc);
         injected += 1;
-        remaining -= 1;
+        freeSlots -= 1;
       }
-      if (remaining > 0) {
-        writeMessageBreakpoint(tailTarget, tailCc);
+      if (freeSlots > 0) {
+        attachBreakpoint(tailTarget, tailCc);
         injected += 1;
-        remaining -= 1;
+        freeSlots -= 1;
       }
     }
   }
@@ -634,6 +677,6 @@ export function injectPromptCacheBreakpointsInPlace(
     injectedBreakpoints: injected,
     existingBreakpoints,
     normalizedTimestamps,
-    body: mutator.root,
+    body: cow.root,
   };
 }

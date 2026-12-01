@@ -1,6 +1,8 @@
-// Ported from Portkey-AI/gateway and can1357/oh-my-pi (MIT License) following EasyProxy's
-// data-plane security, SSRF, key-scope, budget, hygiene, and bounded audio-stream contracts.
-
+/**
+ * OpenAI-compatible `/v1/audio/speech` text-to-speech handler enforcing input/format limits,
+ * SSRF/DNS policy, key scope & spend budget holds, secret hygiene, binary audio MIME checks,
+ * and combo failover.
+ */
 import {
   getCombo,
   NoAvailableComboTargetsError,
@@ -32,12 +34,14 @@ import { applyOutboundPayloadHygiene, OUTBOUND_SECRET_BLOCKED_MESSAGE } from "./
 import { readJsonRequestBody, resolveInboundBodyLimitBytes } from "./request-decompress";
 import { addFinalRequestLog, markLocalRequestLogRefusal, type RequestLogContext } from "./request-log";
 
-const MAX_SPEECH_INPUT_CHARS = 16_384;
-const MAX_SPEECH_INSTRUCTIONS_CHARS = 4_096;
-const MAX_SPEECH_RESPONSE_BYTES = 32 * 1024 * 1024;
+const MAX_INPUT_CHARS = 16_384;
+const MAX_INSTRUCTIONS_CHARS = 4_096;
+const MAX_AUDIO_RESPONSE_BYTES = 32 * 1024 * 1024;
 const SPEECH_TIMEOUT_MS = 120_000;
+const MIN_SPEECH_SPEED = 0.25;
+const MAX_SPEECH_SPEED = 4.0;
 
-const SPEECH_FORMAT_CONTENT_TYPES: Readonly<Record<string, string>> = {
+const AUDIO_CONTENT_TYPES: Readonly<Record<string, string>> = {
   mp3: "audio/mpeg",
   opus: "audio/opus",
   aac: "audio/aac",
@@ -46,7 +50,16 @@ const SPEECH_FORMAT_CONTENT_TYPES: Readonly<Record<string, string>> = {
   pcm: "audio/pcm",
 };
 
-type ValidatedAudioSpeechRequest = {
+const STRIP_PATH_SUFFIXES = [
+  "/audio/transcriptions",
+  "/embeddings",
+  "/responses",
+  "/chat/completions",
+] as const;
+const API_VERSION_SEGMENT_RE = /\/v\d+(?:alpha|beta)?$/i;
+const FAILOVER_HTTP_STATUSES = new Set([401, 402, 403, 408, 429]);
+
+interface ParsedSpeechRequest {
   model: string;
   input: string;
   voice: string;
@@ -54,59 +67,87 @@ type ValidatedAudioSpeechRequest = {
   speed?: number;
   instructions?: string;
   estimatedTokens: number;
-};
+}
 
-type Rec = Record<string, unknown>;
-const isRec = (value: unknown): value is Rec =>
-  typeof value === "object" && value !== null && !Array.isArray(value);
+interface SpeechCandidate {
+  providerName: string;
+  modelId: string;
+  provider: EpxProviderConfig;
+  comboTarget?: NormalizedComboTarget;
+}
 
-function validateAudioSpeechBody(raw: unknown): { ok: true; body: ValidatedAudioSpeechRequest } | { ok: false; message: string } {
-  if (!isRec(raw)) return { ok: false, message: "request body must be a JSON object" };
-  if (typeof raw.model !== "string" || !raw.model.trim() || raw.model.length > 256) {
-    return { ok: false, message: "model must be a non-empty string (<= 256 chars)" };
+interface SpeechHandlerOptions {
+  requestId: string;
+  start: number;
+  admission?: DataPlaneAdmission;
+  onRequestBodyRead?: () => void;
+}
+
+function asObject(value: unknown): Record<string, unknown> | undefined {
+  return value !== null && typeof value === "object" && !Array.isArray(value)
+    ? (value as Record<string, unknown>)
+    : undefined;
+}
+
+function parseSpeechRequest(raw: unknown): { ok: true; value: ParsedSpeechRequest } | { ok: false; error: string } {
+  const obj = asObject(raw);
+  if (!obj) return { ok: false, error: "request body must be a JSON object" };
+
+  if (typeof obj.model !== "string" || !obj.model.trim() || obj.model.length > 256) {
+    return { ok: false, error: "model must be a non-empty string (<= 256 chars)" };
   }
-  const model = raw.model.trim();
-  if (typeof raw.input !== "string" || raw.input.trim().length === 0) {
-    return { ok: false, message: "input must be a non-empty string" };
+  const model = obj.model.trim();
+
+  if (typeof obj.input !== "string" || obj.input.trim().length === 0) {
+    return { ok: false, error: "input must be a non-empty string" };
   }
-  if (raw.input.length > MAX_SPEECH_INPUT_CHARS) {
-    return { ok: false, message: `input exceeds ${MAX_SPEECH_INPUT_CHARS} characters` };
+  if (obj.input.length > MAX_INPUT_CHARS) {
+    return { ok: false, error: `input exceeds ${MAX_INPUT_CHARS} characters` };
   }
-  if (typeof raw.voice !== "string" || !raw.voice.trim() || raw.voice.length > 64) {
-    return { ok: false, message: "voice must be a non-empty string (<= 64 chars)" };
+
+  if (typeof obj.voice !== "string" || !obj.voice.trim() || obj.voice.length > 64) {
+    return { ok: false, error: "voice must be a non-empty string (<= 64 chars)" };
   }
-  const voice = raw.voice.trim();
+  const voice = obj.voice.trim();
 
   let responseFormat = "mp3";
-  if (raw.response_format !== undefined) {
-    if (typeof raw.response_format !== "string" || !Object.hasOwn(SPEECH_FORMAT_CONTENT_TYPES, raw.response_format)) {
-      return { ok: false, message: `response_format must be one of: ${Object.keys(SPEECH_FORMAT_CONTENT_TYPES).join(", ")}` };
+  if (obj.response_format !== undefined) {
+    if (typeof obj.response_format !== "string" || !Object.hasOwn(AUDIO_CONTENT_TYPES, obj.response_format)) {
+      return {
+        ok: false,
+        error: `response_format must be one of: ${Object.keys(AUDIO_CONTENT_TYPES).join(", ")}`,
+      };
     }
-    responseFormat = raw.response_format;
+    responseFormat = obj.response_format;
   }
 
   let speed: number | undefined;
-  if (raw.speed !== undefined) {
-    if (typeof raw.speed !== "number" || !Number.isFinite(raw.speed) || raw.speed < 0.25 || raw.speed > 4.0) {
-      return { ok: false, message: "speed must be a finite number between 0.25 and 4.0" };
+  if (obj.speed !== undefined) {
+    if (
+      typeof obj.speed !== "number"
+      || !Number.isFinite(obj.speed)
+      || obj.speed < MIN_SPEECH_SPEED
+      || obj.speed > MAX_SPEECH_SPEED
+    ) {
+      return { ok: false, error: "speed must be a finite number between 0.25 and 4.0" };
     }
-    speed = raw.speed;
+    speed = obj.speed;
   }
 
   let instructions: string | undefined;
-  if (raw.instructions !== undefined) {
-    if (typeof raw.instructions !== "string" || raw.instructions.length > MAX_SPEECH_INSTRUCTIONS_CHARS) {
-      return { ok: false, message: `instructions must be a string (<= ${MAX_SPEECH_INSTRUCTIONS_CHARS} chars)` };
+  if (obj.instructions !== undefined) {
+    if (typeof obj.instructions !== "string" || obj.instructions.length > MAX_INSTRUCTIONS_CHARS) {
+      return { ok: false, error: `instructions must be a string (<= ${MAX_INSTRUCTIONS_CHARS} chars)` };
     }
-    instructions = raw.instructions;
+    instructions = obj.instructions;
   }
 
-  const totalChars = raw.input.length + (instructions?.length ?? 0);
+  const totalChars = obj.input.length + (instructions?.length ?? 0);
   return {
     ok: true,
-    body: {
+    value: {
       model,
-      input: raw.input,
+      input: obj.input,
       voice,
       responseFormat,
       ...(speed !== undefined ? { speed } : {}),
@@ -116,43 +157,34 @@ function validateAudioSpeechBody(raw: unknown): { ok: true; body: ValidatedAudio
   };
 }
 
-export function resolveAudioSpeechUrl(provider: Pick<EpxProviderConfig, "baseUrl">): string {
-  const trimmed = provider.baseUrl.trim();
-  const rewritePath = (path: string): string => {
-    let p = path;
-    while (p.endsWith("/")) p = p.slice(0, -1);
-    if (!p.endsWith("/audio/speech")) {
-      if (p.endsWith("/audio/transcriptions")) p = p.slice(0, -"/audio/transcriptions".length);
-      else if (p.endsWith("/embeddings")) p = p.slice(0, -"/embeddings".length);
-      else if (p.endsWith("/responses")) p = p.slice(0, -"/responses".length);
-      else if (p.endsWith("/chat/completions")) p = p.slice(0, -"/chat/completions".length);
-      while (p.endsWith("/")) p = p.slice(0, -1);
-      p = /\/v\d+(?:alpha|beta)?$/i.test(p) ? `${p}/audio/speech` : `${p}/v1/audio/speech`;
+function normalizeAudioSpeechPath(rawPath: string): string {
+  let normalized = rawPath.replace(/\/+$/, "");
+  if (normalized.endsWith("/audio/speech")) return normalized;
+  for (const suffix of STRIP_PATH_SUFFIXES) {
+    if (normalized.endsWith(suffix)) {
+      normalized = normalized.slice(0, -suffix.length);
+      break;
     }
-    return p;
-  };
+  }
+  normalized = normalized.replace(/\/+$/, "");
+  return API_VERSION_SEGMENT_RE.test(normalized)
+    ? `${normalized}/audio/speech`
+    : `${normalized}/v1/audio/speech`;
+}
+
+export function resolveAudioSpeechUrl(provider: Pick<EpxProviderConfig, "baseUrl">): string {
+  const baseUrl = provider.baseUrl.trim();
   try {
-    const parsed = new URL(trimmed);
-    parsed.pathname = rewritePath(parsed.pathname);
+    const parsed = new URL(baseUrl);
+    parsed.pathname = normalizeAudioSpeechPath(parsed.pathname);
     return parsed.toString();
   } catch {
-    return rewritePath(trimmed);
+    return normalizeAudioSpeechPath(baseUrl);
   }
 }
 
-function adapterSupportsSpeech(provider: Pick<EpxProviderConfig, "adapter" | "authMode" | "baseUrl">): boolean {
-  return adapterSupportsAuxiliaryEndpoint(provider);
-}
-
-interface ResolvedSpeechCandidate {
-  providerName: string;
-  modelId: string;
-  provider: EpxProviderConfig;
-  comboTarget?: NormalizedComboTarget;
-}
-
-function resolveSpeechCandidates(route: RouteResult, config: EpxConfig): ResolvedSpeechCandidate[] {
-  const candidates: ResolvedSpeechCandidate[] = [
+function expandSpeechCandidates(route: RouteResult, config: EpxConfig): SpeechCandidate[] {
+  const candidates: SpeechCandidate[] = [
     {
       providerName: route.providerName,
       modelId: route.modelId,
@@ -160,159 +192,194 @@ function resolveSpeechCandidates(route: RouteResult, config: EpxConfig): Resolve
       ...(route.combo ? { comboTarget: route.combo.target } : {}),
     },
   ];
-  if (route.combo) {
-    const combo = getCombo(config, route.combo.comboId);
-    if (combo?.targets?.length) {
-      const excluded = new Set<string>([targetKey(route.combo.target)]);
-      const reprobeEntries = route.combo.cooldownReprobeTargets
-        ? Object.entries(route.combo.cooldownReprobeTargets)
-        : undefined;
-      for (let step = 0; step < combo.targets.length; step += 1) {
-        const nextPick = pickComboTarget(config, route.combo.comboId, {
-          exclude: excluded,
-          allowCooldownReprobe: false,
-          cooldownReprobeTargets: reprobeEntries,
-          preview: true,
-          eligible: target => {
-            try {
-              const resolved = routeConcreteModel(config, `${target.provider}/${target.model}`);
-              return resolved.provider.disabled !== true && adapterSupportsSpeech(resolved.provider);
-            } catch {
-              return false;
-            }
-          },
-        });
-        if (!nextPick) break;
-        const key = targetKey(nextPick.target);
-        if (excluded.has(key)) break;
-        excluded.add(key);
+  if (!route.combo) return candidates;
+
+  const combo = getCombo(config, route.combo.comboId);
+  if (!combo?.targets?.length) return candidates;
+
+  const seen = new Set<string>([targetKey(route.combo.target)]);
+  const reprobeTargets = route.combo.cooldownReprobeTargets
+    ? Object.entries(route.combo.cooldownReprobeTargets)
+    : undefined;
+
+  for (let idx = 0; idx < combo.targets.length; idx += 1) {
+    const picked = pickComboTarget(config, route.combo.comboId, {
+      exclude: seen,
+      allowCooldownReprobe: false,
+      cooldownReprobeTargets: reprobeTargets,
+      preview: true,
+      eligible: target => {
         try {
-          const resolved = routeConcreteModel(config, key);
-          if (!resolved.provider.disabled) {
-            candidates.push({
-              providerName: resolved.providerName,
-              modelId: resolved.modelId,
-              provider: resolved.provider,
-              comboTarget: nextPick.target,
-            });
-          }
+          const resolved = routeConcreteModel(config, `${target.provider}/${target.model}`);
+          return resolved.provider.disabled !== true && adapterSupportsAuxiliaryEndpoint(resolved.provider);
         } catch {
-          // Skip targets whose resolved route fails during candidate expansion.
+          return false;
         }
+      },
+    });
+    if (!picked) break;
+    const key = targetKey(picked.target);
+    if (seen.has(key)) break;
+    seen.add(key);
+
+    try {
+      const resolved = routeConcreteModel(config, key);
+      if (!resolved.provider.disabled) {
+        candidates.push({
+          providerName: resolved.providerName,
+          modelId: resolved.modelId,
+          provider: resolved.provider,
+          comboTarget: picked.target,
+        });
       }
+    } catch {
+      // Skip unresolved targets during candidate discovery.
     }
   }
   return candidates;
 }
 
-function releaseSpeechLeaseOnRefusal(logCtx: RequestLogContext, upstreamAttempted: boolean): void {
+function releaseBudgetLease(logCtx: RequestLogContext, upstreamAttempted: boolean): void {
   if (upstreamAttempted) logCtx.apiKeyBudgetLease?.releaseHoldOnly();
   else logCtx.apiKeyBudgetLease?.releaseUnused();
 }
 
-function safeAudioResponseContentType(upstreamHeader: string | null, format: string): string | null {
-  const fallback = SPEECH_FORMAT_CONTENT_TYPES[format] ?? "audio/mpeg";
-  if (!upstreamHeader) return fallback;
-  const mediaType = upstreamHeader.split(";")[0]?.trim().toLowerCase() ?? "";
-  if (!mediaType || mediaType === "application/octet-stream") return fallback;
-  if (mediaType.startsWith("audio/") || mediaType === "application/ogg") {
-    return mediaType;
-  }
+function emitProxyRefusal(
+  logCtx: RequestLogContext,
+  opts: SpeechHandlerOptions,
+  status: number,
+  errorType: string,
+  code: string,
+  message: string,
+  upstreamAttempted: boolean,
+  wrapProxyError = true,
+): Response {
+  releaseBudgetLease(logCtx, upstreamAttempted);
+  markLocalRequestLogRefusal(logCtx, code);
+  logCtx.errorCode = code;
+  addFinalRequestLog(opts.requestId, opts.start, logCtx, status, { closeReason: "non_stream" });
+  const res = formatErrorResponse(status, errorType, message);
+  return wrapProxyError ? markProxyError(res) : res;
+}
+
+function resolveValidatedAudioMediaType(upstreamHeader: string | null, format: string): string | null {
+  const defaultType = AUDIO_CONTENT_TYPES[format] ?? "audio/mpeg";
+  if (!upstreamHeader) return defaultType;
+  const mediaType = upstreamHeader.split(";", 1)[0]?.trim().toLowerCase() ?? "";
+  if (mediaType.length === 0 || mediaType === "application/octet-stream") return defaultType;
+  if (mediaType.startsWith("audio/") || mediaType === "application/ogg") return mediaType;
   return null;
+}
+
+function classifyRouteError(error: unknown, requestedModel: string): {
+  status: number;
+  errorType: string;
+  code: string;
+  message: string;
+} {
+  const message = error instanceof Error ? error.message : `unknown model ${requestedModel}`;
+  const isBlockedDestination = message.includes("baseUrl targets a blocked metadata endpoint")
+    || message.includes("baseUrl points to a ")
+    || message.includes("baseUrl must use https:");
+  if (isBlockedDestination) {
+    return { status: 400, errorType: "invalid_request_error", code: "destination_rejected", message };
+  }
+  if (error instanceof NoAvailableComboTargetsError) {
+    return { status: 503, errorType: "upstream_error", code: "combo_unavailable", message };
+  }
+  return { status: 404, errorType: "invalid_request_error", code: "model_not_found", message };
+}
+
+function shouldFailoverStatus(status: number): boolean {
+  return isTransientUpstreamStatus(status) || status >= 500 || FAILOVER_HTTP_STATUSES.has(status);
 }
 
 export async function handleAudioSpeech(
   req: Request,
   config: EpxConfig,
   logCtx: RequestLogContext,
-  options: {
-    requestId: string;
-    start: number;
-    admission?: DataPlaneAdmission;
-    onRequestBodyRead?: () => void;
-  },
+  options: SpeechHandlerOptions,
 ): Promise<Response> {
   const maxBodyBytes = resolveInboundBodyLimitBytes(config.maxInboundBodyBytes);
   let rawBody: unknown;
   try {
     rawBody = await readJsonRequestBody(req, undefined, maxBodyBytes);
     options.onRequestBodyRead?.();
-  } catch (error) {
-    const status = (error as { status?: number })?.status ?? 400;
-    const code = (error as { code?: string })?.code ?? "invalid_json";
-    releaseSpeechLeaseOnRefusal(logCtx, false);
-    markLocalRequestLogRefusal(logCtx, code);
-    logCtx.errorCode = code;
-    addFinalRequestLog(options.requestId, options.start, logCtx, status, { closeReason: "non_stream" });
-    return markProxyError(formatErrorResponse(status, status === 413 ? "request_too_large" : "invalid_request_error", error instanceof Error ? error.message : "invalid request body"));
+  } catch (err) {
+    const status = (err as { status?: number })?.status ?? 400;
+    const code = (err as { code?: string })?.code ?? "invalid_json";
+    return emitProxyRefusal(
+      logCtx,
+      options,
+      status,
+      status === 413 ? "request_too_large" : "invalid_request_error",
+      code,
+      err instanceof Error ? err.message : "invalid request body",
+      false,
+    );
   }
 
-  const validated = validateAudioSpeechBody(rawBody);
-  if (!validated.ok) {
-    releaseSpeechLeaseOnRefusal(logCtx, false);
-    markLocalRequestLogRefusal(logCtx, "invalid_speech_request");
-    logCtx.errorCode = "invalid_speech_request";
-    addFinalRequestLog(options.requestId, options.start, logCtx, 400, { closeReason: "non_stream" });
-    return markProxyError(formatErrorResponse(400, "invalid_request_error", validated.message));
+  const parsedResult = parseSpeechRequest(rawBody);
+  if (!parsedResult.ok) {
+    return emitProxyRefusal(
+      logCtx,
+      options,
+      400,
+      "invalid_request_error",
+      "invalid_speech_request",
+      parsedResult.error,
+      false,
+    );
   }
 
-  const parsed = validated.body;
-  const hygienePayload: { input: string; instructions?: string } = {
+  const parsed = parsedResult.value;
+  const hygieneInput: { input: string; instructions?: string } = {
     input: parsed.input,
     ...(parsed.instructions !== undefined ? { instructions: parsed.instructions } : {}),
   };
-  const hygiene = applyOutboundPayloadHygiene(hygienePayload, config, logCtx);
+  const hygiene = applyOutboundPayloadHygiene(hygieneInput, config, logCtx);
   if (hygiene.blocked) {
-    releaseSpeechLeaseOnRefusal(logCtx, false);
+    releaseBudgetLease(logCtx, false);
     addFinalRequestLog(options.requestId, options.start, logCtx, 400, { closeReason: "non_stream" });
     return markProxyError(formatErrorResponse(400, "invalid_request_error", OUTBOUND_SECRET_BLOCKED_MESSAGE));
   }
-  const sanitized = hygiene.body as typeof hygienePayload;
-  parsed.input = sanitized.input;
-  if (sanitized.instructions !== undefined) parsed.instructions = sanitized.instructions;
+  const cleanPayload = hygiene.body as typeof hygieneInput;
+  parsed.input = cleanPayload.input;
+  if (cleanPayload.instructions !== undefined) parsed.instructions = cleanPayload.instructions;
   logCtx.requestedModel = parsed.model;
 
   let route: RouteResult;
   try {
     route = routeModel(config, parsed.model);
-  } catch (error) {
-    releaseSpeechLeaseOnRefusal(logCtx, false);
-    if (error instanceof NoEligiblePolicyCandidateError) logCtx.routeDecision = error.trace;
-    const msg = error instanceof Error ? error.message : `unknown model ${parsed.model}`;
-    const isDestinationBlocked = msg.includes("baseUrl targets a blocked metadata endpoint")
-      || msg.includes("baseUrl points to a ")
-      || msg.includes("baseUrl must use https:");
-    const isUnavailableCombo = error instanceof NoAvailableComboTargetsError;
-    const status = isDestinationBlocked ? 400 : isUnavailableCombo ? 503 : 404;
-    const code = isDestinationBlocked ? "destination_rejected" : isUnavailableCombo ? "combo_unavailable" : "model_not_found";
-    markLocalRequestLogRefusal(logCtx, code);
-    logCtx.errorCode = code;
-    addFinalRequestLog(options.requestId, options.start, logCtx, status, { closeReason: "non_stream" });
-    return markProxyError(formatErrorResponse(status, isUnavailableCombo ? "upstream_error" : "invalid_request_error", msg));
+  } catch (err) {
+    if (err instanceof NoEligiblePolicyCandidateError) logCtx.routeDecision = err.trace;
+    const mapped = classifyRouteError(err, parsed.model);
+    return emitProxyRefusal(logCtx, options, mapped.status, mapped.errorType, mapped.code, mapped.message, false);
   }
 
-  const candidates = resolveSpeechCandidates(route, config);
+  const candidates = expandSpeechCandidates(route, config);
   const admissionScope = resolveAdmissionModelScope(config, options.admission);
   const comboConfig = route.combo ? getCombo(config, route.combo.comboId) : undefined;
-  const isEwmaCombo = comboConfig?.strategy === "ewma-latency";
-  const recordComboFailure = (candidate: ResolvedSpeechCandidate): void => {
+  const isEwma = comboConfig?.strategy === "ewma-latency";
+
+  const failCandidate = (candidate: SpeechCandidate): void => {
     if (!route.combo) return;
     noteComboFailure(
       route.combo.comboId,
       candidate.comboTarget ?? { provider: candidate.providerName, model: candidate.modelId },
       route.combo.writerGeneration,
-      { recordEwma: isEwmaCombo, ewmaLatency: comboConfig?.ewmaLatency },
+      { recordEwma: isEwma, ewmaLatency: comboConfig?.ewmaLatency },
     );
   };
 
   let upstreamAttempted = false;
-  let lastErrorStatus = 502;
-  let lastErrorMessage = "upstream audio speech request failed";
-  let lastErrorCode = "upstream_error";
+  let lastStatus = 502;
+  let lastMessage = "upstream audio speech request failed";
+  let lastCode = "upstream_error";
 
-  for (let i = 0; i < candidates.length; i += 1) {
-    const candidate = candidates[i]!;
-    const hasMore = i < candidates.length - 1;
+  for (let index = 0; index < candidates.length; index += 1) {
+    const candidate = candidates[index]!;
+    const hasMore = index < candidates.length - 1;
     logCtx.provider = candidate.providerName;
     logCtx.model = candidate.modelId;
 
@@ -321,28 +388,24 @@ export async function handleAudioSpeech(
         providerName: candidate.providerName,
         modelId: candidate.modelId,
       });
-    } catch (error) {
-      if (error instanceof AdmissionModelDeniedError) {
-        releaseSpeechLeaseOnRefusal(logCtx, upstreamAttempted);
-        markLocalRequestLogRefusal(logCtx, "api_key_scope_denied");
-        logCtx.errorCode = "api_key_scope_denied";
-        addFinalRequestLog(options.requestId, options.start, logCtx, 403, { closeReason: "non_stream" });
-        return markProxyError(formatErrorResponse(403, "permission_error", error.message));
+    } catch (err) {
+      if (err instanceof AdmissionModelDeniedError) {
+        return emitProxyRefusal(logCtx, options, 403, "permission_error", "api_key_scope_denied", err.message, upstreamAttempted);
       }
-      throw error;
+      throw err;
     }
 
-    if (!adapterSupportsSpeech(candidate.provider)) {
+    if (!adapterSupportsAuxiliaryEndpoint(candidate.provider)) {
       if (hasMore) continue;
-      releaseSpeechLeaseOnRefusal(logCtx, upstreamAttempted);
-      logCtx.errorCode = "speech_unsupported_provider";
-      markLocalRequestLogRefusal(logCtx, "speech_unsupported_provider");
-      addFinalRequestLog(options.requestId, options.start, logCtx, 400, { closeReason: "non_stream" });
-      return markProxyError(formatErrorResponse(
+      return emitProxyRefusal(
+        logCtx,
+        options,
         400,
         "invalid_request_error",
+        "speech_unsupported_provider",
         `provider ${candidate.providerName} (${candidate.provider.adapter}) does not support /v1/audio/speech`,
-      ));
+        upstreamAttempted,
+      );
     }
 
     const holdRefusal = await reservePreDispatchApiKeyHold({
@@ -363,55 +426,42 @@ export async function handleAudioSpeech(
     const syncDestErr = providerDestinationConfigError(candidate.providerName, candidate.provider);
     if (syncDestErr) {
       if (hasMore) {
-        recordComboFailure(candidate);
-        lastErrorStatus = 400;
-        lastErrorMessage = syncDestErr;
-        lastErrorCode = "destination_rejected";
+        failCandidate(candidate);
+        lastStatus = 400;
+        lastMessage = syncDestErr;
+        lastCode = "destination_rejected";
         continue;
       }
-      releaseSpeechLeaseOnRefusal(logCtx, upstreamAttempted);
-      markLocalRequestLogRefusal(logCtx, "destination_rejected");
-      logCtx.errorCode = "destination_rejected";
-      addFinalRequestLog(options.requestId, options.start, logCtx, 400, { closeReason: "non_stream" });
-      return markProxyError(formatErrorResponse(400, "invalid_request_error", syncDestErr));
+      return emitProxyRefusal(logCtx, options, 400, "invalid_request_error", "destination_rejected", syncDestErr, upstreamAttempted);
     }
-    const candidateTransport = candidate.provider as EpxProviderTransport;
-    if (typeof candidateTransport.fetch !== "function") {
+
+    const transport = candidate.provider as EpxProviderTransport;
+    if (typeof transport.fetch !== "function") {
       const dnsErr = await providerDestinationResolvedError(candidate.providerName, candidate.provider);
       if (dnsErr) {
         if (hasMore) {
-          recordComboFailure(candidate);
-          lastErrorStatus = 400;
-          lastErrorMessage = dnsErr;
-          lastErrorCode = "destination_rejected";
+          failCandidate(candidate);
+          lastStatus = 400;
+          lastMessage = dnsErr;
+          lastCode = "destination_rejected";
           continue;
         }
-        releaseSpeechLeaseOnRefusal(logCtx, upstreamAttempted);
-        markLocalRequestLogRefusal(logCtx, "destination_rejected");
-        logCtx.errorCode = "destination_rejected";
-        addFinalRequestLog(options.requestId, options.start, logCtx, 400, { closeReason: "non_stream" });
-        return markProxyError(formatErrorResponse(400, "invalid_request_error", dnsErr));
+        return emitProxyRefusal(logCtx, options, 400, "invalid_request_error", "destination_rejected", dnsErr, upstreamAttempted);
       }
     }
 
-    const url = resolveAudioSpeechUrl(candidate.provider);
-    const headerResolution = await resolveAuxiliaryUpstreamHeaders(req, config, candidate, logCtx);
-    if ("error" in headerResolution) {
-      const authErr = headerResolution.error;
-      if (authErr.shouldFailover) recordComboFailure(candidate);
-      lastErrorStatus = authErr.status;
-      lastErrorMessage = authErr.message;
-      lastErrorCode = authErr.code;
+    const headerRes = await resolveAuxiliaryUpstreamHeaders(req, config, candidate, logCtx);
+    if ("error" in headerRes) {
+      const authErr = headerRes.error;
+      if (authErr.shouldFailover) failCandidate(candidate);
+      lastStatus = authErr.status;
+      lastMessage = authErr.message;
+      lastCode = authErr.code;
       if (authErr.shouldFailover && hasMore) continue;
-      releaseSpeechLeaseOnRefusal(logCtx, upstreamAttempted);
-      markLocalRequestLogRefusal(logCtx, lastErrorCode);
-      logCtx.errorCode = lastErrorCode;
-      addFinalRequestLog(options.requestId, options.start, logCtx, authErr.status, { closeReason: "non_stream" });
-      return markProxyError(formatErrorResponse(authErr.status, authErr.errorType, lastErrorMessage));
+      return emitProxyRefusal(logCtx, options, authErr.status, authErr.errorType, lastCode, lastMessage, upstreamAttempted);
     }
-    const { headers } = headerResolution;
 
-    const upstreamPayload: Record<string, unknown> = {
+    const upstreamBody: Record<string, unknown> = {
       model: candidate.modelId,
       input: parsed.input,
       voice: parsed.voice,
@@ -420,90 +470,93 @@ export async function handleAudioSpeech(
       ...(parsed.instructions !== undefined ? { instructions: parsed.instructions } : {}),
     };
 
-    const fetchImpl = candidateTransport.fetch ?? globalThis.fetch;
-    const attemptStartMs = Date.now();
+    const startedMs = Date.now();
     const outcome = await sendAuxiliaryUpstreamRequest({
-      url,
-      headers,
-      payload: upstreamPayload,
+      url: resolveAudioSpeechUrl(candidate.provider),
+      headers: headerRes.headers,
+      payload: upstreamBody,
       reqSignal: req.signal,
-      fetchImpl,
+      fetchImpl: transport.fetch ?? globalThis.fetch,
       config,
       provider: candidate.provider,
-      maxResponseBytes: MAX_SPEECH_RESPONSE_BYTES,
+      maxResponseBytes: MAX_AUDIO_RESPONSE_BYTES,
       defaultBodyTimeoutMs: SPEECH_TIMEOUT_MS,
       onAttemptStart: () => {
         upstreamAttempted = true;
       },
     });
+
     if (outcome.kind === "client_cancel") {
       logCtx.errorCode = "client_cancel";
       addFinalRequestLog(options.requestId, options.start, logCtx, 499, { closeReason: "client_cancel" });
       return formatErrorResponse(499, "client_closed_request", "request cancelled by client");
     }
+
     if (outcome.kind === "fetch_error") {
-      lastErrorStatus = 502;
-      lastErrorMessage = outcome.message;
-      lastErrorCode = "upstream_fetch_failed";
-      recordComboFailure(candidate);
+      failCandidate(candidate);
+      lastStatus = 502;
+      lastMessage = outcome.message;
+      lastCode = "upstream_fetch_failed";
       if (hasMore) continue;
-      logCtx.errorCode = lastErrorCode;
+      logCtx.errorCode = lastCode;
       addFinalRequestLog(options.requestId, options.start, logCtx, 502, { closeReason: "non_stream" });
-      return formatErrorResponse(502, "upstream_error", lastErrorMessage);
-    }
-    if (outcome.kind === "redirect") {
-      recordComboFailure(candidate);
-      lastErrorStatus = 502;
-      lastErrorMessage = `upstream redirected with HTTP ${outcome.status}`;
-      lastErrorCode = "upstream_redirect_rejected";
-      if (hasMore) continue;
-      logCtx.errorCode = lastErrorCode;
-      addFinalRequestLog(options.requestId, options.start, logCtx, 502, { closeReason: "non_stream" });
-      return markProxyError(formatErrorResponse(502, "upstream_error", lastErrorMessage));
-    }
-    if (outcome.kind === "oversized") {
-      recordComboFailure(candidate);
-      lastErrorStatus = 502;
-      lastErrorMessage = `upstream audio speech response exceeded ${MAX_SPEECH_RESPONSE_BYTES} bytes`;
-      lastErrorCode = "upstream_response_too_large";
-      if (hasMore) continue;
-      logCtx.errorCode = lastErrorCode;
-      addFinalRequestLog(options.requestId, options.start, logCtx, 502, { closeReason: "non_stream" });
-      return markProxyError(formatErrorResponse(502, "upstream_error", lastErrorMessage));
-    }
-    const { upstreamRes, bytes } = outcome;
-    if (!upstreamRes.ok) {
-      const text = new TextDecoder().decode(bytes);
-      lastErrorStatus = upstreamRes.status;
-      lastErrorMessage = sanitizeUpstreamErrorText(text) || `upstream returned HTTP ${upstreamRes.status}`;
-      lastErrorCode = `upstream_${upstreamRes.status}`;
-      const shouldFailoverOrPenalize =
-        isTransientUpstreamStatus(upstreamRes.status)
-        || upstreamRes.status >= 500
-        || upstreamRes.status === 429
-        || upstreamRes.status === 401
-        || upstreamRes.status === 403
-        || upstreamRes.status === 408
-        || upstreamRes.status === 402;
-      if (shouldFailoverOrPenalize) {
-        recordComboFailure(candidate);
-        if (hasMore) continue;
-      }
-      logCtx.errorCode = lastErrorCode;
-      addFinalRequestLog(options.requestId, options.start, logCtx, upstreamRes.status, { closeReason: "non_stream" });
-      return formatErrorResponse(upstreamRes.status, upstreamRes.status === 429 ? "rate_limit_error" : "upstream_error", lastErrorMessage);
+      return formatErrorResponse(502, "upstream_error", lastMessage);
     }
 
-    const contentType = safeAudioResponseContentType(upstreamRes.headers.get("content-type"), parsed.responseFormat);
-    if (!contentType || bytes.byteLength === 0) {
-      recordComboFailure(candidate);
-      lastErrorStatus = 502;
-      lastErrorMessage = "upstream returned invalid or empty audio payload";
-      lastErrorCode = "invalid_upstream_audio";
+    if (outcome.kind === "redirect") {
+      failCandidate(candidate);
+      lastStatus = 502;
+      lastMessage = `upstream redirected with HTTP ${outcome.status}`;
+      lastCode = "upstream_redirect_rejected";
       if (hasMore) continue;
-      logCtx.errorCode = lastErrorCode;
+      logCtx.errorCode = lastCode;
       addFinalRequestLog(options.requestId, options.start, logCtx, 502, { closeReason: "non_stream" });
-      return formatErrorResponse(502, "upstream_error", lastErrorMessage);
+      return markProxyError(formatErrorResponse(502, "upstream_error", lastMessage));
+    }
+
+    if (outcome.kind === "oversized") {
+      failCandidate(candidate);
+      lastStatus = 502;
+      lastMessage = `upstream audio speech response exceeded ${MAX_AUDIO_RESPONSE_BYTES} bytes`;
+      lastCode = "upstream_response_too_large";
+      if (hasMore) continue;
+      logCtx.errorCode = lastCode;
+      addFinalRequestLog(options.requestId, options.start, logCtx, 502, { closeReason: "non_stream" });
+      return markProxyError(formatErrorResponse(502, "upstream_error", lastMessage));
+    }
+
+    if (!outcome.upstreamRes.ok) {
+      const upstreamStatus = outcome.upstreamRes.status;
+      const errText = new TextDecoder().decode(outcome.bytes);
+      lastStatus = upstreamStatus;
+      lastMessage = sanitizeUpstreamErrorText(errText) || `upstream returned HTTP ${upstreamStatus}`;
+      lastCode = `upstream_${upstreamStatus}`;
+      if (shouldFailoverStatus(upstreamStatus)) {
+        failCandidate(candidate);
+        if (hasMore) continue;
+      }
+      logCtx.errorCode = lastCode;
+      addFinalRequestLog(options.requestId, options.start, logCtx, upstreamStatus, { closeReason: "non_stream" });
+      return formatErrorResponse(
+        upstreamStatus,
+        upstreamStatus === 429 ? "rate_limit_error" : "upstream_error",
+        lastMessage,
+      );
+    }
+
+    const mediaType = resolveValidatedAudioMediaType(
+      outcome.upstreamRes.headers.get("content-type"),
+      parsed.responseFormat,
+    );
+    if (!mediaType || outcome.bytes.byteLength === 0) {
+      failCandidate(candidate);
+      lastStatus = 502;
+      lastMessage = "upstream returned invalid or empty audio payload";
+      lastCode = "invalid_upstream_audio";
+      if (hasMore) continue;
+      logCtx.errorCode = lastCode;
+      addFinalRequestLog(options.requestId, options.start, logCtx, 502, { closeReason: "non_stream" });
+      return formatErrorResponse(502, "upstream_error", lastMessage);
     }
 
     if (route.combo && comboConfig && candidate.comboTarget) {
@@ -512,7 +565,7 @@ export async function handleAudioSpeech(
         comboConfig,
         candidate.comboTarget,
         route.combo.writerGeneration,
-        { latencyMs: Math.max(1, Date.now() - attemptStartMs) },
+        { latencyMs: Math.max(1, Date.now() - startedMs) },
       );
       if (targetKey(candidate.comboTarget) === targetKey(route.combo.target)) {
         settleComboReprobeSuccess(route.combo);
@@ -527,16 +580,22 @@ export async function handleAudioSpeech(
     };
     logCtx.usage = usage;
     addFinalRequestLog(options.requestId, options.start, logCtx, 200, { closeReason: "non_stream" });
-    return new Response(bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength) as ArrayBuffer, {
+
+    const audioSlice = outcome.bytes.buffer.slice(
+      outcome.bytes.byteOffset,
+      outcome.bytes.byteOffset + outcome.bytes.byteLength,
+    ) as ArrayBuffer;
+
+    return new Response(audioSlice, {
       status: 200,
       headers: {
-        "Content-Type": contentType,
+        "Content-Type": mediaType,
         "Cache-Control": "no-store",
       },
     });
   }
 
-  logCtx.errorCode = lastErrorCode;
-  addFinalRequestLog(options.requestId, options.start, logCtx, lastErrorStatus, { closeReason: "non_stream" });
-  return formatErrorResponse(lastErrorStatus, "upstream_error", lastErrorMessage);
+  logCtx.errorCode = lastCode;
+  addFinalRequestLog(options.requestId, options.start, logCtx, lastStatus, { closeReason: "non_stream" });
+  return formatErrorResponse(lastStatus, "upstream_error", lastMessage);
 }

@@ -414,38 +414,30 @@ export function classifyRequestScenario(input: ScenarioClassifyInput): ScenarioC
   return { matched, matchedScenarios, estimatedTokens, signals, truncated };
 }
 
+const OUTPUT_CONFIG_EFFORT_MIN_VERSION_BY_FAMILY: Readonly<Record<string, number>> = {
+  opus: (4 << 10) | 6,
+  sonnet: (4 << 10) | 6,
+  haiku: (5 << 10) | 5,
+  fable: 0,
+  mythos: (5 << 10) | 0,
+};
+
 /**
- * True when the Claude family/version accepts `output_config.effort` on `/v1/messages`
- * without triggering an upstream `400 invalid_request_error`:
- * - Opus >= 4.6 (`4.6`, `4.7`, `4.8`, `5.0`, `5.5`+)
- * - Sonnet >= 4.6 (`4.6`, `5.0`, `5.5`+)
- * - Haiku >= 5.5 (`haiku-4-5` rejects `output_config.effort`)
- * - Fable >= 0.0 and Mythos >= 5.0
+ * Returns true for Claude model families whose `/v1/messages` schema supports `output_config.effort`
+ * (`opus`/`sonnet` >= 4.6, `haiku` >= 5.5, `fable` all releases, `mythos` >= 5.0).
  */
 export function supportsAnthropicOutputConfigEffort(modelId: string): boolean {
   const parsed = claudeFamilyVersion(modelId);
   if (!parsed) return false;
-  const atLeast = (maj: number, min: number) =>
-    parsed.major > maj || (parsed.major === maj && parsed.minor >= min);
-  switch (parsed.family) {
-    case "opus":
-    case "sonnet":
-      return atLeast(4, 6);
-    case "haiku":
-      return atLeast(5, 5);
-    case "fable":
-      return true;
-    case "mythos":
-      return atLeast(5, 0);
-    default:
-      return false;
-  }
+  const floorPacked = OUTPUT_CONFIG_EFFORT_MIN_VERSION_BY_FAMILY[parsed.family];
+  if (floorPacked === undefined) return false;
+  const currentPacked = (parsed.major << 10) | parsed.minor;
+  return currentPacked >= floorPacked;
 }
 
 /**
- * Applies an explicit `effort` value onto an Anthropic Messages `body.output_config.effort`
- * only when `modelId` supports `output_config.effort` and `body.thinking` carries no
- * conflicting `disabled`/`enabled` mode (`between_tools` clamps `xhigh` to `high`).
+ * Applies `effort` onto `body.output_config.effort` when supported by `modelId` and compatible
+ * with `body.thinking` (`disabled`/`enabled` skip; `between_tools` clamps `xhigh` down to `high`).
  */
 export function applyAnthropicEffortInPlace(
   body: Record<string, unknown>,
@@ -453,25 +445,22 @@ export function applyAnthropicEffortInPlace(
   effort: EpxScenarioEffort,
 ): EpxScenarioEffort | null {
   if (!supportsAnthropicOutputConfigEffort(modelId)) return null;
-  let effectiveEffort: EpxScenarioEffort = effort;
+  let resolvedEffort: EpxScenarioEffort = effort;
   if (isPlainRecord(body.thinking)) {
-    const tType = typeof body.thinking.type === "string" ? body.thinking.type.toLowerCase() : "";
-    if (tType === "disabled" || tType === "enabled") return null;
-    if (tType === "between_tools" && effectiveEffort === "xhigh") {
-      effectiveEffort = "high";
+    const mode = typeof body.thinking.type === "string" ? body.thinking.type.trim().toLowerCase() : "";
+    if (mode === "disabled" || mode === "enabled") return null;
+    if (mode === "between_tools" && resolvedEffort === "xhigh") {
+      resolvedEffort = "high";
     }
   }
-  body.output_config = {
-    ...(isPlainRecord(body.output_config) ? body.output_config : {}),
-    effort: effectiveEffort,
-  };
-  return effectiveEffort;
+  const existingConfig = isPlainRecord(body.output_config) ? body.output_config : {};
+  body.output_config = { ...existingConfig, effort: resolvedEffort };
+  return resolvedEffort;
 }
 
 /**
- * Applies a matched scenario's `efforts[scenario]` override onto an Anthropic Messages
- * payload (`output_config.effort`) without rewriting `system`, `tools`, or prior
- * conversation blocks, preserving byte-prefix prompt caches on supported Claude models.
+ * Applies scenario-matched `output_config.effort` without modifying `system`, `tools`, or prior
+ * turns so Anthropic byte-prefix caches stay warm.
  */
 export function applyAnthropicScenarioEffort(
   body: Record<string, unknown>,
@@ -480,16 +469,14 @@ export function applyAnthropicScenarioEffort(
   selector?: string,
 ): { scenario: EpxScenarioKind; effort: EpxScenarioEffort } | null {
   if (!config?.enabled || !config.efforts) return null;
-  const hasAnyEffort = SCENARIO_KINDS.some(k => Boolean(config.efforts?.[k]));
-  if (!hasAnyEffort) return null;
-  const classification = classifyRequestScenario({ body, headers, selector, config });
-  if (!classification.matched) return null;
-  const effort = config.efforts[classification.matched];
-  if (!effort) return null;
-  const targetModel = typeof body.model === "string" && body.model.trim()
+  if (!SCENARIO_KINDS.some(kind => Boolean(config.efforts?.[kind]))) return null;
+  const verdict = classifyRequestScenario({ body, headers, selector, config });
+  if (!verdict.matched) return null;
+  const configuredEffort = config.efforts[verdict.matched];
+  if (!configuredEffort) return null;
+  const effectiveModel = typeof body.model === "string" && body.model.trim()
     ? body.model.trim()
     : (selector ?? "");
-  const applied = applyAnthropicEffortInPlace(body, targetModel, effort);
-  if (!applied) return null;
-  return { scenario: classification.matched, effort: applied };
+  const applied = applyAnthropicEffortInPlace(body, effectiveModel, configuredEffort);
+  return applied ? { scenario: verdict.matched, effort: applied } : null;
 }

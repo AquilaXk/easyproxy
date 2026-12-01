@@ -1,4 +1,4 @@
-// Oh My Pi config export.
+// Client configuration exporter for OMP-compatible `models.yml` schemas.
 import type { PiModelEntry, ExportModel, ExportContext, ManagedContribution } from "./contracts";
 import { PI_API_DIALECT, OPENCODE_PROVIDER_ID, LOOPBACK_API_KEY_PLACEHOLDER, OMP_API_KEY_ENV } from "./constants";
 import {

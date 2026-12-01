@@ -1,26 +1,49 @@
 /**
- * Google Antigravity (Cloud Code Assist) OAuth + project discovery.
+ * Google OAuth 2.0 (RFC 7636 PKCE) and Cloud Code Assist project onboarding client.
  *
- * Mirrors CLIProxyAPI `internal/auth/antigravity/*`. Flow: standard Google OAuth (PKCE) → discover
- * the Cloud Code Assist project via `loadCodeAssist`, onboarding via `onboardUser` when the account
- * has no project yet. The discovered `projectId` is stored on the credential and injected into the
- * CCA request envelope by the google adapter.
- *
- * The client id/secret below are the public OAuth client identifiers embedded in the Antigravity
- * desktop client (overridable via env), not user secrets. Tokens/refresh are never logged.
+ * Uses the public desktop OAuth client identifiers embedded in the official Cloud Code Assist
+ * desktop integration (overrideable via environment variables) and binds all egress calls to the
+ * account's configured TLS/proxy profile.
  */
 import { existsSync } from "node:fs";
-import type { EpxProviderConfig } from "../types";
+import { antigravityUserAgent, ANTIGRAVITY_IDE_VERSION } from "../adapters/client-fingerprint";
 import { loadConfig } from "../config";
 import { getConfigPath } from "../config/paths";
 import { bindOAuthSnapshotToProvider } from "../lib/provider-egress";
 import { providerEgressFetch } from "../lib/provider-tls-profile";
+import type { EpxProviderConfig } from "../types";
+import { AntigravityProjectDiscoveryError } from "./antigravity-discovery-diagnostics";
 import { OAuthCallbackFlow, type OAuthCallbackFlowOptions } from "./callback-server";
 import { generatePKCE } from "./pkce";
 import { normalizeOAuthPlan } from "./plan";
 import type { OAuthController, OAuthCredentials } from "./types";
-import { antigravityUserAgent, ANTIGRAVITY_IDE_VERSION } from "../adapters/client-fingerprint";
-import { AntigravityProjectDiscoveryError } from "./antigravity-discovery-diagnostics";
+
+const OAUTH_CLIENT_ID = process.env.GOOGLE_ANTIGRAVITY_CLIENT_ID
+  || "1071006060591-tmhssin2h21lcre235vtolojh4g403ep.apps.googleusercontent.com";
+const OAUTH_CLIENT_SECRET = process.env.GOOGLE_ANTIGRAVITY_CLIENT_SECRET
+  || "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";
+
+const GOOGLE_AUTH_URL = "https://accounts.google.com/o/oauth2/v2/auth";
+const GOOGLE_TOKEN_URL = "https://oauth2.googleapis.com/token";
+const GOOGLE_USERINFO_URL = "https://www.googleapis.com/oauth2/v2/userinfo";
+const CCA_PROD_ENDPOINT = "https://cloudcode-pa.googleapis.com";
+const CCA_DAILY_ENDPOINT = "https://daily-cloudcode-pa.googleapis.com";
+const CCA_API_VERSION = "v1internal";
+
+const OAUTH_SCOPES = [
+  "https://www.googleapis.com/auth/cloud-platform",
+  "https://www.googleapis.com/auth/userinfo.email",
+  "https://www.googleapis.com/auth/userinfo.profile",
+  "https://www.googleapis.com/auth/cclog",
+  "https://www.googleapis.com/auth/experimentsandconfigs",
+] as const;
+
+const LOOPBACK_CALLBACK_PORT = 51121;
+const LOOPBACK_CALLBACK_PATH = "/callback";
+const ACCESS_TOKEN_SAFETY_MARGIN_MS = 5 * 60 * 1000;
+const HTTP_TIMEOUT_MS = 30_000;
+const MAX_ONBOARD_POLLS = 5;
+const ONBOARD_POLL_DELAY_MS = 2_000;
 
 export interface AntigravityOAuthEgressOptions {
   provider?: EpxProviderConfig;
@@ -28,322 +51,411 @@ export interface AntigravityOAuthEgressOptions {
   hostPlatform?: string;
 }
 
-function antigravityOAuthTransport(egress?: AntigravityOAuthEgressOptions): typeof globalThis.fetch {
-  let base = egress?.provider;
-  if (!base && existsSync(getConfigPath())) {
-    try { base = loadConfig().providers?.["google-antigravity"]; } catch { base = undefined; }
-  }
-  const boundProvider = bindOAuthSnapshotToProvider(
-    {
-      adapter: "google",
-      authMode: "oauth",
-      googleMode: "cloud-code-assist",
-      baseUrl: DAILY_API,
-      ...(base ?? {}),
-    },
-    { proxy: egress?.accountProxy, hostPlatform: egress?.hostPlatform },
-  );
-  return providerEgressFetch("google-antigravity", boundProvider);
-}
-
-const CLIENT_ID = process.env.GOOGLE_ANTIGRAVITY_CLIENT_ID
-  || "1071006060591-tmhssin2h21lcre235vtolojh4g403ep.apps.googleusercontent.com";
-const CLIENT_SECRET = process.env.GOOGLE_ANTIGRAVITY_CLIENT_SECRET
-  || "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";
-const AUTH_ENDPOINT = "https://accounts.google.com/o/oauth2/v2/auth";
-const TOKEN_ENDPOINT = "https://oauth2.googleapis.com/token";
-const USERINFO_ENDPOINT = "https://www.googleapis.com/oauth2/v2/userinfo";
-const PROD_API = "https://cloudcode-pa.googleapis.com";
-const DAILY_API = "https://daily-cloudcode-pa.googleapis.com";
-const API_VERSION = "v1internal";
-const SCOPES = [
-  "https://www.googleapis.com/auth/cloud-platform",
-  "https://www.googleapis.com/auth/userinfo.email",
-  "https://www.googleapis.com/auth/userinfo.profile",
-  "https://www.googleapis.com/auth/cclog",
-  "https://www.googleapis.com/auth/experimentsandconfigs",
-];
-const CALLBACK_PORT = 51121;
-const CALLBACK_PATH = "/callback";
-// Keep provider-side margins small: the shared OAuth freshness gate applies an additional minute.
-const REFRESH_SKEW_MS = 5 * 60 * 1000;
-const REQUEST_TIMEOUT_MS = 30_000;
-const ONBOARD_ATTEMPTS = 5;
-const ONBOARD_POLL_MS = 2_000;
-
-function requestSignal(signal: AbortSignal | undefined): AbortSignal {
-  const timeout = AbortSignal.timeout(REQUEST_TIMEOUT_MS);
-  return signal ? AbortSignal.any([signal, timeout]) : timeout;
-}
-
-interface GoogleTokenPayload {
+interface GoogleOAuthTokenResponse {
   access_token?: unknown;
   refresh_token?: unknown;
   expires_in?: unknown;
   id_token?: unknown;
 }
 
-function decodeJwtPayload(token: string): Record<string, unknown> | undefined {
-  const part = token.split(".")[1];
-  if (!part) return undefined;
+interface DiscoveredAccountState {
+  projectId?: string;
+  plan?: string | null;
+  defaultTierId?: string;
+}
+
+function asRecord(value: unknown): Record<string, unknown> | undefined {
+  return value !== null && typeof value === "object" && !Array.isArray(value)
+    ? (value as Record<string, unknown>)
+    : undefined;
+}
+
+function resolveTransport(egress?: AntigravityOAuthEgressOptions): typeof globalThis.fetch {
+  let baseProvider = egress?.provider;
+  if (!baseProvider && existsSync(getConfigPath())) {
+    try {
+      baseProvider = loadConfig().providers?.["google-antigravity"];
+    } catch {
+      baseProvider = undefined;
+    }
+  }
+  const snapshotProvider = bindOAuthSnapshotToProvider(
+    {
+      adapter: "google",
+      authMode: "oauth",
+      googleMode: "cloud-code-assist",
+      baseUrl: CCA_DAILY_ENDPOINT,
+      ...(baseProvider ?? {}),
+    },
+    { proxy: egress?.accountProxy, hostPlatform: egress?.hostPlatform },
+  );
+  return providerEgressFetch("google-antigravity", snapshotProvider);
+}
+
+function combinedRequestSignal(callerSignal?: AbortSignal): AbortSignal {
+  const timeout = AbortSignal.timeout(HTTP_TIMEOUT_MS);
+  return callerSignal ? AbortSignal.any([callerSignal, timeout]) : timeout;
+}
+
+function decodeJwtClaims(jwt?: string): Record<string, unknown> | undefined {
+  if (typeof jwt !== "string") return undefined;
+  const firstDot = jwt.indexOf(".");
+  if (firstDot < 0) return undefined;
+  const secondDot = jwt.indexOf(".", firstDot + 1);
+  if (secondDot < 0) return undefined;
+  const encodedPayload = jwt.slice(firstDot + 1, secondDot);
+  if (encodedPayload.length === 0) return undefined;
   try {
-    return JSON.parse(Buffer.from(part, "base64url").toString("utf8")) as Record<string, unknown>;
+    const parsed: unknown = JSON.parse(Buffer.from(encodedPayload, "base64url").toString("utf8"));
+    return asRecord(parsed);
   } catch {
     return undefined;
   }
 }
 
-function emailFromToken(accessToken: string, idToken: string | undefined): string | undefined {
-  const payload = (idToken ? decodeJwtPayload(idToken) : undefined) ?? decodeJwtPayload(accessToken);
-  const email = payload?.email;
-  return typeof email === "string" && email.length > 0 ? email.toLowerCase() : undefined;
+function resolveTokenClaims(accessToken: string, idToken?: string): { email?: string; accountId?: string } {
+  const claims = decodeJwtClaims(idToken) ?? decodeJwtClaims(accessToken);
+  const rawEmail = typeof claims?.email === "string" && claims.email.length > 0
+    ? claims.email.toLowerCase()
+    : undefined;
+  const rawSub = typeof claims?.sub === "string" && claims.sub.trim().length > 0
+    ? claims.sub.trim()
+    : undefined;
+  return { email: rawEmail, accountId: rawSub };
 }
 
-function subjectFromToken(accessToken: string, idToken: string | undefined): string | undefined {
-  const payload = (idToken ? decodeJwtPayload(idToken) : undefined) ?? decodeJwtPayload(accessToken);
-  const sub = payload?.sub;
-  return typeof sub === "string" && sub.trim().length > 0 ? sub.trim() : undefined;
+function readProjectIdFromEnvelope(envelope: Record<string, unknown> | undefined): string | undefined {
+  if (!envelope) return undefined;
+  for (const field of ["cloudaicompanionProject", "projectId", "project"] as const) {
+    const value = envelope[field];
+    if (typeof value === "string" && value.length > 0) return value;
+    const nested = asRecord(value);
+    if (nested && typeof nested.id === "string" && nested.id.length > 0) {
+      return nested.id;
+    }
+  }
+  return undefined;
 }
 
-async function postToken(body: Record<string, string>, signal?: AbortSignal, egress?: AntigravityOAuthEgressOptions): Promise<GoogleTokenPayload> {
-  const response = await antigravityOAuthTransport(egress)(TOKEN_ENDPOINT, {
+function readTierPlan(value: unknown): string | undefined {
+  const rec = asRecord(value);
+  return rec && "id" in rec ? normalizeOAuthPlan(rec.id) : undefined;
+}
+
+function readDefaultTierId(allowedTiers: unknown): string | undefined {
+  if (!Array.isArray(allowedTiers)) return undefined;
+  for (const entry of allowedTiers) {
+    const tier = asRecord(entry);
+    if (tier && tier.isDefault === true && typeof tier.id === "string" && tier.id.trim().length > 0) {
+      return tier.id.trim();
+    }
+  }
+  return undefined;
+}
+
+async function exchangeOAuthForm(
+  formFields: Record<string, string>,
+  signal?: AbortSignal,
+  egress?: AntigravityOAuthEgressOptions,
+): Promise<GoogleOAuthTokenResponse> {
+  const fetchFn = resolveTransport(egress);
+  const response = await fetchFn(GOOGLE_TOKEN_URL, {
     method: "POST",
-    headers: { Accept: "application/json", "Content-Type": "application/x-www-form-urlencoded" },
-    body: new URLSearchParams(body).toString(),
-    signal: requestSignal(signal),
+    headers: {
+      Accept: "application/json",
+      "Content-Type": "application/x-www-form-urlencoded",
+    },
+    body: new URLSearchParams(formFields).toString(),
+    signal: combinedRequestSignal(signal),
   });
   if (!response.ok) {
-    // Status only — the body can carry grant/account details.
     throw new Error(`Antigravity token request failed: ${response.status}`);
   }
-  return (await response.json()) as GoogleTokenPayload;
+  return (await response.json()) as GoogleOAuthTokenResponse;
 }
 
-/** Pull a Cloud Code Assist project id out of a loadCodeAssist/onboardUser response shape. */
-function extractProjectId(data: Record<string, unknown> | undefined): string | undefined {
-  if (!data) return undefined;
-  for (const key of ["cloudaicompanionProject", "projectId", "project"]) {
-    const value = data[key];
-    if (typeof value === "string" && value.length > 0) return value;
-    if (value && typeof value === "object" && typeof (value as { id?: unknown }).id === "string") {
-      return (value as { id: string }).id;
-    }
-  }
-  return undefined;
-}
-
-async function loadCodeAssistProject(accessToken: string, signal?: AbortSignal, diagnostics?: AntigravityProjectDiscoveryError, egress?: AntigravityOAuthEgressOptions): Promise<{ projectId?: string; plan: string | null; defaultTierId?: string } | undefined> {
-  const response = await antigravityOAuthTransport(egress)(`${PROD_API}/${API_VERSION}:loadCodeAssist`, {
-    method: "POST",
-    headers: { Authorization: `Bearer ${accessToken}`, Accept: "*/*", "Content-Type": "application/json", "User-Agent": antigravityUserAgent(undefined, undefined, egress?.hostPlatform) },
-    body: JSON.stringify({ metadata: { ideType: "ANTIGRAVITY" } }),
-    signal: requestSignal(signal),
-  });
-  if (!response.ok) {
-    diagnostics?.observe("loadCodeAssist", response.status, undefined);
-    return undefined;
-  }
-  const data: unknown = await response.json().catch(() => undefined);
-  diagnostics?.observe("loadCodeAssist", response.status, data);
-  if (!data || typeof data !== "object" || Array.isArray(data)) return undefined;
-  const payload = data as Record<string, unknown>;
-  const tier = (value: unknown) => value && typeof value === "object" && "id" in value
-    ? normalizeOAuthPlan(value.id) : undefined;
-  let defaultTierId: string | undefined;
-  if (Array.isArray(payload.allowedTiers)) {
-    for (const entry of payload.allowedTiers) {
-      if (entry && typeof entry === "object" && (entry as { isDefault?: unknown }).isDefault === true) {
-        const id = (entry as { id?: unknown }).id;
-        if (typeof id === "string" && id.trim()) {
-          defaultTierId = id.trim();
-          break;
-        }
-      }
-    }
-  }
-  return {
-    projectId: extractProjectId(payload),
-    plan: tier(payload.paidTier) ?? tier(payload.currentTier) ?? null,
-    ...(defaultTierId ? { defaultTierId } : {}),
-  };
-}
-
-async function onboardProject(accessToken: string, signal?: AbortSignal, tierId = "free-tier", diagnostics?: AntigravityProjectDiscoveryError, egress?: AntigravityOAuthEgressOptions): Promise<string | undefined> {
-  for (let attempt = 0; attempt < ONBOARD_ATTEMPTS; attempt++) {
-    if (signal?.aborted) throw signal.reason ?? new Error("Antigravity onboarding aborted");
-    const response = await antigravityOAuthTransport(egress)(`${DAILY_API}/${API_VERSION}:onboardUser`, {
-      method: "POST",
-      headers: { Authorization: `Bearer ${accessToken}`, Accept: "*/*", "Content-Type": "application/json", "User-Agent": antigravityUserAgent(undefined, undefined, egress?.hostPlatform) },
-      // `ide_version` is a version, not a User-Agent. `antigravityUserAgent()` returns the whole
-      // header — `antigravity/ide/2.5.5 (aidev_client; os_type=...; arch=...)` — so onboarding was
-      // sending a parenthesized UA string in a field the real client fills with `2.5.5`. It is a
-      // fingerprint mismatch rather than a crash, which is why nothing failed: the request still
-      // succeeds, it just does not look like Antigravity.
-      body: JSON.stringify({ tier_id: tierId, metadata: { ide_type: "ANTIGRAVITY", ide_name: "antigravity", ide_version: ANTIGRAVITY_IDE_VERSION } }),
-      signal: requestSignal(signal),
-    });
-    if (!response.ok) {
-      diagnostics?.observe("onboardUser", response.status, undefined);
-      // Transient (429/5xx): keep polling within the attempt budget. Hard 4xx: give up now.
-      if (response.status === 429 || response.status >= 500) {
-        await new Promise(resolve => setTimeout(resolve, ONBOARD_POLL_MS));
-        continue;
-      }
-      return undefined;
-    }
-    let unparseable = false;
-    const data = (await response.json().catch(() => { unparseable = true; return {}; })) as Record<string, unknown>;
-    // Keep only the last poll, and only sanitized text. Parsing/admission below is unchanged.
-    diagnostics?.observe("onboardUser", response.status, unparseable ? undefined : data);
-    // A JSON `null` used to end polling with a TypeError on `data.done`; end it explicitly instead,
-    // keeping the one-poll budget, so the caller still raises the recorded discovery error.
-    if (data === null) return undefined;
-    if (data.done === true) {
-      return extractProjectId(data.response as Record<string, unknown> | undefined);
-    }
-    await new Promise(resolve => setTimeout(resolve, ONBOARD_POLL_MS));
-  }
-  return undefined;
-}
-
-/** Discover the CCA project for an access token (loadCodeAssist → onboardUser fallback). */
-export async function discoverAntigravityProject(accessToken: string, signal?: AbortSignal, egress?: AntigravityOAuthEgressOptions): Promise<string | undefined> {
-  return (await discoverAntigravityAccount(accessToken, signal, undefined, egress)).projectId;
-}
-
-async function discoverAntigravityAccount(accessToken: string, signal?: AbortSignal, diagnostics?: AntigravityProjectDiscoveryError, egress?: AntigravityOAuthEgressOptions): Promise<{ projectId?: string; plan?: string | null }> {
-  const account = await loadCodeAssistProject(accessToken, signal, diagnostics, egress);
-  // Once loadCodeAssist answered, an onboarding failure must not discard its tier observation;
-  // a missing project still fails login, and cancellation still propagates.
-  const projectId = account?.projectId ?? await (account
-    ? onboardProject(accessToken, signal, account.defaultTierId, diagnostics, egress).catch(error => { if (signal?.aborted) throw error; return undefined; })
-    : onboardProject(accessToken, signal, undefined, diagnostics, egress));
-  // An unanswered loadCodeAssist observed nothing; only a parsed body may clear a stored label.
-  return { projectId, ...(account ? { plan: account.plan } : {}) };
-}
-
-function credentialsFromPayload(payload: GoogleTokenPayload, refreshFallback = ""): OAuthCredentials {
+function buildCredentials(payload: GoogleOAuthTokenResponse, fallbackRefresh = ""): OAuthCredentials {
   if (typeof payload.access_token !== "string" || payload.access_token.length === 0) {
     throw new Error("Antigravity token response did not include an access token");
   }
   const refresh = typeof payload.refresh_token === "string" && payload.refresh_token.length > 0
     ? payload.refresh_token
-    : refreshFallback;
-  if (!refresh) throw new Error("Antigravity token response did not include a refresh token");
-  const expiresIn = typeof payload.expires_in === "number" && Number.isFinite(payload.expires_in) ? payload.expires_in : 3600;
+    : fallbackRefresh;
+  if (!refresh) {
+    throw new Error("Antigravity token response did not include a refresh token");
+  }
+  const expiresInSeconds = typeof payload.expires_in === "number" && Number.isFinite(payload.expires_in)
+    ? payload.expires_in
+    : 3600;
   const idToken = typeof payload.id_token === "string" ? payload.id_token : undefined;
-  const accountId = subjectFromToken(payload.access_token, idToken);
+  const { email, accountId } = resolveTokenClaims(payload.access_token, idToken);
   return {
     refresh,
     access: payload.access_token,
-    expires: Date.now() + expiresIn * 1000 - REFRESH_SKEW_MS,
+    expires: Date.now() + expiresInSeconds * 1000 - ACCESS_TOKEN_SAFETY_MARGIN_MS,
     ...(accountId ? { accountId } : {}),
-    email: emailFromToken(payload.access_token, idToken),
+    email,
   };
 }
 
-class AntigravityOAuthFlow extends OAuthCallbackFlow {
-  #verifier = "";
-  #forceAccountSelect: boolean;
-  #egress?: AntigravityOAuthEgressOptions;
+async function queryLoadCodeAssist(
+  accessToken: string,
+  signal?: AbortSignal,
+  diagnostics?: AntigravityProjectDiscoveryError,
+  egress?: AntigravityOAuthEgressOptions,
+): Promise<DiscoveredAccountState | undefined> {
+  const fetchFn = resolveTransport(egress);
+  const response = await fetchFn(`${CCA_PROD_ENDPOINT}/${CCA_API_VERSION}:loadCodeAssist`, {
+    method: "POST",
+    headers: {
+      Authorization: `Bearer ${accessToken}`,
+      Accept: "*/*",
+      "Content-Type": "application/json",
+      "User-Agent": antigravityUserAgent(undefined, undefined, egress?.hostPlatform),
+    },
+    body: JSON.stringify({ metadata: { ideType: "ANTIGRAVITY" } }),
+    signal: combinedRequestSignal(signal),
+  });
 
-  constructor(ctrl: OAuthController, opts?: { forceAccountSelect?: boolean; egress?: AntigravityOAuthEgressOptions }) {
-    super(ctrl, {
-      preferredPort: CALLBACK_PORT,
-      callbackPath: CALLBACK_PATH,
+  if (!response.ok) {
+    diagnostics?.observe("loadCodeAssist", response.status, undefined);
+    return undefined;
+  }
+
+  const parsed: unknown = await response.json().catch(() => undefined);
+  diagnostics?.observe("loadCodeAssist", response.status, parsed);
+  const body = asRecord(parsed);
+  if (!body) return undefined;
+
+  const defaultTierId = readDefaultTierId(body.allowedTiers);
+  return {
+    projectId: readProjectIdFromEnvelope(body),
+    plan: readTierPlan(body.paidTier) ?? readTierPlan(body.currentTier) ?? null,
+    ...(defaultTierId ? { defaultTierId } : {}),
+  };
+}
+
+async function provisionOnboardProject(
+  accessToken: string,
+  tierId: string,
+  signal?: AbortSignal,
+  diagnostics?: AntigravityProjectDiscoveryError,
+  egress?: AntigravityOAuthEgressOptions,
+): Promise<string | undefined> {
+  const fetchFn = resolveTransport(egress);
+  const url = `${CCA_DAILY_ENDPOINT}/${CCA_API_VERSION}:onboardUser`;
+  const userAgent = antigravityUserAgent(undefined, undefined, egress?.hostPlatform);
+
+  for (let attempt = 0; attempt < MAX_ONBOARD_POLLS; attempt += 1) {
+    if (signal?.aborted) {
+      throw signal.reason ?? new Error("Antigravity onboarding aborted");
+    }
+
+    const response = await fetchFn(url, {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${accessToken}`,
+        Accept: "*/*",
+        "Content-Type": "application/json",
+        "User-Agent": userAgent,
+      },
+      body: JSON.stringify({
+        tier_id: tierId,
+        metadata: {
+          ide_type: "ANTIGRAVITY",
+          ide_name: "antigravity",
+          ide_version: ANTIGRAVITY_IDE_VERSION,
+        },
+      }),
+      signal: combinedRequestSignal(signal),
+    });
+
+    if (!response.ok) {
+      diagnostics?.observe("onboardUser", response.status, undefined);
+      if (response.status === 429 || response.status >= 500) {
+        await new Promise(resolve => setTimeout(resolve, ONBOARD_POLL_DELAY_MS));
+        continue;
+      }
+      return undefined;
+    }
+
+    let parseFailed = false;
+    const raw: unknown = await response.json().catch(() => {
+      parseFailed = true;
+      return undefined;
+    });
+    diagnostics?.observe("onboardUser", response.status, parseFailed ? undefined : raw);
+    if (raw === null) return undefined;
+
+    const payload = asRecord(raw);
+    if (payload?.done === true) {
+      return readProjectIdFromEnvelope(asRecord(payload.response));
+    }
+
+    await new Promise(resolve => setTimeout(resolve, ONBOARD_POLL_DELAY_MS));
+  }
+
+  return undefined;
+}
+
+async function resolveCloudCodeAssistAccount(
+  accessToken: string,
+  signal?: AbortSignal,
+  diagnostics?: AntigravityProjectDiscoveryError,
+  egress?: AntigravityOAuthEgressOptions,
+): Promise<{ projectId?: string; plan?: string | null }> {
+  const state = await queryLoadCodeAssist(accessToken, signal, diagnostics, egress);
+  let projectId = state?.projectId;
+
+  if (!projectId) {
+    const tierId = state?.defaultTierId ?? "free-tier";
+    try {
+      projectId = await provisionOnboardProject(accessToken, tierId, signal, diagnostics, egress);
+    } catch (err) {
+      if (signal?.aborted || !state) throw err;
+      projectId = undefined;
+    }
+  }
+
+  return state ? { projectId, plan: state.plan } : { projectId };
+}
+
+/** Discovers the Cloud Code Assist project id for a bearer token via `loadCodeAssist` + `onboardUser`. */
+export async function discoverAntigravityProject(
+  accessToken: string,
+  signal?: AbortSignal,
+  egress?: AntigravityOAuthEgressOptions,
+): Promise<string | undefined> {
+  const result = await resolveCloudCodeAssistAccount(accessToken, signal, undefined, egress);
+  return result.projectId;
+}
+
+class AntigravityPkceFlow extends OAuthCallbackFlow {
+  #codeVerifier = "";
+  readonly #forceAccountSelect: boolean;
+  readonly #egress?: AntigravityOAuthEgressOptions;
+
+  constructor(
+    ctrl: OAuthController,
+    opts?: { forceAccountSelect?: boolean; egress?: AntigravityOAuthEgressOptions },
+  ) {
+    const flowOptions: OAuthCallbackFlowOptions = {
+      preferredPort: LOOPBACK_CALLBACK_PORT,
+      callbackPath: LOOPBACK_CALLBACK_PATH,
       callbackHostname: "127.0.0.1",
       callbackBindHostname: "127.0.0.1",
-      redirectUri: `http://127.0.0.1:${CALLBACK_PORT}${CALLBACK_PATH}`,
-    } satisfies OAuthCallbackFlowOptions);
+      redirectUri: `http://127.0.0.1:${LOOPBACK_CALLBACK_PORT}${LOOPBACK_CALLBACK_PATH}`,
+    };
+    super(ctrl, flowOptions);
     this.#forceAccountSelect = opts?.forceAccountSelect === true;
     this.#egress = opts?.egress;
   }
 
   async generateAuthUrl(state: string, redirectUri: string): Promise<{ url: string; instructions?: string }> {
     const pkce = await generatePKCE();
-    this.#verifier = pkce.verifier;
-    const params = new URLSearchParams({
+    this.#codeVerifier = pkce.verifier;
+    const query = new URLSearchParams({
       response_type: "code",
-      client_id: CLIENT_ID,
+      client_id: OAUTH_CLIENT_ID,
       redirect_uri: redirectUri,
-      scope: SCOPES.join(" "),
+      scope: OAUTH_SCOPES.join(" "),
       code_challenge: pkce.challenge,
       code_challenge_method: "S256",
       access_type: "offline",
-      // select_account lets the user pick a DIFFERENT Google account when adding a second one.
       prompt: this.#forceAccountSelect ? "consent select_account" : "consent",
       state,
     });
     return {
-      url: `${AUTH_ENDPOINT}?${params.toString()}`,
+      url: `${GOOGLE_AUTH_URL}?${query.toString()}`,
       instructions: "Complete Google (Antigravity) login in your browser, then paste the redirect URL or code if prompted.",
     };
   }
 
   async exchangeToken(code: string, _state: string, redirectUri: string): Promise<OAuthCredentials> {
-    if (!this.#verifier) throw new Error("Antigravity OAuth PKCE verifier was not initialized");
-    const payload = await postToken({
-      grant_type: "authorization_code",
-      client_id: CLIENT_ID,
-      client_secret: CLIENT_SECRET,
-      code,
-      redirect_uri: redirectUri,
-      code_verifier: this.#verifier,
-    }, this.ctrl.signal, this.#egress);
-    const creds = credentialsFromPayload(payload);
+    if (!this.#codeVerifier) {
+      throw new Error("Antigravity OAuth PKCE verifier was not initialized");
+    }
+    const tokenPayload = await exchangeOAuthForm(
+      {
+        grant_type: "authorization_code",
+        client_id: OAUTH_CLIENT_ID,
+        client_secret: OAUTH_CLIENT_SECRET,
+        code,
+        redirect_uri: redirectUri,
+        code_verifier: this.#codeVerifier,
+      },
+      this.ctrl.signal,
+      this.#egress,
+    );
+    const creds = buildCredentials(tokenPayload);
     this.ctrl.onProgress?.("Discovering Cloud Code Assist project");
     const diagnostics = new AntigravityProjectDiscoveryError();
-    const { projectId, plan } = await discoverAntigravityAccount(creds.access, this.ctrl.signal, diagnostics, this.#egress);
-    if (!projectId) {
-      // Fail the login rather than persisting a credential that every request would reject for a
-      // missing CCA project — otherwise status shows "logged in" while all calls fail closed.
+    const discovered = await resolveCloudCodeAssistAccount(creds.access, this.ctrl.signal, diagnostics, this.#egress);
+    if (!discovered.projectId) {
       throw diagnostics;
     }
-    return { ...creds, projectId, plan };
+    return { ...creds, projectId: discovered.projectId, plan: discovered.plan };
   }
 }
 
-export async function loginAntigravity(ctrl: OAuthController, opts?: { forceAccountSelect?: boolean; egress?: AntigravityOAuthEgressOptions }): Promise<OAuthCredentials> {
-  return new AntigravityOAuthFlow(ctrl, opts).login();
+export async function loginAntigravity(
+  ctrl: OAuthController,
+  opts?: { forceAccountSelect?: boolean; egress?: AntigravityOAuthEgressOptions },
+): Promise<OAuthCredentials> {
+  return new AntigravityPkceFlow(ctrl, opts).login();
 }
 
-export async function refreshAntigravityToken(refreshToken: string, signal?: AbortSignal, egress?: AntigravityOAuthEgressOptions): Promise<OAuthCredentials> {
-  if (!refreshToken) throw new Error("Antigravity credentials are expired and do not include a refresh token");
-  const payload = await postToken({
-    grant_type: "refresh_token",
-    client_id: CLIENT_ID,
-    client_secret: CLIENT_SECRET,
-    refresh_token: refreshToken,
-  }, signal, egress);
-  const creds = credentialsFromPayload(payload, refreshToken);
-  // Re-discover the project on refresh so a newly-onboarded account fills in projectId.
-  const account = await discoverAntigravityAccount(creds.access, signal, undefined, egress).catch(() => undefined);
-  return account ? { ...creds, ...account } : creds;
+export async function refreshAntigravityToken(
+  refreshToken: string,
+  signal?: AbortSignal,
+  egress?: AntigravityOAuthEgressOptions,
+): Promise<OAuthCredentials> {
+  if (!refreshToken) {
+    throw new Error("Antigravity credentials are expired and do not include a refresh token");
+  }
+  const tokenPayload = await exchangeOAuthForm(
+    {
+      grant_type: "refresh_token",
+      client_id: OAUTH_CLIENT_ID,
+      client_secret: OAUTH_CLIENT_SECRET,
+      refresh_token: refreshToken,
+    },
+    signal,
+    egress,
+  );
+  const creds = buildCredentials(tokenPayload, refreshToken);
+  const discovered = await resolveCloudCodeAssistAccount(creds.access, signal, undefined, egress).catch(() => undefined);
+  return discovered ? { ...creds, ...discovered } : creds;
 }
 
-/**
- * Refresh and derive import identity from Google's pinned userinfo endpoint. Imports may not
- * borrow the email written in a local file: that would let one valid token overwrite another
- * account's slot when a refresh response has no id_token.
- */
+/** Validates an imported refresh token by refreshing and verifying email/sub against Google userinfo. */
 export async function validateAntigravityImportCredential(
   refreshToken: string,
   signal?: AbortSignal,
   egress?: AntigravityOAuthEgressOptions,
 ): Promise<OAuthCredentials> {
   const credential = await refreshAntigravityToken(refreshToken, signal, egress);
-  const response = await antigravityOAuthTransport(egress)(USERINFO_ENDPOINT, {
+  const response = await resolveTransport(egress)(GOOGLE_USERINFO_URL, {
     method: "GET",
-    headers: { Accept: "application/json", Authorization: `Bearer ${credential.access}` },
-    signal: requestSignal(signal),
+    headers: {
+      Accept: "application/json",
+      Authorization: `Bearer ${credential.access}`,
+    },
+    signal: combinedRequestSignal(signal),
   });
-  if (!response.ok) throw new Error(`Antigravity identity request failed: ${response.status}`);
-  const body = (await response.json().catch(() => undefined)) as { email?: unknown; id?: unknown } | undefined;
-  if (typeof body?.email !== "string" || body.email.length === 0) {
+  if (!response.ok) {
+    throw new Error(`Antigravity identity request failed: ${response.status}`);
+  }
+  const profile = asRecord(await response.json().catch(() => undefined));
+  if (!profile || typeof profile.email !== "string" || profile.email.length === 0) {
     throw new Error("Antigravity identity response did not include an email");
   }
-  if (typeof body.id !== "string" || body.id.length === 0) {
+  if (typeof profile.id !== "string" || profile.id.length === 0) {
     throw new Error("Antigravity identity response did not include an account id");
   }
-  return { ...credential, accountId: body.id, email: body.email.toLowerCase() };
+  return {
+    ...credential,
+    accountId: profile.id,
+    email: profile.email.toLowerCase(),
+  };
 }

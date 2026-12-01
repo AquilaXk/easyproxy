@@ -1,34 +1,21 @@
-/*
- * Adapted from can1357/oh-my-pi (packages/ai/src/error/rate-limit.ts),
- * licensed under the MIT License.
+/**
+ * Account-attributed billing, prepaid balance, and spend-cap refusal classifier.
  */
 import { readBoundedResponseBody } from "./bounded-body";
 
 const MAX_SCAN_CHARS = 8_192;
-const MAX_REFUSAL_RESPONSE_BYTES = 8 * 1024;
-const REFUSAL_READ_DEADLINE_MS = 250;
+const MAX_REFUSAL_BODY_BYTES = 8 * 1024;
+const REFUSAL_BODY_DEADLINE_MS = 250;
 
-// Anthropic subscription entitlement wall: "Usage credits are required for this model" (`credits_required`).
-// Bounded away from bare "usage credits" diagnostics (e.g. "Failed to fetch usage credits from billing service").
-const ANTHROPIC_CREDITS_REQUIRED_TEXT_RE = /\busage credits are required\b/i;
+const JSON_MEDIA_TYPE_RE = /^application\/(?:json|[a-z0-9.+-]+\+json)$/;
 
-// Prepaid balance exhaustion: Cursor `usage_pricing_required` or depleted prepaid balance.
-// Trailing \b keeps `USAGE_PRICING_REQUIRED_CHANGEABLE` excluded.
-const PREPAID_BALANCE_TEXT_RE =
-  /\bprepaid balance\b[^\n]{0,40}\b(?:used up|exhausted|depleted)\b/i;
-
-// Spend limits / caps ("monthly spend limit", "monthly spending cap"); trailing \b after cap excludes "spending capacity".
-const SPEND_LIMIT_TEXT_RE = /\bspend(?:ing)?[\s_-]+(?:limit|cap)\b/i;
-
-// Virtual key / proxy budget exhaustion (e.g. LiteLLM HTTP 422 "Budget Exceeded" / "Budget has been exceeded!").
-const BUDGET_EXCEEDED_TEXT_RE = /\bbudget(?:[\s_-]+has[\s_-]+been)?[\s_-]+exceeded\b/i;
-
-// Generic credit depletion wording (OpenRouter "exceed your available credits", "insufficient credits", etc.).
-const CREDITS_EXHAUSTED_TEXT_RE =
+const ANTHROPIC_CREDITS_REQUIRED_RE = /\busage credits are required\b/i;
+const PREPAID_DEPLETION_RE = /\bprepaid balance\b[^\n]{0,40}\b(?:used up|exhausted|depleted)\b/i;
+const SPEND_CAP_RE = /\bspend(?:ing)?[\s_-]+(?:limit|cap)\b/i;
+const BUDGET_EXCEEDED_RE = /\bbudget(?:[\s_-]+has[\s_-]+been)?[\s_-]+exceeded\b/i;
+const CREDITS_DEPLETION_RE =
   /\b(?:exceed(?:ed)?|insufficient|not enough|out of|run out of)\b[^\n]{0,40}\bcredits\b|\bcredits\b[^\n]{0,40}\b(?:exhausted|depleted)\b/i;
-
-// Throttle phrasing that mentions spending capacity rather than a billing cap.
-const SPENDING_CAPACITY_THROTTLE_RE = /\bspending capacity\b/i;
+const CAPACITY_THROTTLE_RE = /\bspending capacity\b/i;
 
 export const MULTI_PROVIDER_BILLING_CODES: ReadonlySet<string> = new Set([
   "credits_required",
@@ -43,29 +30,28 @@ export const MULTI_PROVIDER_BILLING_CODES: ReadonlySet<string> = new Set([
   "billing_hard_limit_reached",
 ]);
 
-function normalizeToken(value: string | number | null | undefined): string {
+const REFUSAL_BODY_STATUSES = new Set([400, 402, 403, 422]);
+
+function normalizeCodeToken(value: string | number | null | undefined): string {
   if (typeof value === "number") return Number.isFinite(value) ? String(value) : "";
   if (typeof value !== "string") return "";
   return value.trim().toLowerCase().replace(/[-\s]+/g, "_");
 }
 
-function boundedText(message: string | null | undefined): string {
+function sliceBoundedMessage(message: string | null | undefined): string {
   if (typeof message !== "string" || message.length === 0) return "";
   return message.length > MAX_SCAN_CHARS ? message.slice(0, MAX_SCAN_CHARS) : message;
 }
 
 export function isMultiProviderBillingCode(code: string | number | null | undefined): boolean {
-  const token = normalizeToken(code);
+  const token = normalizeCodeToken(code);
   return token.length > 0 && MULTI_PROVIDER_BILLING_CODES.has(token);
 }
 
-/**
- * Matches spending-capacity throttles (transient rate limit, NOT a permanent billing cap).
- * Distinct from `spending cap` / `spend limit`.
- */
+/** Matches transient spending-capacity throttles so they are not misclassified as billing walls. */
 export function isSpendingCapacityThrottleText(message: string | null | undefined): boolean {
-  const text = boundedText(message);
-  return text.length > 0 && SPENDING_CAPACITY_THROTTLE_RE.test(text);
+  const text = sliceBoundedMessage(message);
+  return text.length > 0 && CAPACITY_THROTTLE_RE.test(text);
 }
 
 export interface CreditOrBudgetRefusalInput {
@@ -77,78 +63,92 @@ export interface CreditOrBudgetRefusalInput {
 }
 
 /**
- * Classifies account-attributed credit, prepaid balance, spending cap, and budget exhaustion
- * errors across providers (Anthropic `credits_required`, Cursor `usage_pricing_required`,
- * HTTP 422 `budget_exceeded`, `"spending cap"`, OpenRouter/prepaid balance).
- *
- * Deliberately rejects plain validation prose on HTTP 400 unless accompanied by an authoritative
- * refusal code/exact wording, and excludes `"spending capacity"` throttles.
+ * Discriminates hard credit/prepaid/budget exhaustion refusals from transient capacity throttles
+ * and ordinary HTTP 400 schema/validation errors.
  */
 export function isCreditOrBudgetExhaustedRefusal(input: CreditOrBudgetRefusalInput): boolean {
-  const { status } = input;
-  const text = boundedText(input.message);
-  if (SPENDING_CAPACITY_THROTTLE_RE.test(text)) {
+  const text = sliceBoundedMessage(input.message);
+  if (CAPACITY_THROTTLE_RE.test(text)) {
     return false;
   }
-  const codes = [input.code, input.rootCode, input.type].map(normalizeToken).filter(Boolean);
-  if (codes.some(code => MULTI_PROVIDER_BILLING_CODES.has(code))) {
-    return true;
+
+  for (const candidate of [input.code, input.rootCode, input.type]) {
+    if (isMultiProviderBillingCode(candidate)) {
+      return true;
+    }
   }
-  if (!text) return false;
-  if (ANTHROPIC_CREDITS_REQUIRED_TEXT_RE.test(text)) return true;
-  // On HTTP 400 without a billing code, only exact documented prepaid/credit sentences apply;
-  // on 402/403/422/429 (or 5xx wrappers), recognize budget_exceeded / spending cap / prepaid exhaustion.
-  if (status === 400) {
+
+  if (text.length === 0) return false;
+  if (ANTHROPIC_CREDITS_REQUIRED_RE.test(text)) return true;
+
+  // Bare 400 responses require an explicit code or Anthropic credits-required sentence.
+  if (input.status === 400) {
     return false;
   }
-  if (BUDGET_EXCEEDED_TEXT_RE.test(text) || /\bbudget_exceeded\b/i.test(text)) return true;
-  if (/\busage_pricing_required\b/i.test(text) || PREPAID_BALANCE_TEXT_RE.test(text)) return true;
-  if (SPEND_LIMIT_TEXT_RE.test(text)) return true;
-  if (CREDITS_EXHAUSTED_TEXT_RE.test(text)) return true;
-  return false;
+
+  return (
+    BUDGET_EXCEEDED_RE.test(text)
+    || /\bbudget_exceeded\b/i.test(text)
+    || /\busage_pricing_required\b/i.test(text)
+    || PREPAID_DEPLETION_RE.test(text)
+    || SPEND_CAP_RE.test(text)
+    || CREDITS_DEPLETION_RE.test(text)
+  );
 }
 
-function asObj(value: unknown): Record<string, unknown> | undefined {
+function asPlainObject(value: unknown): Record<string, unknown> | undefined {
   return value !== null && typeof value === "object" && !Array.isArray(value)
     ? (value as Record<string, unknown>)
     : undefined;
 }
 
-export async function readCreditOrBudgetExhaustedResponse(response: Response, signal?: AbortSignal): Promise<boolean> {
-  if (signal?.aborted) return false;
-  if (response.status !== 400 && response.status !== 402 && response.status !== 403 && response.status !== 422) {
+function pickString(value: unknown): string | undefined {
+  return typeof value === "string" ? value : undefined;
+}
+
+function pickCodeOrNumber(value: unknown): string | number | null {
+  return typeof value === "string" || typeof value === "number" ? value : null;
+}
+
+/**
+ * Inspects a cloned JSON error response within strict byte (8 KiB) and time (250 ms) caps to
+ * identify billing/budget refusals safely before retrying or rotating credentials.
+ */
+export async function readCreditOrBudgetExhaustedResponse(
+  response: Response,
+  signal?: AbortSignal,
+): Promise<boolean> {
+  if (signal?.aborted || !REFUSAL_BODY_STATUSES.has(response.status)) {
     return false;
   }
-  const contentType = response.headers.get("content-type")?.split(";", 1)[0]?.trim().toLowerCase();
-  if (!contentType || !/^application\/(?:json|[a-z0-9.+-]+\+json)$/.test(contentType)) return false;
+
+  const rawContentType = response.headers.get("content-type")?.split(";", 1)[0]?.trim().toLowerCase();
+  if (!rawContentType || !JSON_MEDIA_TYPE_RE.test(rawContentType)) {
+    return false;
+  }
+
   try {
-    const deadline = AbortSignal.timeout(REFUSAL_READ_DEADLINE_MS);
+    const deadlineSignal = AbortSignal.timeout(REFUSAL_BODY_DEADLINE_MS);
     const body = await readBoundedResponseBody(response.clone(), {
-      signal: signal ? AbortSignal.any([signal, deadline]) : deadline,
-      maxBytes: MAX_REFUSAL_RESPONSE_BYTES,
+      signal: signal ? AbortSignal.any([signal, deadlineSignal]) : deadlineSignal,
+      maxBytes: MAX_REFUSAL_BODY_BYTES,
       fatalUtf8: true,
-      totalTimeoutMs: REFUSAL_READ_DEADLINE_MS,
+      totalTimeoutMs: REFUSAL_BODY_DEADLINE_MS,
     });
-    if (signal?.aborted || !body.displaySafe || body.truncated || body.timedOut || body.oversized) return false;
-    const payload = asObj(JSON.parse(body.text));
-    if (!payload) return false;
-    const nested = asObj(payload.error);
-    const code = nested?.code ?? payload.code;
-    const rootCode = payload.code;
-    const type = nested?.type ?? payload.type;
-    const message = typeof nested?.message === "string"
-      ? nested.message
-      : typeof payload.message === "string"
-        ? payload.message
-        : typeof payload.detail === "string"
-          ? payload.detail
-          : undefined;
+    if (signal?.aborted || !body.displaySafe || body.truncated || body.timedOut || body.oversized) {
+      return false;
+    }
+
+    const parsed = asPlainObject(JSON.parse(body.text));
+    if (!parsed) return false;
+    const nestedError = asPlainObject(parsed.error);
+
     return isCreditOrBudgetExhaustedRefusal({
       status: response.status,
-      code: typeof code === "string" || typeof code === "number" ? code : null,
-      rootCode: typeof rootCode === "string" || typeof rootCode === "number" ? rootCode : null,
-      type: typeof type === "string" ? type : null,
-      message,
+      code: pickCodeOrNumber(nestedError?.code ?? parsed.code),
+      rootCode: pickCodeOrNumber(parsed.code),
+      type: pickString(nestedError?.type ?? parsed.type) ?? null,
+      message: pickString(nestedError?.message) ?? pickString(parsed.message) ?? pickString(parsed.detail),
     });
   } catch {
     return false;

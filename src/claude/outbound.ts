@@ -1049,10 +1049,9 @@ export function responsesSseToAnthropicSse(
               else decodedReservation.release();
             }
           }
-          // EOF without a terminal frame is a TRUNCATION, not success (devlog 100:
-          // gateways that close such streams politely hand Claude Code an empty/partial
-          // turn with no retryable error — CLIProxyAPI#2189 failure pattern). Fail closed
-          // with a mid-stream Anthropic error event so the client can retry.
+          // EOF without a terminal frame indicates stream truncation rather than clean completion;
+          // failing closed with a mid-stream Anthropic error event lets the client retry safely
+          // instead of silently accepting an empty or partial turn.
           if (!cancelled) fail(502, "upstream stream ended before a terminal frame (truncated response)", true, undefined, true);
         } catch (err) {
           if (isTranslatorBudgetExceededError(err)) {

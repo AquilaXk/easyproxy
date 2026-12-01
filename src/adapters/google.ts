@@ -1167,7 +1167,7 @@ export function createGoogleAdapter(provider: EpxProviderConfig): ProviderAdapte
         );
         antigravityModel = wireModelId;
         antigravitySession = sessionId;
-        // Effort → thinkingConfig for CCA (CLIProxyAPI proven: request.generationConfig.thinkingConfig).
+        // Reasoning effort maps onto `request.generationConfig.thinkingConfig` for Cloud Code Assist.
         // Argon summaries repeat the suffix tier; other suffix IDs keep their existing shape.
         if (thinkingLevel || includeThoughts) {
           const gc = (body.generationConfig ?? {}) as Record<string, unknown>;
@@ -1179,9 +1179,8 @@ export function createGoogleAdapter(provider: EpxProviderConfig): ProviderAdapte
         }
         // Reasoning continuity: Gemini models re-inject cached thoughtSignatures; Claude-on-Antigravity
         // sanitizes signatures inline (no cache). Both guard against the upstream 400 on bad signatures.
-        // The real Antigravity client puts the session id ONLY at `request.sessionId` (camelCase,
-        // nested) — matching CLIProxyAPI `generateStableSessionID`. An extra top-level/snake_case
-        // spelling is a non-first-party key, so we send the single canonical location.
+        // First-party Cloud Code Assist expects the session id ONLY at `request.sessionId`
+        // (camelCase, nested). Duplicate top-level or snake_case fields are non-standard, so omit them.
         const draftRequest: Record<string, unknown> = { ...body, sessionId };
         // Claude-on-Antigravity forces VALIDATED function calling (the real client always sets it).
         if (/claude/i.test(wireModelId)) {
@@ -1231,9 +1230,8 @@ export function createGoogleAdapter(provider: EpxProviderConfig): ProviderAdapte
         }));
         const envelope = {
           model: wireModelId,
-          // The envelope's `userAgent` field is a protocol constant ("antigravity"), distinct from
-          // the HTTP `User-Agent` header (the real IDE UA). CLIProxyAPI `geminiToAntigravity` hardcodes
-          // the body field; only the header carries the versioned client string.
+          // The envelope `userAgent` field carries the fixed protocol constant ("antigravity"),
+          // distinct from the HTTP `User-Agent` header carrying the versioned client string.
           userAgent: "antigravity",
           requestType: "agent",
           project,

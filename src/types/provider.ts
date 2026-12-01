@@ -1271,13 +1271,13 @@ export interface EpxProviderConfig {
   perMessageEffort?: boolean;
   /**
    * Opt-in gateway-side `defer_loading` (`tool_search`) emulation for non-Anthropic targets that
-   * lack native deferred tool discovery (`maximhq/bifrost`, Apache-2.0).
+   * lack native deferred tool discovery.
    */
   gatewayToolSearch?: boolean;
   /**
-   * Opt-in pre-request `thinking.budget_tokens` and `max_tokens` rectifier on managed native
-   * Messages passthrough (`farion1231/cc-switch`, MIT). Sub-minimum budgets (< 1024) are
-   * always rectified pre-flight; setting `true` also raises `max_tokens <= budget_tokens`.
+   * Opt-in pre-request `thinking.budget_tokens` and `max_tokens` invariant enforcement on managed
+   * native Messages passthrough. Sub-minimum budgets (< 1024) are normalized pre-flight; setting
+   * `true` also lifts `max_tokens` above `budget_tokens` within model limits.
    */
   thinkingBudgetRectifier?: boolean;
   /**

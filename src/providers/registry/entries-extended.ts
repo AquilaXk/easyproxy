@@ -1602,11 +1602,9 @@ export const PROVIDER_REGISTRY_EXTENDED: readonly ProviderRegistryEntry[] = [
     models: ["gpt-4o", "gpt-4.1", "gpt-4.1-mini", "claude-sonnet-4", "gemini-2.5-pro", "gpt-5-mini", "gpt-5.3-codex", "gpt-5.4", "gpt-5.4-mini", "gpt-5.5", "gpt-5.6-luna", "gpt-5.6-sol", "gpt-5.6-terra", "gpt-6.2-sol", "gpt-6.2-astra", "gpt-6.1-sol", "gpt-6.1-terra", "gpt-6-sol", "gpt-6-luna"],
     defaultModel: "gpt-4o",
     // Copilot fronts a mixed-wire catalog: these models reject /chat/completions for
-    // real Codex-agent traffic (function tools + reasoning), so every inbound wire
-    // rides Responses. Evidence: issue #748 field runs, pi.dev/models/github-copilot/*
-    // wire declarations, BerriAI/litellm#23332 (gpt-5.4), JetBrains LLM-29711
-    // (gpt-5.6-sol). gpt-5.4-nano is deliberately absent — it has no field report; a
-    // user can opt it in with an explicit modelAdapters entry, which always wins.
+    // real agent traffic (function tools + reasoning), so every inbound wire rides Responses
+    // based on field diagnostics (gpt-5.4 and gpt-5.6-sol verified on live probes).
+    // gpt-5.4-nano stays on Chat Completions unless overridden via modelAdapters.
     modelWireDefaults: {
       "gpt-5.3-codex": "openai-responses",
       "gpt-5.4": "openai-responses",

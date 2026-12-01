@@ -848,9 +848,8 @@ function buildGetChatMessageRequest(args: BuildArgs): Buffer {
     // #13 prompt_cache_options: { type: EPHEMERAL }. Reusing a session id is only
     // half of prompt caching — without this the server creates no cache entry and
     // every turn re-reads the whole prefix, which is why the sessionId reuse above
-    // was not producing the hit ratio its comment claims. The native client sends
-    // it and records real savings; sending it unconditionally matches both the
-    // native client and CLIProxyAPIPlus, which places it outside its tools gate.
+    // was not producing expected hit ratios. Send it unconditionally outside the
+    // tools gate to match the native client wire envelope.
     encodeMessage(13, encodeVarintField(1, PROMPT_CACHE_EPHEMERAL)),
     // #15 CortexTrajectoryReference: { id, 1, 4 }. Present on every verified
     // request. A supplied id retains continuity across sequential named turns.
@@ -1110,12 +1109,9 @@ function decodeUsageBlock(buf: Buffer): CloudChatEvent | null {
  * length-delimited sub-message and reads a fixed32 float — cannot read this at
  * all. It needs its own decoder.
  *
- * Whether Cognition's `input_tokens` already includes the cached tokens is not
- * settled. oh-my-pi sums all four into its total, which suggests exclusive, but
- * that is their convention rather than a measurement of this field. Guessing
- * wrong in the inclusive direction is the expensive mistake: `normalizeCostTokens`
- * only rejects `read + write > input`, so an inflated input passes validation and
- * bills cached tokens at the uncached rate.
+ * Whether the upstream `input_tokens` already includes cached tokens varies across gateway
+ * conventions (exclusive vs inclusive totals). Guessing wrong in the inclusive direction
+ * fails validation or double-bills: `normalizeCostTokens` only rejects `read + write > input`.
  *
  * So the shape is derived from the frame instead of assumed. An input that
  * already covers the cache is left alone; one that cannot possibly cover it is

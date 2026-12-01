@@ -1,16 +1,9 @@
-// Ported from router-for-me/CLIProxyAPI (internal/auth/power_darwin.go, MIT License).
-// Used solely by periodic background refresh/probe loops so macOS DarkWake ticks defer
-// without adding latency to live inbound proxy requests.
-
 import { execFile } from "node:child_process";
 
-const PMSET_PATH = "/usr/bin/pmset";
-const PMSET_ARGS = ["-g", "systemstate"] as const;
+const PMSET_BINARY_PATH = "/usr/bin/pmset";
 const PMSET_TIMEOUT_MS = 2_000;
 const PMSET_MAX_BUFFER_BYTES = 16 * 1024;
-const DEFAULT_CACHE_TTL_MS = 2_000;
-const CAPABILITIES_PREFIX = "Current System Capabilities are:";
-const POWER_STATE_PREFIX = "Current Power State:";
+const DEFAULT_POWER_CACHE_TTL_MS = 5_000;
 
 export type MacOSPowerReadinessReason =
   | "non_darwin"
@@ -33,122 +26,166 @@ export interface MacOSPowerStateOptions {
   skipCache?: boolean;
 }
 
-export function parseMacOSSystemCapabilitiesReady(output: string): MacOSPowerReadiness {
-  let capTokens: string[] | null = null;
-  let powerState: number | undefined;
-  for (const rawLine of output.split(/\r?\n/)) {
-    const trimmed = rawLine.trim();
-    if (trimmed.startsWith(CAPABILITIES_PREFIX)) {
-      const remainder = trimmed.slice(CAPABILITIES_PREFIX.length);
-      capTokens = remainder.split(/\s+/).filter(Boolean);
-    } else if (trimmed.startsWith(POWER_STATE_PREFIX)) {
-      const rawStr = trimmed.slice(POWER_STATE_PREFIX.length).trim();
-      if (rawStr.length > 0) {
-        const rawVal = Number(rawStr);
-        if (Number.isInteger(rawVal)) powerState = rawVal;
-      }
-    }
-  }
-  if (!capTokens) {
-    return { ready: true, reason: "capabilities_line_missing" };
-  }
-  let hasGraphics = false;
-  let hasNetwork = false;
-  let hasAudio = false;
-  for (const token of capTokens) {
-    if (token === "Graphics") hasGraphics = true;
-    else if (token === "Network") hasNetwork = true;
-    else if (token === "Audio") hasAudio = true;
-  }
-  if (!hasNetwork) {
-    return { ready: false, reason: "dark_wake_missing_capabilities" };
-  }
-  if (hasGraphics || powerState === 4 || (hasAudio && (powerState === undefined || powerState >= 3))) {
-    return { ready: true, reason: "interactive_ready" };
-  }
-  return { ready: false, reason: "dark_wake_missing_capabilities" };
+interface ParsedPmsetSystemState {
+  hasCapabilitiesLine: boolean;
+  capabilities: Set<string>;
+  powerState?: number;
 }
 
-function defaultReadMacOSSystemState(): Promise<string> {
+function readPmsetSystemState(): Promise<string> {
   return new Promise((resolve, reject) => {
     execFile(
-      PMSET_PATH,
-      [...PMSET_ARGS],
+      PMSET_BINARY_PATH,
+      ["-g", "systemstate"],
       {
         encoding: "utf8",
         timeout: PMSET_TIMEOUT_MS,
         maxBuffer: PMSET_MAX_BUFFER_BYTES,
+        windowsHide: true,
       },
-      (error, stdout) => {
-        if (error) {
-          reject(error);
+      (err, stdout) => {
+        if (err) {
+          reject(err);
           return;
         }
-        resolve(stdout);
+        resolve(typeof stdout === "string" ? stdout : String(stdout ?? ""));
       },
     );
   });
 }
 
+function lexPmsetSystemState(output: string): ParsedPmsetSystemState {
+  const bounded = output.length > PMSET_MAX_BUFFER_BYTES
+    ? output.slice(0, PMSET_MAX_BUFFER_BYTES)
+    : output;
+
+  let hasCapabilitiesLine = false;
+  const capabilities = new Set<string>();
+  let powerState: number | undefined;
+
+  const lines = bounded.split(/\r?\n/);
+  for (const rawLine of lines) {
+    const line = rawLine.trim();
+    if (line.length === 0) continue;
+    const lower = line.toLowerCase();
+
+    const powerPrefix = "current power state:";
+    if (lower.startsWith(powerPrefix)) {
+      const valueText = line.slice(powerPrefix.length).trim();
+      if (/^\d{1,3}$/.test(valueText)) {
+        powerState = Number(valueText);
+      }
+      continue;
+    }
+
+    const capPrefix = "current system capabilities are:";
+    if (lower.startsWith(capPrefix)) {
+      hasCapabilitiesLine = true;
+      const flagsText = line.slice(capPrefix.length).trim();
+      if (flagsText.length > 0) {
+        for (const token of flagsText.split(/[\s,]+/)) {
+          const normalized = token.trim().toLowerCase();
+          if (normalized.length > 0) {
+            capabilities.add(normalized);
+          }
+        }
+      }
+    }
+  }
+
+  return { hasCapabilitiesLine, capabilities, powerState };
+}
+
+/**
+ * Evaluates Apple `pmset -g systemstate` output to distinguish DarkWake background slices from
+ * interactive full/user-wake sessions capable of outbound network OAuth refreshes.
+ *
+ * Fails open when the capabilities line is absent so custom or unsupported `pmset` output formats
+ * do not stall background maintenance.
+ */
+export function parseMacOSSystemCapabilitiesReady(output: string): MacOSPowerReadiness {
+  if (typeof output !== "string") {
+    return { ready: true, reason: "capabilities_line_missing" };
+  }
+
+  const parsed = lexPmsetSystemState(output);
+  if (!parsed.hasCapabilitiesLine) {
+    return { ready: true, reason: "capabilities_line_missing" };
+  }
+
+  const hasNetwork = parsed.capabilities.has("network");
+  const hasGraphics = parsed.capabilities.has("graphics");
+  const hasAudio = parsed.capabilities.has("audio");
+  const isFullInteractiveState = parsed.powerState === 4;
+  const isAudioWakeReady = hasAudio && (parsed.powerState === undefined || parsed.powerState >= 3);
+
+  if (hasNetwork && (hasGraphics || isFullInteractiveState || isAudioWakeReady)) {
+    return { ready: true, reason: "interactive_ready" };
+  }
+  return { ready: false, reason: "dark_wake_missing_capabilities" };
+}
+
 export function createMacOSPowerReadyChecker(
-  defaultReadState: () => Promise<string> = defaultReadMacOSSystemState,
-  defaultCacheTtlMs = DEFAULT_CACHE_TTL_MS,
+  defaultReadState: () => Promise<string> = readPmsetSystemState,
+  defaultCacheTtlMs = DEFAULT_POWER_CACHE_TTL_MS,
 ) {
   let cached: { checkedAt: number; platform: NodeJS.Platform; result: MacOSPowerReadiness } | null = null;
   let inFlight: Promise<MacOSPowerReadiness> | null = null;
 
   return {
-    reset() {
-      cached = null;
-      inFlight = null;
-    },
-    async check(options?: MacOSPowerStateOptions): Promise<MacOSPowerReadiness> {
-      const platform = options?.platform ?? process.platform;
+    async check(options: MacOSPowerStateOptions = {}): Promise<MacOSPowerReadiness> {
+      const platform = options.platform ?? process.platform;
       if (platform !== "darwin") {
         return { ready: true, reason: "non_darwin" };
       }
 
-      const useCache = options?.skipCache !== true && options?.readState === undefined;
-      const now = options?.now ?? Date.now();
-      const cacheTtlMs = options?.cacheTtlMs ?? defaultCacheTtlMs;
+      const now = options.now ?? Date.now();
+      const cacheTtlMs = Math.max(0, options.cacheTtlMs ?? defaultCacheTtlMs);
+      const customReader = options.readState;
+      const canUseCache = !options.skipCache && !customReader && cacheTtlMs > 0;
 
-      if (useCache && cached && cached.platform === platform && now - cached.checkedAt >= 0 && now - cached.checkedAt < cacheTtlMs) {
+      if (canUseCache && cached && cached.platform === platform && now - cached.checkedAt < cacheTtlMs) {
         return { ...cached.result, cached: true };
       }
 
-      if (useCache && inFlight) {
+      if (canUseCache && inFlight) {
         return inFlight;
       }
 
-      const reader = options?.readState ?? defaultReadState;
-      const run = (async (): Promise<MacOSPowerReadiness> => {
+      const reader = customReader ?? defaultReadState;
+      const probePromise = (async (): Promise<MacOSPowerReadiness> => {
         let result: MacOSPowerReadiness;
         try {
-          const output = await reader();
-          result = typeof output === "string"
-            ? parseMacOSSystemCapabilitiesReady(output)
+          const raw = await reader();
+          result = typeof raw === "string"
+            ? parseMacOSSystemCapabilitiesReady(raw)
             : { ready: true, reason: "probe_failed" };
         } catch {
           result = { ready: true, reason: "probe_failed" };
         }
-        if (useCache) {
-          cached = { checkedAt: options?.now ?? Date.now(), platform, result };
+        if (!customReader && !options.skipCache && cacheTtlMs > 0) {
+          cached = { checkedAt: options.now ?? Date.now(), platform, result };
         }
         return result;
       })();
 
-      if (!useCache) {
-        return run;
+      if (!canUseCache) {
+        return probePromise;
       }
 
-      inFlight = run;
+      inFlight = probePromise;
       try {
-        return await run;
+        return await probePromise;
       } finally {
-        if (inFlight === run) {
+        if (inFlight === probePromise) {
           inFlight = null;
         }
       }
+    },
+
+    reset(): void {
+      cached = null;
+      inFlight = null;
     },
   };
 }
@@ -160,7 +197,8 @@ export async function checkMacOSRefreshReadiness(options?: MacOSPowerStateOption
 }
 
 export async function isInteractiveMacOSPowerReady(options?: MacOSPowerStateOptions): Promise<boolean> {
-  return (await defaultChecker.check(options)).ready;
+  const readiness = await checkMacOSRefreshReadiness(options);
+  return readiness.ready;
 }
 
 export function resetMacOSPowerStateCacheForTests(): void {

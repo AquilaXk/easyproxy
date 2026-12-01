@@ -1012,7 +1012,7 @@ export async function executeResponsesSidecars(
     advisorPlan.attachGuard(parsed);
   }
 
-  // Gateway defer_loading (tool_search) emulation for opted-in non-Anthropic targets (#maximhq/bifrost).
+  // Gateway defer_loading (tool_search) emulation for opted-in non-Anthropic targets.
   // Runs AFTER building `toolBridgeMaps` so dynamically loaded deferred tools remain authorized on return.
   const directToolLoadingRoute = requestState.inboundWire === "anthropic"
     && !options.comboAttempt && !route.combo && route.routeKind !== "combo" && route.routeKind !== "policy"

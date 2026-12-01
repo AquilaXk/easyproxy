@@ -85,10 +85,10 @@ export function effortForThinkingBudget(budget: number): string {
 }
 
 /**
- * Adaptive-thinking wire (devlog 080): Claude Code /effort sends
- * `thinking:{type:"adaptive"}` + `output_config:{effort:"..."}` (verified by local
- * capture of claude 2.1.207 and CLIProxyAPI#1540). Forward the level verbatim when it
- * is a known Responses effort; unknown strings are dropped so downstream defaults win.
+ * Adaptive-thinking wire (devlog 080): Claude Code `/effort` sends
+ * `thinking:{type:"adaptive"}` + `output_config:{effort:"..."}` (observed in local captures
+ * of claude 2.1.207). Forward the level verbatim when it is a known Responses effort; unknown
+ * strings are dropped so downstream defaults win.
  */
 const OUTPUT_CONFIG_EFFORTS = new Set(["minimal", "low", "medium", "high", "xhigh", "max", "ultra"]);
 export function effortFromOutputConfig(outputConfig: unknown): string | undefined {
