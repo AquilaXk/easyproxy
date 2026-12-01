@@ -84,7 +84,7 @@
   background: var(--epx-accent-soft);
 }
 
-/* ---- buttons: Aceternity primary, quiet neutrals ------------------------- */
+/* ---- buttons: primary highlight, quiet neutrals -------------------------- */
 .btn {
   border-radius: var(--radius-control);
   transition: background-color 0.2s, box-shadow 0.2s, color 0.2s, scale 0.15s;

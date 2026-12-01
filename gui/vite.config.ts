@@ -30,7 +30,7 @@ function stripTestCatalogBarrel(): Plugin {
 // https://vite.dev/config/
 export default defineConfig({
   plugins: [stripTestCatalogBarrel(), react(), tailwindcss()],
-  // `@/` mirrors the registry blocks' import style (React Bits, Aceternity) so they drop in unchanged.
+  // `@/` resolves to `./src` for concise internal GUI imports.
   resolve: { alias: { '@': fileURLToPath(new URL('./src', import.meta.url)) } },
   define: { __APP_VERSION__: JSON.stringify(version) },
   /* [Decision Log]
