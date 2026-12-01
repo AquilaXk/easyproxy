@@ -51,7 +51,7 @@ import { decodeRoutedModelId, decodeRoutedModelIdOrThrow, encodeRoutedModelId } 
 import { effectiveProviderAliasDecision, resolveModelAlias } from "./providers/default-aliases";
 import { resolveBlockedModelRedirect } from "./lib/shadow-call";
 import { workBuddyCatalogIdentity } from "./providers/workbuddy";
-import { getRoutingCached } from "./codex/model-cache";
+import { getRoutingCached, observeModelCacheRevision } from "./codex/model-cache";
 import { codexAccountNamespaceEntries } from "./codex/account-namespaces";
 import {
   buildRouteDecisionTrace,
@@ -177,30 +177,58 @@ const MODEL_PROVIDER_PATTERNS: Array<{ providerNames: string[]; prefixes: string
   },
 ];
 
-/**
- * Known native model ids for a provider — the decode source for the Codex slug codec
- * (src/providers/slug-codec.ts). Union of static config ids, registry seeds, and the
- * last-known-good live /models cache (may be empty on a cold start; decode then passes
- * unknown ids through unchanged for an honest upstream error).
- */
-export function knownModelIdsForProvider(
-  provName: string,
-  prov: EpxProviderConfig,
-  config?: Pick<EpxConfig, "customModels">,
-): string[] {
+const registryKnownIdsCache = new Map<string, readonly string[]>();
+const MAX_KNOWN_MODEL_CACHE_ENTRIES = 64;
+
+interface CachedKnownModelIds {
+  transportMatches: boolean;
+  cacheRevision: string;
+  cachedModelsRef: readonly { id: string }[] | null;
+  defaultModel: string | undefined;
+  provModels: readonly string[];
+  customModelIds: readonly string[];
+  list: readonly string[];
+  set: ReadonlySet<string>;
+}
+
+const knownModelIdsCache = new Map<string, CachedKnownModelIds>();
+
+function stringArraysEqual(left: readonly string[], right: readonly string[]): boolean {
+  if (left.length !== right.length) return false;
+  for (let i = 0; i < left.length; i += 1) {
+    if (left[i] !== right[i]) return false;
+  }
+  return true;
+}
+
+function registryKnownModelIds(provName: string): readonly string[] {
+  const existing = registryKnownIdsCache.get(provName);
+  if (existing) return existing;
+  const registry = getRegistryEntry(provName);
+  if (!registry) {
+    registryKnownIdsCache.set(provName, []);
+    return [];
+  }
   const ids = new Set<string>();
-  for (const id of prov.models ?? []) ids.add(id);
-  if (prov.defaultModel) ids.add(prov.defaultModel);
-  const registry = providerMatchesRegistryTransportWithStaticGuards(provName, prov)
-    ? getRegistryEntry(provName)
-    : undefined;
-  for (const id of registry?.models ?? []) ids.add(id);
+  for (const id of registry.models ?? []) ids.add(id);
   // Registry model-keyed hint maps double as known native ids (e.g. NVIDIA carries no
   // static models list but names `moonshotai/kimi-k2.6` in its effort/window maps). Which
   // maps count is classified by the registry itself rather than listed here, so an id declared
   // only in a map this function forgot is no longer undecodable, and a new model-keyed field
   // fails typecheck until its keys are given a meaning.
-  for (const id of registry ? registryModelIdKeys(registry) : []) ids.add(id);
+  for (const id of registryModelIdKeys(registry)) ids.add(id);
+  const frozen = [...ids];
+  registryKnownIdsCache.set(provName, frozen);
+  return frozen;
+}
+
+function resolveKnownModelIdsCached(
+  provName: string,
+  prov: EpxProviderConfig,
+  config?: Pick<EpxConfig, "customModels">,
+): { list: readonly string[]; set: ReadonlySet<string> } {
+  const transportMatches = providerMatchesRegistryTransportWithStaticGuards(provName, prov);
+  const cacheRevision = observeModelCacheRevision(provName);
   const cachedModels = getRoutingCached(provName, () => {
     // This callback runs only for a scoped entry, not for each provider in an alias scan.
     const routed = routedProviderConfig(provName, prov);
@@ -222,11 +250,61 @@ export function knownModelIdsForProvider(
         : key)
       .digest("hex");
   });
-  for (const cached of cachedModels ?? []) ids.add(cached.id);
+  const provModels = prov.models ?? [];
+  const customModelIds: string[] = [];
   for (const model of config?.customModels ?? []) {
-    if (model.provider === provName && model.modelId) ids.add(model.modelId);
+    if (model.provider === provName && model.modelId) customModelIds.push(model.modelId);
   }
-  return [...ids];
+  const hit = knownModelIdsCache.get(provName);
+  if (
+    hit
+    && hit.transportMatches === transportMatches
+    && hit.cacheRevision === cacheRevision
+    && hit.cachedModelsRef === cachedModels
+    && hit.defaultModel === prov.defaultModel
+    && stringArraysEqual(hit.provModels, provModels)
+    && stringArraysEqual(hit.customModelIds, customModelIds)
+  ) {
+    return hit;
+  }
+  const ids = new Set<string>();
+  for (const id of provModels) ids.add(id);
+  if (prov.defaultModel) ids.add(prov.defaultModel);
+  if (transportMatches) {
+    for (const id of registryKnownModelIds(provName)) ids.add(id);
+  }
+  for (const cached of cachedModels ?? []) ids.add(cached.id);
+  for (const id of customModelIds) ids.add(id);
+  const entry: CachedKnownModelIds = {
+    transportMatches,
+    cacheRevision,
+    cachedModelsRef: cachedModels,
+    defaultModel: prov.defaultModel,
+    provModels: provModels.length > 0 ? [...provModels] : [],
+    customModelIds,
+    list: [...ids],
+    set: ids,
+  };
+  if (knownModelIdsCache.size >= MAX_KNOWN_MODEL_CACHE_ENTRIES && !knownModelIdsCache.has(provName)) {
+    const oldest = knownModelIdsCache.keys().next().value;
+    if (oldest !== undefined) knownModelIdsCache.delete(oldest);
+  }
+  knownModelIdsCache.set(provName, entry);
+  return entry;
+}
+
+/**
+ * Known native model ids for a provider — the decode source for the Codex slug codec
+ * (src/providers/slug-codec.ts). Union of static config ids, registry seeds, and the
+ * last-known-good live /models cache (may be empty on a cold start; decode then passes
+ * unknown ids through unchanged for an honest upstream error).
+ */
+export function knownModelIdsForProvider(
+  provName: string,
+  prov: EpxProviderConfig,
+  config?: Pick<EpxConfig, "customModels">,
+): string[] {
+  return [...resolveKnownModelIdsCached(provName, prov, config).list];
 }
 
 /**
@@ -688,18 +766,18 @@ function routeModelInternal(
     if (hasOwnProvider(config.providers, provName)) {
       const prov = config.providers[provName];
       if (prov.disabled === true) throw new Error(`Provider is disabled: ${provName}`);
-      const known = knownModelIdsForProvider(provName, prov, config);
+      const { list: known, set: knownSet } = resolveKnownModelIdsCached(provName, prov, config);
       // Self-namespaced native id — the vendor segment equals the provider id, so the FULL ref is
       // itself a known model (e.g. orcarouter/auto). Route it whole instead of stripping to the
       // remainder, which would send a bare `auto` the upstream cannot resolve.
-      if (known.includes(modelId)) {
+      if (knownSet.has(modelId)) {
         return routeResult(config, provName, prov, modelId, "explicit-provider", "explicit-provider-namespace", redirectState);
       }
       // Codex-facing alias ids (`provider/vendor-model`) decode back to the native
       // slash id via an exact known-id lookup; raw full-slash selectors keep working.
       const requestedModel = modelId.slice(slash + 1);
       const decoded = decodeRoutedModelIdOrThrow(requestedModel, known);
-      const nativeModel = known.includes(decoded)
+      const nativeModel = knownSet.has(decoded)
         ? decoded
         : resolveModelAlias(config, prov, known, requestedModel, provName)
           // Last resort for direct requests while the live roster is cold: display-name keys are

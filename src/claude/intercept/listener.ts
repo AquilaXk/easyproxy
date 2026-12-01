@@ -116,6 +116,7 @@ export function startClaudeInterceptListener<T = undefined>(options: ClaudeInter
   let loopbackOrigin = "";
   const server = Bun.serve<T>({
     development: false,
+    reusePort: false,
     port: options.port ?? 0,
     hostname: "127.0.0.1",
     tls: { cert: options.leaf.certPem, key: options.leaf.keyPem },

@@ -1,4 +1,4 @@
-import { createHash, randomBytes } from "node:crypto";
+import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
 import { closeSync, constants, fstatSync, lstatSync, openSync, readSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { getConfigDir } from "../config/paths";
@@ -22,6 +22,28 @@ interface DeviceRecord {
 }
 const hash = (value: string) => createHash("sha256").update(value).digest("hex");
 const storePath = () => join(getConfigDir(), "dashboard-sessions.json");
+
+function safeHexEqual(left: string, right: string): boolean {
+  const leftBuf = Buffer.from(left, "utf8");
+  const rightBuf = Buffer.from(right, "utf8");
+  return leftBuf.length === rightBuf.length && timingSafeEqual(leftBuf, rightBuf);
+}
+
+interface CachedRecordStore {
+  path: string;
+  dev: bigint;
+  ino: bigint;
+  size: bigint;
+  mtimeNs: bigint;
+  ctimeNs: bigint;
+  records: readonly DeviceRecord[];
+}
+
+let cachedRecordStore: CachedRecordStore | null = null;
+
+function invalidateRecordStoreCache(): void {
+  cachedRecordStore = null;
+}
 
 function directOrigin(req: Request, config: EpxConfig): string | null {
   const origin = managementRequestOrigin(req, config);
@@ -57,22 +79,55 @@ function cookie(origin: string, token: string, maxAge: number): string {
     + (origin.startsWith("https:") ? "; Secure" : "");
 }
 
-function readRecords(): DeviceRecord[] {
+function readRecords(bypassCache = false): DeviceRecord[] {
   const path = storePath();
+  let entry: ReturnType<typeof lstatSync>;
+  try {
+    entry = lstatSync(path, { bigint: true });
+  } catch (error) {
+    invalidateRecordStoreCache();
+    if ((error as NodeJS.ErrnoException).code === "ENOENT") return [];
+    throw error;
+  }
+  if (!entry.isFile() || entry.isSymbolicLink() || entry.nlink !== 1n || entry.size > STORE_LIMIT) {
+    invalidateRecordStoreCache();
+    throw new Error("unsafe dashboard session store");
+  }
+  if (
+    !bypassCache
+    && cachedRecordStore
+    && cachedRecordStore.path === path
+    && cachedRecordStore.dev === entry.dev
+    && cachedRecordStore.ino === entry.ino
+    && cachedRecordStore.size === entry.size
+    && cachedRecordStore.mtimeNs === entry.mtimeNs
+    && cachedRecordStore.ctimeNs === entry.ctimeNs
+  ) {
+    return [...cachedRecordStore.records];
+  }
   let fd: number;
   try { fd = openSync(path, constants.O_RDONLY | (process.platform === "win32" ? 0 : constants.O_NOFOLLOW | constants.O_NONBLOCK)); }
-  catch (error) { if ((error as NodeJS.ErrnoException).code === "ENOENT") return []; throw error; }
+  catch (error) {
+    invalidateRecordStoreCache();
+    if ((error as NodeJS.ErrnoException).code === "ENOENT") return [];
+    throw error;
+  }
   try {
     const stat = fstatSync(fd, { bigint: true });
-    const entry = lstatSync(path, { bigint: true });
-    if (!stat.isFile() || stat.nlink !== 1n || stat.size > STORE_LIMIT || entry.isSymbolicLink()
-      || stat.dev !== entry.dev || stat.ino !== entry.ino) throw new Error("unsafe dashboard session store");
+    if (!stat.isFile() || stat.nlink !== 1n || stat.size > STORE_LIMIT
+      || stat.dev !== entry.dev || stat.ino !== entry.ino) {
+      invalidateRecordStoreCache();
+      throw new Error("unsafe dashboard session store");
+    }
     // Size the read from the stat we validated: a store that grows mid-read overflows
     // the +1 sentinel byte and is rejected instead of silently truncated at a fixed limit.
     const bytes = Buffer.alloc(Number(stat.size) + 1);
     let length = 0;
     while (length < bytes.length) { const count = readSync(fd, bytes, length, bytes.length - length, null); if (!count) break; length += count; }
-    if (length > stat.size) throw new Error("dashboard session store changed during read");
+    if (length > stat.size) {
+      invalidateRecordStoreCache();
+      throw new Error("dashboard session store changed during read");
+    }
     const value: unknown = JSON.parse(bytes.subarray(0, length).toString("utf8"));
     if (!Array.isArray(value) || value.length > RECORD_LIMIT) throw new Error("invalid dashboard session store");
     for (const row of value) {
@@ -83,13 +138,23 @@ function readRecords(): DeviceRecord[] {
       const url = new URL(row.serverOrigin);
       if (url.origin !== row.serverOrigin || !["http:", "https:"].includes(url.protocol)) throw new Error("invalid dashboard session origin");
     }
-    return value as DeviceRecord[];
+    const records = value as DeviceRecord[];
+    cachedRecordStore = {
+      path,
+      dev: stat.dev,
+      ino: stat.ino,
+      size: stat.size,
+      mtimeNs: stat.mtimeNs,
+      ctimeNs: stat.ctimeNs,
+      records,
+    };
+    return [...records];
   } finally { closeSync(fd); }
 }
 
 function matches(row: DeviceRecord, req: Request, origin: string, state: State, now: number, ignoreUserAgent = false): boolean {
-  return row.serverOrigin === origin && row.credential === hash(state.token)
-    && (ignoreUserAgent || row.userAgent === hash(req.headers.get("User-Agent") ?? "")) && row.expiresAt > now;
+  return row.serverOrigin === origin && safeHexEqual(row.credential, hash(state.token))
+    && (ignoreUserAgent || safeHexEqual(row.userAgent, hash(req.headers.get("User-Agent") ?? ""))) && row.expiresAt > now;
 }
 
 function mintDeviceSession(row: DeviceRecord, state: State, now: number) {
@@ -106,15 +171,17 @@ export function rememberGuiDevice(req: Request, config: EpxConfig, state: State,
   if (req.method !== "POST" || !origin || req.headers.get("Origin") !== origin || req.body !== null) return null;
   return withConfigMutationLockSync(() => {
     const previous = deviceDigest(req, origin);
-    const rows = readRecords().filter(row => row.expiresAt > now && row.credential === hash(state.token));
+    const tokenHash = hash(state.token);
+    const rows = readRecords(true).filter(row => row.expiresAt > now && safeHexEqual(row.credential, tokenHash));
     // Re-sign-in replaces only this device, never another server or browser's record.
-    const retained = rows.filter(row => !(row.digest === previous && matches(row, req, origin, state, now)));
+    const retained = rows.filter(row => !(previous !== null && safeHexEqual(row.digest, previous) && matches(row, req, origin, state, now)));
     if (retained.length >= RECORD_LIMIT) throw new Error("dashboard device limit reached");
     const token = "epx_device_" + randomBytes(32).toString("base64url");
     const proof = "epx_proof_" + randomBytes(32).toString("base64url");
-    const row: DeviceRecord = { digest: hash(token), credential: hash(state.token), proof: hash(proof), serverOrigin: origin,
+    const row: DeviceRecord = { digest: hash(token), credential: tokenHash, proof: hash(proof), serverOrigin: origin,
       userAgent: hash(req.headers.get("User-Agent") ?? ""), expiresAt: now + REMEMBERED_GUI_TTL_MS };
     atomicWriteFileNoFollowStreamed(storePath(), fd => writeFileSync(fd, JSON.stringify([...retained, row])));
+    invalidateRecordStoreCache();
     return { session: mintDeviceSession(row, state, now), device: { proof }, cookie: cookie(origin, token, REMEMBERED_GUI_TTL_MS / 1000) };
   });
 }
@@ -126,7 +193,8 @@ export function resumeGuiDevice(req: Request, config: EpxConfig, state: State, n
   const proof = req.headers.get("X-EasyProxy-Device-Proof");
   if (!digest || !proof || !/^epx_proof_[A-Za-z0-9_-]{43}$/.test(proof)) return null;
   try {
-    const row = readRecords().find(row => row.digest === digest && row.proof === hash(proof) && matches(row, req, origin, state, now));
+    const proofHash = hash(proof);
+    const row = readRecords().find(row => safeHexEqual(row.digest, digest) && safeHexEqual(row.proof, proofHash) && matches(row, req, origin, state, now));
     return row ? mintDeviceSession(row, state, now) : null;
   } catch { return null; }
 }
@@ -134,10 +202,11 @@ export function resumeGuiDevice(req: Request, config: EpxConfig, state: State, n
 export function rememberedGuiSessionIsCurrent(req: Request, config: EpxConfig, state: State, session: GuiSessionRecord, purpose: "access" | "logout" = "access"): boolean {
   if (!session.persistentDigest) return true;
   const origin = directOrigin(req, config);
-  if (!origin || deviceDigest(req, origin) !== session.persistentDigest) return false;
+  const reqDigest = origin ? deviceDigest(req, origin) : null;
+  if (!origin || !reqDigest || !safeHexEqual(reqDigest, session.persistentDigest)) return false;
   // Admission alone may tolerate browser updates for revocation; currentness and resume stay bound.
   const revoking = purpose === "logout" && req.method === "POST" && new URL(req.url).pathname === "/api/session/logout";
-  try { return readRecords().some(row => row.digest === session.persistentDigest && matches(row, req, origin, state, Date.now(), revoking)); }
+  try { return readRecords().some(row => safeHexEqual(row.digest, session.persistentDigest!) && matches(row, req, origin, state, Date.now(), revoking)); }
   catch { return false; }
 }
 
@@ -146,13 +215,19 @@ export function forgetGuiDevice(req: Request, config: EpxConfig, state: State): 
   if (!origin || req.method !== "POST") return null;
   const digest = deviceDigest(req, origin);
   if (digest) withConfigMutationLockSync(() => {
-    const rows = readRecords();
+    const rows = readRecords(true);
+    const tokenHash = hash(state.token);
     // User-Agent and expiry protect resumption, not deletion: a browser update between
     // Remember and Forget must still remove the record Forget was reached through.
-    const found = rows.find(row => row.digest === digest && row.serverOrigin === origin
-      && row.credential === hash(state.token));
-    if (found) atomicWriteFileNoFollowStreamed(storePath(), fd => writeFileSync(fd, JSON.stringify(rows.filter(row => row !== found))));
-    for (const [token, session] of state.sessions) if (session.persistentDigest === digest) deleteGuiSessionToken(state, token);
+    const found = rows.find(row => safeHexEqual(row.digest, digest) && row.serverOrigin === origin
+      && safeHexEqual(row.credential, tokenHash));
+    if (found) {
+      atomicWriteFileNoFollowStreamed(storePath(), fd => writeFileSync(fd, JSON.stringify(rows.filter(row => row !== found))));
+      invalidateRecordStoreCache();
+    }
+    for (const [token, session] of state.sessions) {
+      if (session.persistentDigest && safeHexEqual(session.persistentDigest, digest)) deleteGuiSessionToken(state, token);
+    }
   });
   return cookie(origin, "", 0);
 }

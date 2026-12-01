@@ -215,19 +215,23 @@ export function consumeSystemRestartCapability(
   pid: number,
   port: number,
   capability: string | null,
+  consumedOverride?: Set<string>,
 ): boolean {
   if (!verifySystemRestartCapability(secret, nonce, method, path, pid, port, capability) || !capability) {
     return false;
   }
-  const secretKey = createHash("sha256").update(secret).digest("hex");
-  let consumed = consumedRestartCapabilitiesBySecret.get(secretKey);
+  let consumed = consumedOverride;
   if (!consumed) {
-    if (consumedRestartCapabilitiesBySecret.size >= MAX_TRACKED_RESTART_SECRETS) {
-      const oldest = consumedRestartCapabilitiesBySecret.keys().next().value;
-      if (oldest !== undefined) consumedRestartCapabilitiesBySecret.delete(oldest);
+    const secretKey = createHash("sha256").update(secret).digest("hex");
+    consumed = consumedRestartCapabilitiesBySecret.get(secretKey);
+    if (!consumed) {
+      if (consumedRestartCapabilitiesBySecret.size >= MAX_TRACKED_RESTART_SECRETS) {
+        const oldest = consumedRestartCapabilitiesBySecret.keys().next().value;
+        if (oldest !== undefined) consumedRestartCapabilitiesBySecret.delete(oldest);
+      }
+      consumed = new Set<string>();
+      consumedRestartCapabilitiesBySecret.set(secretKey, consumed);
     }
-    consumed = new Set<string>();
-    consumedRestartCapabilitiesBySecret.set(secretKey, consumed);
   }
   if (consumed.has(capability) || consumed.size >= SYSTEM_RESTART_REPLAY_LIMIT) return false;
   consumed.add(capability);

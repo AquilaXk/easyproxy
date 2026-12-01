@@ -4,7 +4,7 @@ import { act } from "react";
 import type { Root } from "react-dom/client";
 import { LanguageProvider } from "../src/i18n";
 import RequestPlaygroundModal from "../src/components/RequestPlaygroundModal";
-import { buildPlaygroundCurl, buildPlaygroundPayload } from "../src/lib/playground-client";
+import { buildPlaygroundCurl, buildPlaygroundPayload, executePlaygroundRequest } from "../src/lib/playground-client";
 
 const DOM_GLOBALS = ["document", "window", "navigator", "localStorage", "HTMLElement", "IS_REACT_ACT_ENVIRONMENT"] as const;
 type DomGlobal = (typeof DOM_GLOBALS)[number];
@@ -288,5 +288,34 @@ describe("RequestPlaygroundModal", () => {
     expect(copiedText).toContain("/v1/messages");
     expect(copiedText).toContain("claude-sonnet-4-5");
     expect(copiedText).toContain("Ping");
+  });
+
+  test("executePlaygroundRequest cancels oversized unterminated SSE frames cleanly", async () => {
+    let cancelled = false;
+    const hugeChunk = new TextEncoder().encode("data: " + "x".repeat(600 * 1024));
+    globalThis.fetch = (async () => new Response(new ReadableStream<Uint8Array>({
+      start(controller) {
+        controller.enqueue(hugeChunk);
+      },
+      cancel() {
+        cancelled = true;
+      },
+    }), {
+      status: 200,
+      headers: { "Content-Type": "text/event-stream" },
+    })) as typeof fetch;
+    const outputs: string[] = [];
+    const result = await executePlaygroundRequest({
+      apiBase: "http://127.0.0.1:8787",
+      endpoint: "/v1/chat/completions",
+      payload: { model: "gpt-5.3-codex", messages: [{ role: "user", content: "hi" }], stream: true },
+      stream: true,
+      signal: new AbortController().signal,
+      truncatedSuffix: " [truncated]",
+      onStatus: () => {},
+      onOutput: text => outputs.push(text),
+    });
+    expect(cancelled).toBe(true);
+    expect(outputs.at(-1)).toContain("[truncated]");
   });
 });

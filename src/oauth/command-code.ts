@@ -174,11 +174,11 @@ function createCallbackServer(state: string): {
     // The advertised callback host is `127.0.0.1`; on Windows `localhost` commonly resolves to `::1`
     // first, so also bind the IPv6 loopback best-effort (mirrors the shared OAuthCallbackFlow).
     const servers = [Bun.serve({
-      development: false, hostname: "127.0.0.1", port, maxRequestBodySize: 64 * 1024, fetch, error: onError,
+      development: false, reusePort: false, hostname: "127.0.0.1", port, maxRequestBodySize: 64 * 1024, fetch, error: onError,
     })];
     try {
       servers.push(Bun.serve({
-        development: false, hostname: "::1", port: servers[0].port, maxRequestBodySize: 64 * 1024, fetch, error: onError,
+        development: false, reusePort: false, hostname: "::1", port: servers[0].port, maxRequestBodySize: 64 * 1024, fetch, error: onError,
       }));
     } catch (error) {
       if (isAddrInUse(error)) {

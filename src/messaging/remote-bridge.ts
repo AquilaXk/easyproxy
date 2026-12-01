@@ -190,7 +190,7 @@ export function startRemoteBridge(store: RemoteMessageStore, codexHome: string, 
       retire(data);
     }
   };
-  const server = Bun.serve<Connection>({ hostname: "127.0.0.1", port: initial.port, development: false,
+  const server = Bun.serve<Connection>({ hostname: "127.0.0.1", port: initial.port, development: false, reusePort: false,
     maxRequestBodySize: 4096, idleTimeout: 30,
     fetch(req, runtime) {
       try {

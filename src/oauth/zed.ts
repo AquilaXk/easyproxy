@@ -70,6 +70,7 @@ export async function loginZed(ctrl: OAuthController): Promise<OAuthCredentials>
   try {
     server = Bun.serve({
       development: false,
+      reusePort: false,
       hostname: "127.0.0.1",
       port: 0,
       maxRequestBodySize: 0,

@@ -19,6 +19,17 @@ import { CURSOR_SEEN_WINDOW_MS, loadCursorIntegrationStatus, loadCursorLocalInst
  * installer lookup, which runs only when the user asks for it.
  */
 
+function safeExternalHttpUrl(raw: string | null | undefined): string | null {
+  if (!raw) return null;
+  try {
+    const parsed = new URL(raw);
+    if (parsed.protocol !== "https:" && parsed.protocol !== "http:") return null;
+    return parsed.href;
+  } catch {
+    return null;
+  }
+}
+
 function CopyValue({ value, label }: { value: string; label: string }) {
   const t = useT();
   const [copied, setCopied] = useState(false);
@@ -83,12 +94,13 @@ function CursorInstallerLookup({ apiBase }: { apiBase: string }) {
     setHint(result);
     setState("done");
   };
-  if (state === "done" && hint?.available && hint.url !== null) {
+  const safeHintUrl = hint?.available ? safeExternalHttpUrl(hint.url) : null;
+  if (state === "done" && safeHintUrl !== null) {
     return (
       <span data-cursor-installer-hint>
-        {t("integrations.cursor.installerIntro", { version: hint.version ?? t("integrations.cursor.unknownVersion") })}
+        {t("integrations.cursor.installerIntro", { version: hint?.version ?? t("integrations.cursor.unknownVersion") })}
         {" "}
-        <a href={hint.url} target="_blank" rel="noreferrer" data-cursor-installer-url>{t("integrations.cursor.installerOpen")}</a>
+        <a href={safeHintUrl} target="_blank" rel="noopener noreferrer" data-cursor-installer-url>{t("integrations.cursor.installerOpen")}</a>
         .
       </span>
     );
@@ -126,6 +138,7 @@ export default function CursorIntegrationPage({ apiBase, active }: { apiBase: st
     { isEmpty: () => false, enabled: active, pollMs: 15_000, pauseWhenHidden: true },
   );
   const status = resource.state.data ?? null;
+  const safeGuideUrl = safeExternalHttpUrl(status?.guideUrl);
   const labels = relativeTimeLabelsFromT(t);
 
   return (
@@ -145,8 +158,12 @@ export default function CursorIntegrationPage({ apiBase, active }: { apiBase: st
             {!status.privateInference.installed && (
               <Notice tone="warn">
                 {t(status.regularCursor.installed ? "integrations.cursor.regularOnly" : "integrations.cursor.nothingFound")}
-                {" "}
-                <a href={status.guideUrl} target="_blank" rel="noreferrer" data-cursor-guide="notice">{t("integrations.cursor.guide")}</a>
+                {safeGuideUrl && (
+                  <>
+                    {" "}
+                    <a href={safeGuideUrl} target="_blank" rel="noopener noreferrer" data-cursor-guide="notice">{t("integrations.cursor.guide")}</a>
+                  </>
+                )}
                 {status.regularCursor.installed && (
                   <>
                     {" "}
@@ -247,9 +264,11 @@ export default function CursorIntegrationPage({ apiBase, active }: { apiBase: st
             )}
           </div>
 
-          <p>
-            <a href={status.guideUrl} target="_blank" rel="noreferrer">{t("integrations.cursor.guide")}</a>
-          </p>
+          {safeGuideUrl && (
+            <p>
+              <a href={safeGuideUrl} target="_blank" rel="noopener noreferrer">{t("integrations.cursor.guide")}</a>
+            </p>
+          )}
         </>
       )}
     </section>

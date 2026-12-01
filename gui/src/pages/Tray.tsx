@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { createBoundedFetch } from '../bounded-fetch';
+import { startVisibilityPoll } from '../visibility-poll';
 import { useI18n } from '../i18n/shared';
 import { uxT } from '../i18n/ux-overhaul-copy';
 import { UsageCompanionChart } from './usage-companion-chart';
@@ -202,14 +203,13 @@ export default function Tray({ resolveApiBase = resolveTrayApiBase }: TrayProps 
       if (typeof value === 'boolean') window.__EASYPROXY_TRAY_VISIBLE__ = value;
       changed();
     };
-    void load();
-    const timer = setInterval(() => void load(), 60_000);
+    const stopPoll = startVisibilityPoll(() => void load(), 60_000, { immediate: true });
     document.addEventListener('visibilitychange', changed);
     window.addEventListener('blur', blur);
     window.addEventListener('focus', focus);
     window.addEventListener('easyproxy:tray-visibility', nativeVisibility);
     return () => {
-      disposed = true; controller?.abort(); clearInterval(timer);
+      disposed = true; controller?.abort(); stopPoll();
       document.removeEventListener('visibilitychange', changed);
       window.removeEventListener('blur', blur); window.removeEventListener('focus', focus);
       window.removeEventListener('easyproxy:tray-visibility', nativeVisibility);

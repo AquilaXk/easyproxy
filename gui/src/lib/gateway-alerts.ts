@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
-import { hostDocumentHidden, onHostVisibilityChange } from "../host-visibility";
+import { hostDocumentHidden } from "../host-visibility";
+import { startVisibilityPoll } from "../visibility-poll";
 
 export interface GatewayAlerts {
   budgetWarningCount: number;
@@ -98,16 +99,11 @@ export function useGatewayAlerts({ apiBase, ready }: { apiBase: string; ready: b
       });
     };
 
-    run();
-    const timer = window.setInterval(run, ALERT_POLL_INTERVAL_MS);
-    const unsubVisibility = onHostVisibilityChange(() => {
-      if (!hostDocumentHidden()) run();
-    });
+    const stopPoll = startVisibilityPoll(run, ALERT_POLL_INTERVAL_MS, { immediate: true });
 
     return () => {
       disposed = true;
-      window.clearInterval(timer);
-      unsubVisibility();
+      stopPoll();
       activeController?.abort();
     };
   }, [apiBase, ready]);

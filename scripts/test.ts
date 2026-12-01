@@ -558,17 +558,134 @@ function waitWithTimeout<T>(promise: Promise<T>, timeoutMs: number): Promise<T |
   });
 }
 
+const TEST_FILE_HEADER_RE = /^([^\s].*\.test\.(?:ts|tsx|js|mjs)):$/;
+const TEST_LINE_TIMING_RE = /\[(\d+(?:\.\d+)?)(ms|s)\]\s*$/;
+
+export interface TestFileTiming {
+  file: string;
+  durationMs: number;
+  tests: number;
+}
+
+export interface TestTimingSnapshot {
+  files: TestFileTiming[];
+  unfinished: string[];
+  lastActiveFile: string | null;
+}
+
+/** Incrementally parse Bun test file headers and per-test `[...ms]` timings from streamed chunks. */
+export function createTestTimingTracker(expectedFiles: readonly string[] = []) {
+  const byFile = new Map<string, TestFileTiming>();
+  const normalizedExpected = expectedFiles.map(file => file.replace(/\\/g, "/"));
+  const partial: Record<"stdout" | "stderr", string> = { stdout: "", stderr: "" };
+  let currentFile: string | null = null;
+
+  const processLine = (rawLine: string): void => {
+    const line = rawLine.replace(/\r$/, "").trim();
+    if (!line) return;
+    const header = TEST_FILE_HEADER_RE.exec(line);
+    if (header) {
+      const normalized = header[1]!.replace(/\\/g, "/");
+      currentFile = normalized;
+      if (!byFile.has(normalized)) {
+        byFile.set(normalized, { file: normalized, durationMs: 0, tests: 0 });
+      }
+      return;
+    }
+    const timing = TEST_LINE_TIMING_RE.exec(line);
+    if (timing && currentFile) {
+      const value = Number(timing[1]);
+      if (Number.isFinite(value)) {
+        const ms = timing[2] === "s" ? value * 1_000 : value;
+        const entry = byFile.get(currentFile);
+        if (entry) {
+          entry.durationMs += ms;
+          entry.tests += 1;
+        }
+      }
+    }
+  };
+
+  return {
+    feed(stream: "stdout" | "stderr", chunk: string): void {
+      if (!chunk) return;
+      const combined = partial[stream] + chunk;
+      let start = 0;
+      let nl = combined.indexOf("\n", start);
+      while (nl !== -1) {
+        processLine(combined.slice(start, nl));
+        start = nl + 1;
+        nl = combined.indexOf("\n", start);
+      }
+      partial[stream] = combined.slice(start);
+    },
+    flush(): void {
+      for (const stream of ["stdout", "stderr"] as const) {
+        if (partial[stream]) {
+          processLine(partial[stream]);
+          partial[stream] = "";
+        }
+      }
+    },
+    snapshot(): TestTimingSnapshot {
+      const files = [...byFile.values()].sort((a, b) => b.durationMs - a.durationMs);
+      const unfinished: string[] = [];
+      for (const expected of normalizedExpected) {
+        const entry = byFile.get(expected);
+        if (!entry || entry.tests === 0) unfinished.push(expected);
+      }
+      if (unfinished.length === 0 && currentFile) {
+        const active = byFile.get(currentFile);
+        if (active && active.tests === 0) unfinished.push(currentFile);
+      }
+      return { files, unfinished, lastActiveFile: currentFile };
+    },
+    formatReport(options: { label: string; timedOut: boolean; topCount?: number }): string | null {
+      this.flush();
+      const { files, unfinished, lastActiveFile } = this.snapshot();
+      const lines: string[] = [];
+      const top = files.filter(entry => entry.durationMs > 0).slice(0, options.topCount ?? 8);
+      if (top.length > 0) {
+        lines.push(`[test] slowest files in ${options.label}:`);
+        for (const entry of top) {
+          lines.push(`  - ${(entry.durationMs / 1_000).toFixed(2)}s (${entry.tests} tests) ${entry.file}`);
+        }
+      }
+      if (options.timedOut) {
+        if (unfinished.length > 0) {
+          const shown = unfinished.slice(0, 12);
+          const more = unfinished.length > shown.length ? ` (+${unfinished.length - shown.length} more)` : "";
+          lines.push(`[test] unfinished files at timeout in ${options.label} (${unfinished.length}): ${shown.join(", ")}${more}`);
+        } else if (lastActiveFile) {
+          lines.push(`[test] last active file at timeout in ${options.label}: ${lastActiveFile}`);
+        }
+      }
+      return lines.length > 0 ? lines.join("\n") : null;
+    },
+  };
+}
+
 /** Read continuously so a timeout can still report output received before EOF. */
 export function captureTestOutput(
   stdout: ReadableStream<Uint8Array>,
   stderr: ReadableStream<Uint8Array>,
+  options: {
+    onChunk?: (stream: "stdout" | "stderr", chunk: string) => void;
+    retain?: boolean;
+  } = {},
 ) {
-  const collect = (stream: ReadableStream<Uint8Array>) => {
+  const retain = options.retain !== false;
+  const collect = (name: "stdout" | "stderr", stream: ReadableStream<Uint8Array>) => {
     const reader = stream.getReader();
     const decoder = new TextDecoder();
     let text = "";
     let reading = true;
     let complete = false;
+    const emit = (decoded: string) => {
+      if (!decoded) return;
+      if (retain) text += decoded;
+      options.onChunk?.(name, decoded);
+    };
     const done = (async () => {
       try {
         while (reading) {
@@ -578,12 +695,12 @@ export function captureTestOutput(
             complete = true;
             break;
           }
-          text += decoder.decode(chunk.value, { stream: true });
+          emit(decoder.decode(chunk.value, { stream: true }));
         }
       } catch {
         // Retain the prefix without turning a pipe error into an unhandled rejection.
       } finally {
-        if (reading) text += decoder.decode();
+        if (reading) emit(decoder.decode());
         reading = false;
         reader.releaseLock();
       }
@@ -594,15 +711,15 @@ export function captureTestOutput(
       cancel() {
         if (!reading) return;
         reading = false;
-        text += decoder.decode();
+        emit(decoder.decode());
         // A descendant may own a pipe, or a stream's cancellation may never settle.
         // Cancellation is best effort; neither it nor EOF may extend the drain bound.
         void reader.cancel().catch(() => {});
       },
     };
   };
-  const out = collect(stdout);
-  const err = collect(stderr);
+  const out = collect("stdout", stdout);
+  const err = collect("stderr", stderr);
   return {
     async finish(timeoutMs: number) {
       const drained = await waitWithTimeout(Promise.all([out.done, err.done]), timeoutMs);
@@ -682,13 +799,33 @@ export async function runTestLane(
   });
   const startedAt = Date.now();
   let interrupted: NodeJS.Signals | null = null;
+  const expectedFiles: string[] = [];
+  for (let i = 0; i < lane.args.length; i += 1) {
+    const arg = lane.args[i]!;
+    if (arg === "--path-ignore-glob" || arg === "--preload" || arg === "--test-name-pattern" || arg === "-t" || arg === "--timeout") {
+      i += 1;
+      continue;
+    }
+    if (arg.startsWith("-") || arg.includes("*") || arg.includes("?")) continue;
+    if (/\.test\.(?:ts|tsx|js|mjs)$/.test(arg)) expectedFiles.push(arg);
+  }
+  const timings = createTestTimingTracker(expectedFiles);
   const child = Bun.spawn([testRunner, "test", ...lane.args], {
     env: isolated.env,
     stdin: "inherit",
-    stdout: capture ? "pipe" : "inherit",
-    stderr: capture ? "pipe" : "inherit",
+    stdout: "pipe",
+    stderr: "pipe",
   });
-  const captured = capture ? captureTestOutput(child.stdout!, child.stderr!) : undefined;
+  const captured = captureTestOutput(child.stdout!, child.stderr!, {
+    retain: capture,
+    onChunk(stream, chunk) {
+      timings.feed(stream, chunk);
+      if (!capture) {
+        if (stream === "stdout") writers.stdout(chunk);
+        else writers.stderr(chunk);
+      }
+    },
+  });
   const forward = (signal: NodeJS.Signals) => {
     interrupted = signal;
     try { child.kill(signal); } catch { /* child already exited */ }
@@ -712,17 +849,21 @@ export async function runTestLane(
       }
     }
     // Process exit does not guarantee EOF when a descendant inherited the pipe.
-    const result = await captured?.finish(1_000);
-    const stdout = result?.stdout ?? "";
-    const stderr = result?.stderr ?? "";
-    if (stdout) writers.stdout(stdout);
-    if (stderr) writers.stderr(stderr);
-    const output = stdout + "\n" + stderr;
-    if (result && !result.complete) {
+    const result = await captured.finish(1_000);
+    const stdout = result.stdout;
+    const stderr = result.stderr;
+    if (capture) {
+      if (stdout) writers.stdout(stdout);
+      if (stderr) writers.stderr(stderr);
+    }
+    const output = capture ? stdout + "\n" + stderr : "";
+    if (capture && !result.complete) {
       console.error("[test] captured output is incomplete; collected output is shown above.");
       if (exitCode === 0) exitCode = 1;
     }
     if (exitCode === null) {
+      const report = timings.formatReport({ label: lane.label, timedOut: true });
+      if (report) console.error(report);
       laneResult = { exitCode: 124, output };
       return laneResult;
     }
@@ -734,8 +875,13 @@ export async function runTestLane(
       laneResult = { exitCode: 143, output };
       return laneResult;
     }
-    const seconds = ((Date.now() - startedAt) / 1000).toFixed(1);
+    const elapsedMs = Date.now() - startedAt;
+    const seconds = (elapsedMs / 1000).toFixed(1);
     console.warn(`[test] ${lane.label} finished in ${seconds}s (exit ${exitCode}).`);
+    if (timings.snapshot().files.length >= 5 || elapsedMs >= 10_000) {
+      const report = timings.formatReport({ label: lane.label, timedOut: false });
+      if (report) console.warn(report);
+    }
     laneResult = { exitCode, output };
     return laneResult;
   } finally {

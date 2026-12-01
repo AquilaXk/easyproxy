@@ -95,6 +95,7 @@ const GUI_PAIR_REPLAY_LIMIT = 256;
 const consumedGuiPairCapabilities = new Map<string, number>();
 const admittedGuiPairRequests = new WeakSet<Request>();
 const admittedSystemRestartRequests = new WeakSet<Request>();
+const consumedSystemRestartByContext = new WeakMap<LocalManagementAuthContext, Set<string>>();
 const admittedManagementRequests = new WeakMap<Request, ManagementPrincipal>();
 
 export type ManagementAuthState =
@@ -374,6 +375,18 @@ export interface LocalManagementAuthContext {
   attestationSecret: string;
   pid: number;
   port: number;
+  /** Optional listener-scoped replay set shared across requests on one live server. */
+  consumedRestartCapabilities?: Set<string>;
+}
+
+function restartReplaySetForContext(local: LocalManagementAuthContext): Set<string> {
+  if (local.consumedRestartCapabilities) return local.consumedRestartCapabilities;
+  let existing = consumedSystemRestartByContext.get(local);
+  if (!existing) {
+    existing = new Set<string>();
+    consumedSystemRestartByContext.set(local, existing);
+  }
+  return existing;
 }
 
 function hasSystemRestartCapability(
@@ -401,6 +414,7 @@ function hasSystemRestartCapability(
     local.pid,
     local.port,
     req.headers.get(SYSTEM_RESTART_CAPABILITY_HEADER),
+    restartReplaySetForContext(local),
   );
   if (admitted) admittedSystemRestartRequests.add(req);
   return admitted;

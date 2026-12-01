@@ -205,8 +205,10 @@ export function startMachineListener(
       ...(linkWebsocket ? { websocket: linkWebsocket } : {}),
     }
     : null;
+  const consumedRestartCapabilities = new Set<string>();
   const server = (deps.serve ?? (options => Bun.serve(options)))({
     development: false,
+    reusePort: false,
     port: port ?? config.port ?? 10100,
     hostname: "127.0.0.1",
     // A hub client relays only bounded management calls. A link Child carries the Codex data
@@ -238,7 +240,7 @@ export function startMachineListener(
         return response;
       }
       if (url.pathname === SYSTEM_RESTART_PATH && req.method === SYSTEM_RESTART_METHOD) {
-        return await handleBoundRestart(req, server, deps.restart);
+        return await handleBoundRestart(req, server, deps.restart, consumedRestartCapabilities);
       }
       if (url.pathname === "/readyz" && req.method === "GET") {
         const identity = { service: "easyproxy", version: VERSION, role: "client" } as const;
@@ -420,6 +422,7 @@ async function handleBoundRestart(
   req: Request,
   server: Server<unknown>,
   restart: MachineListenerDeps["restart"],
+  consumedRestartCapabilities: Set<string>,
 ): Promise<Response> {
   const noStore = { "cache-control": "no-store" };
   if (!restart || !server.port) return json404(req);
@@ -435,6 +438,7 @@ async function handleBoundRestart(
     process.pid,
     server.port,
     req.headers.get(SYSTEM_RESTART_CAPABILITY_HEADER),
+    consumedRestartCapabilities,
   );
   if (!authorized) return Response.json({ success: false, error: "restart capability required" }, { status: 401, headers: noStore });
   const admission = await restart.request();

@@ -294,6 +294,7 @@ export function createLinkListenerLifecycle<T>(deps: LinkListenerDeps = {}): Lin
     try {
       bound = serve({
         development: false,
+        reusePort: false,
         hostname: "127.0.0.1",
         port: requestedPort,
         // The public listener's idle limit (serve-options.ts). Bun's 10 s default would cut a

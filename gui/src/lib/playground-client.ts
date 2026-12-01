@@ -252,57 +252,105 @@ export async function executePlaygroundRequest(options: {
   const contentType = response.headers.get("content-type")?.toLowerCase() ?? "";
   onStatus(response.status);
 
+  const MAX_SSE_BUFFER_CHARS = 512 * 1024;
+  const MAX_NON_STREAM_RESPONSE_BYTES = 2 * 1024 * 1024;
+
+  const readBoundedResponseText = async (res: Response, maxBytes: number): Promise<string> => {
+    if (!res.body) return (await res.text()).slice(0, maxBytes);
+    const reader = res.body.getReader();
+    const decoder = new TextDecoder();
+    let out = "";
+    let totalBytes = 0;
+    try {
+      for (;;) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        if (!value || value.byteLength === 0) continue;
+        const remaining = maxBytes - totalBytes;
+        if (value.byteLength >= remaining) {
+          out += decoder.decode(value.subarray(0, remaining), { stream: false });
+          void reader.cancel().catch(() => {});
+          break;
+        }
+        totalBytes += value.byteLength;
+        out += decoder.decode(value, { stream: true });
+      }
+      out += decoder.decode();
+    } finally {
+      reader.releaseLock();
+    }
+    return out;
+  };
+
   if (response.ok && stream && contentType.includes("text/event-stream") && response.body) {
     const reader = response.body.getReader();
     const decoder = new TextDecoder();
     let buffer = "";
+    let sseOverflow = false;
 
-    for (;;) {
-      const { done, value } = await reader.read();
-      if (done) break;
-      buffer += decoder.decode(value, { stream: true });
-      let nlIndex = buffer.indexOf("\n");
-      while (nlIndex !== -1) {
-        const rawLine = buffer.slice(0, nlIndex).trim();
-        buffer = buffer.slice(nlIndex + 1);
-        nlIndex = buffer.indexOf("\n");
-        if (!rawLine.startsWith("data:")) continue;
-        const dataStr = rawLine.slice(5).trim();
-        if (!dataStr || dataStr === "[DONE]") continue;
-        let piece: string;
-        try {
-          const parsedData = JSON.parse(dataStr);
-          piece = extractTextFromJsonPayload(parsedData);
-          mergeUsage(extractUsageTokensFromPayload(parsedData));
-        } catch {
-          piece = dataStr;
-        }
-        if (piece) {
-          if (firstTokenAt === null) firstTokenAt = performance.now();
-          if (!hitCap) {
-            const appended = appendBounded(rendered, piece, truncatedSuffix);
-            rendered = appended.next;
-            hitCap = appended.hitCap;
-            onOutput(rendered);
+    try {
+      for (;;) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        buffer += decoder.decode(value, { stream: true });
+        let nlIndex = buffer.indexOf("\n");
+        while (nlIndex !== -1) {
+          const rawLine = buffer.slice(0, nlIndex).trim();
+          buffer = buffer.slice(nlIndex + 1);
+          nlIndex = buffer.indexOf("\n");
+          if (!rawLine.startsWith("data:")) continue;
+          const dataStr = rawLine.slice(5).trim();
+          if (!dataStr || dataStr === "[DONE]") continue;
+          let piece: string;
+          try {
+            const parsedData = JSON.parse(dataStr);
+            piece = extractTextFromJsonPayload(parsedData);
+            mergeUsage(extractUsageTokensFromPayload(parsedData));
+          } catch {
+            piece = dataStr;
+          }
+          if (piece) {
+            if (firstTokenAt === null) firstTokenAt = performance.now();
+            if (!hitCap) {
+              const appended = appendBounded(rendered, piece, truncatedSuffix);
+              rendered = appended.next;
+              hitCap = appended.hitCap;
+              onOutput(rendered);
+            }
           }
         }
-      }
-    }
-    const tail = buffer.trim();
-    if (tail.startsWith("data:") && tail.slice(5).trim() !== "[DONE]") {
-      try {
-        const parsedTail = JSON.parse(tail.slice(5).trim());
-        mergeUsage(extractUsageTokensFromPayload(parsedTail));
-        const piece = extractTextFromJsonPayload(parsedTail);
-        if (piece && !hitCap) {
-          if (firstTokenAt === null) firstTokenAt = performance.now();
-          rendered = appendBounded(rendered, piece, truncatedSuffix).next;
-          onOutput(rendered);
+        if (buffer.length > MAX_SSE_BUFFER_CHARS) {
+          sseOverflow = true;
+          void reader.cancel().catch(() => {});
+          if (!hitCap) {
+            rendered = rendered.endsWith(truncatedSuffix) ? rendered : `${rendered}${truncatedSuffix}`;
+            hitCap = true;
+            onOutput(rendered);
+          }
+          break;
         }
-      } catch { /* Ignore incomplete final SSE line. */ }
+      }
+      if (!sseOverflow) {
+        buffer += decoder.decode();
+        const tail = buffer.trim();
+        if (tail.startsWith("data:") && tail.slice(5).trim() !== "[DONE]") {
+          try {
+            const parsedTail = JSON.parse(tail.slice(5).trim());
+            mergeUsage(extractUsageTokensFromPayload(parsedTail));
+            const piece = extractTextFromJsonPayload(parsedTail);
+            if (piece && !hitCap) {
+              if (firstTokenAt === null) firstTokenAt = performance.now();
+              rendered = appendBounded(rendered, piece, truncatedSuffix).next;
+              onOutput(rendered);
+            }
+          } catch { /* Ignore incomplete final SSE line. */ }
+        }
+      }
+    } finally {
+      reader.releaseLock();
     }
   } else {
-    const rawText = await response.text();
+    const rawText = await readBoundedResponseText(response, MAX_NON_STREAM_RESPONSE_BYTES);
     firstTokenAt ??= performance.now();
     let formatted = rawText;
     if (contentType.includes("application/json") || rawText.trim().startsWith("{")) {

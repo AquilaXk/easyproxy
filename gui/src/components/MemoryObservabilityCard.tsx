@@ -4,7 +4,7 @@ import { IconActivity } from "../icons";
 import { useI18n, type Locale, type TFn } from "../i18n/shared";
 import { createBoundedFetch, type BoundedFetch } from "../bounded-fetch";
 import { confirmAction } from "../action-dialogs";
-import { hostDocumentHidden, onHostVisibilityChange } from "../host-visibility";
+import { hostDocumentHidden } from "../host-visibility";
 import { startVisibilityPoll } from "../visibility-poll";
 
 /**
@@ -347,17 +347,12 @@ export default function MemoryObservabilityCard({ apiBase }: { apiBase: string }
           inFlight = false;
         });
     };
-    tick();
-    const interval = setInterval(tick, RECONNECT_POLL_MS);
-    const stopVisibility = onHostVisibilityChange(() => {
-      if (!hostDocumentHidden()) tick();
-    });
+    const stopPoll = startVisibilityPoll(tick, RECONNECT_POLL_MS, { immediate: true });
     return () => {
       cancelled = true;
       active?.controller.abort();
       active?.clear();
-      clearInterval(interval);
-      stopVisibility();
+      stopPoll();
     };
   }, [apiBase, restartPhase, restartFromPid, t]);
 

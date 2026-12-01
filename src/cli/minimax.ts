@@ -159,6 +159,7 @@ export function startMmxTextBridge(
   const upstreamOrigin = `http://${probeHostname(live.hostname)}:${live.port}`;
   const server = Bun.serve({
     development: false,
+    reusePort: false,
     hostname: "127.0.0.1",
     port: 0,
     maxRequestBodySize: MAX_DECOMPRESSED_BODY_BYTES,

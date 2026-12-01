@@ -104,6 +104,7 @@ export function startRemoteWorkspaceToolBridge(options: {
   let activeRequests = 0;
   const server = Bun.serve({
     development: false,
+    reusePort: false,
     hostname: "127.0.0.1",
     port: 0,
     maxRequestBodySize: MAX_BRIDGE_BODY_BYTES,

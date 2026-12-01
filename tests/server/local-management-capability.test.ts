@@ -728,6 +728,7 @@ describe("native tray provider account read grants", () => {
     expect(requireManagementAuth(req, authState, undefined, localCtx)).toBeNull();
     expect(managementPrincipal(req, authState, undefined, localCtx)).toBe("system-restart-capability");
     expect(requireManagementAuth(replay, authState, undefined, localCtx)?.status).toBe(401);
+    expect(consumeSystemRestartCapability(secret, nonce, SYSTEM_RESTART_METHOD, SYSTEM_RESTART_PATH, 4242, 10100, cap)).toBe(true);
     expect(consumeSystemRestartCapability(secret, nonce, SYSTEM_RESTART_METHOD, SYSTEM_RESTART_PATH, 4242, 10100, cap)).toBe(false);
     resetSystemRestartReplayForTests();
   });

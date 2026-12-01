@@ -1,5 +1,5 @@
 import { isolateCodexShimEnvironment, withInstalledShim } from "../helpers/codex-shim-install-fixture";
-import { describe, expect, test } from "bun:test";
+import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { spawnSync } from "node:child_process";
 import {
   chmodSync,
@@ -12,12 +12,15 @@ import { tmpdir } from "node:os";
 import { delimiter, dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { codexShimReadinessWarnings } from "../../src/cli/codex-shim-readiness";
+import { setCodexShimProbeObservationMsForTests } from "../../src/codex/shim";
 import { diagnoseCodexShim } from "../../src/codex/shim-diagnostics";
 import { WINDOWS_SHIM_REVISION_MARKER } from "../../src/codex/shim-templates";
 import { removeTreeWithRetry } from "../helpers/remove-tree";
 import { SPAWN_BUDGET_MS } from "../helpers/test-budget";
 
 isolateCodexShimEnvironment();
+beforeAll(() => setCodexShimProbeObservationMsForTests(20));
+afterAll(() => setCodexShimProbeObservationMsForTests(null));
 
 const repoRoot = dirname(fileURLToPath(new URL("../../package.json", import.meta.url)));
 const cliPath = join(repoRoot, "src", "cli", "index.ts");

@@ -378,3 +378,27 @@ test("overview: installed but never seen is absent; a recent request is current 
   expect(missing.state).toBe("not-installed");
   expect(missing.detailKey).toBe("integrations.detail.cursorAbsent");
 });
+
+test("rejects non-http(s) guide and installer URLs instead of rendering unsafe href links", async () => {
+  statusResponse = () => json(payload({
+    privateInference: { installed: false, path: null, version: null },
+    regularCursor: { installed: true, path: "/Applications/Cursor.app" },
+    guideUrl: "javascript:alert(1)",
+  }));
+  installerResponse = () => json({
+    available: true,
+    url: "javascript:alert(2)",
+    version: "3.22.0",
+    reason: null,
+  });
+  await mount();
+  expect(container.querySelector("a[data-cursor-guide]")).toBeNull();
+  const checkButton = container.querySelector<HTMLButtonElement>("button[data-cursor-installer-check]");
+  expect(checkButton).not.toBeNull();
+  await act(async () => {
+    checkButton!.click();
+    await new Promise<void>(resolve => testWindow.setTimeout(resolve, 30));
+  });
+  expect(container.querySelector("a[data-cursor-installer-url]")).toBeNull();
+  expect(Array.from(container.querySelectorAll("a")).every(a => !a.getAttribute("href")?.startsWith("javascript:"))).toBe(true);
+});

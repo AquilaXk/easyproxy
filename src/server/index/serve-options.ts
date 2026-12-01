@@ -273,8 +273,10 @@ export function createServeOptions(ctx: ServeOptionsContext) {
     liveListenPort: () => ctx.boundPort ?? listenPort,
     ...(requestMetrics ? { requestMetrics: { snapshot: () => requestMetrics.snapshot() } } : {}),
   };
+  const consumedRestartCapabilities = new Set<string>();
   const serveOptions = {
       development: false,
+      reusePort: false,
       idleTimeout: 255,
       // Bun rejects an oversized body before `fetch` runs, so the listener has to be raised
       // with the admission limit or the opt-in would do nothing. Fixed at bind time: a live
@@ -695,6 +697,7 @@ export function createServeOptions(ctx: ServeOptionsContext) {
           attestationSecret: localAttestationSecret,
           pid: process.pid,
           port: ctx.boundPort ?? requestServer.port ?? listenPort,
+          consumedRestartCapabilities,
         };
         const apiAuthError = requireManagementAuth(req, managementAuth, config, localManagementAuth);
         if (apiAuthError) return withManagementCors(apiAuthError, req, config);

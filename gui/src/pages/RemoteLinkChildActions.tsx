@@ -6,7 +6,8 @@ import {
   type ChildJobView, type ChildOp, type ChildOperationBody, type ChildOpsRowView, type ChildPolicyReadView, type ChildPolicyView,
 } from "../remote-link-child-ops-api";
 import { type TKey, useT } from "../i18n/shared";
-import { hostDocumentHidden, onHostVisibilityChange } from "../host-visibility";
+import { hostDocumentHidden } from "../host-visibility";
+import { startVisibilityPoll } from "../visibility-poll";
 import { Select } from "../ui";
 import { Button } from "@/components/ui-v2/button";
 import { Banner, StateBadge } from "../components/v2-startup/primitives";
@@ -338,17 +339,23 @@ function useChildJob(apiBase: string, job: ChildJobView, onSnapshot?: (job: Chil
         inFlight = false;
       }
     };
-    const timer = window.setInterval(() => void tick(), CHILD_JOB_POLL_MS);
-    const onVisibility = () => { if (!hostDocumentHidden()) void tick(true); };
-    const stopHostVisibility = onHostVisibilityChange(() => { if (!hostDocumentHidden()) void tick(true); });
+    let wasHidden = hostDocumentHidden();
+    const stopPoll = startVisibilityPoll(() => void tick(), CHILD_JOB_POLL_MS);
+    const onVisibility = () => {
+      const hidden = hostDocumentHidden();
+      const transitionedToVisible = wasHidden && !hidden;
+      wasHidden = hidden;
+      // startVisibilityPoll already fires a make-up tick on hidden -> visible transitions;
+      // only trigger here when a synthetic visibilitychange arrives while already visible.
+      if (!hidden && !transitionedToVisible) void tick(true);
+    };
     document.addEventListener("visibilitychange", onVisibility);
     return () => {
       stopped = true;
       inFlight = false;
       controller.abort();
-      window.clearInterval(timer);
+      stopPoll();
       document.removeEventListener("visibilitychange", onVisibility);
-      stopHostVisibility();
     };
   }, [apiBase, job.jobId, job.state]);
   return { job: snapshot, missing };
@@ -359,7 +366,9 @@ export function ChildJobProgress(props: { apiBase: string; job: ChildJobView; on
   const { job, missing } = useChildJob(props.apiBase, props.job, props.onJobUpdate);
   const done = job.state === "done" || missing;
   const fired = useRef(false);
-  useEffect(() => { if (done && !fired.current) { fired.current = true; props.onDone(); } }, [done, props]);
+  const onDoneRef = useRef(props.onDone);
+  useEffect(() => { onDoneRef.current = props.onDone; }, [props.onDone]);
+  useEffect(() => { if (done && !fired.current) { fired.current = true; onDoneRef.current(); } }, [done]);
   return (
     <section className="remote-link-job flex min-w-0 flex-col gap-1 rounded-[12px] bg-surface px-4 py-3 ring-1 ring-line" aria-live="polite">
       <h4 className="m-0 text-[13px] font-semibold">

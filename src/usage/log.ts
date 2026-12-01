@@ -1542,64 +1542,49 @@ async function parseUsageTextCooperatively(text: string, signal: AbortSignal): P
   /** Bytes of rows removed by the entry cap, which move into the skipped prefix. */
   cappedPrefixBytes: number;
 }> {
-  // Split on "\n" only, so a CRLF line keeps its "\r" and its byte length stays exact.
-  // Splitting on /\r?\n/ consumes two bytes but leaves no way to tell that it did, which
-  // made the recorded lengths short by one byte per line on a CRLF ledger and failed the
-  // accounting self-check. JSON.parse tolerates the trailing "\r".
-  const lines = text.split("\n");
-  usageReadCacheStats.parsedLines += lines.filter(line => line.trim()).length;
   const entries: PersistedUsageEntry[] = [];
-  // Byte length of each accepted row including its newline, so a later read can trim
-  // rows that fall out of the bounded window without re-reading the file.
   const entryLengths: number[] = [];
   const batchSize = 1_000;
-  // Bytes of lines that did not yield an entry (malformed JSON, missing requestId, a
-  // torn final write). They still occupy space in the file, so they are folded into the
-  // next accepted row's recorded length. Dropping them would make the recorded lengths
-  // sum to less than the real byte span, and the window trim -- which walks forward by
-  // summing those lengths -- would consume extra rows to reach the window start,
-  // silently hiding history and desynchronizing truncatedPrefixBytes.
   let pendingSkippedBytes = 0;
-  for (let offset = 0; offset < lines.length; offset += batchSize) {
-    if (signal.aborted) throw signal.reason;
-    const batch = lines.slice(offset, offset + batchSize);
-    for (let index = 0; index < batch.length; index++) {
-      const line = batch[index]!;
-      // The split leaves a trailing "" after the final newline; it occupies no bytes.
-      const isLastLine = offset + index === lines.length - 1;
-      const lineBytes = Buffer.byteLength(line, "utf-8") + (isLastLine && line === "" ? 0 : 1);
-      const parsed = parseUsageLines([line]);
-      if (parsed.length === 0) {
-        pendingSkippedBytes += lineBytes;
-        continue;
-      }
-      entries.push(parsed[0]!);
+  let pos = 0;
+  let inBatch = 0;
+  while (pos < text.length) {
+    if (inBatch === 0 && signal.aborted) throw signal.reason;
+    const nl = text.indexOf("\n", pos);
+    const end = nl === -1 ? text.length : nl;
+    const line = text.slice(pos, end);
+    pos = nl === -1 ? text.length : nl + 1;
+    if (line.trim().length > 0) usageReadCacheStats.parsedLines += 1;
+    const lineBytes = Buffer.byteLength(line, "utf-8") + 1;
+    const parsed = parseUsageLine(line);
+    if (!parsed) {
+      pendingSkippedBytes += lineBytes;
+    } else {
+      entries.push(parsed);
       entryLengths.push(lineBytes + pendingSkippedBytes);
       pendingSkippedBytes = 0;
     }
-    if (offset + batchSize < lines.length) {
-      // JSON parsing dominates large-log startup. Yield between bounded batches so
-      // Bun can continue serving health and settings requests on the same thread.
-      await new Promise<void>(resolve => setTimeout(resolve, 0));
+    inBatch += 1;
+    if (inBatch >= batchSize) {
+      inBatch = 0;
+      if (pos < text.length) {
+        await new Promise<void>(resolve => setTimeout(resolve, 0));
+      }
     }
   }
-  // Skipped bytes AFTER the last accepted row belong to no entry length, so report them
-  // separately; the trim arithmetic adds them back to keep lengths summing to the span.
   const trailingSkippedBytes = pendingSkippedBytes;
   if (entries.length <= MANAGEMENT_USAGE_MAX_ENTRIES) {
     return { entries, entriesDropped: 0, entryLengths, trailingSkippedBytes, cappedPrefixBytes: 0 };
   }
   const entriesDropped = entries.length - MANAGEMENT_USAGE_MAX_ENTRIES;
+  let cappedPrefixBytes = 0;
+  for (let i = 0; i < entriesDropped; i++) cappedPrefixBytes += entryLengths[i]!;
   return {
     entries: entries.slice(-MANAGEMENT_USAGE_MAX_ENTRIES),
     entriesDropped,
     entryLengths: entryLengths.slice(-MANAGEMENT_USAGE_MAX_ENTRIES),
     trailingSkippedBytes,
-    // Bytes of the rows the cap removed. The caller adds them to its skipped prefix so
-    // the recorded lengths keep summing to the byte span they describe.
-    cappedPrefixBytes: entryLengths
-      .slice(0, entryLengths.length - MANAGEMENT_USAGE_MAX_ENTRIES)
-      .reduce((total, length) => total + length, 0),
+    cappedPrefixBytes,
   };
 }
 
@@ -1931,16 +1916,20 @@ export function readUsageEntries(): PersistedUsageEntry[] {
   return entries;
 }
 
+function parseUsageLine(line: string): PersistedUsageEntry | null {
+  if (!line.trim()) return null;
+  try {
+    return normalizePersistedUsageRow(JSON.parse(line)) ?? null;
+  } catch {
+    return null;
+  }
+}
+
 function parseUsageLines(lines: string[]): PersistedUsageEntry[] {
   const entries: PersistedUsageEntry[] = [];
   for (const line of lines) {
-    if (!line.trim()) continue;
-    try {
-      const parsed = normalizePersistedUsageRow(JSON.parse(line));
-      if (parsed) entries.push(parsed);
-    } catch {
-      /* skip partial / hand-edited lines */
-    }
+    const parsed = parseUsageLine(line);
+    if (parsed) entries.push(parsed);
   }
   return entries;
 }

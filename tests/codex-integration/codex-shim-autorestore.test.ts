@@ -1,5 +1,5 @@
 import { isolateCodexShimEnvironment, withInstalledShim } from "../helpers/codex-shim-install-fixture";
-import { describe, expect, test } from "bun:test";
+import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { spawnSync } from "node:child_process";
 import { chmodSync, existsSync, mkdtempSync, realpathSync, rmSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -11,12 +11,14 @@ import {
   skipsCodexShimAutoRestore,
   type CodexShimAutoRestoreCliDeps,
 } from "../../src/cli/codex-shim-autorestore";
-import { autoRestoreCodexShim, CODEX_SHIM_STATE_MAX_BYTES, installCodexShim } from "../../src/codex/shim";
+import { autoRestoreCodexShim, CODEX_SHIM_STATE_MAX_BYTES, installCodexShim, setCodexShimProbeObservationMsForTests } from "../../src/codex/shim";
 import { removeTreeWithRetry } from "../helpers/remove-tree";
 import { repoPath } from "../helpers/repo-root";
 import { issueOrchestratedResultCapability } from "../../src/update/orchestrated-session.mjs";
 
 isolateCodexShimEnvironment();
+beforeAll(() => setCodexShimProbeObservationMsForTests(20));
+afterAll(() => setCodexShimProbeObservationMsForTests(null));
 
 const SHIM_MARKER = "easyproxy codex autostart shim";
 

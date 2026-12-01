@@ -20,7 +20,8 @@ import {
   type GuiSessionState,
 } from "../../src/server/gui-session";
 import { createManagementSessionControl, initializeManagementAuthState } from "../../src/server/management-auth";
-import { forgetGuiDevice, rememberGuiDevice, resumeGuiDevice } from "../../src/server/persistent-gui-session";
+import { forgetGuiDevice, rememberGuiDevice, rememberedGuiSessionIsCurrent, resumeGuiDevice } from "../../src/server/persistent-gui-session";
+import { knownModelIdsForProvider } from "../../src/router";
 import {
   clearOAuthRefreshIntentIfMatch,
   getAuthRefreshIntentPath,
@@ -292,5 +293,42 @@ describe("oauth/store clearOAuthRefreshIntentIfMatch uncertain intent parity", (
     writeFileSync(getAuthRefreshIntentPath("anthropic", "acct-parity"), "{corrupt-json", "utf8");
     expect(clearOAuthRefreshIntentIfMatch("anthropic", "acct-parity", intent)).toBe(false);
     expect(clearOAuthRefreshIntentIfMatch("anthropic", "acct-parity", { ...intent, uncertain: true })).toBe(false);
+  });
+
+  test("persistent-gui-session stat cache invalidates on forget and knownModelIdsForProvider invalidates on model mutation", () => {
+    activeHome = createTempHome("epx-hotpath-persistent-cache-");
+    previousToken = process.env.EASYPROXY_ADMIN_AUTH_TOKEN;
+    process.env.EASYPROXY_ADMIN_AUTH_TOKEN = "a".repeat(32);
+    const initialized = initializeManagementAuthState(config);
+    expect(initialized.available).toBe(true);
+    if (!initialized.available) return;
+    const rememberReq = new Request(`${ORIGIN}/api/session/remember`, {
+      method: "POST",
+      headers: { Host: "dashboard.example.test", Origin: ORIGIN, "User-Agent": "ua-cache-test" },
+    });
+    const remembered = rememberGuiDevice(rememberReq, config, initialized, Date.now());
+    expect(remembered).not.toBeNull();
+    const cookieHeader = remembered!.cookie.split(";")[0]!;
+    const sessionRecord = initialized.sessions.get(remembered!.session.token)!;
+    const accessReq = new Request(`${ORIGIN}/api/config`, {
+      method: "GET",
+      headers: { Host: "dashboard.example.test", Origin: ORIGIN, "User-Agent": "ua-cache-test", Cookie: cookieHeader },
+    });
+    expect(rememberedGuiSessionIsCurrent(accessReq, config, initialized, sessionRecord)).toBe(true);
+    expect(rememberedGuiSessionIsCurrent(accessReq, config, initialized, sessionRecord)).toBe(true);
+    const forgetReq = new Request(`${ORIGIN}/api/session/forget`, {
+      method: "POST",
+      headers: { Host: "dashboard.example.test", Origin: ORIGIN, "User-Agent": "ua-cache-test", Cookie: cookieHeader },
+    });
+    forgetGuiDevice(forgetReq, config, initialized);
+    expect(rememberedGuiSessionIsCurrent(accessReq, config, initialized, sessionRecord)).toBe(false);
+
+    const prov = { adapter: "openai-chat", baseUrl: "https://api.example.invalid/v1", authMode: "key" as const, models: ["model-a"] };
+    expect(knownModelIdsForProvider("cache-test-prov", prov)).toContain("model-a");
+    prov.models.push("model-b");
+    expect(knownModelIdsForProvider("cache-test-prov", prov)).toContain("model-b");
+    expect(knownModelIdsForProvider("cache-test-prov", prov, {
+      customModels: [{ provider: "cache-test-prov", modelId: "custom-c", displayName: "C" }],
+    })).toContain("custom-c");
   });
 });

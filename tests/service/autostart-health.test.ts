@@ -1,4 +1,5 @@
-import { describe, expect, test } from "bun:test";
+import { afterAll, beforeAll, describe, expect, test } from "bun:test";
+import { setCodexShimProbeObservationMsForTests } from "../../src/codex/shim";
 import { deriveDesktopStartup } from "../../src/service/desktop-startup";
 import { collectStartupHealth, deriveStartupHealth, formatStartupRoutingDetail, injectedRoutingRestartWarningLines, startupHealthSummary } from "../../src/codex/autostart-health";
 import { deadProxyRoutingAdviceLines, statusDeadProxyLines, statusUnusedProxyLines, unusedProxyWarningLines } from "../../src/cli/status";
@@ -23,6 +24,9 @@ const base = {
   shimHealthy: false,
   platform: "win32" as const,
 };
+
+beforeAll(() => setCodexShimProbeObservationMsForTests(20));
+afterAll(() => setCodexShimProbeObservationMsForTests(null));
 
 describe("Codex startup health", () => {
   test("flags injected routing without a persistent starter as restart-unsafe", () => {
