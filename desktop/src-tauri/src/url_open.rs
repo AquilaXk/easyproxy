@@ -24,8 +24,21 @@ pub fn validate_open_url(raw: &str) -> Result<String, String> {
     let parsed = Url::parse(raw).map_err(|error| format!("invalid URL: {error}"))?;
     match parsed.scheme() {
         "http" | "https" => {
-            let prefix_ok = (parsed.scheme() == "http" && raw.starts_with("http://") && !raw.starts_with("http:///"))
-                || (parsed.scheme() == "https" && raw.starts_with("https://") && !raw.starts_with("https:///"));
+            let raw_bytes = raw.as_bytes();
+            let prefix_ok = (parsed.scheme() == "http"
+                && raw_bytes
+                    .get(..7)
+                    .is_some_and(|p| p.eq_ignore_ascii_case(b"http://"))
+                && !raw_bytes
+                    .get(..8)
+                    .is_some_and(|p| p.eq_ignore_ascii_case(b"http:///")))
+                || (parsed.scheme() == "https"
+                    && raw_bytes
+                        .get(..8)
+                        .is_some_and(|p| p.eq_ignore_ascii_case(b"https://"))
+                    && !raw_bytes
+                        .get(..9)
+                        .is_some_and(|p| p.eq_ignore_ascii_case(b"https:///")));
             if !prefix_ok || parsed.host_str().is_none_or(str::is_empty) {
                 return Err("web URL must carry a host".to_owned());
             }
@@ -153,6 +166,10 @@ mod tests {
     #[test]
     fn allows_expected_http_https_and_platform_settings_urls() {
         assert!(validate_open_url("http://127.0.0.1:10100/#/usage").is_ok());
+        assert_eq!(
+            validate_open_url("HTTP://127.0.0.1:10100/path").as_deref(),
+            Ok("http://127.0.0.1:10100/path")
+        );
         assert!(validate_open_url("https://github.com/AquilaXk/easyproxy").is_ok());
 
         let sys_prefs = "x-apple.systempreferences:com.apple.LoginItems-Settings.extension";
@@ -177,6 +194,8 @@ mod tests {
             "https://example.com/\0bad",
             "http://",
             "http:///no-host",
+            "HTTP:///no-host",
+            "http:127.0.0.1",
             "x-apple.systempreferences:foo;rm -rf /",
         ] {
             assert!(validate_open_url(bad).is_err(), "expected rejection for {bad:?}");

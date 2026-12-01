@@ -106,7 +106,16 @@ mod os {
 
     pub fn is_enabled(app: &AppHandle) -> Result<bool, String> {
         let plist = plist_path(app)?;
-        Ok(plist.exists())
+        match fs::symlink_metadata(&plist) {
+            Ok(meta) => {
+                if meta.file_type().is_symlink() {
+                    return Err(format!("refusing symlinked LaunchAgent {}", plist.display()));
+                }
+                Ok(meta.file_type().is_file())
+            }
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(false),
+            Err(error) => Err(error.to_string()),
+        }
     }
 
     pub fn enable(app: &AppHandle) -> Result<(), String> {
@@ -123,6 +132,7 @@ mod os {
         reject_symlink_if_exists(&plist)?;
 
         let executable = std::env::current_exe().map_err(|error| error.to_string())?;
+        let executable = fs::canonicalize(&executable).map_err(|error| error.to_string())?;
         let executable = executable
             .to_str()
             .ok_or_else(|| "autostart executable path is not Unicode".to_owned())?;
@@ -208,7 +218,16 @@ mod os {
 
     pub fn is_enabled(app: &AppHandle) -> Result<bool, String> {
         let entry = desktop_entry_path(app)?;
-        Ok(entry.exists())
+        match fs::symlink_metadata(&entry) {
+            Ok(meta) => {
+                if meta.file_type().is_symlink() {
+                    return Err(format!("refusing symlinked desktop entry {}", entry.display()));
+                }
+                Ok(meta.file_type().is_file())
+            }
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(false),
+            Err(error) => Err(error.to_string()),
+        }
     }
 
     pub fn enable(app: &AppHandle) -> Result<(), String> {
@@ -307,8 +326,16 @@ mod os {
             crate::windows_autostart_command::command(executable, crate::startup::AUTOSTART_FLAG)?;
         let name = &app.package_info().name;
         let hkcu = RegKey::predef(HKEY_CURRENT_USER);
-        hkcu.open_subkey_with_flags(RUN_KEY, KEY_SET_VALUE)
-            .and_then(|key| key.set_value(name, &command))
+        let run_key = match hkcu.open_subkey_with_flags(RUN_KEY, KEY_SET_VALUE) {
+            Ok(key) => key,
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => hkcu
+                .create_subkey(RUN_KEY)
+                .map(|(key, _)| key)
+                .map_err(|error| error.to_string())?,
+            Err(error) => return Err(error.to_string()),
+        };
+        run_key
+            .set_value(name, &command)
             .map_err(|error| error.to_string())?;
 
         // Mark explicitly enabled when Task Manager holds a StartupApproved override.

@@ -108,6 +108,7 @@ mod platform {
     use std::os::unix::fs::{MetadataExt, PermissionsExt};
     use std::os::unix::net::{UnixListener, UnixStream};
     use std::path::{Path, PathBuf};
+    use std::sync::atomic::{AtomicBool, Ordering};
     use std::sync::Arc;
     use std::time::{Duration, Instant};
 
@@ -116,12 +117,21 @@ mod platform {
     const MAX_SUN_PATH_BYTES: usize = 96;
 
     pub struct Guard {
-        _lock: FileLock,
         socket_path: PathBuf,
+        stopped: Arc<AtomicBool>,
+        listener_thread: Option<std::thread::JoinHandle<()>>,
+        _lock: FileLock,
     }
 
     impl Drop for Guard {
         fn drop(&mut self) {
+            self.stopped.store(true, Ordering::Release);
+            let _ = UnixStream::connect(&self.socket_path);
+            if let Some(handle) = self.listener_thread.take() {
+                if std::thread::current().id() != handle.thread().id() {
+                    let _ = handle.join();
+                }
+            }
             let _ = fs::remove_file(&self.socket_path);
         }
     }
@@ -203,6 +213,23 @@ mod platform {
         const SOL_SOCKET: i32 = 0xffff;
         #[cfg(any(target_arch = "sparc", target_arch = "sparc64"))]
         const SO_PEERCRED: i32 = 0x0040;
+        #[cfg(not(any(
+            target_arch = "x86_64",
+            target_arch = "x86",
+            target_arch = "aarch64",
+            target_arch = "arm",
+            target_arch = "riscv64",
+            target_arch = "riscv32",
+            target_arch = "loongarch64",
+            target_arch = "s390x",
+            target_arch = "powerpc",
+            target_arch = "powerpc64",
+            target_arch = "mips",
+            target_arch = "mips64",
+            target_arch = "sparc",
+            target_arch = "sparc64"
+        )))]
+        compile_error!("unsupported Linux/Android target_arch for SO_PEERCRED");
 
         unsafe extern "C" {
             fn getsockopt(
@@ -359,30 +386,51 @@ mod platform {
                     .map_err(|error| error.to_string())?;
 
                 let cb = Arc::new(on_activate);
-                std::thread::Builder::new()
+                let stopped = Arc::new(AtomicBool::new(false));
+                let thread_stopped = Arc::clone(&stopped);
+                let listener_thread = std::thread::Builder::new()
                     .name("epx-single-instance".to_owned())
                     .spawn(move || {
-                        for incoming in listener.incoming() {
-                            let Ok(mut stream) = incoming else {
-                                break;
-                            };
-                            let _ = stream.set_read_timeout(Some(IPC_TIMEOUT));
-                            let _ = stream.set_write_timeout(Some(IPC_TIMEOUT));
-                            if verify_peer(&stream, expected_uid).is_err() {
-                                continue;
-                            }
-                            if let Ok(payload) = read_framed_payload(&mut stream) {
-                                let _ = stream.write_all(&[ACK]);
-                                let _ = stream.flush();
-                                cb(payload.args, payload.cwd);
+                        while !thread_stopped.load(Ordering::Acquire) {
+                            match listener.accept() {
+                                Ok((mut stream, _)) => {
+                                    if thread_stopped.load(Ordering::Acquire) {
+                                        break;
+                                    }
+                                    let _ = stream.set_read_timeout(Some(IPC_TIMEOUT));
+                                    let _ = stream.set_write_timeout(Some(IPC_TIMEOUT));
+                                    if verify_peer(&stream, expected_uid).is_err() {
+                                        continue;
+                                    }
+                                    if let Ok(payload) = read_framed_payload(&mut stream) {
+                                        let _ = stream.write_all(&[ACK]);
+                                        let _ = stream.flush();
+                                        drop(stream);
+                                        cb(payload.args, payload.cwd);
+                                    }
+                                }
+                                Err(error)
+                                    if matches!(
+                                        error.kind(),
+                                        std::io::ErrorKind::Interrupted
+                                            | std::io::ErrorKind::WouldBlock
+                                            | std::io::ErrorKind::ConnectionAborted
+                                            | std::io::ErrorKind::ConnectionReset
+                                    ) =>
+                                {
+                                    continue;
+                                }
+                                Err(_) => break,
                             }
                         }
                     })
                     .map_err(|error| error.to_string())?;
 
                 Ok(Some(Guard {
-                    _lock: lock,
                     socket_path: sock_path,
+                    stopped,
+                    listener_thread: Some(listener_thread),
+                    _lock: lock,
                 }))
             }
             Err(LockError::WouldBlock) => {
@@ -440,11 +488,15 @@ mod platform {
     type HANDLE = *mut c_void;
     const INVALID_HANDLE_VALUE: HANDLE = (-1_isize) as HANDLE;
     const ERROR_ALREADY_EXISTS: i32 = 183;
+    const ERROR_NO_DATA: i32 = 232;
+    const ERROR_PIPE_NOT_CONNECTED: i32 = 233;
     const ERROR_PIPE_CONNECTED: i32 = 535;
     const TOKEN_QUERY: u32 = 0x0008;
     const TOKEN_USER_CLASS: u32 = 1;
     const PIPE_ACCESS_DUPLEX: u32 = 0x0000_0003;
     const FILE_FLAG_FIRST_PIPE_INSTANCE: u32 = 0x0008_0000;
+    const SECURITY_IDENTIFICATION: u32 = 0x0001_0000;
+    const SECURITY_SQOS_PRESENT: u32 = 0x0010_0000;
     const PIPE_TYPE_BYTE: u32 = 0x0000_0000;
     const PIPE_READMODE_BYTE: u32 = 0x0000_0000;
     const PIPE_WAIT: u32 = 0x0000_0000;
@@ -567,12 +619,31 @@ mod platform {
     }
 
     struct OwnedHandle(HANDLE);
+    impl OwnedHandle {
+        fn into_raw(mut self) -> HANDLE {
+            let raw = self.0;
+            self.0 = ptr::null_mut();
+            raw
+        }
+    }
     impl Drop for OwnedHandle {
         fn drop(&mut self) {
             if !self.0.is_null() && self.0 != INVALID_HANDLE_VALUE {
                 // SAFETY: owned kernel handle.
                 unsafe {
                     CloseHandle(self.0);
+                }
+            }
+        }
+    }
+
+    struct LocalMem(*mut c_void);
+    impl Drop for LocalMem {
+        fn drop(&mut self) {
+            if !self.0.is_null() {
+                // SAFETY: memory allocated by Windows `LocalAlloc`-family security API.
+                unsafe {
+                    LocalFree(self.0);
                 }
             }
         }
@@ -596,27 +667,29 @@ mod platform {
         unsafe {
             GetTokenInformation(token, TOKEN_USER_CLASS, ptr::null_mut(), 0, &mut needed);
         }
-        if needed == 0 || needed > 4096 {
+        let min_bytes = std::mem::size_of::<TokenUser>();
+        if (needed as usize) < min_bytes || needed > 4096 {
             return Err("unexpected TokenUser buffer length".to_owned());
         }
-        let mut buf = vec![0u8; needed as usize];
-        // SAFETY: `buf` is sized per `GetTokenInformation`.
+        let word_len = (needed as usize).div_ceil(std::mem::size_of::<usize>());
+        let mut buf = vec![0usize; word_len];
+        // SAFETY: `buf` is `usize`-aligned (sufficient for `TokenUser`) and holds at least `needed` bytes.
         let ok = unsafe {
             GetTokenInformation(
                 token,
                 TOKEN_USER_CLASS,
-                buf.as_mut_ptr(),
+                buf.as_mut_ptr().cast::<u8>(),
                 needed,
                 &mut needed,
             )
         };
-        if ok == 0 {
+        if ok == 0 || (needed as usize) < min_bytes {
             return Err(format!(
                 "GetTokenInformation(TokenUser) failed: {}",
                 io::Error::last_os_error()
             ));
         }
-        // SAFETY: buffer begins with valid `TokenUser`.
+        // SAFETY: `buf` is aligned for `TokenUser` and initialized by `GetTokenInformation`.
         let token_user = unsafe { &*(buf.as_ptr().cast::<TokenUser>()) };
         let sid = token_user.user.sid;
         // SAFETY: `sid` points into `buf`.
@@ -705,17 +778,45 @@ mod platform {
         let pipe_name_str = format!(r"\\.\pipe\EasyProxy-si-{tag}");
         let pipe_name = wide_nul(&pipe_name_str);
 
-        // SAFETY: `mutex_name` is NUL-terminated UTF-16.
-        let mutex = unsafe { CreateMutexW(ptr::null(), 0, mutex_name.as_ptr()) };
+        let sddl = wide_nul(&format!("D:P(A;;GA;;;{sid_str})"));
+        let mut sd: *mut c_void = ptr::null_mut();
+        // SAFETY: converting valid SDDL string into Windows security descriptor.
+        let ok = unsafe {
+            ConvertStringSecurityDescriptorToSecurityDescriptorW(
+                sddl.as_ptr(),
+                SDDL_REVISION_1,
+                &mut sd,
+                ptr::null_mut(),
+            )
+        };
+        if ok == 0 || sd.is_null() {
+            return Err(format!(
+                "ConvertStringSecurityDescriptorToSecurityDescriptorW failed: {}",
+                io::Error::last_os_error()
+            ));
+        }
+        let _sd_guard = LocalMem(sd);
+        let sa = SecurityAttributes {
+            n_length: std::mem::size_of::<SecurityAttributes>() as u32,
+            lp_security_descriptor: sd,
+            b_inherit_handle: 0,
+        };
+
+        // SAFETY: `mutex_name` and `sa` are valid for call duration.
+        let mutex = unsafe {
+            CreateMutexW(
+                (&raw const sa).cast::<c_void>(),
+                0,
+                mutex_name.as_ptr(),
+            )
+        };
         if mutex.is_null() {
             return Err(format!("CreateMutexW failed: {}", io::Error::last_os_error()));
         }
+        let mutex_guard = OwnedHandle(mutex);
         let last_err = io::Error::last_os_error().raw_os_error().unwrap_or_default();
         if last_err == ERROR_ALREADY_EXISTS {
-            // SAFETY: closing duplicate mutex handle in secondary instance.
-            unsafe {
-                CloseHandle(mutex);
-            }
+            drop(mutex_guard);
             let framed = encode_frame(&ActivationPayload::from_current_process())?;
             let deadline = Instant::now() + Duration::from_millis(1000);
             let pipe = loop {
@@ -727,7 +828,7 @@ mod platform {
                         0,
                         ptr::null(),
                         OPEN_EXISTING,
-                        0,
+                        SECURITY_SQOS_PRESENT | SECURITY_IDENTIFICATION,
                         ptr::null_mut(),
                     )
                 };
@@ -755,33 +856,6 @@ mod platform {
             return Ok(None);
         }
 
-        let sddl = wide_nul(&format!("D:P(A;;GA;;;{sid_str})"));
-        let mut sd: *mut c_void = ptr::null_mut();
-        // SAFETY: converting valid SDDL string into Windows security descriptor.
-        let ok = unsafe {
-            ConvertStringSecurityDescriptorToSecurityDescriptorW(
-                sddl.as_ptr(),
-                SDDL_REVISION_1,
-                &mut sd,
-                ptr::null_mut(),
-            )
-        };
-        if ok == 0 || sd.is_null() {
-            // SAFETY: mutex was created in this branch.
-            unsafe {
-                CloseHandle(mutex);
-            }
-            return Err(format!(
-                "ConvertStringSecurityDescriptorToSecurityDescriptorW failed: {}",
-                io::Error::last_os_error()
-            ));
-        }
-
-        let sa = SecurityAttributes {
-            n_length: std::mem::size_of::<SecurityAttributes>() as u32,
-            lp_security_descriptor: sd,
-            b_inherit_handle: 0,
-        };
         // SAFETY: `pipe_name` and `sa` are valid for call duration.
         let pipe = unsafe {
             CreateNamedPipeW(
@@ -795,15 +869,8 @@ mod platform {
                 &sa,
             )
         };
-        // SAFETY: `sd` was allocated by `ConvertStringSecurityDescriptorToSecurityDescriptorW`.
-        unsafe {
-            LocalFree(sd);
-        }
+        drop(_sd_guard);
         if pipe == INVALID_HANDLE_VALUE {
-            // SAFETY: `mutex` was created in this branch.
-            unsafe {
-                CloseHandle(mutex);
-            }
             return Err(format!(
                 "CreateNamedPipeW failed: {}",
                 io::Error::last_os_error()
@@ -818,10 +885,20 @@ mod platform {
                     let handle = pipe_addr as HANDLE;
                     // SAFETY: `handle` stays open in `_pipe_guard` for thread lifetime.
                     let connected = unsafe { ConnectNamedPipe(handle, ptr::null_mut()) };
-                    let err = io::Error::last_os_error().raw_os_error().unwrap_or_default();
-                    if connected == 0 && err != ERROR_PIPE_CONNECTED {
-                        break;
+                    if connected == 0 {
+                        let err = io::Error::last_os_error().raw_os_error().unwrap_or_default();
+                        if err == ERROR_NO_DATA || err == ERROR_PIPE_NOT_CONNECTED {
+                            // SAFETY: reset pipe state after transient disconnect before next client.
+                            unsafe {
+                                DisconnectNamedPipe(handle);
+                            }
+                            continue;
+                        }
+                        if err != ERROR_PIPE_CONNECTED {
+                            break;
+                        }
                     }
+                    let mut received = None;
                     let mut len_buf = [0u8; 4];
                     if read_exact_handle(handle, &mut len_buf).is_ok() {
                         let len = u32::from_le_bytes(len_buf) as usize;
@@ -830,24 +907,29 @@ mod platform {
                             if read_exact_handle(handle, &mut body).is_ok() {
                                 if let Ok(payload) = decode_payload(&body) {
                                     let _ = write_all_handle(handle, &[ACK]);
-                                    // SAFETY: flushing and disconnecting active client instance.
+                                    // SAFETY: flushing ack before resetting pipe state.
                                     unsafe {
                                         FlushFileBuffers(handle);
                                     }
-                                    on_activate(payload.args, payload.cwd);
+                                    received = Some(payload);
                                 }
                             }
                         }
                     }
-                    // SAFETY: reset pipe state for next secondary connection.
+                    // SAFETY: reset pipe state before invoking callback so new clients are not blocked.
                     unsafe {
                         DisconnectNamedPipe(handle);
+                    }
+                    if let Some(payload) = received {
+                        on_activate(payload.args, payload.cwd);
                     }
                 }
             })
             .map_err(|error| error.to_string())?;
 
-        Ok(Some(Guard { mutex }))
+        Ok(Some(Guard {
+            mutex: mutex_guard.into_raw(),
+        }))
     }
 }
 
@@ -934,6 +1016,40 @@ mod tests {
         assert_eq!(cwd, "/work");
 
         drop(guard);
+        assert!(!dir.join("epx.sock").exists(), "Guard::drop must clean up socket");
+
+        // Re-acquiring after Guard::drop must succeed immediately in the same directory.
+        let (tx2, rx2) = mpsc::channel();
+        let guard2 = platform::acquire_or_notify_in_dir(
+            &dir,
+            uid,
+            ActivationPayload {
+                args: vec!["primary2".into()],
+                cwd: "/".into(),
+            },
+            move |args, cwd| {
+                let _ = tx2.send((args, cwd));
+            },
+        )
+        .unwrap()
+        .expect("re-acquire after drop must succeed");
+
+        let secondary2 = platform::acquire_or_notify_in_dir(
+            &dir,
+            uid,
+            ActivationPayload {
+                args: vec!["easyproxy-desktop".into(), "--second".into()],
+                cwd: "/work2".into(),
+            },
+            |_, _| panic!("secondary2 must not receive callback"),
+        )
+        .unwrap();
+        assert!(secondary2.is_none());
+        let (args2, cwd2) = rx2.recv_timeout(Duration::from_secs(2)).unwrap();
+        assert_eq!(args2, vec!["easyproxy-desktop", "--second"]);
+        assert_eq!(cwd2, "/work2");
+
+        drop(guard2);
         let _ = std::fs::remove_dir_all(&dir);
     }
 }

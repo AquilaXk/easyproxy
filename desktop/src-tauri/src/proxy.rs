@@ -435,6 +435,8 @@ impl ProxyClient {
         if parsed.scheme() != "http"
             || parsed.host_str() != Some("127.0.0.1")
             || parsed.port_or_known_default() != Some(self.endpoint.port)
+            || !parsed.username().is_empty()
+            || parsed.password().is_some()
         {
             return Err(ProxyError::Decode(TransportError(
                 "request URL leaves bound loopback endpoint".to_owned(),
@@ -443,9 +445,9 @@ impl ProxyClient {
         let target = signed_target(&request.url).ok_or_else(|| {
             ProxyError::Decode(TransportError("missing loopback target".to_owned()))
         })?;
-        validate_wire_token(&target)?;
+        validate_wire_target(&target)?;
         for (name, value) in &request.headers {
-            validate_wire_token(name)?;
+            validate_header_name(name)?;
             validate_wire_token(value)?;
         }
 
@@ -473,9 +475,51 @@ impl ProxyClient {
 }
 
 fn validate_wire_token(value: &str) -> Result<(), ProxyError> {
-    if value.bytes().any(|b| b < 0x20 || b == 0x7f) {
+    if value.bytes().any(|b| !b.is_ascii() || b < 0x20 || b == 0x7f) {
         return Err(ProxyError::Decode(TransportError(
             "HTTP wire token contains control character".to_owned(),
+        )));
+    }
+    Ok(())
+}
+
+fn validate_wire_target(target: &str) -> Result<(), ProxyError> {
+    if !target.starts_with('/')
+        || target
+            .bytes()
+            .any(|b| !b.is_ascii() || b <= 0x20 || b == 0x7f)
+    {
+        return Err(ProxyError::Decode(TransportError(
+            "HTTP request target contains invalid character".to_owned(),
+        )));
+    }
+    Ok(())
+}
+
+fn validate_header_name(name: &str) -> Result<(), ProxyError> {
+    let is_tchar = |b: u8| {
+        b.is_ascii_alphanumeric()
+            || matches!(
+                b,
+                b'!' | b'#'
+                    | b'$'
+                    | b'%'
+                    | b'&'
+                    | b'\''
+                    | b'*'
+                    | b'+'
+                    | b'-'
+                    | b'.'
+                    | b'^'
+                    | b'_'
+                    | b'`'
+                    | b'|'
+                    | b'~'
+            )
+    };
+    if name.is_empty() || !name.bytes().all(is_tchar) {
+        return Err(ProxyError::Decode(TransportError(
+            "HTTP header name contains invalid character".to_owned(),
         )));
     }
     Ok(())
@@ -589,6 +633,11 @@ fn parse_response_head(head: &str) -> Result<(StatusCode, BodyFraming), ProxyErr
             "invalid HTTP status separator".to_owned(),
         )));
     }
+    if !code_str.bytes().all(|b| b.is_ascii_digit()) {
+        return Err(ProxyError::Decode(TransportError(
+            "invalid HTTP status code".to_owned(),
+        )));
+    }
     let code: u16 = code_str.parse().map_err(|_| {
         ProxyError::Decode(TransportError("invalid HTTP status code".to_owned()))
     })?;
@@ -612,6 +661,11 @@ fn parse_response_head(head: &str) -> Result<(StatusCode, BodyFraming), ProxyErr
         let name = name.trim();
         let value = value.trim();
         if name.eq_ignore_ascii_case("content-length") {
+            if value.is_empty() || !value.bytes().all(|b| b.is_ascii_digit()) {
+                return Err(ProxyError::Decode(TransportError(
+                    "invalid Content-Length".to_owned(),
+                )));
+            }
             let parsed: usize = value.parse().map_err(|_| {
                 ProxyError::Decode(TransportError("invalid Content-Length".to_owned()))
             })?;
@@ -630,6 +684,11 @@ fn parse_response_head(head: &str) -> Result<(StatusCode, BodyFraming), ProxyErr
             if !value.eq_ignore_ascii_case("chunked") {
                 return Err(ProxyError::Decode(TransportError(
                     "unsupported Transfer-Encoding".to_owned(),
+                )));
+            }
+            if has_chunked {
+                return Err(ProxyError::Decode(TransportError(
+                    "duplicate Transfer-Encoding header".to_owned(),
                 )));
             }
             has_chunked = true;
@@ -664,7 +723,7 @@ async fn read_exact_bounded(
         body.truncate(expected);
         return Ok(body);
     }
-    body.reserve(expected.saturating_sub(body.len()));
+    body.reserve(expected.saturating_sub(body.len()).min(64 * 1024));
     let mut buf = [0u8; 8192];
     while body.len() < expected {
         let want = (expected - body.len()).min(buf.len());
@@ -721,6 +780,11 @@ async fn read_chunked_bounded(
     loop {
         let line_end = loop {
             if let Some(rel) = raw[cursor..].windows(2).position(|w| w == b"\r\n") {
+                if rel > 1024 {
+                    return Err(ProxyError::Decode(TransportError(
+                        "HTTP chunk size line exceeded limit".to_owned(),
+                    )));
+                }
                 break cursor + rel;
             }
             if raw.len() - cursor > 1024 {
@@ -743,15 +807,74 @@ async fn read_chunked_bounded(
         let size_line = std::str::from_utf8(&raw[cursor..line_end]).map_err(|_| {
             ProxyError::Decode(TransportError("non-UTF-8 HTTP chunk size".to_owned()))
         })?;
-        let hex_part = size_line.split(';').next().unwrap_or("").trim();
+        if !size_line.is_ascii() {
+            return Err(ProxyError::Decode(TransportError(
+                "non-ASCII HTTP chunk size".to_owned(),
+            )));
+        }
+        let hex_part = size_line
+            .split(';')
+            .next()
+            .unwrap_or("")
+            .trim_end_matches(|c| c == ' ' || c == '\t');
+        if hex_part.is_empty() || !hex_part.bytes().all(|b| b.is_ascii_hexdigit()) {
+            return Err(ProxyError::Decode(TransportError(
+                "invalid HTTP chunk size".to_owned(),
+            )));
+        }
         let chunk_len = usize::from_str_radix(hex_part, 16).map_err(|_| {
             ProxyError::Decode(TransportError("invalid HTTP chunk size".to_owned()))
         })?;
         cursor = line_end + 2;
 
         if chunk_len == 0 {
-            // Drain terminating CRLF if buffered/available; body is complete.
-            return Ok(out);
+            const MAX_TRAILER_BYTES: usize = 64 * 1024;
+            let mut trailer_bytes = 0usize;
+            loop {
+                let trailer_end = loop {
+                    if let Some(rel) = raw[cursor..].windows(2).position(|w| w == b"\r\n") {
+                        if trailer_bytes.saturating_add(rel + 2) > MAX_TRAILER_BYTES {
+                            return Err(ProxyError::Decode(TransportError(
+                                "HTTP chunked trailer section exceeded limit".to_owned(),
+                            )));
+                        }
+                        break cursor + rel;
+                    }
+                    if trailer_bytes.saturating_add(raw.len() - cursor) > MAX_TRAILER_BYTES {
+                        return Err(ProxyError::Decode(TransportError(
+                            "HTTP chunked trailer section exceeded limit".to_owned(),
+                        )));
+                    }
+                    let n = stream
+                        .read(&mut scratch)
+                        .await
+                        .map_err(|error| ProxyError::Decode(TransportError(error.to_string())))?;
+                    if n == 0 {
+                        return Err(ProxyError::Decode(TransportError(
+                            "unexpected EOF in HTTP chunked terminator".to_owned(),
+                        )));
+                    }
+                    raw.extend_from_slice(&scratch[..n]);
+                };
+                if trailer_end == cursor {
+                    return Ok(out);
+                }
+                let trailer_line = std::str::from_utf8(&raw[cursor..trailer_end]).map_err(|_| {
+                    ProxyError::Decode(TransportError("non-UTF-8 HTTP trailer".to_owned()))
+                })?;
+                if !trailer_line.is_ascii()
+                    || !trailer_line.contains(':')
+                    || trailer_line
+                        .bytes()
+                        .any(|b| (b < 0x20 && b != b'\t') || b == 0x7f)
+                {
+                    return Err(ProxyError::Decode(TransportError(
+                        "malformed HTTP chunked trailer".to_owned(),
+                    )));
+                }
+                trailer_bytes = trailer_bytes.saturating_add((trailer_end - cursor) + 2);
+                cursor = trailer_end + 2;
+            }
         }
         if out.len().saturating_add(chunk_len) > MAX_RESPONSE_BODY_BYTES {
             return Err(ProxyError::Decode(TransportError(
@@ -1249,6 +1372,11 @@ mod tests {
             "HTTP/1.1 200 OK\r\nContent-Length: 5\r\nContent-Length: 7\r\n"
         )
         .is_err());
+        assert!(parse_response_head("HTTP/1.1 200 OK\r\nContent-Length: +5\r\n").is_err());
+        assert!(parse_response_head(
+            "HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\nTransfer-Encoding: chunked\r\n"
+        )
+        .is_err());
 
         let req = LocalRequest::new(Method::GET, "http://127.0.0.1:10100/healthz".into());
         let wire = String::from_utf8(build_http_request(
@@ -1260,6 +1388,80 @@ mod tests {
         .unwrap();
         assert!(wire.starts_with("GET /healthz HTTP/1.1\r\nHost: 127.0.0.1:10100\r\n"));
         assert!(wire.contains("Connection: close\r\n"));
+    }
+
+    #[test]
+    fn loopback_client_rejects_malformed_framing_and_injection() {
+        tauri::async_runtime::block_on(async {
+            use tokio::io::{AsyncReadExt, AsyncWriteExt};
+            use tokio::net::TcpListener;
+
+            let listener = TcpListener::bind((std::net::Ipv4Addr::LOCALHOST, 0))
+                .await
+                .unwrap();
+            let port = listener.local_addr().unwrap().port();
+            let server = tokio::spawn(async move {
+                let cases = [
+                    // 0: truncated final chunk without terminating CRLF
+                    b"HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n5\r\nhello\r\n0\r\n".as_slice(),
+                    // 1: plus-prefixed chunk size
+                    b"HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n+5\r\nhello\r\n0\r\n\r\n".as_slice(),
+                    // 2: valid chunked response with HTTP trailers + split terminator
+                    b"HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n19\r\n{\"service\":\"easyproxy\",\"p\r\nf\r\nid\":9,\"port\":1}\r\n0\r\nX-Trailer: ok\r\n\r\n".as_slice(),
+                    // 3: oversized Content-Length followed by early EOF
+                    b"HTTP/1.1 200 OK\r\nContent-Length: 1000000\r\n\r\nabc".as_slice(),
+                ];
+                for payload in cases {
+                    let (mut sock, _) = listener.accept().await.unwrap();
+                    let mut req = [0u8; 512];
+                    let _ = sock.read(&mut req).await.unwrap();
+                    sock.write_all(payload).await.unwrap();
+                    let _ = sock.shutdown().await;
+                }
+            });
+
+            let client = ProxyClient::new(
+                ProxyEndpoint {
+                    host: "127.0.0.1",
+                    port,
+                },
+                Auth::new(std::path::PathBuf::from("/nonexistent")),
+            )
+            .unwrap();
+
+            // 0: truncated 0\r\n must fail instead of returning Ok
+            assert!(matches!(client.get("/a").await, Err(ProxyError::Decode(_))));
+            // 1: +5 chunk size must fail
+            assert!(matches!(client.get("/b").await, Err(ProxyError::Decode(_))));
+            // 2: trailers + closing CRLF must succeed
+            let ok = client.get("/c").await.unwrap();
+            assert_eq!(ok["service"], "easyproxy");
+            assert_eq!(ok["pid"], 9);
+            assert_eq!(ok["port"], 1);
+            // 3: oversized CL with early EOF must fail cleanly
+            assert!(matches!(client.get("/d").await, Err(ProxyError::Decode(_))));
+
+            // Injection & userinfo refusals happen before network connect.
+            let bad_userinfo = LocalRequest::new(
+                Method::GET,
+                format!("http://user:pass@127.0.0.1:{port}/healthz"),
+            );
+            assert!(matches!(
+                client.dispatch(bad_userinfo).await,
+                Err(ProxyError::Decode(_))
+            ));
+            let mut bad_hdr = LocalRequest::new(
+                Method::GET,
+                format!("http://127.0.0.1:{port}/healthz"),
+            );
+            bad_hdr.headers.push(("Bad: Header".into(), "x".into()));
+            assert!(matches!(
+                client.dispatch(bad_hdr).await,
+                Err(ProxyError::Decode(_))
+            ));
+
+            server.await.unwrap();
+        });
     }
 
     #[test]

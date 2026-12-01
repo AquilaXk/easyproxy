@@ -142,12 +142,29 @@ impl SidecarCommand {
     }
 
     pub async fn output(self) -> Result<Output, String> {
+        struct ChildReaper(Option<tokio::process::Child>);
+
+        impl Drop for ChildReaper {
+            fn drop(&mut self) {
+                if let Some(mut child) = self.0.take() {
+                    if let Ok(handle) = tokio::runtime::Handle::try_current() {
+                        handle.spawn(async move {
+                            let _ = child.wait().await;
+                        });
+                    } else {
+                        tauri::async_runtime::spawn(async move {
+                            let _ = child.wait().await;
+                        });
+                    }
+                }
+            }
+        }
+
         let mut cmd = tokio::process::Command::new(&self.program);
         cmd.args(&self.args)
             .stdin(Stdio::null())
             .stdout(Stdio::piped())
-            .stderr(Stdio::piped())
-            .kill_on_drop(true);
+            .stderr(Stdio::piped());
         for (k, v) in &self.envs {
             cmd.env(k, v);
         }
@@ -157,7 +174,8 @@ impl SidecarCommand {
             cmd.creation_flags(CREATE_NO_WINDOW);
         }
 
-        let mut child = cmd.spawn().map_err(|error| error.to_string())?;
+        let mut reaper = ChildReaper(Some(cmd.spawn().map_err(|error| error.to_string())?));
+        let child = reaper.0.as_mut().expect("spawned child must exist");
         let stdout = child.stdout.take();
         let stderr = child.stderr.take();
 
@@ -174,9 +192,18 @@ impl SidecarCommand {
             }
         };
 
-        let out_task = tauri::async_runtime::spawn(read_out);
-        let err_task = tauri::async_runtime::spawn(read_err);
-        let status = child.wait().await.map_err(|error| error.to_string())?;
+        let out_task = tokio::spawn(read_out);
+        let err_task = tokio::spawn(read_err);
+        let status = match reaper.0.as_mut().expect("spawned child must exist").wait().await {
+            Ok(status) => {
+                reaper.0 = None;
+                status
+            }
+            Err(error) => {
+                reaper.0 = None;
+                return Err(error.to_string());
+            }
+        };
         let stdout = out_task.await.map_err(|error| error.to_string())??;
         let stderr = err_task.await.map_err(|error| error.to_string())??;
         Ok(Output {
@@ -494,7 +521,12 @@ pub fn start(
 
 #[cfg(test)]
 mod tests {
-    use super::{SidecarEvent, SidecarExit, SidecarWatch, MAX_LINES};
+    use super::{
+        read_bounded_async, CommandEvent, SidecarCommand, SidecarEvent, SidecarExit, SidecarWatch,
+        MAX_LINES, MAX_STREAM_LINE_BYTES,
+    };
+    use std::ffi::OsString;
+    use std::path::PathBuf;
     use std::sync::{Arc, Mutex};
 
     #[test]
@@ -584,5 +616,104 @@ mod tests {
             SidecarExit::default().describe(),
             "exited without reporting a code"
         );
+    }
+
+    #[test]
+    fn read_bounded_async_enforces_byte_limit() {
+        let rt = tokio::runtime::Runtime::new().unwrap();
+        rt.block_on(async {
+            let ok = read_bounded_async(std::io::Cursor::new(vec![b'a'; 8]), 8)
+                .await
+                .unwrap();
+            assert_eq!(ok.len(), 8);
+
+            let err = read_bounded_async(std::io::Cursor::new(vec![b'a'; 9]), 8)
+                .await
+                .unwrap_err();
+            assert!(err.contains("8 byte limit"), "unexpected err: {err}");
+        });
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn sidecar_command_spawn_streams_lines_and_caps_long_lines() {
+        let cmd = SidecarCommand {
+            program: PathBuf::from("/bin/sh"),
+            args: vec![
+                OsString::from("-c"),
+                OsString::from(
+                    "printf 'out1\\n'; printf 'err1\\n' >&2; head -c 70000 /dev/zero | tr '\\0' 'x'; printf '\\n'",
+                ),
+            ],
+            envs: Vec::new(),
+        };
+        let (mut rx, child) = cmd.spawn().unwrap();
+        assert!(child.pid() > 0);
+        let mut stdout_chunks = Vec::new();
+        let mut stderr_chunks = Vec::new();
+        let mut exited = None;
+        while let Some(ev) = rx.blocking_recv() {
+            match ev {
+                CommandEvent::Stdout(bytes) => stdout_chunks.push(bytes),
+                CommandEvent::Stderr(bytes) => stderr_chunks.push(bytes),
+                CommandEvent::Error(err) => panic!("unexpected stream error: {err}"),
+                CommandEvent::Terminated(payload) => {
+                    exited = Some(payload);
+                    break;
+                }
+            }
+        }
+        assert_eq!(stdout_chunks.len(), 2);
+        assert_eq!(stdout_chunks[0], b"out1\n");
+        assert_eq!(stdout_chunks[1].len(), MAX_STREAM_LINE_BYTES);
+        assert_eq!(stderr_chunks, vec![b"err1\n".to_vec()]);
+        assert_eq!(exited.and_then(|p| p.code), Some(0));
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn sidecar_command_output_captures_streams_and_does_not_kill_on_drop() {
+        let rt = tokio::runtime::Runtime::new().unwrap();
+        rt.block_on(async {
+            let out = SidecarCommand {
+                program: PathBuf::from("/bin/sh"),
+                args: vec![
+                    OsString::from("-c"),
+                    OsString::from("printf 'ok-out'; printf 'ok-err' >&2; exit 7"),
+                ],
+                envs: Vec::new(),
+            }
+            .output()
+            .await
+            .unwrap();
+            assert_eq!(out.status.code(), Some(7));
+            assert_eq!(out.stdout, b"ok-out");
+            assert_eq!(out.stderr, b"ok-err");
+
+            let marker = std::env::temp_dir().join(format!(
+                "epx-sidecar-nokill-{}.txt",
+                std::process::id()
+            ));
+            let _ = std::fs::remove_file(&marker);
+            let marker_arg = marker.to_string_lossy().into_owned();
+            let fut = SidecarCommand {
+                program: PathBuf::from("/bin/sh"),
+                args: vec![
+                    OsString::from("-c"),
+                    OsString::from(format!("sleep 0.15; printf 'survived' > \"{marker_arg}\"")),
+                ],
+                envs: Vec::new(),
+            }
+            .output();
+            let timed = tokio::time::timeout(std::time::Duration::from_millis(30), fut).await;
+            assert!(timed.is_err(), "future must time out before child sleeps");
+            tokio::time::sleep(std::time::Duration::from_millis(250)).await;
+            let contents = std::fs::read_to_string(&marker).unwrap_or_default();
+            let _ = std::fs::remove_file(&marker);
+            assert_eq!(
+                contents, "survived",
+                "dropping output() must reap child without force-killing it"
+            );
+        });
     }
 }
