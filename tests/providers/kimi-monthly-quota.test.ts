@@ -69,7 +69,7 @@ function mockUsage(payload: unknown, url = "https://api.kimi.com/coding/v1/usage
   }) as typeof fetch;
 }
 
-const resetAt = "2026-12-01T00:00:00Z";
+const resetAt = new Date(Date.now() + 30 * 86_400_000).toISOString().replace(/\.\d{3}Z$/, "Z");
 const monthlyRow = { used_ratio: 0.375, reset_at: resetAt };
 
 async function saveKimiFixture(): Promise<void> {
