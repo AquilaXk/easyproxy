@@ -72,6 +72,7 @@ export interface ParseResult {
 
 const MAX_JSON_SCAN_OBJECTS = 256;
 const MAX_JSON_NEST_DEPTH = 64;
+const MAX_JSON_WASTED_STEPS = 4 * 1024 * 1024;
 const SELF_FABRICATED_RESULT_RE = /<tool_(?:response|result)\b/i;
 const ANY_FENCE_RE = /```[A-Za-z0-9_.-]+[ \t]*\r?\n[\s\S]*?```/;
 
@@ -82,20 +83,26 @@ interface BalancedObjectSpan {
 }
 
 function scanBalancedJsonObjects(text: string, maxObjects: number): BalancedObjectSpan[] {
+  const lastClose = text.lastIndexOf("}");
+  if (lastClose < 0) return [];
+
   const spans: BalancedObjectSpan[] = [];
+  const wastedBudget = Math.min(MAX_JSON_WASTED_STEPS, Math.max(text.length * 4, 262_144));
+  let wastedSteps = 0;
   let i = 0;
 
-  while (i < text.length && spans.length < maxObjects) {
+  while (i <= lastClose && spans.length < maxObjects && wastedSteps < wastedBudget) {
     const start = text.indexOf("{", i);
-    if (start < 0) break;
+    if (start < 0 || start > lastClose) break;
 
     let depth = 0;
     let inString = false;
     let escaped = false;
     let end = -1;
     let exceededDepth = false;
+    let pos = start;
 
-    for (let pos = start; pos < text.length; pos++) {
+    for (; pos <= lastClose; pos++) {
       const code = text.charCodeAt(pos);
       if (inString) {
         if (escaped) {
@@ -129,6 +136,7 @@ function scanBalancedJsonObjects(text: string, maxObjects: number): BalancedObje
       spans.push({ start, end, raw: text.slice(start, end) });
       i = end;
     } else {
+      wastedSteps += pos - start + 1;
       i = start + 1;
     }
   }
@@ -361,6 +369,20 @@ function buildParsedToolCall(name: string, rawArgs: unknown): ParsedToolCall {
   };
 }
 
+function isPureFenceCloserLine(text: string, lineStart: number, lineEnd: number): boolean {
+  let start = lineStart;
+  let end = lineEnd;
+  if (end > start && text.charCodeAt(end - 1) === 0x0d) end--;
+  while (start < end && (text.charCodeAt(start) === 0x20 || text.charCodeAt(start) === 0x09)) start++;
+  while (end > start && (text.charCodeAt(end - 1) === 0x20 || text.charCodeAt(end - 1) === 0x09)) end--;
+  return (
+    end - start === 3 &&
+    text.charCodeAt(start) === 0x60 &&
+    text.charCodeAt(start + 1) === 0x60 &&
+    text.charCodeAt(start + 2) === 0x60
+  );
+}
+
 function scanFencedToolCallBlocks(text: string): BalancedObjectSpan[] {
   const spans: BalancedObjectSpan[] = [];
   const openerRe = /```tool_call[ \t]*\r?\n/g;
@@ -368,20 +390,26 @@ function scanFencedToolCallBlocks(text: string): BalancedObjectSpan[] {
 
   while ((match = openerRe.exec(text)) !== null && spans.length < MAX_JSON_SCAN_OBJECTS) {
     const bodyStart = match.index + match[0].length;
-    const closeIdx = text.indexOf("\n```", bodyStart);
-    const firstLineClose = closeIdx < 0 && text.slice(bodyStart).includes("```")
-      ? text.indexOf("```", bodyStart)
-      : -1;
-    const fenceEndMarker = closeIdx >= 0 ? closeIdx + 1 : firstLineClose;
-    if (fenceEndMarker < 0) continue;
+    let cursor = bodyStart;
+    let matchedEnd = -1;
+    let bodyEnd = -1;
 
-    const closeLineEnd = text.indexOf("\n", fenceEndMarker + 3);
-    const afterClose = closeLineEnd < 0 ? text.length : closeLineEnd;
-    if (text.slice(fenceEndMarker + 3, afterClose).trim() !== "") continue;
+    while (cursor <= text.length) {
+      const nl = text.indexOf("\n", cursor);
+      const lineEnd = nl === -1 ? text.length : nl;
+      if (isPureFenceCloserLine(text, cursor, lineEnd)) {
+        bodyEnd = cursor;
+        matchedEnd = lineEnd;
+        break;
+      }
+      if (nl === -1) break;
+      cursor = lineEnd + 1;
+    }
 
-    const rawBody = text.slice(bodyStart, fenceEndMarker).trim();
-    spans.push({ start: match.index, end: fenceEndMarker + 3, raw: rawBody });
-    openerRe.lastIndex = fenceEndMarker + 3;
+    if (matchedEnd < 0 || bodyEnd < bodyStart) break;
+    const rawBody = text.slice(bodyStart, bodyEnd).trim();
+    spans.push({ start: match.index, end: matchedEnd, raw: rawBody });
+    openerRe.lastIndex = matchedEnd;
   }
 
   return spans;

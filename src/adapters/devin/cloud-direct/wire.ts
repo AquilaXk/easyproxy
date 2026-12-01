@@ -102,6 +102,9 @@ export function encodeTimestampBody(nowMs = Date.now()): Buffer {
 }
 
 export function decodeVarint(buf: Buffer, offset: number): [bigint, number] {
+  if (!Number.isInteger(offset) || offset < 0) {
+    throw new RangeError(`decodeVarint offset must be a non-negative integer (got ${offset})`);
+  }
   let acc = 0n;
   let shift = 0n;
   let pos = offset;
@@ -140,6 +143,7 @@ export function* iterFields(buf: Buffer): Generator<ProtoField> {
     offset = next;
     const wire = Number(tag & 0x7n);
     const num = Number(tag >> 3n);
+    if (num === 0) return;
 
     if (wire === 0) {
       let val: bigint;

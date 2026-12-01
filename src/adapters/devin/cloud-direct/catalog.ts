@@ -200,7 +200,7 @@ function cancelBodySafely(resp: Response): void {
 }
 
 async function readCatalogPayload(resp: Response, signal: AbortSignal): Promise<Buffer> {
-  if ("body" in resp && resp.body !== undefined) {
+  if ("body" in resp && resp.body !== undefined && resp.body !== null) {
     const bounded = await readBoundedResponseBytes(resp, {
       signal,
       maxBytes: MAX_CATALOG_RESPONSE_BYTES,
@@ -283,7 +283,10 @@ export function hasFreshCachedCatalog(apiKey: string, host: string): boolean {
 
 function raceSignal<T>(promise: Promise<T>, signal?: AbortSignal): Promise<T> {
   if (!signal) return promise;
-  if (signal.aborted) return Promise.reject(signal.reason);
+  if (signal.aborted) {
+    void promise.catch(() => {});
+    return Promise.reject(signal.reason);
+  }
   return new Promise<T>((resolve, reject) => {
     const onAbort = () => reject(signal.reason);
     signal.addEventListener("abort", onAbort, { once: true });
@@ -306,6 +309,8 @@ export async function getCachedCatalog(
   signal?: AbortSignal,
   pinnedAddress?: PinnedAddress,
 ): Promise<CacheEntry | null> {
+  if (signal?.aborted) return null;
+
   if (cached && cached.apiKey === apiKey && cached.host === host) {
     if (Date.now() - cached.fetchedAt < CATALOG_TTL_MS) {
       return cached;

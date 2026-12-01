@@ -36,7 +36,7 @@ function cancelBodySafely(resp: Response): void {
 }
 
 async function readAuthPayload(resp: Response, signal: AbortSignal): Promise<Buffer> {
-  if ("body" in resp && resp.body !== undefined) {
+  if ("body" in resp && resp.body !== undefined && resp.body !== null) {
     const bounded = await readBoundedResponseBytes(resp, {
       signal,
       maxBytes: MAX_AUTH_RESPONSE_BYTES,
@@ -81,7 +81,7 @@ export async function mintUserJwt(
   const metadata = buildMetadata({
     apiKey,
     sessionId: randomUUID(),
-    requestId: 0n,
+    requestId: BigInt(Date.now()),
     triggerId: randomUUID(),
   });
   const body = new Uint8Array(encodeMessage(1, metadata));
@@ -122,12 +122,15 @@ export async function mintUserJwt(
     const bytes = await readAuthPayload(resp, linked.signal);
     let jwt = "";
     for (const field of iterFields(bytes)) {
-      if (field.num === 1 && field.wire === 2) {
-        jwt = (field.value as Buffer).toString("utf8").trim();
-        break;
+      if (field.num === 1 && field.wire === 2 && Buffer.isBuffer(field.value)) {
+        const candidate = field.value.toString("utf8").trim();
+        if (JWT_TOKEN_RE.test(candidate)) {
+          jwt = candidate;
+          break;
+        }
       }
     }
-    if (!JWT_TOKEN_RE.test(jwt)) {
+    if (!jwt) {
       throw new CloudAuthError("GetUserJwt did not return a valid JWT", resp.status);
     }
 
@@ -154,7 +157,10 @@ let cacheEpoch = 0;
 
 function raceSignal<T>(promise: Promise<T>, signal?: AbortSignal): Promise<T> {
   if (!signal) return promise;
-  if (signal.aborted) return Promise.reject(signal.reason);
+  if (signal.aborted) {
+    void promise.catch(() => {});
+    return Promise.reject(signal.reason);
+  }
   return new Promise<T>((resolve, reject) => {
     const onAbort = () => reject(signal.reason);
     signal.addEventListener("abort", onAbort, { once: true });

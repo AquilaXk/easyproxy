@@ -563,4 +563,66 @@ describe("Microsoft 365 Copilot adversarial input boundaries", () => {
       server.stop(true);
     }
   });
+
+  test("strips multi-tag native XML closers, standalone </parameter>, and preserves inline open tags", () => {
+    const bashTools = [{
+      type: "function" as const,
+      function: {
+        name: "bash",
+        parameters: { type: "object", properties: { command: { type: "string" } } },
+      },
+    }];
+    const specs = buildSpecMap(bashTools);
+
+    const multiTag = parseFencedToolCalls("```bash\nls -la\n</invoke>\n</function_calls>\n```", specs);
+    expect(multiTag.calls).toHaveLength(1);
+    expect(JSON.parse(multiTag.calls[0]!.function.arguments)).toEqual({ command: "ls -la" });
+
+    const gluedMultiTag = parseFencedToolCalls("```bash\nls -la</invoke>\n</function_calls>\n```", specs);
+    expect(gluedMultiTag.calls).toHaveLength(1);
+    expect(JSON.parse(gluedMultiTag.calls[0]!.function.arguments)).toEqual({ command: "ls -la" });
+
+    const unclosedParam = parseFencedToolCalls("```bash\nls -la\n</parameter>", specs);
+    expect(unclosedParam.calls).toHaveLength(1);
+    expect(JSON.parse(unclosedParam.calls[0]!.function.arguments)).toEqual({ command: "ls -la" });
+
+    const inlineOpen = parseFencedToolCalls("```bash\n<invoke_x>ok <invoke>bad</invoke>\n```", specs);
+    expect(inlineOpen.calls).toHaveLength(1);
+    expect(JSON.parse(inlineOpen.calls[0]!.function.arguments)).toEqual({ command: "<invoke_x>ok <invoke>bad</invoke>" });
+  });
+
+  test("fails closed on >4096-line YAML block scalars and parses indented ```tool_call fences in linear time", () => {
+    const objTools = [{
+      type: "function" as const,
+      function: {
+        name: "dispatch_job",
+        parameters: {
+          type: "object",
+          properties: {
+            target: { type: "object" },
+            content: { type: "string" },
+          },
+        },
+      },
+    }];
+    const objSpecs = buildSpecMap(objTools);
+    const oversizedBlock = "  summary: |\n" + Array.from({ length: 4098 }, (_, idx) => `    line-${idx}`).join("\n");
+    const parsedOver = parseFencedToolCalls("```dispatch_job\ntarget:\n" + oversizedBlock + "\n\npayload\n```", objSpecs);
+    expect(parsedOver.calls).toHaveLength(1);
+    const overArgs = JSON.parse(parsedOver.calls[0]!.function.arguments);
+    expect(typeof overArgs.target).toBe("string");
+
+    const indentedToolCall = parseToolCalls(
+      '```tool_call\n{"name":"read_file","arguments":{"path":"/a"}}\n  ```\n```bash\necho hi\n```',
+      [{ type: "function", function: { name: "read_file", parameters: {} } }],
+    );
+    expect(indentedToolCall.hasToolCalls).toBe(true);
+    expect(indentedToolCall.toolCalls[0]?.function).toMatchObject({ name: "read_file", arguments: '{"path":"/a"}' });
+
+    const unclosedBraceFlood = "{".repeat(63) + "a".repeat(250_000) + "}";
+    const t0 = performance.now();
+    const floodResult = parseToolCalls(unclosedBraceFlood);
+    expect(floodResult.hasToolCalls).toBe(false);
+    expect(performance.now() - t0).toBeLessThan(100);
+  });
 });

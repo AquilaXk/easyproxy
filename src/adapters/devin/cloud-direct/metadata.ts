@@ -40,7 +40,10 @@ export function buildMetadata(input: MetadataInput): Buffer {
   const normalizedKey = normalizeDevinSessionToken(input.apiKey);
 
   if (input.cloudChatShape) {
-    const clientVersion = process.env.EASYPROXY_DEVIN_CHAT_CLIENT_VERSION?.trim() || DEFAULT_CHAT_CLIENT_VERSION;
+    const clientVersion =
+      input.windsurfVersion?.trim() ||
+      process.env.EASYPROXY_DEVIN_CHAT_CLIENT_VERSION?.trim() ||
+      DEFAULT_CHAT_CLIENT_VERSION;
     const fields: Buffer[] = [
       encodeString(1, "chisel"),
       encodeString(2, clientVersion),

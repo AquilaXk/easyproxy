@@ -14,7 +14,6 @@ import {
   encodeVarintField,
   frameConnectStream,
   iterFields,
-  parseConnectFrames,
 } from "./wire.js";
 
 const CLOUD_STREAM_IDLE_MS = 120_000;
@@ -800,9 +799,12 @@ function parseTrailerPayload(payload: Buffer): ParsedTrailerError | null {
   let code: string | undefined;
   let message = "";
   try {
-    const parsed = JSON.parse(text) as { error?: { code?: unknown; message?: unknown } };
-    code = safeConnectCode(parsed.error?.code);
-    if (typeof parsed.error?.message === "string") {
+    const parsed = JSON.parse(text) as { error?: { code?: unknown; message?: unknown } } | null;
+    if (!parsed || typeof parsed !== "object" || parsed.error == null) {
+      return null;
+    }
+    code = safeConnectCode(parsed.error.code);
+    if (typeof parsed.error.message === "string") {
       message = parsed.error.message;
     }
   } catch {
@@ -1056,13 +1058,17 @@ export async function* streamChatEvents(req: CloudChatRequest): AsyncGenerator<C
 
         if ((flags & 0x02) !== 0) {
           sawEos = true;
-          trailerError = parseTrailerPayload(payload);
+          const parsedTrailer = parseTrailerPayload(payload);
+          if (parsedTrailer) {
+            trailerError = parsedTrailer;
+          }
           continue;
         }
         yield* decodeChatFrame(payload);
       }
     }
   } finally {
+    detachBodyCancel();
     if (idleTimer) clearTimeout(idleTimer);
     try {
       reader.releaseLock();
@@ -1070,7 +1076,7 @@ export async function* streamChatEvents(req: CloudChatRequest): AsyncGenerator<C
       // Lock may still be settling after abort.
     }
     try {
-      void resp.body?.cancel();
+      void resp.body?.cancel()?.catch(() => {});
     } catch {
       // Ignore cancel errors during cleanup.
     }
@@ -1080,7 +1086,6 @@ export async function* streamChatEvents(req: CloudChatRequest): AsyncGenerator<C
     throwTrailerError(req, trailerError);
   }
 
-  detachBodyCancel();
   if (req.signal?.aborted) {
     return;
   }
@@ -1097,5 +1102,3 @@ export async function* streamChat(req: CloudChatRequest): AsyncGenerator<string>
     if (ev.kind === "text") yield ev.text;
   }
 }
-
-void parseConnectFrames;

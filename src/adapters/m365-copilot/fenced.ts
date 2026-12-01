@@ -534,13 +534,41 @@ function isShortPunctuationLine(line: string): boolean {
   return !TRAILER_ALPHA_NUM_RE.test(trimmed);
 }
 
-function isParameterTagLine(line: string): boolean {
+function isTagPrefixLine(line: string, tagName: string): boolean {
   const trimmed = line.trim();
-  if (!trimmed.startsWith("<parameter") && !trimmed.startsWith("</parameter")) return false;
-  const idx = trimmed.startsWith("</parameter") ? 11 : 10;
-  if (idx === trimmed.length) return true;
-  const next = trimmed.charCodeAt(idx);
-  return next === 0x20 || next === 0x09 || next === 0x3e || next === 0x2f;
+  for (const prefix of [`<${tagName}`, `</${tagName}`]) {
+    if (trimmed.startsWith(prefix)) {
+      const idx = prefix.length;
+      if (idx === trimmed.length) return true;
+      const next = trimmed.charCodeAt(idx);
+      if (next === 0x20 || next === 0x09 || next === 0x3e || next === 0x2f) return true;
+    }
+  }
+  return false;
+}
+
+function isParameterTagLine(line: string): boolean {
+  return isTagPrefixLine(line, "parameter");
+}
+
+function isNativeTrailerTagLine(line: string): boolean {
+  for (const tag of NATIVE_CLOSER_NAMES) {
+    if (isTagPrefixLine(line, tag)) return true;
+  }
+  return false;
+}
+
+function hasOpenTagToken(before: string, tagName: string): boolean {
+  const openToken = `<${tagName}`;
+  let pos = 0;
+  while ((pos = before.indexOf(openToken, pos)) >= 0) {
+    const afterOpen = pos + openToken.length;
+    if (afterOpen === before.length || !isIdentChar(before.charCodeAt(afterOpen))) {
+      return true;
+    }
+    pos = afterOpen;
+  }
+  return false;
 }
 
 function matchClosingTagOnLine(
@@ -557,13 +585,8 @@ function matchClosingTagOnLine(
   if (before.trim().length === 0) {
     return { tagName, gluedIndex: -1 };
   }
-  const openToken = `<${tagName}`;
-  const openPos = before.indexOf(openToken);
-  if (openPos >= 0) {
-    const afterOpen = openPos + openToken.length;
-    if (afterOpen === before.length || !isIdentChar(before.charCodeAt(afterOpen))) {
-      return null;
-    }
+  if (hasOpenTagToken(before, tagName)) {
+    return null;
   }
   let gluedStart = lt;
   while (gluedStart > 0 && (before.charCodeAt(gluedStart - 1) === 0x20 || before.charCodeAt(gluedStart - 1) === 0x09)) {
@@ -575,38 +598,51 @@ function matchClosingTagOnLine(
 
 function stripNativeCloser(inner: string, toolName: string): string | null {
   const lines = inner.split("\n");
-  let endIdx = lines.length - 1;
-  while (endIdx >= 0) {
-    const line = lines[endIdx]!.endsWith("\r") ? lines[endIdx]!.slice(0, -1) : lines[endIdx]!;
-    if (isShortPunctuationLine(line) || isParameterTagLine(line)) {
-      endIdx--;
+  let earliestCloserIdx = -1;
+  let idx = lines.length - 1;
+
+  while (idx >= 1) {
+    const line = stripTrailingCr(lines[idx]!);
+    const closer = matchClosingTagOnLine(line, toolName);
+    if (closer && closer.gluedIndex < 0) {
+      earliestCloserIdx = idx;
+      idx--;
+      continue;
+    }
+    if (isShortPunctuationLine(line) || isNativeTrailerTagLine(line)) {
+      idx--;
       continue;
     }
     break;
   }
-  if (endIdx < 0) return null;
 
-  const candidateRaw = lines[endIdx]!;
-  const candidate = candidateRaw.endsWith("\r") ? candidateRaw.slice(0, -1) : candidateRaw;
-  const closer = matchClosingTagOnLine(candidate, toolName);
-  if (!closer) return null;
-
-  if (closer.gluedIndex >= 0) {
-    const head = lines.slice(0, endIdx);
-    head.push(candidate.slice(0, closer.gluedIndex));
-    return head.join("\n");
-  }
-
-  let cutIdx = endIdx;
-  while (cutIdx > 0) {
-    const prev = lines[cutIdx - 1]!.endsWith("\r") ? lines[cutIdx - 1]!.slice(0, -1) : lines[cutIdx - 1]!;
-    if (isParameterTagLine(prev)) {
+  let cutIdx = lines.length;
+  let matched = false;
+  if (earliestCloserIdx >= 1) {
+    cutIdx = earliestCloserIdx;
+    while (cutIdx > 1 && isParameterTagLine(stripTrailingCr(lines[cutIdx - 1]!))) {
       cutIdx--;
+    }
+    matched = true;
+  }
+
+  let gluedCheckIdx = cutIdx - 1;
+  while (gluedCheckIdx >= 0) {
+    const line = stripTrailingCr(lines[gluedCheckIdx]!);
+    if (isShortPunctuationLine(line) || isNativeTrailerTagLine(line)) {
+      gluedCheckIdx--;
       continue;
+    }
+    const glued = matchClosingTagOnLine(line, toolName);
+    if (glued && glued.gluedIndex >= 0) {
+      const head = lines.slice(0, gluedCheckIdx);
+      head.push(line.slice(0, glued.gluedIndex));
+      return head.join("\n");
     }
     break;
   }
-  return lines.slice(0, cutIdx).join("\n");
+
+  return matched ? lines.slice(0, cutIdx).join("\n") : null;
 }
 
 function findUnclosedToolFence(
@@ -951,7 +987,7 @@ function parseYamlNode(lines: readonly string[], depth: number, budget: YamlBudg
 
 function yamlBlockEnd(lines: readonly string[], from: number, isArray: boolean): number {
   let end = from;
-  const limit = Math.min(lines.length, from + MAX_YAML_LINES);
+  const limit = Math.min(lines.length, from + MAX_YAML_LINES + 1);
   for (let i = from; i < limit; i++) {
     const line = lines[i]!;
     if (line.trim() === "") continue;

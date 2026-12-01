@@ -974,6 +974,97 @@ describe("devin rejected HTTP response ownership", () => {
       name: "CloudChatError",
       code: "frame_too_large",
     });
-    void frameConnectStream;
+  });
+
+  test("preserves windsurfVersion in cloudChatShape metadata, rejects field 0/negative decode offset, and handles aborted catalog + trailer cleanup", async () => {
+    const md = iterFieldMap(buildMetadata({
+      apiKey: "k",
+      sessionId: "s",
+      requestId: 1n,
+      triggerId: "t",
+      cloudChatShape: true,
+      windsurfVersion: "9.9.9",
+    }));
+    expect((md[2]?.value as Buffer).toString("utf8")).toBe("9.9.9");
+    expect((md[7]?.value as Buffer).toString("utf8")).toBe("9.9.9");
+
+    expect(() => decodeVarint(Buffer.from([0x01]), -1)).toThrow(RangeError);
+    expect([...iterFields(Buffer.from([0x00, 0x05]))]).toEqual([]);
+
+    const framed = frameConnectStream(encodeString(3, "ok"), false);
+    expect(parseConnectFrames(framed)).toHaveLength(1);
+
+    const originalFetch = globalThis.fetch;
+    clearCachedUserJwt();
+    clearCachedCatalog();
+    let fetchCalls = 0;
+    const preAborted = new AbortController();
+    preAborted.abort(new Error("cancelled"));
+    globalThis.fetch = (async () => {
+      fetchCalls++;
+      return new Response("", { status: 500 });
+    }) as typeof globalThis.fetch;
+    try {
+      const catalogRes = await getCachedCatalog("k-aborted-check", "https://server.codeium.com", preAborted.signal);
+      expect(catalogRes).toBeNull();
+      expect(fetchCalls).toBe(0);
+    } finally {
+      globalThis.fetch = originalFetch;
+    }
+
+    const jwtPayload = Buffer.from(JSON.stringify({ exp: Math.floor(Date.now() / 1000) + 600 })).toString("base64url");
+    const jwt = `eyJhbGciOiJub25lIn0.${jwtPayload}.sig`;
+    globalThis.fetch = (async (_url, init) => {
+      const reqBody = Buffer.from(init?.body as Uint8Array);
+      const top = [...iterFields(reqBody)];
+      const reqMeta = iterFieldMap(top.find((f) => f.num === 1)!.value as Buffer);
+      expect(reqMeta[9]?.value as bigint).toBeGreaterThan(0n);
+      const proto = Buffer.concat([encodeString(1, "not-a-jwt"), encodeString(1, jwt)]);
+      return {
+        ok: true,
+        status: 200,
+        body: null,
+        arrayBuffer: async () => proto,
+      } as unknown as Response;
+    }) as typeof globalThis.fetch;
+    try {
+      const minted = await mintUserJwt("k-mock-null-body", "https://server.codeium.com");
+      expect(minted.jwt).toBe(jwt);
+    } finally {
+      globalThis.fetch = originalFetch;
+    }
+
+    const parent = new AbortController();
+    let added = 0;
+    let removed = 0;
+    const origAdd = parent.signal.addEventListener.bind(parent.signal);
+    const origRemove = parent.signal.removeEventListener.bind(parent.signal);
+    parent.signal.addEventListener = ((...args: Parameters<typeof origAdd>) => {
+      added++;
+      return origAdd(...args);
+    }) as typeof origAdd;
+    parent.signal.removeEventListener = ((...args: Parameters<typeof origRemove>) => {
+      removed++;
+      return origRemove(...args);
+    }) as typeof origRemove;
+
+    const eosErr = Buffer.from(JSON.stringify({ error: { code: "unavailable", message: "try again" } }));
+    const eosEmpty = Buffer.from("{}");
+    const errHdr = Buffer.alloc(5);
+    errHdr[0] = 0x02;
+    errHdr.writeUInt32BE(eosErr.length, 1);
+    const emptyHdr = Buffer.alloc(5);
+    emptyHdr[0] = 0x02;
+    emptyHdr.writeUInt32BE(eosEmpty.length, 1);
+    const iter = streamChatEvents({
+      apiKey: "k-eos-cleanup",
+      modelUid: "swe-2-high",
+      messages: [],
+      catalog: null,
+      signal: parent.signal,
+      executor: async () => new Response(Buffer.concat([errHdr, eosErr, emptyHdr, eosEmpty]), { status: 200 }),
+    });
+    await expect(iter.next()).rejects.toMatchObject({ name: "CloudChatError", code: "unavailable" });
+    expect(removed).toBe(added);
   });
 });

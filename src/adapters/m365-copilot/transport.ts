@@ -261,9 +261,9 @@ export function m365SocketDialOptions(
 
 function parseJsonPathCursorId(jsonPath: string): string | undefined {
   if (!jsonPath.startsWith("$['")) return undefined;
-  const end = jsonPath.indexOf("']", 3);
-  if (end <= 3) return undefined;
-  return jsonPath.slice(3, end);
+  const quote = jsonPath.indexOf("'", 3);
+  if (quote <= 3 || jsonPath.charCodeAt(quote + 1) !== 0x5d) return undefined;
+  return jsonPath.slice(3, quote);
 }
 
 function decodeSocketFrameData(data: unknown): string {
@@ -446,11 +446,13 @@ export function runM365CopilotTurn(options: M365TurnOptions): Promise<string> {
           throw new M365CopilotTurnError("Microsoft 365 Copilot frame buffer exceeded its limit", 413);
         }
 
+        let cursor = 0;
         let sepIdx: number;
-        while ((sepIdx = pending.indexOf(SIGNALR_RECORD_SEP)) >= 0) {
-          const piece = pending.slice(0, sepIdx);
-          pending = pending.slice(sepIdx + 1);
-          if (!piece.trim()) continue;
+        try {
+          while ((sepIdx = pending.indexOf(SIGNALR_RECORD_SEP, cursor)) >= 0) {
+            const piece = pending.slice(cursor, sepIdx);
+            cursor = sepIdx + 1;
+            if (!piece.trim()) continue;
 
           const frame = JSON.parse(piece) as Record<string, unknown>;
           if (!frame || typeof frame !== "object" || Array.isArray(frame)) {
@@ -522,6 +524,11 @@ export function runM365CopilotTurn(options: M365TurnOptions): Promise<string> {
             finish();
           } else if ((frame.type === 3 || frame.type === 7) && !completed) {
             throw new M365CopilotTurnError("Microsoft 365 Copilot closed before completing the turn");
+          }
+          }
+        } finally {
+          if (cursor > 0) {
+            pending = pending.slice(cursor);
           }
         }
       } catch (error) {
