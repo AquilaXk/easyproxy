@@ -68,8 +68,11 @@ function kiroFixtureAdapter(provider: EpxProviderConfig): ProviderAdapter {
   };
 }
 
+let actualResolverSnapshot: Record<string, unknown> | undefined;
+
 beforeAll(async () => {
-  const actualResolver = await import("../../../src/server/adapter-resolve");
+  const actualResolver = { ...(await import("../../../src/server/adapter-resolve")) };
+  actualResolverSnapshot = actualResolver;
   const actualResolveAdapter = actualResolver.resolveAdapter;
   mock.module("../../../src/server/adapter-resolve", () => ({
     ...actualResolver,
@@ -109,6 +112,7 @@ afterEach(() => {
 });
 
 afterAll(() => {
+  if (actualResolverSnapshot) mock.module("../../../src/server/adapter-resolve", () => actualResolverSnapshot!);
   if (previousHome === undefined) delete process.env.EASYPROXY_HOME;
   else process.env.EASYPROXY_HOME = previousHome;
   mock.restore();

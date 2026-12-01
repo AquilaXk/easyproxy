@@ -31,7 +31,10 @@ const fixtureResponse = async () => {
   });
 };
 // Stop after the real ingress routing/eligibility checks; no provider, auth or inference runs.
-mock.module(join(root, "src/server/responses/policy-fallback.ts"), () => ({
+const policyFallbackPath = join(root, "src/server/responses/policy-fallback.ts");
+const actualPolicyFallback = { ...(await import(policyFallbackPath)) };
+mock.module(policyFallbackPath, () => ({
+  ...actualPolicyFallback,
   handleResponses: fixtureResponse,
   handleResponsesWithPolicyFallback: fixtureResponse,
   rankPolicyFallbackCandidates: () => { throw new Error("Unexpected policy fallback"); },
@@ -53,6 +56,7 @@ beforeAll(async () => {
 });
 
 afterAll(() => {
+  mock.module(policyFallbackPath, () => actualPolicyFallback);
   globalThis.fetch = originalFetch;
   mock.restore();
   for (const [key, value] of Object.entries(saved)) {

@@ -1,5 +1,10 @@
 import { EventEmitter } from "node:events";
-import { describe, expect, mock, test } from "bun:test";
+import { afterAll, describe, expect, mock, test } from "bun:test";
+
+const actualHttps = { ...(await import("node:https")) };
+afterAll(() => {
+  mock.module("node:https", () => actualHttps);
+});
 
 type LookupCb =
   | ((err: Error | null, address: string, family: number) => void)

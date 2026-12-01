@@ -36,7 +36,10 @@ beforeEach(() => {
   native.writeFileSync(target, "previous");
 });
 afterEach(() => { failure = null; home.remove(); });
-afterAll(() => { mock.restore(); });
+afterAll(() => {
+  mock.module("node:fs", () => native);
+  mock.restore();
+});
 function publish() {
   atomicWriteFileNoFollowStreamed(target, descriptor => native.writeFileSync(descriptor, "replacement"));
 }

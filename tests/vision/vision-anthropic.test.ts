@@ -1,18 +1,22 @@
-import { afterEach, describe, expect, mock, test } from "bun:test";
+import { afterAll, afterEach, describe, expect, mock, test } from "bun:test";
 import { mkdtempSync} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import * as oauthModule from "../../src/oauth";
 import { removeTreeWithRetry } from "../helpers/remove-tree";
 
+const actualOauthModule = { ...oauthModule };
 let oauthAccessError: Error | undefined;
 mock.module("../../src/oauth", () => ({
-  ...oauthModule,
+  ...actualOauthModule,
   getValidAccessToken: async () => {
     if (oauthAccessError) throw oauthAccessError;
     return "anthropic-vision-token";
   },
 }));
+afterAll(() => {
+  mock.module("../../src/oauth", () => actualOauthModule);
+});
 
 import { CLAUDE_CODE_SYSTEM_INSTRUCTION } from "../../src/oauth/anthropic";
 import { CLAUDE_CLI_USER_AGENT } from "../../src/providers/claude-cli-identity";

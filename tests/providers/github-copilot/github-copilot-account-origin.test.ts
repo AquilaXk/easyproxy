@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, mock, test } from "bun:test";
+import { afterAll, afterEach, beforeEach, describe, expect, mock, test } from "bun:test";
 import { mkdtempSync} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -88,7 +88,7 @@ function setActiveAccount(...args: Parameters<typeof selectAccount>) {
   if (owner.controller.signal.aborted) return Promise.reject(owner.controller.signal.reason);
   return owner.track(selectAccount(...args).then(value => { owner.controller.signal.throwIfAborted(); return value; }));
 }
-const actualPacing = await import("../../../src/providers/request-pacing");
+const actualPacing = { ...(await import("../../../src/providers/request-pacing")) };
 const originalWaitForSlot = actualPacing.waitForProviderRequestSlot;
 mock.module("../../../src/providers/request-pacing", () => ({
   ...actualPacing,
@@ -102,8 +102,12 @@ mock.module("../../../src/providers/request-pacing", () => ({
     return result;
   },
 }));
-const actualAdapterResolver = await import("../../../src/server/adapter-resolve");
+const actualAdapterResolver = { ...(await import("../../../src/server/adapter-resolve")) };
 const originalResolveAdapter = actualAdapterResolver.resolveAdapter;
+afterAll(() => {
+  mock.module("../../../src/providers/request-pacing", () => actualPacing);
+  mock.module("../../../src/server/adapter-resolve", () => actualAdapterResolver);
+});
 mock.module("../../../src/server/adapter-resolve", () => ({
   ...actualAdapterResolver,
   resolveAdapter: (...args: Parameters<typeof originalResolveAdapter>) => {

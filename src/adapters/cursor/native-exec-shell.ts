@@ -406,6 +406,15 @@ export function setBackgroundShellRuntimeForTests(runtime: Partial<BackgroundShe
   backgroundShellRuntime = { ...defaultBackgroundShellRuntime, ...runtime };
 }
 
+export function isBackgroundShellShutdownStarted(): boolean {
+  return backgroundShellShutdownStarted;
+}
+
+/** Test-only latch reset so a later case does not inherit a drained shell shutdown latch. */
+export function resetBackgroundShellShutdownLatchForTests(): void {
+  backgroundShellShutdownStarted = false;
+}
+
 export async function resetBackgroundShellStateForTests(): Promise<void> {
   const report = await terminateAllBackgroundShells();
   if (report.unresolved !== 0 || backgroundShells.size !== 0 || backgroundShellGate.metrics().active !== 0) {

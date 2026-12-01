@@ -98,7 +98,10 @@ afterEach(() => {
   else process.env.EASYPROXY_ACL_VERIFY_EXISTING = previousVerify;
   native.rmSync(root, { recursive: true, force: true });
 });
-afterAll(() => { mock.restore(); });
+afterAll(() => {
+  mock.module("node:fs", () => native);
+  mock.restore();
+});
 
 const writers = {
   sync: async (path: string, content: string) => { atomicWriteFile(path, content); },

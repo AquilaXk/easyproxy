@@ -11,6 +11,16 @@ import {
   resetLifecycleDrainStateForTests,
   tryAdmitTurn,
 } from "../../src/server/lifecycle";
+import {
+  didRunDrainStartHooks,
+  didRunOptionalShutdownHooks,
+  runDrainStartHooks,
+  runOptionalShutdownHooks,
+} from "../../src/lib/optional-shutdown-hooks";
+import {
+  beginBackgroundShellShutdown,
+  isBackgroundShellShutdownStarted,
+} from "../../src/adapters/cursor/native-exec-shell";
 import { clearInheritedLifecycleDrain } from "../helpers/lifecycle-drain-reset";
 
 // This file latches a drain on purpose in its middle cases; leave the process clean for later files.
@@ -43,5 +53,21 @@ describe("inherited lifecycle drain reset", () => {
 
   test("the case after a latched one starts open", () => {
     expect(isDraining()).toBe(false);
+  });
+
+  test("clears optional shutdown hook and background shell latches even after lifecycle drain was already reset", async () => {
+    runDrainStartHooks();
+    await runOptionalShutdownHooks({ deadlineMs: Date.now() + 100 });
+    beginBackgroundShellShutdown();
+    expect(isDraining()).toBe(false);
+    expect(didRunDrainStartHooks()).toBe(true);
+    expect(didRunOptionalShutdownHooks()).toBe(true);
+    expect(isBackgroundShellShutdownStarted()).toBe(true);
+
+    expect(clearInheritedLifecycleDrain()).toBe(true);
+    expect(didRunDrainStartHooks()).toBe(false);
+    expect(didRunOptionalShutdownHooks()).toBe(false);
+    expect(isBackgroundShellShutdownStarted()).toBe(false);
+    expect(clearInheritedLifecycleDrain()).toBe(false);
   });
 });

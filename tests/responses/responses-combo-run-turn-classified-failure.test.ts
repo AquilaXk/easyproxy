@@ -3,7 +3,7 @@
  * The child's status and code drive hop and cooldown decisions; the combo's own failure
  * consumer still decides what reaches the client.
  */
-import { afterEach, beforeEach, expect, mock, test } from "bun:test";
+import { afterAll, afterEach, beforeEach, expect, mock, test } from "bun:test";
 import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -18,8 +18,11 @@ let childFailure: AdapterEvent | undefined;
 let runTurnCalls = 0;
 let fallbackCalls = 0;
 
-const actualResolver = await import("../../src/server/adapter-resolve");
+const actualResolver = { ...(await import("../../src/server/adapter-resolve")) };
 const actualResolveAdapter = actualResolver.resolveAdapter;
+afterAll(() => {
+  mock.module("../../src/server/adapter-resolve", () => actualResolver);
+});
 mock.module("../../src/server/adapter-resolve", () => ({
   ...actualResolver,
   resolveAdapter(provider: EpxProviderConfig, cacheRetention?: "none" | "short" | "long") {

@@ -125,6 +125,12 @@ export function resetOptionalShutdownHooksForTests(): void {
   hooksRan = false;
 }
 
+/** Test-only latch reset: clears drain/shutdown-ran flags while preserving registered hooks. */
+export function resetOptionalShutdownHookLatchesForTests(): void {
+  drainStartHooksRan = false;
+  hooksRan = false;
+}
+
 const drainStartHooks = new Map<string, ShutdownHook>();
 let drainStartHooksRan = false;
 

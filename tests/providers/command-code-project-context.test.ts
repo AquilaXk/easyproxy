@@ -1,5 +1,5 @@
 import { samePath } from "../helpers/same-path";
-import { describe, test, expect, beforeEach, afterEach, mock } from "bun:test";
+import { describe, test, expect, beforeEach, afterAll, afterEach, mock } from "bun:test";
 import { execFileSync } from "node:child_process";
 import {
   chmodSync,
@@ -19,7 +19,7 @@ import {
 import { tmpdir } from "node:os";
 import { join, parse } from "node:path";
 
-const fsPromises = await import("node:fs/promises");
+const fsPromises = { ...(await import("node:fs/promises")) };
 const realOpendir = fsPromises.opendir;
 const realOpen = fsPromises.open;
 const realLstat = fsPromises.lstat;
@@ -35,6 +35,9 @@ mock.module("node:fs/promises", () => ({
   lstat: lstatMock,
   realpath: realpathMock,
 }));
+afterAll(() => {
+  mock.module("node:fs/promises", () => fsPromises);
+});
 
 const {
   EMPTY_COMMAND_CODE_PROJECT_CONTEXT,

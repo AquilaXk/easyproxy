@@ -4,7 +4,7 @@
  * the clients already send gives that order; `metered` keeps issued keys off the API-key target,
  * and callers need explicit key consent or loopback-only operator consent to reach a metered target.
  */
-import { afterEach, beforeEach, expect, mock, test } from "bun:test";
+import { afterAll, afterEach, beforeEach, expect, mock, test } from "bun:test";
 import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -20,7 +20,7 @@ let cursorLimited = false;
 let cursorModels: string[] = [];
 let cursorEfforts: unknown[] = [];
 
-const actualResolver = await import("../../../src/server/adapter-resolve");
+const actualResolver = { ...(await import("../../../src/server/adapter-resolve")) };
 const actualResolveAdapter = actualResolver.resolveAdapter;
 mock.module("../../../src/server/adapter-resolve", () => ({
   ...actualResolver,
@@ -43,6 +43,9 @@ mock.module("../../../src/server/adapter-resolve", () => ({
     } as unknown as ProviderAdapter;
   },
 }));
+afterAll(() => {
+  mock.module("../../../src/server/adapter-resolve", () => actualResolver);
+});
 
 const { handleChatCompletions } = await import("../../../src/server/chat-completions");
 const { saveCredential, getAccountSet, setActiveAccount } = await import("../../../src/oauth/store");

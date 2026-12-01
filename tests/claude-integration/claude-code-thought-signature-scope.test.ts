@@ -7,13 +7,13 @@
  * `metadata.user_id`) so Gemini/Antigravity thought signatures can be remembered
  * by call_id. The shared Desktop `prompt_cache_key` cohort must NOT get a scope.
  */
-import { afterEach, describe, expect, mock, test } from "bun:test";
+import { afterAll, afterEach, describe, expect, mock, test } from "bun:test";
 
 import type { ProviderAdapter } from "../../src/adapters/base";
 import type { AdapterEvent, EpxConfig, EpxParsedRequest, EpxProviderConfig } from "../../src/types";
 import { acquireOwnedSpendHome } from "../helpers/owned-spend-home";
 
-const actualResolver = await import("../../src/server/adapter-resolve");
+const actualResolver = { ...(await import("../../src/server/adapter-resolve")) };
 // Capture the real function before the override. `mock.module` rewrites the namespace's live
 // binding in place, so a lookup through `actualResolver` inside the wrapper would reach
 // whichever override is current, including this one, once another file in the same process
@@ -28,6 +28,9 @@ mock.module("../../src/server/adapter-resolve", () => ({
     return adapterFactory?.(provider) ?? actualResolveAdapter(provider, cacheRetention);
   },
 }));
+afterAll(() => {
+  mock.module("../../src/server/adapter-resolve", () => actualResolver);
+});
 
 const { handleResponses } = await import("../../src/server/responses");
 let releaseSpendHome: (() => void) | undefined;

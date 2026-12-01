@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, mock, test } from "bun:test";
+import { afterAll, afterEach, describe, expect, mock, test } from "bun:test";
 import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -113,7 +113,7 @@ describe("routing policy request evidence parity (translator-level coverage)", (
 
 // ---- Handler-level parity tests (via dev handler entry points) ----
 
-const actualResolver = await import("../../src/server/adapter-resolve");
+const actualResolver = { ...(await import("../../src/server/adapter-resolve")) };
 // Capture the real function before the override. `mock.module` rewrites the namespace's live
 // binding in place, so a lookup through `actualResolver` inside the wrapper would reach
 // whichever override is current, including this one, once another file in the same process
@@ -127,6 +127,9 @@ mock.module("../../src/server/adapter-resolve", () => ({
     return adapterFactory?.(provider) ?? actualResolveAdapter(provider, cacheRetention);
   },
 }));
+afterAll(() => {
+  mock.module("../../src/server/adapter-resolve", () => actualResolver);
+});
 
 const { handleResponses, handleResponsesCompact } = await import("../../src/server/responses");
 const { handleChatCompletions } = await import("../../src/server/chat-completions");

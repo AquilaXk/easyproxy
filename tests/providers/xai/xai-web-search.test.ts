@@ -1,16 +1,22 @@
-import { afterEach, describe, expect, mock, test } from "bun:test";
+import { afterAll, afterEach, describe, expect, mock, test } from "bun:test";
 import * as storeModule from "../../../src/oauth/store";
 
+const actualStoreModule = { ...storeModule };
 let accountSets: Record<string, { accounts: Array<{ id: string; needsReauth?: boolean; paused?: boolean }>; activeAccountId?: string }> = {};
 mock.module("../../../src/oauth/store", () => ({
-  ...storeModule,
+  ...actualStoreModule,
   getAccountSet: (provider: string) => accountSets[provider] ?? null,
 }));
 import * as oauthModule from "../../../src/oauth";
+const actualOauthModule = { ...oauthModule };
 mock.module("../../../src/oauth", () => ({
-  ...oauthModule,
+  ...actualOauthModule,
   getValidAccessToken: async () => "test-token-xyz",
 }));
+afterAll(() => {
+  mock.module("../../../src/oauth/store", () => actualStoreModule);
+  mock.module("../../../src/oauth", () => actualOauthModule);
+});
 
 import { parseXaiResponsesSSE, validateXaiSearchOptions } from "../../../src/web-search/xai-executor";
 import { findXaiSidecarProvider, planWebSearch, xaiSearchOptionsFromConfig } from "../../../src/web-search";

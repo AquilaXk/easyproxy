@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, mock, test } from "bun:test";
+import { afterAll, afterEach, beforeEach, describe, expect, mock, test } from "bun:test";
 import { mkdtempSync} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -74,8 +74,11 @@ function eventsForPhase(phase: string): AdapterEvent[] {
   throw new Error(`unexpected test phase: ${phase}`);
 }
 
-const actualResolver = await import("../../src/server/adapter-resolve");
+const actualResolver = { ...(await import("../../src/server/adapter-resolve")) };
 const actualResolveAdapter = actualResolver.resolveAdapter;
+afterAll(() => {
+  mock.module("../../src/server/adapter-resolve", () => actualResolver);
+});
 
 mock.module("../../src/server/adapter-resolve", () => ({
   ...actualResolver,

@@ -67,9 +67,15 @@ export function restoreResultFromWorkerRejection(err: unknown, trashId: string):
   };
 }
 
-let activeWorker: Worker | null = null;
+const activeRuns = new Map<Worker, () => void>();
 let testHooks: RestoreJobTestHooks | null = null;
-let cancelActiveRun: (() => void) | null = null;
+
+function cancelAllActiveRuns(): Worker[] {
+  const snapshot = [...activeRuns.entries()];
+  activeRuns.clear();
+  for (const [, cancel] of snapshot) cancel();
+  return snapshot.map(([worker]) => worker);
+}
 
 export function setRestoreTrashJobTestHooks(hooks: RestoreJobTestHooks | null): void {
   testHooks = hooks;
@@ -82,57 +88,43 @@ export function setRestoreTrashJobTestHooks(hooks: RestoreJobTestHooks | null): 
  */
 export function resetRestoreTrashJobForTests(): void {
   cancelQueuedStorageWorkerSpawns();
-  if (activeWorker) {
-    void terminateStorageWorker(activeWorker);
-    activeWorker = null;
-  }
-  cancelActiveRun?.();
-  cancelActiveRun = null;
+  const workers = cancelAllActiveRuns();
+  for (const worker of workers) void terminateStorageWorker(worker);
   testHooks = null;
   resetStorageMutationCoordinatorForTests();
 }
 
 /**
  * Await-able reset for test teardown; see policy-job's equivalent for why.
- * Awaits the active worker directly so drain cannot race a fire-and-forget
+ * Awaits every active worker directly so drain cannot race a fire-and-forget
  * deregister from the sync reset.
  */
 export async function resetRestoreTrashJobForTestsAsync(): Promise<void> {
   cancelQueuedStorageWorkerSpawns();
-  const worker = activeWorker;
-  activeWorker = null;
-  cancelActiveRun?.();
-  cancelActiveRun = null;
+  const workers = cancelAllActiveRuns();
   testHooks = null;
   // Join the worker before clearing the mutation coordinator so a concurrent
   // run cannot acquire CODEX_HOME while the aborted thread is still mutating.
   try {
-    if (worker) await terminateStorageWorker(worker);
+    await Promise.allSettled(workers.map(worker => terminateStorageWorker(worker)));
     await drainStorageWorkers();
   } finally {
     resetStorageMutationCoordinatorForTests();
   }
 }
 
-/** Terminate an in-flight worker during process shutdown. */
+/** Terminate any in-flight restore workers during process shutdown. */
 export function abortRestoreTrashJob(): void {
   cancelQueuedStorageWorkerSpawns();
-  if (activeWorker) {
-    void terminateStorageWorker(activeWorker);
-    activeWorker = null;
-  }
-  cancelActiveRun?.();
-  cancelActiveRun = null;
+  const workers = cancelAllActiveRuns();
+  for (const worker of workers) void terminateStorageWorker(worker);
 }
 
-/** Await-able shutdown sibling; joins the restore worker thread before returning. */
+/** Await-able shutdown sibling; joins every active restore worker thread before returning. */
 export async function abortRestoreTrashJobAsync(): Promise<void> {
   cancelQueuedStorageWorkerSpawns();
-  const worker = activeWorker;
-  activeWorker = null;
-  cancelActiveRun?.();
-  cancelActiveRun = null;
-  if (worker) await terminateStorageWorker(worker);
+  const workers = cancelAllActiveRuns();
+  await Promise.allSettled(workers.map(worker => terminateStorageWorker(worker)));
   await drainStorageWorkers();
 }
 
@@ -175,14 +167,11 @@ function runInWorker(opts: {
       reject(error);
       return;
     }
-    activeWorker = worker;
-
     const finish = (fn: () => void) => {
       if (settled) return;
       settled = true;
-      cancelActiveRun = null;
+      activeRuns.delete(worker);
       clearTimeout(timer);
-      if (activeWorker === worker) activeWorker = null;
       // Join before settle so mutation coordination inside the restore worker
       // cannot overlap a follow-on run after a watchdog timeout.
       void terminateStorageWorker(worker).then(fn, fn);
@@ -192,9 +181,9 @@ function runInWorker(opts: {
       finish(() => reject(new Error("restore_worker_timeout")));
     }, WORKER_TIMEOUT_MS);
 
-    cancelActiveRun = () => {
+    activeRuns.set(worker, () => {
       finish(() => reject(new Error("aborted")));
-    };
+    });
 
     worker.onmessage = (event: MessageEvent<unknown>) => {
       const data = event.data;
@@ -215,19 +204,31 @@ function runInWorker(opts: {
       finish(() => reject(err.error instanceof Error ? err.error : new Error(err.message || "worker_failed")));
     };
 
-    worker.postMessage({
-      type: "run",
-      requestId,
-      trashId: opts.trashId,
-      ...(opts.codexHome ? { codexHome: opts.codexHome } : {}),
-      ...(opts.busyTimeoutMs !== undefined ? { busyTimeoutMs: opts.busyTimeoutMs } : {}),
-      ...(opts.blockMs !== undefined ? { blockMs: opts.blockMs } : {}),
-      ...(opts.restoreTest ? { restoreTest: opts.restoreTest } : {}),
-      env: {
-        ...(process.env.CODEX_HOME ? { CODEX_HOME: process.env.CODEX_HOME } : {}),
-        ...(process.env.EASYPROXY_HOME ? { EASYPROXY_HOME: process.env.EASYPROXY_HOME } : {}),
-      },
-    });
+    try {
+      worker.addEventListener("close", () => {
+        finish(() => reject(new Error("worker_closed")));
+      }, { once: true });
+    } catch {
+      // Fall back to watchdog if the Worker implementation exposes no close event.
+    }
+
+    try {
+      worker.postMessage({
+        type: "run",
+        requestId,
+        trashId: opts.trashId,
+        ...(opts.codexHome ? { codexHome: opts.codexHome } : {}),
+        ...(opts.busyTimeoutMs !== undefined ? { busyTimeoutMs: opts.busyTimeoutMs } : {}),
+        ...(opts.blockMs !== undefined ? { blockMs: opts.blockMs } : {}),
+        ...(opts.restoreTest ? { restoreTest: opts.restoreTest } : {}),
+        env: {
+          ...(process.env.CODEX_HOME ? { CODEX_HOME: process.env.CODEX_HOME } : {}),
+          ...(process.env.EASYPROXY_HOME ? { EASYPROXY_HOME: process.env.EASYPROXY_HOME } : {}),
+        },
+      });
+    } catch (error) {
+      finish(() => reject(error));
+    }
   })).catch(error => {
     reservation.release();
     throw error;

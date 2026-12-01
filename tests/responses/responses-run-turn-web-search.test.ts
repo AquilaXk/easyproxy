@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, expect, mock, test } from "bun:test";
+import { afterAll, afterEach, beforeEach, expect, mock, test } from "bun:test";
 import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -10,7 +10,7 @@ import { saveCredential } from "../../src/oauth/store";
 import { acquireOwnedSpendHome } from "../helpers/owned-spend-home";
 import { removeTreeWithRetry } from "../helpers/remove-tree";
 
-const resolver = await import("../../src/server/adapter-resolve");
+const resolver = { ...(await import("../../src/server/adapter-resolve")) };
 const resolveAdapter = resolver.resolveAdapter;
 let chargeSearchIterations = false;
 let attempts: EpxParsedRequest[] = [];
@@ -53,7 +53,7 @@ mock.module("../../src/server/adapter-resolve", () => ({ ...resolver,
       : provider.adapter === "fetchonly" ? fetchFixture(provider)
       : resolveAdapter(provider, cache),
 }));
-const pacing = await import("../../src/providers/request-pacing");
+const pacing = { ...(await import("../../src/providers/request-pacing")) };
 const originalWaitForSlot = pacing.waitForProviderRequestSlot;
 mock.module("../../src/providers/request-pacing", () => ({ ...pacing,
   waitForProviderRequestSlot: async (...args: Parameters<typeof originalWaitForSlot>) => {
@@ -61,7 +61,7 @@ mock.module("../../src/providers/request-pacing", () => ({ ...pacing,
     return originalWaitForSlot(...args);
   },
 }));
-const sidecarAuth = await import("../../src/server/responses/request-sidecar-auth");
+const sidecarAuth = { ...(await import("../../src/server/responses/request-sidecar-auth")) };
 const prepareResponsesSidecarAuth = sidecarAuth.prepareResponsesSidecarAuth;
 let releasedFixtureProbe = false;
 mock.module("../../src/server/responses/request-sidecar-auth", () => ({ ...sidecarAuth,
@@ -76,12 +76,18 @@ mock.module("../../src/server/responses/request-sidecar-auth", () => ({ ...sidec
   },
 }));
 let fixtureSidecarResponse: Response | undefined;
-const webSearchModule = await import("../../src/web-search");
+const webSearchModule = { ...(await import("../../src/web-search")) };
 const executeWebSearch = webSearchModule.runWithWebSearch;
 mock.module("../../src/web-search", () => ({ ...webSearchModule,
   runWithWebSearch: async (...args: Parameters<typeof executeWebSearch>) =>
     fixtureSidecarResponse ?? executeWebSearch(...args),
 }));
+afterAll(() => {
+  mock.module("../../src/server/adapter-resolve", () => resolver);
+  mock.module("../../src/providers/request-pacing", () => pacing);
+  mock.module("../../src/server/responses/request-sidecar-auth", () => sidecarAuth);
+  mock.module("../../src/web-search", () => webSearchModule);
+});
 const { handleResponses } = await import("../../src/server/responses");
 const originalHome = process.env.EASYPROXY_HOME;
 let home = "";

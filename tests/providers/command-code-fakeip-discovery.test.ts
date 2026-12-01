@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, mock, test } from "bun:test";
+import { afterAll, afterEach, describe, expect, mock, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 
@@ -26,8 +26,12 @@ import { join } from "node:path";
 // DNS is mocked at the node:dns/promises seam so the test is deterministic and
 // independent of the machine's resolver. Bun isolates modules per test file,
 // so this mock cannot leak into other suites.
+const actualDnsPromises = { ...(await import("node:dns/promises")) };
 const lookupMock = mock(async (_hostname: string, _opts: unknown): Promise<{ address: string; family: number }[]> => []);
-mock.module("node:dns/promises", () => ({ lookup: lookupMock }));
+mock.module("node:dns/promises", () => ({ ...actualDnsPromises, lookup: lookupMock }));
+afterAll(() => {
+  mock.module("node:dns/promises", () => actualDnsPromises);
+});
 
 const { buildModelsRequest } = await import("../../src/oauth");
 const { providerOutboundGet, ProviderOutboundPolicyError } = await import("../../src/lib/provider-outbound");

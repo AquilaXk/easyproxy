@@ -37,10 +37,12 @@ import {
 } from "../../src/storage/restore-job";
 import {
   resetStorageMutationCoordinatorForTests,
+  setStorageMutationCoordinatorTestHooks,
 } from "../../src/storage/storage-mutation-coordinator";
 import {
   cancelQueuedStorageWorkerSpawns,
   drainStorageWorkers,
+  liveStorageWorkerCount,
 } from "../../src/storage/worker-lifecycle";
 import { installIsolatedCodexHome, type IsolatedCodexHome } from "../helpers/isolated-codex-home";
 import { INTERNAL_DEADLINE_MS } from "../helpers/test-budget";
@@ -518,6 +520,44 @@ describe("storage mutation coordinator", () => {
       expect(firstRes.status).toBe(200);
     } finally {
       await stopRaceServer(server);
+    }
+  }, { timeout: 30_000 });
+
+  test("server stop aborts an in-flight restore worker without wedging the spawn gate", async () => {
+    const home = isolatedCodexHome!.path;
+    seedArchivedPair(home);
+
+    const server = startServer(0);
+    let pendingRestore: Promise<Awaited<ReturnType<typeof runRestoreTrashEntryJob>>> | null = null;
+    try {
+      const preview = await previewDigest(server.url, 50);
+      const cleanupRes = await fetch(new URL("/api/storage/cleanup", server.url), {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ percent: 50, mode: "quarantine", digest: preview.digest }),
+      });
+      const cleanup = await cleanupRes.json();
+      const trashId = cleanup.trashDir as string;
+
+      // Sleep inside restore-worker itself rather than in the parent coordinator slot.
+      setRestoreTrashJobTestHooks({ blockMs: 30_000 });
+      setStorageMutationCoordinatorTestHooks(null);
+
+      pendingRestore = runRestoreTrashEntryJob(trashId, { codexHome: home });
+      await waitForCondition("live restore worker", () => liveStorageWorkerCount() > 0);
+      await server.stop(true);
+
+      const aborted = await pendingRestore;
+      pendingRestore = null;
+      expect(aborted.ok).toBe(false);
+
+      // The spawn gate must be free immediately for a follow-on worker run.
+      setRestoreTrashJobTestHooks(null);
+      const retry = await runRestoreTrashEntryJob(trashId, { codexHome: home });
+      expect(retry.ok).toBe(true);
+    } finally {
+      if (pendingRestore) await pendingRestore.catch(() => undefined);
+      await stopRaceServer(server).catch(() => undefined);
     }
   }, { timeout: 30_000 });
 });

@@ -1,4 +1,4 @@
-import { expect, mock, test } from "bun:test";
+import { afterAll, expect, mock, test } from "bun:test";
 import * as slot from "../../src/server/responses/advisor-plan-slot";
 import type { AdvisorPlanInput } from "../../src/server/responses/advisor-plan-slot";
 import type { EpxConfig } from "../../src/types";
@@ -13,12 +13,16 @@ import type { ServeOptionsContext } from "../../src/server/index/serve-options";
 // the handler runs. The Advisor caller policy must be the one admitted at authentication, not one
 // read from the live config after that wait.
 // Pass-through: mock.module is process-wide, so other files in the same run keep the real plan.
-const originalCreate = slot.createRegisteredAdvisorPlan;
+const actualSlot = { ...slot };
+const originalCreate = actualSlot.createRegisteredAdvisorPlan;
 const inputs: AdvisorPlanInput[] = [];
 mock.module("../../src/server/responses/advisor-plan-slot", () => ({
-  ...slot,
+  ...actualSlot,
   createRegisteredAdvisorPlan(input: AdvisorPlanInput) { inputs.push(input); return originalCreate(input); },
 }));
+afterAll(() => {
+  mock.module("../../src/server/responses/advisor-plan-slot", () => actualSlot);
+});
 const { createServeOptions } = await import("../../src/server/index/serve-options");
 const stream = 'data: {"choices":[{"delta":{"content":"fixture"},"finish_reason":null}]}\n\n'
   + 'data: {"choices":[{"delta":{},"finish_reason":"stop"}]}\n\ndata: [DONE]\n\n';

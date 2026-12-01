@@ -1,7 +1,9 @@
-import { afterEach, describe, expect, mock, test } from "bun:test";
+import { afterAll, afterEach, describe, expect, mock, test } from "bun:test";
 import * as storeModule from "../../src/oauth/store";
 import * as usabilityModule from "../../src/codex/account-usability";
 
+const actualStoreModule = { ...storeModule };
+const actualUsabilityModule = { ...usabilityModule };
 // The shared auth module reads two stores: the OAuth account store (Anthropic
 // side) and the Codex account credential state (ChatGPT side). Both are mocked
 // at module level so no test touches disk.
@@ -9,13 +11,17 @@ let accountSets: Record<string, { accounts: Array<{ id: string; needsReauth?: bo
 let usableCodexAccounts: Set<string> = new Set();
 
 mock.module("../../src/oauth/store", () => ({
-  ...storeModule,
+  ...actualStoreModule,
   getAccountSet: (provider: string) => accountSets[provider] ?? null,
 }));
 mock.module("../../src/codex/account-usability", () => ({
-  ...usabilityModule,
+  ...actualUsabilityModule,
   isCodexAccountUsable: (_config: unknown, accountId: string) => usableCodexAccounts.has(accountId),
 }));
+afterAll(() => {
+  mock.module("../../src/oauth/store", () => actualStoreModule);
+  mock.module("../../src/codex/account-usability", () => actualUsabilityModule);
+});
 
 import { AUTH_SLOT_MODELS, resolveSidecarAuth, sidecarAuthSlots } from "../../src/sidecar/auth";
 import { findAnthropicSidecarProvider } from "../../src/web-search";

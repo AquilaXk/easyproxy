@@ -10,17 +10,23 @@ let MAX_IMAGE_TIMEOUT_MS: typeof import("../../src/images/plan")["MAX_IMAGE_TIME
 
 /** Mutable token that the mocked getValidAccessToken resolves to. */
 let tokenResult: string | null = null;
+let actualOauth: Record<string, unknown> | undefined;
 
 beforeAll(async () => {
   process.env.EASYPROXY_HOME = join(tmpdir(), "epx-test-" + randomUUID());
-  const actualOauth = await import("../../src/oauth/index");
+  actualOauth = { ...(await import("../../src/oauth/index")) };
   mock.module("../../src/oauth/index", () => ({
     ...actualOauth,
     getValidAccessToken: async () => tokenResult,
   }));
   ({ planImageBridge, MAX_IMAGE_TIMEOUT_MS } = await import("../../src/images/plan"));
 });
-afterAll(() => { if (PREV_HOME === undefined) delete process.env.EASYPROXY_HOME; else process.env.EASYPROXY_HOME = PREV_HOME; mock.restore(); });
+afterAll(() => {
+  if (actualOauth) mock.module("../../src/oauth/index", () => actualOauth!);
+  if (PREV_HOME === undefined) delete process.env.EASYPROXY_HOME;
+  else process.env.EASYPROXY_HOME = PREV_HOME;
+  mock.restore();
+});
 
 beforeEach(() => {
   tokenResult = null;

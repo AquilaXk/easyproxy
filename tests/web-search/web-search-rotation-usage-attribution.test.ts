@@ -31,9 +31,12 @@ function chatSse(promptTokens: number, completionTokens: number, delta: object, 
     { headers: { "content-type": "text/event-stream" } });
 }
 
+let actualWebSearchSnapshot: Record<string, unknown> | undefined;
+
 beforeAll(async () => {
   // Copied before mocking: the live namespace would resolve to the mock itself.
   const actualWebSearch = { ...await import("../../src/web-search") };
+  actualWebSearchSnapshot = actualWebSearch;
   mock.module("../../src/web-search", () => ({
     ...actualWebSearch,
     shouldResolveOpenAiWebSearchSidecar: () => false,
@@ -63,6 +66,7 @@ afterEach(() => {
 });
 
 afterAll(() => {
+  if (actualWebSearchSnapshot) mock.module("../../src/web-search", () => actualWebSearchSnapshot!);
   if (previousHome === undefined) delete process.env.EASYPROXY_HOME;
   else process.env.EASYPROXY_HOME = previousHome;
   mock.restore();

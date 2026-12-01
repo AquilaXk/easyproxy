@@ -1,7 +1,11 @@
-import { afterEach, beforeEach, describe, expect, mock, test } from "bun:test";
+import { afterAll, afterEach, beforeEach, describe, expect, mock, test } from "bun:test";
 import * as oauthModule from "../../src/oauth";
 
-mock.module("../../src/oauth", () => ({ ...oauthModule, getValidAccessToken: async () => "vision-cache-token" }));
+const actualOauthModule = { ...oauthModule };
+mock.module("../../src/oauth", () => ({ ...actualOauthModule, getValidAccessToken: async () => "vision-cache-token" }));
+afterAll(() => {
+  mock.module("../../src/oauth", () => actualOauthModule);
+});
 
 import { parseRequest } from "../../src/responses/parser";
 import type { EpxConfig, EpxContentPart, EpxProviderConfig } from "../../src/types";

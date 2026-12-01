@@ -1,10 +1,10 @@
-import { afterEach, describe, expect, mock, test } from "bun:test";
+import { afterAll, afterEach, describe, expect, mock, test } from "bun:test";
 import type { ProviderAdapter } from "../../src/adapters/base";
 import type { AdapterEvent, EpxConfig, EpxProviderConfig } from "../../src/types";
 import { TranslatorBudgetExceededError } from "../../src/lib/translator-budget";
 import { acquireOwnedSpendHome } from "../helpers/owned-spend-home";
 
-const actualResolver = await import("../../src/server/adapter-resolve");
+const actualResolver = { ...(await import("../../src/server/adapter-resolve")) };
 // Capture the real function before the override. `mock.module` rewrites the namespace's live
 // binding in place, so a lookup through `actualResolver` inside the wrapper would reach
 // whichever override is current, including this one, once another file in the same process
@@ -18,6 +18,9 @@ mock.module("../../src/server/adapter-resolve", () => ({
     return adapterFactory?.(provider) ?? actualResolveAdapter(provider, cacheRetention);
   },
 }));
+afterAll(() => {
+  mock.module("../../src/server/adapter-resolve", () => actualResolver);
+});
 
 const { handleResponses } = await import("../../src/server/responses");
 let releaseSpendHome: (() => void) | undefined;

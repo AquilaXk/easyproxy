@@ -1,29 +1,37 @@
-import { afterEach, describe, expect, mock, test } from "bun:test";
+import { afterAll, afterEach, describe, expect, mock, test } from "bun:test";
 import * as storeModule from "../../src/oauth/store";
 import * as usabilityModule from "../../src/codex/account-usability";
 import * as modelRowsModule from "../../src/server/management/model-rows";
 
+const actualStoreModule = { ...storeModule };
+const actualUsabilityModule = { ...usabilityModule };
+const actualModelRowsModule = { ...modelRowsModule };
 let accountSets: Record<string, { accounts: Array<{ id: string; needsReauth?: boolean }>; activeAccountId?: string }> = {};
 let usableCodexAccounts: Set<string> = new Set();
 let managementRows: Array<Record<string, unknown>> | Error = [];
 let entitlementWaitMs: number | undefined;
 
 mock.module("../../src/oauth/store", () => ({
-  ...storeModule,
+  ...actualStoreModule,
   getAccountSet: (provider: string) => accountSets[provider] ?? null,
 }));
 mock.module("../../src/codex/account-usability", () => ({
-  ...usabilityModule,
+  ...actualUsabilityModule,
   isCodexAccountUsable: (_config: unknown, accountId: string) => usableCodexAccounts.has(accountId),
 }));
 mock.module("../../src/server/management/model-rows", () => ({
-  ...modelRowsModule,
+  ...actualModelRowsModule,
   listManagementModelRows: async (_config: unknown, options?: { entitlementWaitMs?: number }) => {
     entitlementWaitMs = options?.entitlementWaitMs;
     if (managementRows instanceof Error) throw managementRows;
     return managementRows;
   },
 }));
+afterAll(() => {
+  mock.module("../../src/oauth/store", () => actualStoreModule);
+  mock.module("../../src/codex/account-usability", () => actualUsabilityModule);
+  mock.module("../../src/server/management/model-rows", () => actualModelRowsModule);
+});
 
 import { pickerVisibleSidecarCandidates, visionSidecarCandidates } from "../../src/sidecar/candidates";
 import { resolveSidecarAuth } from "../../src/sidecar/auth";

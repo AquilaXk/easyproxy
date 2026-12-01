@@ -1,9 +1,13 @@
 import { rm } from "node:fs/promises";
-import { describe, expect, mock, test } from "bun:test";
+import { afterAll, describe, expect, mock, test } from "bun:test";
 
 // Mock DNS before importing destination-policy — it binds `lookup` at load time.
+const actualDnsPromises = { ...(await import("node:dns/promises")) };
 const lookupMock = mock(async (_hostname: string, _opts: unknown): Promise<{ address: string; family: number }[]> => []);
-mock.module("node:dns/promises", () => ({ lookup: lookupMock }));
+mock.module("node:dns/promises", () => ({ ...actualDnsPromises, lookup: lookupMock }));
+afterAll(() => {
+  mock.module("node:dns/promises", () => actualDnsPromises);
+});
 
 const { assessUrlDestination, assertUrlResolvesPublic, resolvePublicAddresses } = await import("../../src/lib/destination-policy");
 const { downloadImageToArtifact } = await import("../../src/images/artifacts");

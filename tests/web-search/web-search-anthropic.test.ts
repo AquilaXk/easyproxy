@@ -1,16 +1,20 @@
-import { afterEach, describe, expect, mock, test } from "bun:test";
+import { afterAll, afterEach, describe, expect, mock, test } from "bun:test";
 import * as oauthModule from "../../src/oauth";
 
+const actualOauthModule = { ...oauthModule };
 // Stub the stored-OAuth token fetch so the anthropic executor request-shape test is deterministic
 // and never touches the real credential store or network (mirrors tests/destination-policy-resolved).
 let oauthAccessError: Error | undefined;
 mock.module("../../src/oauth", () => ({
-  ...oauthModule,
+  ...actualOauthModule,
   getValidAccessToken: async () => {
     if (oauthAccessError) throw oauthAccessError;
     return "test-token-xyz";
   },
 }));
+afterAll(() => {
+  mock.module("../../src/oauth", () => actualOauthModule);
+});
 
 import { parseRequest } from "../../src/responses/parser";
 import {

@@ -15,10 +15,30 @@
  * that wants a drain starts it itself, after this hook has run.
  */
 import { isDraining, resetLifecycleDrainStateForTests } from "../../src/server/lifecycle";
+import {
+  didRunDrainStartHooks,
+  didRunOptionalShutdownHooks,
+  resetOptionalShutdownHookLatchesForTests,
+} from "../../src/lib/optional-shutdown-hooks";
+import {
+  isBackgroundShellShutdownStarted,
+  resetBackgroundShellShutdownLatchForTests,
+} from "../../src/adapters/cursor/native-exec-shell";
 
-/** True when an inherited drain was cleared. */
+/** True when an inherited drain or shutdown latch was cleared. */
 export function clearInheritedLifecycleDrain(): boolean {
-  if (!isDraining()) return false;
-  resetLifecycleDrainStateForTests();
-  return true;
+  let cleared = false;
+  if (isDraining()) {
+    resetLifecycleDrainStateForTests();
+    cleared = true;
+  }
+  if (didRunDrainStartHooks() || didRunOptionalShutdownHooks()) {
+    resetOptionalShutdownHookLatchesForTests();
+    cleared = true;
+  }
+  if (isBackgroundShellShutdownStarted()) {
+    resetBackgroundShellShutdownLatchForTests();
+    cleared = true;
+  }
+  return cleared;
 }

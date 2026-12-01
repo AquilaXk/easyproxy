@@ -1,7 +1,7 @@
 // The Claude usage preflight runs before a claude-cli turn is dispatched. When the request also holds
 // the web-search sidecar's cooldown-recovery probe lease, every exit of that preflight must hand the
 // lease back: the outer cleanup does not own it, so a leaked lease blocks that account's probe.
-import { afterEach, beforeEach, expect, mock, test } from "bun:test";
+import { afterAll, afterEach, beforeEach, expect, mock, test } from "bun:test";
 import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -24,20 +24,24 @@ function claudeFixture(provider: EpxProviderConfig): ProviderAdapter {
     },
   };
 }
-const resolver = await import("../../src/server/adapter-resolve");
+const resolver = { ...(await import("../../src/server/adapter-resolve")) };
 const resolveAdapter = resolver.resolveAdapter;
 mock.module("../../src/server/adapter-resolve", () => ({ ...resolver,
   resolveAdapter: (provider: EpxProviderConfig, cache?: "none" | "short" | "long") =>
     provider.adapter === "claude-cli" ? claudeFixture(provider) : resolveAdapter(provider, cache),
 }));
 let released = 0;
-const sidecarAuth = await import("../../src/server/responses/request-sidecar-auth");
+const sidecarAuth = { ...(await import("../../src/server/responses/request-sidecar-auth")) };
 mock.module("../../src/server/responses/request-sidecar-auth", () => ({ ...sidecarAuth,
   prepareResponsesSidecarAuth: async () => ({
     routedCompaction: false,
     openAiSidecar: { releaseProbeLease: () => { released++; } },
   }) as Awaited<ReturnType<typeof sidecarAuth.prepareResponsesSidecarAuth>>,
 }));
+afterAll(() => {
+  mock.module("../../src/server/adapter-resolve", () => resolver);
+  mock.module("../../src/server/responses/request-sidecar-auth", () => sidecarAuth);
+});
 const { handleResponses } = await import("../../src/server/responses");
 
 const originalHome = process.env.EASYPROXY_HOME;

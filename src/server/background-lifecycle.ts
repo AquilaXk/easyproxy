@@ -8,6 +8,7 @@ import {
   abortStorageCleanupPolicyJobAsync,
   setStorageCleanupPolicyJobLiveApply,
 } from "../storage/policy-job";
+import { abortRestoreTrashJobAsync } from "../storage/restore-job";
 import { setStorageCleanupPolicyLiveSink } from "../storage/policy";
 import {
   scheduleStorageCleanupStartupRun,
@@ -222,14 +223,19 @@ function stopProcessLoops(): void {
 
 async function stopStoragePolicyWorker(): Promise<void> {
   cancelQueuedStorageWorkerSpawns();
-  const abortResult = await Promise.allSettled([abortStorageCleanupPolicyJobAsync()]);
-  if (abortResult[0]?.status === "rejected") {
-    console.warn(
-      "[storage] policy worker abort during server stop failed:",
-      abortResult[0].reason instanceof Error
-        ? abortResult[0].reason.message
-        : abortResult[0].reason,
-    );
+  const abortResults = await Promise.allSettled([
+    abortStorageCleanupPolicyJobAsync(),
+    abortRestoreTrashJobAsync(),
+  ]);
+  for (const result of abortResults) {
+    if (result.status === "rejected") {
+      console.warn(
+        "[storage] worker abort during server stop failed:",
+        result.reason instanceof Error
+          ? result.reason.message
+          : result.reason,
+      );
+    }
   }
   try {
     await drainStorageWorkers();

@@ -81,12 +81,10 @@ const WORKER_TIMEOUT_MS = 10 * 60 * 1000;
 
 let state: PolicyJobState = { status: "idle" };
 let inflight: Promise<void> | null = null;
-let activeWorker: Worker | null = null;
+const activeRuns = new Map<Worker, () => void>();
 let testHooks: PolicyJobTestHooks | null = null;
 /** Optional mirror so completed worker runs refresh the live server config. */
 let livePolicyApply: ((policy: PolicyRunResult["policy"]) => void) | undefined;
-/** Settles the active `runInWorker` promise (clears watchdog) before hard terminate. */
-let cancelActiveRun: (() => void) | null = null;
 /** Bumped on abort/reset so a late worker completion cannot clobber newer job state. */
 let runGeneration = 0;
 /** CODEX_HOME whose mutation slot this job holds (parent thread only). */
@@ -129,11 +127,12 @@ export function setStorageCleanupPolicyJobTestHooks(hooks: PolicyJobTestHooks | 
   testHooks = hooks;
 }
 
-function disownActiveRun(): void {
+function disownActiveRuns(): Worker[] {
   runGeneration += 1;
-  const cancel = cancelActiveRun;
-  cancelActiveRun = null;
-  cancel?.();
+  const snapshot = [...activeRuns.entries()];
+  activeRuns.clear();
+  for (const [, cancel] of snapshot) cancel();
+  return snapshot.map(([worker]) => worker);
 }
 
 /**
@@ -142,14 +141,11 @@ function disownActiveRun(): void {
  * `bun test --isolate` reclaim when the next case spawns immediately.
  */
 export function resetStorageCleanupPolicyJobForTests(): void {
-  disownActiveRun();
+  const workers = disownActiveRuns();
   // Invalidate spawnGate callbacks that have not created a Worker yet — otherwise
   // they can still spawn after this sync path releases the mutation slot.
   cancelQueuedStorageWorkerSpawns();
-  if (activeWorker) {
-    void terminateStorageWorker(activeWorker);
-    activeWorker = null;
-  }
+  for (const worker of workers) void terminateStorageWorker(worker);
   inflight = null;
   testHooks = null;
   releaseHeldMutationSlot();
@@ -169,17 +165,15 @@ export function resetStorageCleanupPolicyJobForTests(): void {
  * empty registry and returned while Windows was still reclaiming the thread.
  */
 export async function resetStorageCleanupPolicyJobForTestsAsync(): Promise<void> {
-  disownActiveRun();
+  const workers = disownActiveRuns();
   cancelQueuedStorageWorkerSpawns();
-  const worker = activeWorker;
-  activeWorker = null;
   inflight = null;
   testHooks = null;
   state = { status: "idle" };
   // Join the worker before releasing the mutation slot so a concurrent run
   // cannot acquire CODEX_HOME while the aborted thread is still mutating.
   try {
-    if (worker) await terminateStorageWorker(worker);
+    await Promise.allSettled(workers.map(worker => terminateStorageWorker(worker)));
     await drainStorageWorkers();
   } finally {
     releaseHeldMutationSlot();
@@ -188,12 +182,9 @@ export async function resetStorageCleanupPolicyJobForTestsAsync(): Promise<void>
 
 /** Terminate an in-flight worker during process shutdown. */
 export function abortStorageCleanupPolicyJob(): void {
-  disownActiveRun();
+  const workers = disownActiveRuns();
   cancelQueuedStorageWorkerSpawns();
-  if (activeWorker) {
-    void terminateStorageWorker(activeWorker);
-    activeWorker = null;
-  }
+  for (const worker of workers) void terminateStorageWorker(worker);
   // Sync path cannot join; prefer abortStorageCleanupPolicyJobAsync when the
   // caller can await so the mutation slot stays held until the thread exits.
   releaseHeldMutationSlot();
@@ -218,10 +209,8 @@ export function abortStorageCleanupPolicyJob(): void {
  * does not race a still-exiting storage worker.
  */
 export async function abortStorageCleanupPolicyJobAsync(): Promise<void> {
-  disownActiveRun();
+  const workers = disownActiveRuns();
   cancelQueuedStorageWorkerSpawns();
-  const worker = activeWorker;
-  activeWorker = null;
   if (state.status === "running") {
     state = {
       ...state,
@@ -236,7 +225,7 @@ export async function abortStorageCleanupPolicyJobAsync(): Promise<void> {
   }
   inflight = null;
   try {
-    if (worker) await terminateStorageWorker(worker);
+    await Promise.allSettled(workers.map(worker => terminateStorageWorker(worker)));
     await drainStorageWorkers();
   } finally {
     releaseHeldMutationSlot();
@@ -321,14 +310,11 @@ function runInWorker(opts: RequestPolicyRunOptions & { blockMs?: number; workerL
       reject(error);
       return;
     }
-    activeWorker = worker;
-
     const finish = (fn: () => void) => {
       if (settled) return;
       settled = true;
-      cancelActiveRun = null;
+      activeRuns.delete(worker);
       clearTimeout(timer);
-      if (activeWorker === worker) activeWorker = null;
       // Settle the caller only after the thread is actually gone, so a suite
       // that awaits its request cannot reach the next test file with a worker
       // still exiting behind it. Also keeps executeJob's finally from releasing
@@ -340,9 +326,9 @@ function runInWorker(opts: RequestPolicyRunOptions & { blockMs?: number; workerL
       finish(() => reject(new Error("storage_cleanup_worker_timeout")));
     }, WORKER_TIMEOUT_MS);
 
-    cancelActiveRun = () => {
+    activeRuns.set(worker, () => {
       finish(() => reject(new Error("aborted")));
-    };
+    });
 
     worker.onmessage = (event: MessageEvent<unknown>) => {
       const data = event.data;
@@ -363,20 +349,32 @@ function runInWorker(opts: RequestPolicyRunOptions & { blockMs?: number; workerL
       finish(() => reject(err.error instanceof Error ? err.error : new Error(err.message || "worker_failed")));
     };
 
-    worker.postMessage({
-      type: "run",
-      requestId,
-      reason: opts.reason,
-      force: opts.force === true,
-      ...(opts.codexHome ? { codexHome: opts.codexHome } : {}),
-      ...(opts.busyTimeoutMs !== undefined ? { busyTimeoutMs: opts.busyTimeoutMs } : {}),
-      ...(opts.blockMs !== undefined ? { blockMs: opts.blockMs } : {}),
-      ...(opts.workerLoadGate ? { workerLoadGate: opts.workerLoadGate } : {}),
-      env: {
-        ...(process.env.CODEX_HOME ? { CODEX_HOME: process.env.CODEX_HOME } : {}),
-        ...(process.env.EASYPROXY_HOME ? { EASYPROXY_HOME: process.env.EASYPROXY_HOME } : {}),
-      },
-    });
+    try {
+      worker.addEventListener("close", () => {
+        finish(() => reject(new Error("worker_closed")));
+      }, { once: true });
+    } catch {
+      // Fall back to watchdog if the Worker implementation exposes no close event.
+    }
+
+    try {
+      worker.postMessage({
+        type: "run",
+        requestId,
+        reason: opts.reason,
+        force: opts.force === true,
+        ...(opts.codexHome ? { codexHome: opts.codexHome } : {}),
+        ...(opts.busyTimeoutMs !== undefined ? { busyTimeoutMs: opts.busyTimeoutMs } : {}),
+        ...(opts.blockMs !== undefined ? { blockMs: opts.blockMs } : {}),
+        ...(opts.workerLoadGate ? { workerLoadGate: opts.workerLoadGate } : {}),
+        env: {
+          ...(process.env.CODEX_HOME ? { CODEX_HOME: process.env.CODEX_HOME } : {}),
+          ...(process.env.EASYPROXY_HOME ? { EASYPROXY_HOME: process.env.EASYPROXY_HOME } : {}),
+        },
+      });
+    } catch (error) {
+      finish(() => reject(error));
+    }
   })).catch(error => {
     reservation.release();
     throw error;

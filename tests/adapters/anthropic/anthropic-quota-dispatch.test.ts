@@ -1,5 +1,5 @@
 /** Physical response attribution through the real adapter and response/search loops. */
-import { afterEach, beforeEach, expect, mock, spyOn, test } from "bun:test";
+import { afterAll, afterEach, beforeEach, expect, mock, spyOn, test } from "bun:test";
 import { acquireOwnedSpendHome } from "../../helpers/owned-spend-home";
 import { mkdtempSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -14,7 +14,7 @@ import type { RequestLogContext } from "../../../src/server/request-log";
 import type { EpxConfig, EpxProviderConfig } from "../../../src/types";
 import { removeTreeWithRetry } from "../../helpers/remove-tree";
 
-const actualResolver = await import("../../../src/server/adapter-resolve");
+const actualResolver = { ...(await import("../../../src/server/adapter-resolve")) };
 const actualResolveAdapter = actualResolver.resolveAdapter;
 let adapterRequestsFollow = false;
 mock.module("../../../src/server/adapter-resolve", () => ({
@@ -34,6 +34,9 @@ mock.module("../../../src/server/adapter-resolve", () => ({
     };
   },
 }));
+afterAll(() => {
+  mock.module("../../../src/server/adapter-resolve", () => actualResolver);
+});
 
 const originalHome = process.env.EASYPROXY_HOME;
 let originalFetch: typeof globalThis.fetch;

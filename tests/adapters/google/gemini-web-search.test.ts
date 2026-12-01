@@ -1,10 +1,11 @@
-import { afterEach, describe, expect, mock, test } from "bun:test";
+import { afterAll, afterEach, describe, expect, mock, test } from "bun:test";
 import * as storeModule from "../../../src/oauth/store";
 import { MAX_SIDECAR_RESPONSE_BYTES } from "../../../src/web-search/parse";
 
+const actualStoreModule = { ...storeModule };
 let accountSets: Record<string, { accounts: Array<{ id: string; needsReauth?: boolean; paused?: boolean; credential?: Record<string, unknown> }>; activeAccountId?: string }> = {};
 mock.module("../../../src/oauth/store", () => ({
-  ...storeModule,
+  ...actualStoreModule,
   getAccountSet: (provider: string) => accountSets[provider] ?? null,
 }));
 
@@ -112,14 +113,19 @@ describe("planWebSearch gemini arm (L8)", () => {
 
 import { runGeminiWebSearch } from "../../../src/web-search/gemini-executor";
 import * as oauthModule from "../../../src/oauth";
+const actualOauthModule = { ...oauthModule };
 mock.module("../../../src/oauth", () => ({
-  ...oauthModule,
+  ...actualOauthModule,
   getValidAccessTokenSnapshot: async () => {
     const snapshot = accessSnapshot;
     afterAccessSnapshot?.();
     return snapshot;
   },
 }));
+afterAll(() => {
+  mock.module("../../../src/oauth/store", () => actualStoreModule);
+  mock.module("../../../src/oauth", () => actualOauthModule);
+});
 import { runWithWebSearch, type WebSearchLoopDeps } from "../../../src/web-search/loop";
 import { createTestTranslatorBudget } from "../../helpers/translator-budget";
 import type { AdapterEvent, ProviderAdapter } from "../../../src/adapters/base";
