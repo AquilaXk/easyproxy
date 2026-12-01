@@ -724,12 +724,20 @@ describe("native tray provider account read grants", () => {
         [SYSTEM_RESTART_CAPABILITY_HEADER]: cap,
       },
     });
-    const replay = req.clone();
+    const replaySameCtx = req.clone();
+    const replayFreshCtx = req.clone();
     expect(requireManagementAuth(req, authState, undefined, localCtx)).toBeNull();
     expect(managementPrincipal(req, authState, undefined, localCtx)).toBe("system-restart-capability");
-    expect(requireManagementAuth(replay, authState, undefined, localCtx)?.status).toBe(401);
-    expect(consumeSystemRestartCapability(secret, nonce, SYSTEM_RESTART_METHOD, SYSTEM_RESTART_PATH, 4242, 10100, cap)).toBe(true);
+    expect(requireManagementAuth(replaySameCtx, authState, undefined, localCtx)?.status).toBe(401);
+    // A freshly constructed context object with the same attestationSecret must still reject replay.
+    expect(
+      requireManagementAuth(replayFreshCtx, authState, undefined, { attestationSecret: secret, pid: 4242, port: 10100 })?.status,
+    ).toBe(401);
     expect(consumeSystemRestartCapability(secret, nonce, SYSTEM_RESTART_METHOD, SYSTEM_RESTART_PATH, 4242, 10100, cap)).toBe(false);
+    const secondNonce = randomBytes(32).toString("base64url");
+    const secondCap = createSystemRestartCapability(secret, secondNonce, SYSTEM_RESTART_METHOD, SYSTEM_RESTART_PATH, 4242, 10100)!;
+    expect(consumeSystemRestartCapability(secret, secondNonce, SYSTEM_RESTART_METHOD, SYSTEM_RESTART_PATH, 4242, 10100, secondCap)).toBe(true);
+    expect(consumeSystemRestartCapability(secret, secondNonce, SYSTEM_RESTART_METHOD, SYSTEM_RESTART_PATH, 4242, 10100, secondCap)).toBe(false);
     resetSystemRestartReplayForTests();
   });
 

@@ -102,12 +102,18 @@ describe("test runner color isolation", () => {
   }, { timeout: SPAWN_BUDGET_MS });
 
   test("createTestTimingTracker aggregates per-file timings across split chunks and reports unfinished files on timeout", () => {
-    const tracker = createTestTimingTracker(["tests/a.test.ts", "tests/b.test.ts", "tests/c.test.ts"]);
+    const tracker = createTestTimingTracker(["./tests/a.test.ts", "tests/b.test.ts", "./tests/c.test.ts"]);
     tracker.feed("stderr", "tests/a.test.ts:\n✓ first [250.");
-    tracker.feed("stderr", "5ms]\n[info] noisy stdout log [999ms]\n✓ second [1.25s]\ntests/b.test.ts:\n(pass) b1 [40ms]\n");
+    tracker.feed("stdout", "tests/noisy-stdout.test.ts:\n");
+    tracker.feed("stderr", "5ms]\n[info] noisy stdout log [999ms]\n✓ second [1.25s]\n");
+    // Oversized line without newline must be dropped cleanly and must not break subsequent lines.
+    tracker.feed("stderr", "x".repeat(20_000));
+    tracker.feed("stderr", "tail-of-huge-line\ntests/b.test.ts:\n(pass) b1 [40ms]\n");
     const snap = tracker.snapshot();
-    expect(snap.files[0]).toEqual({ file: "tests/a.test.ts", durationMs: 1500.5, tests: 2 });
-    expect(snap.files[1]).toEqual({ file: "tests/b.test.ts", durationMs: 40, tests: 1 });
+    expect(snap.files).toEqual([
+      { file: "tests/a.test.ts", durationMs: 1500.5, tests: 2 },
+      { file: "tests/b.test.ts", durationMs: 40, tests: 1 },
+    ]);
     expect(snap.unfinished).toEqual(["tests/c.test.ts"]);
     expect(snap.lastActiveFile).toBe("tests/b.test.ts");
     const report = tracker.formatReport({ label: "fixture lane", timedOut: true })!;

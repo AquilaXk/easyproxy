@@ -561,6 +561,11 @@ function waitWithTimeout<T>(promise: Promise<T>, timeoutMs: number): Promise<T |
 const ANSI_ESCAPE_RE = /\x1b\[[0-9;]*[A-Za-z]/g;
 const TEST_FILE_HEADER_RE = /^([^\s].*\.test\.(?:ts|tsx|js|mjs)):$/;
 const TEST_LINE_TIMING_RE = /^(?:\((?:pass|fail|skip|todo)\)|[✓✗»-])\s+.*\[(\d+(?:\.\d+)?)(ms|s)\]\s*$/;
+const MAX_TRACKER_PARTIAL_CHARS = 16_384;
+
+function normalizeTestFilePath(file: string): string {
+  return file.replace(/\\/g, "/").replace(/^(?:\.\/)+/, "");
+}
 
 export interface TestFileTiming {
   file: string;
@@ -577,31 +582,47 @@ export interface TestTimingSnapshot {
 /** Incrementally parse Bun test file headers and per-test `[...ms]` timings from streamed chunks. */
 export function createTestTimingTracker(expectedFiles: readonly string[] = []) {
   const byFile = new Map<string, TestFileTiming>();
-  const normalizedExpected = expectedFiles.map(file => file.replace(/\\/g, "/"));
+  const normalizedExpected = expectedFiles.map(normalizeTestFilePath);
   const partial: Record<"stdout" | "stderr", string> = { stdout: "", stderr: "" };
-  let currentFile: string | null = null;
+  const discarding: Record<"stdout" | "stderr", boolean> = { stdout: false, stderr: false };
+  const currentFileByStream: Record<"stdout" | "stderr", string | null> = { stdout: null, stderr: null };
+  let lastActiveFile: string | null = null;
 
-  const processLine = (rawLine: string): void => {
+  const ensureEntry = (file: string): TestFileTiming => {
+    let entry = byFile.get(file);
+    if (!entry) {
+      entry = { file, durationMs: 0, tests: 0 };
+      byFile.set(file, entry);
+    }
+    return entry;
+  };
+
+  const processLine = (stream: "stdout" | "stderr", rawLine: string): void => {
     const line = rawLine.replace(ANSI_ESCAPE_RE, "").replace(/\r$/, "").trim();
     if (!line) return;
     const header = TEST_FILE_HEADER_RE.exec(line);
     if (header) {
-      const normalized = header[1]!.replace(/\\/g, "/");
-      currentFile = normalized;
-      if (!byFile.has(normalized)) {
-        byFile.set(normalized, { file: normalized, durationMs: 0, tests: 0 });
+      const normalized = normalizeTestFilePath(header[1]!);
+      currentFileByStream[stream] = normalized;
+      // Bun emits test headers and per-test timings on stderr; ignore stray stdout log lines
+      // matching `*.test.ts:` once stderr is active so test console output cannot hijack timing attribution.
+      if (stream === "stderr" || currentFileByStream.stderr === null) {
+        lastActiveFile = normalized;
+        ensureEntry(normalized);
       }
       return;
     }
     const timing = TEST_LINE_TIMING_RE.exec(line);
-    if (timing && currentFile) {
+    const activeFile = currentFileByStream[stream];
+    if (timing && activeFile) {
       const value = Number(timing[1]);
       if (Number.isFinite(value)) {
         const ms = timing[2] === "s" ? value * 1_000 : value;
-        const entry = byFile.get(currentFile);
-        if (entry) {
-          entry.durationMs += ms;
-          entry.tests += 1;
+        const entry = ensureEntry(activeFile);
+        entry.durationMs += ms;
+        entry.tests += 1;
+        if (stream === "stderr" || currentFileByStream.stderr === null) {
+          lastActiveFile = activeFile;
         }
       }
     }
@@ -610,22 +631,38 @@ export function createTestTimingTracker(expectedFiles: readonly string[] = []) {
   return {
     feed(stream: "stdout" | "stderr", chunk: string): void {
       if (!chunk) return;
-      const combined = partial[stream] + chunk;
       let start = 0;
-      let nl = combined.indexOf("\n", start);
+      let nl = chunk.indexOf("\n", start);
       while (nl !== -1) {
-        processLine(combined.slice(start, nl));
+        if (discarding[stream]) {
+          discarding[stream] = false;
+        } else {
+          const segmentLen = nl - start;
+          if (partial[stream].length + segmentLen <= MAX_TRACKER_PARTIAL_CHARS) {
+            processLine(stream, partial[stream] + chunk.slice(start, nl));
+          }
+          partial[stream] = "";
+        }
         start = nl + 1;
-        nl = combined.indexOf("\n", start);
+        nl = chunk.indexOf("\n", start);
       }
-      partial[stream] = combined.slice(start);
+      if (discarding[stream]) return;
+      const tailLen = chunk.length - start;
+      if (tailLen === 0) return;
+      if (partial[stream].length + tailLen > MAX_TRACKER_PARTIAL_CHARS) {
+        partial[stream] = "";
+        discarding[stream] = true;
+      } else {
+        partial[stream] += chunk.slice(start);
+      }
     },
     flush(): void {
       for (const stream of ["stdout", "stderr"] as const) {
-        if (partial[stream]) {
-          processLine(partial[stream]);
-          partial[stream] = "";
+        if (!discarding[stream] && partial[stream]) {
+          processLine(stream, partial[stream]);
         }
+        partial[stream] = "";
+        discarding[stream] = false;
       }
     },
     snapshot(): TestTimingSnapshot {
@@ -635,11 +672,11 @@ export function createTestTimingTracker(expectedFiles: readonly string[] = []) {
         const entry = byFile.get(expected);
         if (!entry || entry.tests === 0) unfinished.push(expected);
       }
-      if (unfinished.length === 0 && currentFile) {
-        const active = byFile.get(currentFile);
-        if (active && active.tests === 0) unfinished.push(currentFile);
+      if (unfinished.length === 0 && lastActiveFile) {
+        const active = byFile.get(lastActiveFile);
+        if (active && active.tests === 0) unfinished.push(lastActiveFile);
       }
-      return { files, unfinished, lastActiveFile: currentFile };
+      return { files, unfinished, lastActiveFile };
     },
     formatReport(options: { label: string; timedOut: boolean; topCount?: number }): string | null {
       this.flush();
@@ -804,7 +841,14 @@ export async function runTestLane(
   const expectedFiles: string[] = [];
   for (let i = 0; i < lane.args.length; i += 1) {
     const arg = lane.args[i]!;
-    if (arg === "--path-ignore-glob" || arg === "--preload" || arg === "--test-name-pattern" || arg === "-t" || arg === "--timeout") {
+    if (
+      arg === "--path-ignore-glob"
+      || arg === "--path-ignore-patterns"
+      || arg === "--preload"
+      || arg === "--test-name-pattern"
+      || arg === "-t"
+      || arg === "--timeout"
+    ) {
       i += 1;
       continue;
     }
