@@ -1165,6 +1165,9 @@ describe("telemetry dashboard formatting and bucketing helpers", () => {
       );
       const circles = scatterHost.findByTag("circle");
       expect(circles.length).toBe(2);
+      const scatterSvg = scatterHost.findByTag("svg")[0];
+      expect(scatterSvg?.attrs.get("aria-hidden")).toBeUndefined();
+      expect(scatterSvg?.attrs.get("role")).toBe("group");
       circles[0]!.dispatch("mouseenter");
       const tip = scatterHost.findByTag("div").find((n) => n.attrs.get("role") === "status");
       expect(tip?.style.display).toBe("block");
@@ -1182,11 +1185,43 @@ describe("telemetry dashboard formatting and bucketing helpers", () => {
         formatCompact: formatCompactNumber,
         formatExact: (v) => String(v),
       });
+      const barSvg = barHost.findByTag("svg")[0];
+      expect(barSvg?.attrs.get("aria-hidden")).toBeUndefined();
+      expect(barSvg?.attrs.get("role")).toBe("group");
       const hitRects = barHost.findByTag("rect").filter((r) => r.attrs.get("role") === "graphics-symbol");
       expect(hitRects.length).toBe(2);
       hitRects[0]!.dispatch("focus");
       const barTip = barHost.findByTag("div").find((n) => n.attrs.get("role") === "status");
       expect(barTip?.children[1]?.textContent).toBe("Total: 2000");
+
+      const denseHost = new SvgMockNode("div");
+      const days365 = Array.from({ length: 365 }, (_, i) => `2026-${String((i % 12) + 1).padStart(2, "0")}-${String((i % 28) + 1).padStart(2, "0")}`);
+      renderStackedBarChart(denseHost as unknown as HTMLElement, {
+        days: days365,
+        series: [{ providerKind: "openai", color: "#10a37f", values: days365.map(() => 100) }],
+        metricLabel: "Tokens",
+        emptyText: "No data reported.",
+        formatCompact: formatCompactNumber,
+        formatExact: (v) => String(v),
+      });
+      const denseHitWidth = Number(denseHost.findByTag("rect").find((r) => r.attrs.get("role") === "graphics-symbol")?.attrs.get("width") ?? 0);
+      const denseBarWidth = Number(denseHost.findByTag("rect").find((r) => r.attrs.get("fill") === "#10a37f")?.attrs.get("width") ?? 0);
+      expect(denseBarWidth).toBeGreaterThan(0);
+      expect(denseBarWidth).toBeLessThanOrEqual(denseHitWidth);
+
+      const collideHost = new SvgMockNode("div");
+      const days27 = Array.from({ length: 27 }, (_, i) => `2026-11-${String(i + 1).padStart(2, "0")}`);
+      renderStackedBarChart(collideHost as unknown as HTMLElement, {
+        days: days27,
+        series: [{ providerKind: "openai", color: "#10a37f", values: days27.map(() => 100) }],
+        metricLabel: "Tokens",
+        emptyText: "No data reported.",
+        formatCompact: formatCompactNumber,
+        formatExact: (v) => String(v),
+      });
+      const xTicks = collideHost.findByTag("text").filter((n) => n.attrs.get("text-anchor") === "middle").map((n) => n.textContent);
+      expect(xTicks[xTicks.length - 1]).toBe("11-27");
+      expect(xTicks).not.toContain("11-26");
 
       const emptyBarHost = new SvgMockNode("div");
       renderStackedBarChart(emptyBarHost as unknown as HTMLElement, {

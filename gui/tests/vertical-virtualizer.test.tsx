@@ -147,4 +147,79 @@ describe("useVerticalVirtualizer", () => {
       await act(async () => root.unmount());
     }
   });
+
+  test("measures rows accurately during 0->N load and prepend transitions without ResizeObserver", async () => {
+    Object.defineProperty(globalThis, "ResizeObserver", { configurable: true, value: undefined });
+    const { createRoot } = await import("react-dom/client");
+    const host = document.createElement("div");
+    document.body.append(host);
+    let latest!: VerticalVirtualizer<HTMLDivElement>;
+
+    const heights = new Map<string, number>([
+      ["row-a", 90],
+      ["row-b", 60],
+      ["row-new", 110],
+    ]);
+
+    function Harness({ ids }: { ids: string[] }) {
+      const ref = useRef<HTMLDivElement>(null);
+      const virt = useVerticalVirtualizer({
+        count: ids.length,
+        getScrollElement: () => ref.current,
+        estimateSize: () => 50,
+        overscan: 5,
+        getItemKey: i => ids[i]!,
+      });
+      latest = virt;
+      return (
+        <div ref={ref}>
+          {virt.getVirtualItems().map(v => (
+            <div
+              key={v.key}
+              data-index={v.index}
+              ref={el => {
+                if (el) {
+                  const h = heights.get(String(v.key)) ?? 50;
+                  el.getBoundingClientRect = () => ({ height: h, top: 0, bottom: h, left: 0, right: 400, width: 400, x: 0, y: 0, toJSON: () => ({}) });
+                }
+                virt.measureElement(el);
+              }}
+            />
+          ))}
+        </div>
+      );
+    }
+
+    let root!: Root;
+    try {
+      await act(async () => {
+        root = createRoot(host);
+        root.render(<Harness ids={[]} />);
+      });
+      expect(latest.getTotalSize()).toBe(0);
+
+      // 0 -> 2 transition: row-a (90) + row-b (60) = 150
+      await act(async () => {
+        root.render(<Harness ids={["row-a", "row-b"]} />);
+      });
+      expect(latest.getTotalSize()).toBe(150);
+      expect(latest.getVirtualItems().map(v => [v.key, v.size])).toEqual([
+        ["row-a", 90],
+        ["row-b", 60],
+      ]);
+
+      // Prepend row-new (110): must not assign 110 to row-a at old index 0
+      await act(async () => {
+        root.render(<Harness ids={["row-new", "row-a", "row-b"]} />);
+      });
+      expect(latest.getTotalSize()).toBe(260);
+      expect(latest.getVirtualItems().map(v => [v.key, v.size])).toEqual([
+        ["row-new", 110],
+        ["row-a", 90],
+        ["row-b", 60],
+      ]);
+    } finally {
+      await act(async () => root.unmount());
+    }
+  });
 });

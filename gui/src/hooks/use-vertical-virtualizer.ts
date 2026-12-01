@@ -126,9 +126,6 @@ export function useVerticalVirtualizer<TScrollElement extends HTMLElement = HTML
     offsets,
     getScrollElement,
   });
-  useLayoutEffect(() => {
-    latestRef.current = { count, keys, offsets, getScrollElement };
-  }, [count, keys, offsets, getScrollElement]);
 
   // Attach passive scroll + ResizeObserver only when the resolved scroll element changes.
   const scrollCleanupRef = useRef<{ el: TScrollElement | null; dispose: () => void } | null>(null);
@@ -161,11 +158,14 @@ export function useVerticalVirtualizer<TScrollElement extends HTMLElement = HTML
     };
   });
   useEffect(() => () => {
+    pendingNodesRef.current.clear();
     scrollCleanupRef.current?.dispose();
     scrollCleanupRef.current = null;
   }, []);
 
   const observedNodesRef = useRef<WeakSet<Element>>(new WeakSet());
+  const pendingNodesRef = useRef<Set<Element>>(new Set());
+  const microtaskScheduledRef = useRef(false);
   const itemObserverRef = useRef<ResizeObserver | null>(null);
 
   const commitMeasuredHeight = useCallback((key: string | number, height: number) => {
@@ -185,6 +185,30 @@ export function useVerticalVirtualizer<TScrollElement extends HTMLElement = HTML
       return next;
     });
   }, []);
+
+  const flushPendingNodes = useCallback((currentKeys: readonly (string | number)[]) => {
+    if (pendingNodesRef.current.size === 0) return;
+    const batch = Array.from(pendingNodesRef.current);
+    pendingNodesRef.current.clear();
+    for (const el of batch) {
+      if (!el.isConnected) continue;
+      const idxAttr = el.getAttribute("data-index");
+      if (idxAttr === null) continue;
+      const idx = Number(idxAttr);
+      const key = currentKeys[idx];
+      if (key === undefined) continue;
+      const rectHeight = el.getBoundingClientRect().height;
+      const rawOffsetHeight = (el as { offsetHeight?: unknown }).offsetHeight;
+      const fallbackHeight = typeof rawOffsetHeight === "number" ? rawOffsetHeight : 0;
+      const height = rectHeight > 0 ? rectHeight : fallbackHeight;
+      if (height > 0) commitMeasuredHeight(key, height);
+    }
+  }, [commitMeasuredHeight]);
+
+  useLayoutEffect(() => {
+    latestRef.current = { count, keys, offsets, getScrollElement };
+    flushPendingNodes(keys);
+  }, [count, keys, offsets, getScrollElement, flushPendingNodes]);
 
   useEffect(() => {
     if (typeof ResizeObserver === "undefined") return;
@@ -215,21 +239,19 @@ export function useVerticalVirtualizer<TScrollElement extends HTMLElement = HTML
 
   const measureElement = useCallback((el: Element | null) => {
     if (!el) return;
-    const idxAttr = el.getAttribute("data-index");
-    if (idxAttr === null) return;
-    const idx = Number(idxAttr);
-    const key = latestRef.current.keys[idx];
-    if (key === undefined) return;
     if (!observedNodesRef.current.has(el)) {
       observedNodesRef.current.add(el);
       itemObserverRef.current?.observe(el);
     }
-    const rectHeight = el.getBoundingClientRect().height;
-    const rawOffsetHeight = (el as { offsetHeight?: unknown }).offsetHeight;
-    const fallbackHeight = typeof rawOffsetHeight === "number" ? rawOffsetHeight : 0;
-    const height = rectHeight > 0 ? rectHeight : fallbackHeight;
-    if (height > 0) commitMeasuredHeight(key, height);
-  }, [commitMeasuredHeight]);
+    pendingNodesRef.current.add(el);
+    if (!microtaskScheduledRef.current) {
+      microtaskScheduledRef.current = true;
+      queueMicrotask(() => {
+        microtaskScheduledRef.current = false;
+        flushPendingNodes(latestRef.current.keys);
+      });
+    }
+  }, [flushPendingNodes]);
 
   const scrollToIndex = useCallback((index: number, opts?: ScrollToIndexOptions) => {
     const { count: currentCount, offsets: currentOffsets, getScrollElement: getEl } = latestRef.current;

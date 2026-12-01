@@ -69,11 +69,55 @@ describe("cn() cleanroom className combiner & Tailwind v4 conflict merger", () =
     expect(cn("select-trigger select-none", "select-text")).toBe("select-trigger select-text");
   });
 
-  test("handles important modifiers and non-Tailwind custom classes without dropping custom classes", () => {
+  test("handles important modifiers, negative offsets/spacing, vertical-align, and non-Tailwind custom classes", () => {
     expect(cn("btn btn-sm btn-primary", "btn-ghost")).toBe("btn btn-sm btn-primary btn-ghost");
     expect(cn("p-2 p-4!", "p-3!")).toBe("p-2 p-3!");
     expect(cn("logs-table ui-v2 [&_td]:py-2.5", "[&_td]:py-3")).toBe(
       "logs-table ui-v2 [&_td]:py-3",
     );
+    expect(cn("focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-highlight", "focus-visible:-outline-offset-2")).toBe(
+      "focus-visible:outline-2 focus-visible:outline-highlight focus-visible:-outline-offset-2",
+    );
+    expect(cn("focus-visible:-outline-offset-2", "focus-visible:outline-offset-[-2px]")).toBe(
+      "focus-visible:outline-offset-[-2px]",
+    );
+    expect(cn("scroll-mt-6 tracking-[-0.01em]", "-scroll-mt-6 -tracking-tight")).toBe(
+      "-scroll-mt-6 -tracking-tight",
+    );
+    expect(cn("[&_td]:py-2.5 [&_td]:align-top", "[&_td]:align-middle")).toBe(
+      "[&_td]:py-2.5 [&_td]:align-middle",
+    );
+    expect(cn("[appearance:textfield]", "appearance-none")).toBe("appearance-none");
+    expect(cn("disabled:hover:bg-surface-2 hover:bg-surface", "disabled:hover:bg-transparent")).toBe(
+      "hover:bg-surface disabled:hover:bg-transparent",
+    );
+    expect(cn("aria-expanded:bg-surface aria-expanded:text-fg", "aria-expanded:bg-raised")).toBe(
+      "aria-expanded:text-fg aria-expanded:bg-raised",
+    );
+    expect(cn("peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2", "peer-focus-visible:outline-offset-1")).toBe(
+      "peer-focus-visible:outline-2 peer-focus-visible:outline-offset-1",
+    );
+  });
+
+  test("preserves multi-group component compositions across every GUI design token pattern", () => {
+    const pairs: Array<[string, string, string]> = [
+      ["rounded-card bg-surface p-1", "rounded-[12px] p-4", "bg-surface rounded-[12px] p-4"],
+      ["rounded-[8px] rounded-t-[3px]", "rounded-card", "rounded-card"],
+      ["bg-chart-1/75 text-fg-muted", "bg-highlight-soft/45 text-fg", "bg-highlight-soft/45 text-fg"],
+      ["border border-dashed border-line", "border-solid border-fg", "border border-solid border-fg"],
+      ["border-t border-line", "border-0", "border-line border-0"],
+      ["inset-0", "top-1 right-1", "inset-0 top-1 right-1"],
+      ["top-1 right-1 left-1/2", "inset-0", "inset-0"],
+      ["[&::-webkit-inner-spin-button]:appearance-auto", "[&::-webkit-inner-spin-button]:appearance-none", "[&::-webkit-inner-spin-button]:appearance-none"],
+      ["transition-[background-color,color] duration-150 ease-soft", "transition-colors duration-300", "ease-soft transition-colors duration-300"],
+      ["text-title font-semibold text-fg", "text-[15px] font-medium text-fg-subtle", "text-[15px] font-medium text-fg-subtle"],
+      ["min-h-6 max-w-full w-full", "min-h-[2px] max-w-12 w-20", "min-h-[2px] max-w-12 w-20"],
+      ["gap-x-3 gap-y-2", "gap-4", "gap-4"],
+      ["overflow-hidden", "overflow-x-auto", "overflow-hidden overflow-x-auto"],
+      ["overflow-x-auto", "overflow-hidden", "overflow-hidden"],
+    ];
+    for (const [base, override, expected] of pairs) {
+      expect(cn(base, override)).toBe(expected);
+    }
   });
 });

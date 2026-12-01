@@ -37,6 +37,10 @@ const BORDER_STYLE_TOKENS = new Set([
 ]);
 const USER_SELECT_TOKENS = new Set(["select-none", "select-text", "select-all", "select-auto"]);
 const TEXT_DECORATION_TOKENS = new Set(["underline", "overline", "line-through", "no-underline"]);
+const VERTICAL_ALIGN_TOKENS = new Set([
+  "align-baseline", "align-top", "align-middle", "align-bottom",
+  "align-text-top", "align-text-bottom", "align-sub", "align-super",
+]);
 const BG_SIZE_TOKENS = new Set(["bg-auto", "bg-cover", "bg-contain"]);
 const BG_REPEAT_TOKENS = new Set(["bg-repeat", "bg-no-repeat", "bg-repeat-x", "bg-repeat-y", "bg-repeat-round", "bg-repeat-space"]);
 const BG_POSITION_TOKENS = new Set([
@@ -133,6 +137,7 @@ function classifyUtility(rawBase: string): ConflictSpec | null {
     if (BORDER_STYLE_TOKENS.has(base)) return { group: "border-style" };
     if (USER_SELECT_TOKENS.has(base)) return { group: "user-select" };
     if (TEXT_DECORATION_TOKENS.has(base)) return { group: "text-decoration" };
+    if (VERTICAL_ALIGN_TOKENS.has(base) || base.startsWith("align-[")) return { group: "vertical-align" };
     if (base === "italic" || base === "not-italic") return { group: "font-style" };
     if (base === "tabular-nums" || base === "normal-nums") return { group: "font-variant-numeric" };
     if (base === "truncate" || base === "text-ellipsis" || base === "text-clip") return { group: "text-overflow" };
@@ -153,8 +158,7 @@ function classifyUtility(rawBase: string): ConflictSpec | null {
     if (base === "outline" || base === "outline-0" || base === "outline-1" || base === "outline-2" || base === "outline-4" || base === "outline-8") {
       return { group: "outline-w" };
     }
-    if (base.startsWith("outline-offset-")) return { group: "outline-offset" };
-    if (base.startsWith("outline-")) return { group: "outline-color" };
+    if (base.startsWith("outline-") && !base.startsWith("outline-offset-")) return { group: "outline-color" };
     if (base === "ring-inset") return { group: "ring-inset" };
     if (base === "ring" || /^ring-(?:\d+|\[(?:\d|length:).*\])$/.test(base)) return { group: "ring-w" };
     if (base.startsWith("ring-")) return { group: "ring-color" };
@@ -216,16 +220,14 @@ function classifyUtility(rawBase: string): ConflictSpec | null {
     if (base.startsWith("whitespace-")) return { group: "whitespace" };
     if (base.startsWith("break-")) return { group: "break" };
     if (base.startsWith("leading-")) return { group: "leading" };
-    if (base.startsWith("tracking-")) return { group: "tracking" };
     if (base.startsWith("opacity-")) return { group: "opacity" };
     if (base.startsWith("cursor-")) return { group: "cursor" };
-    if (base.startsWith("appearance-")) return { group: "appearance" };
+    if (base.startsWith("appearance-") || base.startsWith("[appearance:")) return { group: "appearance" };
     if (base.startsWith("pointer-events-")) return { group: "pointer-events" };
     if (base === "transition" || base.startsWith("transition-")) return { group: "transition" };
     if (base.startsWith("duration-")) return { group: "duration" };
     if (base.startsWith("ease-")) return { group: "ease" };
     if (base.startsWith("animate-")) return { group: "animate" };
-    if (base.startsWith("scroll-mt-")) return { group: "scroll-mt" };
     if (base.startsWith("bg-")) {
       if (BG_SIZE_TOKENS.has(base)) return { group: "bg-size" };
       if (BG_REPEAT_TOKENS.has(base)) return { group: "bg-repeat" };
@@ -243,6 +245,14 @@ function classifyUtility(rawBase: string): ConflictSpec | null {
     }
   }
 
+  if (base.startsWith("outline-offset-")) return { group: "outline-offset" };
+  if (base.startsWith("tracking-")) return { group: "tracking" };
+  if (base.startsWith("scroll-mt-")) return { group: "scroll-mt" };
+  if (base.startsWith("scroll-mr-")) return { group: "scroll-mr" };
+  if (base.startsWith("scroll-mb-")) return { group: "scroll-mb" };
+  if (base.startsWith("scroll-ml-")) return { group: "scroll-ml" };
+  if (base.startsWith("space-x-")) return { group: "space-x" };
+  if (base.startsWith("space-y-")) return { group: "space-y" };
   if (base.startsWith("m-")) return { group: "m", clears: CLEAR_MARGIN };
   if (base.startsWith("mx-")) return { group: "mx", clears: CLEAR_MX };
   if (base.startsWith("my-")) return { group: "my", clears: CLEAR_MY };

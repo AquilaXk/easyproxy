@@ -171,7 +171,8 @@ function positionTooltip(
   tip.style.display = "block";
   const tipW = tip.offsetWidth || 180;
   const tipH = tip.offsetHeight || 56;
-  const left = px + tipW + 16 > hostWidth ? Math.max(6, px - tipW - 12) : px + 12;
+  const rawLeft = px + tipW + 16 > hostWidth ? px - tipW - 12 : px + 12;
+  const left = Math.max(6, Math.min(rawLeft, Math.max(6, hostWidth - tipW - 6)));
   const top = Math.max(6, py - tipH / 2);
   tip.style.left = `${left}px`;
   tip.style.top = `${top}px`;
@@ -217,8 +218,9 @@ export function renderScatterChart(
   host.appendChild(legend);
 
   const width = Math.max(320, Math.round(host.clientWidth || 640));
-  const totalHeight = Math.max(240, Math.round((host.clientHeight || 340) - 28));
-  const margin = { top: 12, right: 20, bottom: 44, left: 58 };
+  const legendHeight = legend.offsetHeight ? legend.offsetHeight + 8 : 28;
+  const totalHeight = Math.max(240, Math.round((host.clientHeight || 340) - legendHeight));
+  const margin = { top: 12, right: 20, bottom: 44, left: 64 };
   const plotW = Math.max(120, width - margin.left - margin.right);
   const plotH = Math.max(120, totalHeight - margin.top - margin.bottom);
 
@@ -242,7 +244,8 @@ export function renderScatterChart(
     width: "100%",
     height: totalHeight,
     style: "display:block;overflow:visible;",
-    "aria-hidden": "true",
+    role: "group",
+    "aria-label": `${config.yLabel} vs ${config.xLabel}`,
   });
 
   for (const tick of yAxis.ticks) {
@@ -255,6 +258,7 @@ export function renderScatterChart(
         y2: y,
         stroke: palette.grid,
         "stroke-width": 1,
+        "aria-hidden": "true",
       }),
     );
     const label = createSvgNode("text", {
@@ -263,6 +267,7 @@ export function renderScatterChart(
       "text-anchor": "end",
       fill: palette.muted,
       "font-size": 11,
+      "aria-hidden": "true",
     });
     label.textContent = formatAxisNumber(tick, config.yUnit);
     svg.appendChild(label);
@@ -278,6 +283,7 @@ export function renderScatterChart(
         y2: margin.top + plotH,
         stroke: palette.grid,
         "stroke-width": 1,
+        "aria-hidden": "true",
       }),
     );
     const label = createSvgNode("text", {
@@ -286,6 +292,7 @@ export function renderScatterChart(
       "text-anchor": "middle",
       fill: palette.muted,
       "font-size": 11,
+      "aria-hidden": "true",
     });
     label.textContent = formatAxisNumber(tick, config.xUnit || "USD");
     svg.appendChild(label);
@@ -299,6 +306,7 @@ export function renderScatterChart(
       y2: margin.top + plotH,
       stroke: palette.border,
       "stroke-width": 1,
+      "aria-hidden": "true",
     }),
   );
   svg.appendChild(
@@ -309,6 +317,7 @@ export function renderScatterChart(
       y2: margin.top + plotH,
       stroke: palette.border,
       "stroke-width": 1,
+      "aria-hidden": "true",
     }),
   );
 
@@ -318,17 +327,19 @@ export function renderScatterChart(
     "text-anchor": "middle",
     fill: palette.text,
     "font-size": 11.5,
+    "aria-hidden": "true",
   });
   xTitle.textContent = config.xLabel;
   svg.appendChild(xTitle);
 
   const yTitle = createSvgNode("text", {
-    x: 14,
+    x: 12,
     y: margin.top + plotH / 2,
     "text-anchor": "middle",
     fill: palette.text,
     "font-size": 11.5,
-    transform: `rotate(-90 14 ${margin.top + plotH / 2})`,
+    transform: `rotate(-90 12 ${margin.top + plotH / 2})`,
+    "aria-hidden": "true",
   });
   yTitle.textContent = config.yLabel;
   svg.appendChild(yTitle);
@@ -442,7 +453,8 @@ export function renderStackedBarChart(
     width: "100%",
     height: svgHeight,
     style: "display:block;overflow:visible;",
-    "aria-hidden": "true",
+    role: "group",
+    "aria-label": metricLabel,
   });
 
   for (const tick of yAxis.ticks) {
@@ -455,6 +467,7 @@ export function renderStackedBarChart(
         y2: y,
         stroke: palette.grid,
         "stroke-width": 1,
+        "aria-hidden": "true",
       }),
     );
     const label = createSvgNode("text", {
@@ -463,6 +476,7 @@ export function renderStackedBarChart(
       "text-anchor": "end",
       fill: palette.muted,
       "font-size": 11,
+      "aria-hidden": "true",
     });
     label.textContent = formatCompact(tick);
     svg.appendChild(label);
@@ -476,12 +490,14 @@ export function renderStackedBarChart(
       y2: margin.top + plotH,
       stroke: palette.border,
       "stroke-width": 1,
+      "aria-hidden": "true",
     }),
   );
 
   const slotW = plotW / days.length;
-  const barW = Math.max(2, Math.min(28, slotW * 0.72));
+  const barW = slotW >= 2.8 ? Math.min(28, slotW * 0.72) : Math.max(1, slotW * 0.82);
   const labelStride = Math.max(1, Math.ceil(days.length / Math.max(2, Math.floor(plotW / 76))));
+  const minTailGapSlots = Math.max(1, Math.ceil(labelStride * 0.65));
 
   const highlightBand = createSvgNode("rect", {
     x: margin.left,
@@ -490,6 +506,7 @@ export function renderStackedBarChart(
     height: plotH,
     fill: palette.grid,
     visibility: "hidden",
+    "aria-hidden": "true",
   });
   svg.appendChild(highlightBand);
 
@@ -500,13 +517,16 @@ export function renderStackedBarChart(
     const xCenter = margin.left + slotW * (dayIdx + 0.5);
     const xBar = xCenter - barW / 2;
 
-    if (dayIdx % labelStride === 0 || dayIdx === days.length - 1) {
+    const isLast = dayIdx === days.length - 1;
+    const isStrideTick = dayIdx % labelStride === 0 && (days.length <= 2 || days.length - 1 - dayIdx >= minTailGapSlots);
+    if (isStrideTick || isLast) {
       const tickLabel = createSvgNode("text", {
         x: xCenter,
         y: margin.top + plotH + 16,
         "text-anchor": "middle",
         fill: palette.muted,
         "font-size": 10.5,
+        "aria-hidden": "true",
       });
       tickLabel.textContent = day.slice(5);
       svg.appendChild(tickLabel);
@@ -527,6 +547,7 @@ export function renderStackedBarChart(
           height: rectH,
           rx: 1,
           fill: s.color,
+          "aria-hidden": "true",
         }),
       );
       running += val;
