@@ -1,10 +1,8 @@
 ---
 /**
- * Static benchmark boards (ported from PR #144's GUI Frontier page).
- * Renders one section per board: provenance line, honesty note for non-measured
- * cost figures, an ECharts cost-vs-score scatter (client-side, vanilla API), and
- * a data table. Score-per-dollar columns appear ONLY when every row carries a
- * source-measured cost (costKind honesty rule from the PR).
+ * Static benchmark boards rendered with a responsive cleanroom SVG scatter plot
+ * and tabular data. Score-per-dollar columns appear only when every row carries
+ * a source-measured cost figure.
  */
 import data from "../data/frontier-benchmarks.json";
 import { FRONTIER_STRINGS } from "../data/frontier-i18n";
@@ -149,7 +147,7 @@ const boards = data.benchmarks.filter(board => !include || include.has(board.id)
 </style>
 
 <script>
-  import * as echarts from "echarts";
+  import { renderScatterChart, type ScatterChartConfig } from "../lib/svg-charts";
 
   const FAMILY_COLORS: Record<string, string> = {
     openai: "#10a37f",
@@ -163,80 +161,26 @@ const boards = data.benchmarks.filter(board => !include || include.has(board.id)
     other: "#6b7280",
   };
 
-  interface ChartRow {
-    model: string;
-    family: string;
-    effort: string | null;
-    score: number;
-    cost: number;
-  }
-  interface ChartConfig {
-    id: string;
-    xLabel: string;
-    yLabel: string;
-    xUnit: string;
-    yUnit: string;
-    rows: ChartRow[];
-  }
-
-  const charts: echarts.ECharts[] = [];
-
   function renderAll(): void {
-    const textColor = getComputedStyle(document.body).color;
-    document.querySelectorAll<HTMLElement>(".frontier-chart").forEach(el => {
-      const cfg = JSON.parse(el.dataset.chart ?? "{}") as ChartConfig;
-      const families = [...new Set(cfg.rows.map(r => r.family))];
-      let chart = echarts.getInstanceByDom(el);
-      if (!chart) {
-        chart = echarts.init(el);
-        charts.push(chart);
-      }
-      chart.setOption(
-        {
-          textStyle: { color: textColor },
-          grid: { left: 56, right: 24, top: 32, bottom: 48 },
-          legend: { top: 0, textStyle: { color: textColor } },
-          tooltip: {
-            trigger: "item",
-            formatter: (p: { data: [number, number, string, string, string | null] }) =>
-              `${p.data[3]}${p.data[4] ? ` (${p.data[4]})` : ""}<br/>` +
-              `${cfg.yLabel}: ${p.data[1]}${cfg.yUnit === "%" ? "%" : ""}<br/>` +
-              `${cfg.xLabel}: $${p.data[0]}`,
-          },
-          xAxis: {
-            type: "value",
-            scale: true,
-            name: cfg.xLabel,
-            nameLocation: "middle",
-            nameGap: 30,
-            axisLabel: { color: textColor },
-            nameTextStyle: { color: textColor },
-          },
-          yAxis: {
-            type: "value",
-            scale: true,
-            name: cfg.yLabel,
-            axisLabel: { color: textColor },
-            nameTextStyle: { color: textColor },
-          },
-          series: families.map(family => ({
-            name: family,
-            type: "scatter",
-            symbolSize: 11,
-            itemStyle: { color: FAMILY_COLORS[family] ?? FAMILY_COLORS.other },
-            data: cfg.rows
-              .filter(r => r.family === family)
-              .map(r => [r.cost, r.score, r.family, r.model, r.effort]),
-          })),
-        },
-        { notMerge: true },
-      );
+    document.querySelectorAll<HTMLElement>(".frontier-chart").forEach((el) => {
+      const cfg = JSON.parse(el.dataset.chart ?? "{}") as ScatterChartConfig;
+      renderScatterChart(el, cfg, FAMILY_COLORS);
     });
   }
 
   renderAll();
-  window.addEventListener("resize", () => charts.forEach(c => c.resize()));
-  // Starlight flips data-theme on <html> — re-render so axis/legend colors follow.
+  const rootEl = document.querySelector<HTMLElement>(".frontier-root");
+  if (rootEl && typeof ResizeObserver !== "undefined") {
+    let lastWidth = rootEl.clientWidth;
+    new ResizeObserver(() => {
+      if (rootEl.clientWidth !== lastWidth) {
+        lastWidth = rootEl.clientWidth;
+        renderAll();
+      }
+    }).observe(rootEl);
+  } else {
+    window.addEventListener("resize", () => renderAll());
+  }
   new MutationObserver(() => renderAll()).observe(document.documentElement, {
     attributes: true,
     attributeFilter: ["data-theme"],

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { useVirtualizer } from "@tanstack/react-virtual";
+import { useVerticalVirtualizer } from "../hooks/use-vertical-virtualizer";
 import { useI18n, LOCALES, type Locale, type TFn } from "../i18n/shared";
 import { uxT } from "../i18n/ux-overhaul-copy";
 import { formatProviderDisplayName } from "../provider-icons";
@@ -518,7 +518,6 @@ export default function Logs({
     filterClockRef.current = clock;
     // Cached display rows never establish a cursor, including A -> B -> A.
     logPollRef.current = { key: resourceKey, cursor: null, rows: [] };
-    setFilterClockNow(Date.now());
     return () => { clock.active = false; };
   }, [resourceKey]);
   const readFilterClockNow = useCallback(() => {
@@ -565,16 +564,20 @@ export default function Logs({
   const [debugMounted, setDebugMounted] = useState(() => readTabFromHash() === "debug");
 
   useEffect(() => {
-    const onHash = () => setTab(readTabFromHash());
+    const onHash = () => {
+      const next = readTabFromHash();
+      setTab(next);
+      if (next === "debug") setDebugMounted(true);
+    };
     window.addEventListener("hashchange", onHash);
     return () => window.removeEventListener("hashchange", onHash);
   }, []);
 
-  useEffect(() => {
-    if (tab === "debug") setDebugMounted(true);
-  }, [tab]);
-
-  const selectTab = selectLogsTab;
+  const selectTab = useCallback((next: LogsTab) => {
+    selectLogsTab(next);
+    setTab(next);
+    if (next === "debug") setDebugMounted(true);
+  }, []);
 
   const loadLogs = useCallback(async (signal: AbortSignal): Promise<LogEntry[]> => {
     const clock = filterClockRef.current;
@@ -685,30 +688,40 @@ export default function Logs({
   const detailInfo = detail ? statusCodeInfo(detail.status, locale) : null;
   const conversationQuery = filters.conversationId.trim();
 
+  const [conversationHashEntry, setConversationHashEntry] = useState<{
+    query: string;
+    hashes: readonly string[];
+  } | null>(null);
+
   useEffect(() => {
     if (filters.timeWindow === "all" || tab !== "logs") return;
-    setFilterClockNow(readFilterClockNow());
-    return startVisibilityPoll(() => setFilterClockNow(readFilterClockNow()), LOGS_FILTER_CLOCK_INTERVAL_MS);
+    return startVisibilityPoll(
+      () => setFilterClockNow(readFilterClockNow()),
+      LOGS_FILTER_CLOCK_INTERVAL_MS,
+      { immediate: true },
+    );
   }, [filters.timeWindow, tab, readFilterClockNow]);
 
   useEffect(() => {
+    if (!conversationQuery) return;
     let cancelled = false;
-    if (!conversationQuery) {
-      setFilters(prev => prev.conversationQueryHash === undefined ? prev : { ...prev, conversationQueryHash: undefined });
-      return;
-    }
     void hashLogConversationQuery(conversationQuery).then(hashes => {
-      if (!cancelled) setFilters(prev =>
-        prev.conversationQueryHash?.join(" ") === hashes.join(" ")
-          ? prev
-          : { ...prev, conversationQueryHash: hashes });
+      if (!cancelled) setConversationHashEntry({ query: conversationQuery, hashes });
     });
     return () => { cancelled = true; };
   }, [conversationQuery]);
 
+  const effectiveFilters = useMemo<LogFilterState>(() => ({
+    ...filters,
+    conversationQueryHash:
+      conversationQuery && conversationHashEntry?.query === conversationQuery
+        ? conversationHashEntry.hashes
+        : undefined,
+  }), [filters, conversationQuery, conversationHashEntry]);
+
   const filterOptions = useMemo(() => extractLogFilterOptions(logs), [logs]);
-  const activeFilters = hasActiveLogFilters(filters);
-  const filteredLogs = useMemo(() => filterLogs(logs, filters, filterClockNow), [logs, filters, filterClockNow]);
+  const activeFilters = hasActiveLogFilters(effectiveFilters);
+  const filteredLogs = useMemo(() => filterLogs(logs, effectiveFilters, filterClockNow), [logs, effectiveFilters, filterClockNow]);
   const conversationTotals = conversationQuery ? summarizeFilteredLogs(filteredLogs) : null;
   const failedInView = useMemo(
     () => filteredLogs.reduce((count, log) => count + (classifyRequestOutcome(log) === "failed" ? 1 : 0), 0),
@@ -716,9 +729,7 @@ export default function Logs({
   );
   const { columns, toggle: toggleColumn } = useLogsColumns();
 
-  // TanStack Virtual returns unstable function identities; React Compiler skips this call.
-  // eslint-disable-next-line react-hooks/incompatible-library -- known useVirtualizer limitation
-  const rowVirtualizer = useVirtualizer({
+  const rowVirtualizer = useVerticalVirtualizer({
     count: filteredLogs.length,
     getScrollElement: () => scrollContainerRef.current,
     estimateSize: () => 60,
@@ -772,7 +783,7 @@ export default function Logs({
         </div>
       </div>
 
-      {debugMounted && (
+      {(debugMounted || tab === "debug") && (
         <div
           role="tabpanel"
           id="logs-panel-debug"

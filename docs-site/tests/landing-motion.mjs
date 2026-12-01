@@ -2,7 +2,77 @@
 // playwright-core entry and CHROME_PATH pointing to a Chromium executable.
 import assert from 'node:assert/strict';
 import { pathToFileURL } from 'node:url';
-import sharp from 'sharp';
+
+const MAX_IMAGE_BYTES = 32 * 1024 * 1024;
+const MAX_CHUNKS = 10_000;
+
+function readUint32LE(bytes, offset) {
+  return (
+    bytes[offset]
+    | (bytes[offset + 1] << 8)
+    | (bytes[offset + 2] << 16)
+    | ((bytes[offset + 3] << 24) >>> 0)
+  ) >>> 0;
+}
+
+function skipGifSubBlocks(bytes, start) {
+  let pos = start;
+  let guard = 0;
+  while (pos < bytes.length && guard < MAX_CHUNKS) {
+    guard += 1;
+    const len = bytes[pos];
+    pos += 1;
+    if (len === 0) return pos;
+    pos += len;
+  }
+  throw new Error('Malformed GIF sub-block chain');
+}
+
+function countImageFrames(rawBytes) {
+  const bytes = rawBytes instanceof Uint8Array ? rawBytes : new Uint8Array(rawBytes);
+  assert.ok(bytes.length >= 12 && bytes.length <= MAX_IMAGE_BYTES, 'image byte length within safe bounds');
+  const head4 = String.fromCharCode(bytes[0], bytes[1], bytes[2], bytes[3]);
+  if (head4 === 'RIFF' && String.fromCharCode(bytes[8], bytes[9], bytes[10], bytes[11]) === 'WEBP') {
+    let pos = 12;
+    let anmfCount = 0;
+    let chunks = 0;
+    while (pos + 8 <= bytes.length && chunks < MAX_CHUNKS) {
+      chunks += 1;
+      const fourcc = String.fromCharCode(bytes[pos], bytes[pos + 1], bytes[pos + 2], bytes[pos + 3]);
+      const chunkLen = readUint32LE(bytes, pos + 4);
+      const dataEnd = pos + 8 + chunkLen;
+      assert.ok(dataEnd <= bytes.length, 'truncated WebP chunk');
+      if (fourcc === 'ANMF') anmfCount += 1;
+      pos = dataEnd + (chunkLen & 1);
+    }
+    return Math.max(1, anmfCount);
+  }
+  const gifSig = String.fromCharCode(...bytes.slice(0, 6));
+  if (gifSig === 'GIF87a' || gifSig === 'GIF89a') {
+    assert.ok(bytes.length >= 13, 'truncated GIF header');
+    const packed = bytes[10];
+    let pos = 13 + ((packed & 0x80) ? 3 * (1 << ((packed & 0x07) + 1)) : 0);
+    let frames = 0;
+    let guard = 0;
+    while (pos < bytes.length && guard < MAX_CHUNKS) {
+      guard += 1;
+      const block = bytes[pos++];
+      if (block === 0x3b) break;
+      if (block === 0x21) { pos = skipGifSubBlocks(bytes, pos + 1); continue; }
+      if (block === 0x2c) {
+        assert.ok(pos + 9 <= bytes.length, 'truncated GIF image descriptor');
+        const imgPacked = bytes[pos + 8];
+        pos += 9 + ((imgPacked & 0x80) ? 3 * (1 << ((imgPacked & 0x07) + 1)) : 0);
+        pos = skipGifSubBlocks(bytes, pos + 1);
+        frames += 1;
+        continue;
+      }
+      throw new Error(`Unexpected GIF block byte: 0x${block.toString(16)}`);
+    }
+    return frames;
+  }
+  throw new Error('Unsupported poster image container format');
+}
 
 const { chromium } = await import(pathToFileURL(process.env.PLAYWRIGHT_CORE).href);
 const browser = await chromium.launch({ executablePath: process.env.CHROME_PATH, headless: true });
@@ -53,8 +123,7 @@ const assertStillPoster = async (page) => {
   const response = await page.request.get(src);
   assert.equal(response.ok(), true, 'poster asset is served');
   const bytes = await response.body();
-  const metadata = await sharp(bytes, { animated: true }).metadata();
-  assert.equal(metadata.pages ?? 1, 1, 'served poster has exactly one frame');
+  assert.equal(countImageFrames(bytes), 1, 'served poster has exactly one frame');
   const base = await page.locator('.lp-scrub-canvas').getAttribute('data-base');
   const firstFrame = await page.request.get(new URL(`${base}demo-frames/001.webp`, url).href);
   assert.equal(firstFrame.ok(), true, 'first scrub frame is served');

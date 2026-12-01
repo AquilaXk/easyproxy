@@ -38,22 +38,13 @@ export const NPM_DOWNLOADS_YEARLY_URL =
 export const GITHUB_RELEASES_URL =
   `https://api.github.com/repos/${GITHUB_REPO_SLUG}/releases?per_page=${GITHUB_RELEASES_PER_PAGE}`;
 
-export const TOKSCALE_REPO_URL = "https://github.com/junhoyeo/tokscale";
-
-/**
- * Relative docs path for the telemetry privacy guide added by stack layer 5
- * (`docs-site/src/content/docs/guides/telemetry.md`).
- */
 export const TELEMETRY_GUIDE_PATH = "guides/telemetry/";
 
-/**
- * Disjoint token mix palette adapted from junhoyeo/tokscale `TokenBreakdown.tsx` (MIT).
- */
 export const TOKEN_MIX_COLORS: Readonly<Record<TokenBucketId, string>> = Object.freeze({
-  input: "#56b4e9",
-  cacheRead: "#cc79a7",
-  cacheWrite: "#e69f00",
-  output: "#009e73",
+  input: "#3b82f6",
+  cacheRead: "#10b981",
+  cacheWrite: "#f59e0b",
+  output: "#0ea5e9",
   reasoning: "#8b5cf6",
 });
 
@@ -72,15 +63,12 @@ export const OUTCOME_COLORS: Readonly<Record<OutcomeClassId, string>> = Object.f
   failed: "#ef4444",
 });
 
-/**
- * 5-grade contribution heatmap ramps adapted from junhoyeo/tokscale `src/lib/themes.ts` (MIT).
- */
 export const HEATMAP_GRADE_COLORS: Readonly<{
   light: readonly [string, string, string, string, string];
   dark: readonly [string, string, string, string, string];
 }> = Object.freeze({
-  light: ["#eff2f5", "#79b8ff", "#388bfd", "#1f6feb", "#0d419d"],
-  dark: ["#191f2b", "#1d4ed8", "#2563eb", "#4b91ff", "#8cc0ff"],
+  light: ["#eff2f5", "#9ec5fe", "#4f8df7", "#2563eb", "#1d4ed8"],
+  dark: ["#181e29", "#1e3a8a", "#2563eb", "#60a5fa", "#93c5fd"],
 });
 
 export function getHeatmapGradeColor(
@@ -91,7 +79,7 @@ export function getHeatmapGradeColor(
   return palette[grade] ?? palette[0];
 }
 
-const PROVIDER_COLOR_MAP: Readonly<Record<string, string>> = Object.freeze({
+const PROVIDER_COLORS: Readonly<Record<string, string>> = Object.freeze({
   openai: "#10a37f",
   chatgpt: "#14b8a6",
   anthropic: "#d97757",
@@ -120,7 +108,7 @@ const PROVIDER_COLOR_MAP: Readonly<Record<string, string>> = Object.freeze({
   other: "#6b7280",
 });
 
-const MODEL_COLOR_MAP: Readonly<Record<string, string>> = Object.freeze({
+const MODEL_FAMILY_COLORS: Readonly<Record<string, string>> = Object.freeze({
   "gpt-6": "#059669",
   "gpt-5": "#10b981",
   "gpt-4": "#34d399",
@@ -142,7 +130,7 @@ const MODEL_COLOR_MAP: Readonly<Record<string, string>> = Object.freeze({
   other: "#6b7280",
 });
 
-const FALLBACK_SERIES_PALETTE = [
+const FALLBACK_PALETTE = [
   "#3b82f6",
   "#10b981",
   "#d97757",
@@ -153,36 +141,31 @@ const FALLBACK_SERIES_PALETTE = [
   "#84cc16",
 ] as const;
 
-function hashColor(key: string): string {
-  let hash = 0;
-  for (let i = 0; i < key.length; i++) {
-    hash = (hash * 31 + key.charCodeAt(i)) | 0;
+function pickDeterministicColor(key: string): string {
+  let acc = 2166136261;
+  for (let i = 0; i < key.length; i += 1) {
+    acc ^= key.charCodeAt(i);
+    acc = Math.imul(acc, 16777619);
   }
-  return FALLBACK_SERIES_PALETTE[Math.abs(hash) % FALLBACK_SERIES_PALETTE.length]!;
+  return FALLBACK_PALETTE[(acc >>> 0) % FALLBACK_PALETTE.length]!;
 }
 
 export function getProviderColor(providerKind: string): string {
-  const normalized = providerKind.trim().toLowerCase();
-  return PROVIDER_COLOR_MAP[normalized] ?? hashColor(normalized);
+  const key = providerKind.trim().toLowerCase();
+  return PROVIDER_COLORS[key] ?? pickDeterministicColor(key);
 }
 
-/**
- * Model family color resolver adapted from junhoyeo/tokscale `modelColors.ts` (MIT).
- */
 export function getModelFamilyColor(modelFamily: string): string {
-  const normalized = modelFamily.trim().toLowerCase();
-  if (MODEL_COLOR_MAP[normalized]) {
-    return MODEL_COLOR_MAP[normalized]!;
+  const key = modelFamily.trim().toLowerCase();
+  if (MODEL_FAMILY_COLORS[key]) return MODEL_FAMILY_COLORS[key]!;
+  for (const part of key.split(/[^a-z0-9]+/)) {
+    if (part === "opus") return MODEL_FAMILY_COLORS["claude-opus"]!;
+    if (part === "sonnet") return MODEL_FAMILY_COLORS["claude-sonnet"]!;
+    if (part === "haiku") return MODEL_FAMILY_COLORS["claude-haiku"]!;
+    if (part.startsWith("claude")) return MODEL_FAMILY_COLORS["claude-sonnet"]!;
+    if (part.startsWith("gpt")) return MODEL_FAMILY_COLORS["gpt-5"]!;
+    if (part.startsWith("gemini")) return MODEL_FAMILY_COLORS["gemini-3"]!;
+    if (MODEL_FAMILY_COLORS[part]) return MODEL_FAMILY_COLORS[part]!;
   }
-  const tokens = normalized.split(/[^a-z0-9]+/);
-  for (const token of tokens) {
-    if (token === "opus") return MODEL_COLOR_MAP["claude-opus"]!;
-    if (token === "sonnet") return MODEL_COLOR_MAP["claude-sonnet"]!;
-    if (token === "haiku") return MODEL_COLOR_MAP["claude-haiku"]!;
-    if (token.startsWith("claude")) return MODEL_COLOR_MAP["claude-sonnet"]!;
-    if (token.startsWith("gpt")) return MODEL_COLOR_MAP["gpt-5"]!;
-    if (token.startsWith("gemini")) return MODEL_COLOR_MAP["gemini-3"]!;
-    if (MODEL_COLOR_MAP[token]) return MODEL_COLOR_MAP[token]!;
-  }
-  return hashColor(normalized);
+  return pickDeterministicColor(key);
 }

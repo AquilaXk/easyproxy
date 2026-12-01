@@ -12,7 +12,7 @@
  * under the pointer; the On/Off filter is the explicit way to narrow by state.
  */
 import { useMemo, useRef, useState } from "react";
-import { useVirtualizer } from "@tanstack/react-virtual";
+import { useVerticalVirtualizer } from "../../hooks/use-vertical-virtualizer";
 import { IconSearch } from "../../icons";
 import { useT } from "../../i18n/shared";
 import { Notice } from "../../ui";
@@ -64,9 +64,7 @@ export function ModelsOverallPanel({ rows, isOn, switchDisabled, onToggle, failu
   );
   const onCount = useMemo(() => rows.filter(isOn).length, [isOn, rows]);
 
-  // TanStack Virtual returns unstable function identities; React Compiler skips this call.
-  // eslint-disable-next-line react-hooks/incompatible-library -- known useVirtualizer limitation
-  const rowVirtualizer = useVirtualizer({
+  const rowVirtualizer = useVerticalVirtualizer({
     count: shown.length,
     getScrollElement: () => scrollRef.current,
     estimateSize: () => 48,

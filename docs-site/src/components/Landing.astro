@@ -4,17 +4,6 @@
 // media band, quickstart terminal, bento feature slab, docs link row.
 // Styling lives in src/styles/custom.css under the `.lp` namespace.
 import { Image } from 'astro:assets';
-import {
-	siAnthropic,
-	siApple,
-	siDeepseek,
-	siGoogle,
-	siGithub,
-	siLinux,
-	siMoonshotai,
-	siOllama,
-	siOpenrouter,
-} from 'simple-icons';
 import dashboard from '../assets/dashboard.png';
 import picker from '../assets/codex-app-picker.png';
 import heroFieldLight from '../assets/hero-route-light.png';
@@ -223,37 +212,37 @@ const githubAccessibleName = starCount === null ? githubCta
 	: starLabel.replace('{count}', new Intl.NumberFormat(starLocale).format(starCount));
 
 const icons: Record<string, string> = {
-	// Lucide outline paths (24x24, stroke)
-	plug: 'M12 22v-5M9 8V2M15 8V2M6 8h12l-1 6a5 5 0 0 1-10 0Z',
-	key: 'M21 2l-2 2m-7.61 7.61a5.5 5.5 0 1 1-7.778 7.778 5.5 5.5 0 0 1 7.777-7.777Zm0 0L15.5 7.5m0 0 3 3L22 7l-3-3m-3.5 3.5L19 4',
-	users: 'M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8Zm13 10v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75',
-	picker: 'M3 5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2Zm6-2v18M3 9h6',
-	bot: 'M12 8V4H8m8 0h-4M4 12a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v6a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2Zm11 3h.01M9 15h.01M2 14h2m16 0h2',
-	search: 'M11 19a8 8 0 1 0 0-16 8 8 0 0 0 0 16Zm10 2-4.35-4.35',
-	rocket: 'M4.5 16.5c-1.5 1.26-2 5-2 5s3.74-.5 5-2c.71-.84.7-2.13-.09-2.91a2.18 2.18 0 0 0-2.91-.09ZM12 15l-3-3a22 22 0 0 1 2-3.95A12.88 12.88 0 0 1 22 2c0 2.72-.78 7.5-6 11a22.35 22.35 0 0 1-4 2Zm-3-3H4s.55-3.03 2-4c1.62-1.08 5 0 5 0m0 9v5s3.03-.55 4-2c1.08-1.62 0-5 0-5',
-	book: 'M4 19.5v-15A2.5 2.5 0 0 1 6.5 2H20v20H6.5a2.5 2.5 0 0 1 0-5H20',
-	code: 'M16 18l6-6-6-6M8 6l-6 6 6 6',
-	terminal: 'M4 17l6-6-6-6M12 19h8',
-	folder: 'M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z',
-	// Windows four-pane mark (not in simple-icons); fill, not stroke
-	windows: 'M3 3h8.5v8.5H3Zm9.5 0H21v8.5h-8.5ZM3 12.5h8.5V21H3Zm9.5 0H21V21h-8.5Z',
-	// Lucide download glyph (arrow into a tray); stroke, not fill
-	download: 'M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4M7 10l5 5 5-5M12 15V3',
+	// Cleanroom 24x24 geometric outline icons
+	plug: 'M7.5 8.5H16.5V12.5A4.5 4.5 0 0 1 7.5 12.5ZM9.5 4V8.5M14.5 4V8.5M12 17V21',
+	key: 'M5 14A3.8 3.8 0 1 0 12.6 14A3.8 3.8 0 1 0 5 14M11.6 11.4L19 4M16 7L18.5 9.5',
+	users: 'M6 8A3 3 0 1 0 12 8A3 3 0 1 0 6 8M3.5 19.5C3.5 16.2 6 14.8 9 14.8C12 14.8 14.5 16.2 14.5 19.5M16.5 5.5A2.5 2.5 0 0 1 16.5 10.3M16.5 14.8C18.8 15 20.5 16.4 20.5 19.5',
+	picker: 'M3.5 4.5H20.5V19.5H3.5ZM9.5 4.5V19.5M3.5 9.5H9.5',
+	bot: 'M4.5 9.5H19.5V19H4.5ZM12 9.5V5M9.5 5H14.5M9 14H10M14 14H15M2.5 14H4.5M19.5 14H21.5',
+	search: 'M5 10.5A5.5 5.5 0 1 0 16 10.5A5.5 5.5 0 1 0 5 10.5M14.5 14.5L19.5 19.5',
+	rocket: 'M12 3.5C15.8 6.5 17 11.2 15.8 15.5L8.2 15.5C7 11.2 8.2 6.5 12 3.5ZM8.2 12.5L4.5 14.5L6.5 17M15.8 12.5L19.5 14.5L17.5 17M10.5 15.5L12 20.5L13.5 15.5',
+	book: 'M5 4.5H19.5V19.5H6.5A2 2 0 0 1 4.5 17.5V6.5A2 2 0 0 1 6.5 4.5ZM5 15.5H19.5',
+	code: 'M9 7L4 12L9 17M15 7L20 12L15 17',
+	terminal: 'M4.5 8L9 12L4.5 16M11.5 16.5H19.5',
+	folder: 'M3.5 5.5H9.5L11.5 8H20.5V18.5H3.5Z',
+	// Platform and action emblems
+	windows: 'M3.5 3.5h8v8h-8Zm9 0h8v8h-8Zm-9 9h8v8h-8Zm9 0h8v8h-8Z',
+	macos: 'M9 7.5A2.5 2.5 0 1 0 6.5 10H17.5A2.5 2.5 0 1 0 15 7.5V16.5A2.5 2.5 0 1 0 17.5 14H6.5A2.5 2.5 0 1 0 9 16.5Z',
+	linux: 'M4 5H20V19H4ZM7.5 9.5L10.5 12L7.5 14.5M12.5 14.5H16.5',
+	star: 'M12 3.2L14.7 8.7L20.8 9.6L16.4 13.9L17.4 20L12 17.1L6.6 20L7.6 13.9L3.2 9.6L9.3 8.7Z',
+	download: 'M4 15.5V19H20V15.5M12 4V14.5M8.5 11L12 14.5L15.5 11',
 };
 
-// Official monochrome marks from simple-icons where the brand exists in the
-// library; brands missing from it stay text-only (no generic substitutes).
-const providers: { label: string; path?: string }[] = [
-	{ label: 'Anthropic', path: siAnthropic.path },
-	{ label: 'Google', path: siGoogle.path },
-	{ label: 'xAI' },
-	{ label: 'Kimi', path: siMoonshotai.path },
-	{ label: 'Ollama Cloud', path: siOllama.path },
-	{ label: 'Groq' },
-	{ label: 'OpenRouter', path: siOpenrouter.path },
-	{ label: 'Azure' },
-	{ label: 'DeepSeek', path: siDeepseek.path },
-	{ label: 'GLM' },
+const providers: string[] = [
+	'Anthropic',
+	'Google',
+	'xAI',
+	'Kimi',
+	'Ollama Cloud',
+	'Groq',
+	'OpenRouter',
+	'Azure',
+	'DeepSeek',
+	'GLM',
 ];
 
 const quickstartMini = [
@@ -348,7 +337,7 @@ const docsMap = [
 		<div class="lp-hero-copy">
 			<a class="lp-announce" href="#download">
 				<span class="lp-announce-text">{t('Desktop beta', '데스크톱 베타', '桌面版 Beta', 'Бета для десктопа', 'デスクトップ版ベータ', '桌面版 Beta', 'Masaüstü beta')}</span>
-				<svg viewBox="0 0 16 16" width="13" height="13" fill="none" aria-hidden="true"><path d="M3 8h10M9 4l4 4-4 4" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
+				<svg viewBox="0 0 16 16" width="13" height="13" fill="none" aria-hidden="true"><path d="M3.5 8H12.5M9 4.5L12.5 8L9 11.5" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
 			</a>
 			{/* Product-word drum: the H1 performs the claim — the proxy serves both
 			    Codex and Claude Code. 4-face rotateX cylinder, fixed slot width via
@@ -373,20 +362,13 @@ const docsMap = [
 					data-label-windows={t('Download for Windows', 'Windows용 다운로드', '下载 Windows 版', 'Скачать для Windows', 'Windows 版をダウンロード', '下載 Windows 版', 'Windows için indir')}
 					data-label-linux={t('Download for Linux', 'Linux용 다운로드', '下载 Linux 版', 'Скачать для Linux', 'Linux 版をダウンロード', '下載 Linux 版', 'Linux için indir')}>
 					<span id="lp-hero-download-label">{t('Download', '다운로드', '下载', 'Скачать', 'ダウンロード', '下載', 'İndir')}</span>
-					<svg viewBox="0 0 16 16" width="14" height="14" fill="none" aria-hidden="true"><path d="M3 8h10M9 4l4 4-4 4" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
+					<svg viewBox="0 0 16 16" width="14" height="14" fill="none" aria-hidden="true"><path d="M3.5 8H12.5M9 4.5L12.5 8L9 11.5" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
 				</a>
 				<a class="lp-btn-ghost" href={`${prefix}getting-started/installation/`}>{t('Get Started', '시작하기', '快速开始', 'Начать', 'はじめる', '快速入門', 'Başlayın')}</a>
 			</div>
 		<ul class="lp-chips" aria-label={t('Supported providers', '지원 프로바이더', '支持的提供商', 'Поддерживаемые провайдеры', '対応プロバイダー', '支援的供應商', 'Desteklenen sağlayıcılar')}>
-				{providers.map((p) => (
-					<li>
-						{p.path && (
-							<svg class="lp-chip-mark" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
-								<path d={p.path} />
-							</svg>
-						)}
-						{p.label}
-					</li>
+				{providers.map((label) => (
+					<li>{label}</li>
 				))}
 				<li class="lp-chip-more"><a href={`${prefix}guides/providers/`}>{t('40+ providers', '프로바이더 40개 이상', '40+ 提供商', '40+ провайдеров', '40+ プロバイダー', '40+ 供應商', '40+ sağlayıcı')}</a></li>
 			</ul>
@@ -406,7 +388,7 @@ const docsMap = [
 		<p class="lp-download-version"><span data-lp-version-wrap hidden>{t('Latest release', '최신 릴리스', '最新版本', 'Последний релиз', '最新リリース', '最新版本', 'Son sürüm')} <span data-lp-version></span></span></p>
 		<div class="lp-dl-grid">
 			<article class="lp-dl-card" data-platform="macos">
-				<svg class="lp-dl-mark" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d={siApple.path} /></svg>
+				<svg class="lp-dl-mark" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d={icons.macos} /></svg>
 				<h3>macOS</h3>
 				<p class="lp-dl-meta">{t('Apple Silicon and Intel · macOS 13+ · .dmg', 'Apple Silicon 및 Intel · macOS 13+ · .dmg', 'Apple Silicon 与 Intel · macOS 13+ · .dmg', 'Apple Silicon и Intel · macOS 13+ · .dmg', 'Apple Silicon と Intel · macOS 13+ · .dmg', 'Apple Silicon 與 Intel · macOS 13+ · .dmg', 'Apple Silicon ve Intel · macOS 13+ · .dmg')}</p>
 				<div class="lp-dl-actions">
@@ -426,7 +408,7 @@ const docsMap = [
 				<p class="lp-dl-reco">{t('Recommended for your system', '내 시스템에 맞는 버전', '为你的系统推荐', 'Рекомендуется для вашей системы', 'お使いのシステムにおすすめ', '為你的系統推薦', 'Sisteminiz için önerilir')}</p>
 			</article>
 			<article class="lp-dl-card" data-platform="linux">
-				<svg class="lp-dl-mark" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d={siLinux.path} /></svg>
+				<svg class="lp-dl-mark" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d={icons.linux} /></svg>
 				<h3>Linux</h3>
 				<p class="lp-dl-meta">x86_64 · .AppImage</p>
 				<div class="lp-dl-actions">
@@ -542,7 +524,7 @@ const docsMap = [
 		</div>
 		<a class="lp-github-cta" href={GITHUB_URL} aria-label={githubAccessibleName}
 			data-gh-stars-label={starLabel} data-gh-stars-locale={starLocale}>
-			<svg viewBox="0 0 24 24" width="20" height="20" fill="currentColor" aria-hidden="true"><path d={siGithub.path} /></svg>
+			<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d={icons.star} /></svg>
 			<span>{githubCta}</span>
 			{starCount !== null && <span data-gh-stars={starCount}>{formatStarCount(starCount)}</span>}
 		</a>

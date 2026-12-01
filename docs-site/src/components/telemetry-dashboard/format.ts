@@ -27,28 +27,23 @@ export function safeAddInt(a: number, b: number): number {
   return finiteNonNegativeInt(finiteNonNegativeInt(a) + finiteNonNegativeInt(b));
 }
 
-/**
- * Compact K/M/B/T formatter adapted from junhoyeo/tokscale `formatTokenCount` (MIT).
- * Promotes boundary values (>= 999.95 of a unit) to the next unit so `999,960`
- * renders as `"1.0M"` instead of `"1000.0K"`.
- */
+const COMPACT_UNITS = [
+  { divisor: 1_000_000_000_000, suffix: "T", decimals: 2 },
+  { divisor: 1_000_000_000, suffix: "B", next: "T", decimals: 1 },
+  { divisor: 1_000_000, suffix: "M", next: "B", decimals: 1 },
+  { divisor: 1_000, suffix: "K", next: "M", decimals: 1 },
+] as const;
+
 export function formatCompactNumber(value: number): string {
   const count = finiteNonNegativeInt(value);
-  if (count >= 1_000_000_000_000) {
-    const val = (count / 1_000_000_000_000).toFixed(2).replace(/\.?0+$/, "");
-    return `${val}T`;
-  }
-  if (count >= 1_000_000_000) {
-    const val = count / 1_000_000_000;
-    return val >= 999.95 ? `${(val / 1000).toFixed(1)}T` : `${val.toFixed(1)}B`;
-  }
-  if (count >= 1_000_000) {
-    const val = count / 1_000_000;
-    return val >= 999.95 ? `${(val / 1000).toFixed(1)}B` : `${val.toFixed(1)}M`;
-  }
-  if (count >= 1_000) {
-    const val = count / 1_000;
-    return val >= 999.95 ? `${(val / 1000).toFixed(1)}M` : `${val.toFixed(1)}K`;
+  for (const unit of COMPACT_UNITS) {
+    if (count < unit.divisor) continue;
+    const scaled = count / unit.divisor;
+    if ("next" in unit && scaled >= 999.95) {
+      return `${(scaled / 1000).toFixed(1)}${unit.next}`;
+    }
+    const text = scaled.toFixed(unit.decimals);
+    return unit.decimals === 2 ? `${text.replace(/\.?0+$/, "")}${unit.suffix}` : `${text}${unit.suffix}`;
   }
   return count.toLocaleString("en-US");
 }

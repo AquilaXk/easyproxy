@@ -1,4 +1,4 @@
-import type { Virtualizer } from "@tanstack/react-virtual";
+import type { VerticalVirtualizer } from "../hooks/use-vertical-virtualizer";
 import { useI18n } from "../i18n/shared";
 import { IconRefresh } from "../icons";
 import { SegmentedControl } from "@/components/ui-v2/segmented-control";
@@ -15,7 +15,7 @@ const STREAM_LABEL = {
 } as const satisfies Record<LogStream, string>;
 
 /*
- * The debug stream as a live tail (React Bits monitoring-5): a header with the stream switch,
+ * The debug stream as a live tail: a header with the stream switch,
  * a manual refresh and the follow toggle, an inset body of monospace lines, and a footer count.
  */
 export function DebugLogViewer({
@@ -38,7 +38,7 @@ export function DebugLogViewer({
   refreshing: boolean;
   follow: boolean;
   scrollContainerRef: React.RefObject<HTMLDivElement | null>;
-  lineVirtualizer: Virtualizer<HTMLDivElement, Element>;
+  lineVirtualizer: VerticalVirtualizer<HTMLDivElement>;
   onStreamChange: (stream: LogStream) => void;
   onRefresh: () => void;
   onFollowChange: (follow: boolean) => void;

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useEffectEvent, useRef, useState } from "react";
-import { useVirtualizer } from "@tanstack/react-virtual";
+import { useVerticalVirtualizer } from "../hooks/use-vertical-virtualizer";
 import { setClientResourceData, useKeyedClientResource } from "../client-resource";
 import { useI18n } from "../i18n/shared";
 import { Notice } from "../ui";
@@ -71,8 +71,7 @@ export default function Debug({ apiBase, embedded, active = true }: { apiBase: s
   );
   const claudeEntries = claudePoll.data ?? [];
 
-  // eslint-disable-next-line react-hooks/incompatible-library -- known useVirtualizer limitation
-  const lineVirtualizer = useVirtualizer({
+  const lineVirtualizer = useVerticalVirtualizer({
     count: entries.length,
     getScrollElement: () => scrollContainerRef.current,
     estimateSize: () => 20,
@@ -171,11 +170,12 @@ export default function Debug({ apiBase, embedded, active = true }: { apiBase: s
     return startVisibilityPoll(() => pollTick(), 1000);
   }, [active, follow, streamEnabled]);
 
+  const scrollToVirtualIndex = lineVirtualizer.scrollToIndex;
   useEffect(() => {
     if (follow && entries.length > 0) {
-      lineVirtualizer.scrollToIndex(entries.length - 1, { align: "end" });
+      scrollToVirtualIndex(entries.length - 1, { align: "end" });
     }
-  }, [entries, follow, lineVirtualizer]);
+  }, [entries, follow, scrollToVirtualIndex]);
 
   const runDebugMutation = async (body: Record<string, unknown>) => {
     const generation = ++mutationGenerationRef.current;

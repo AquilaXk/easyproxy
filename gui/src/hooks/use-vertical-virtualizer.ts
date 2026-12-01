@@ -1,0 +1,272 @@
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+
+export interface VirtualItem {
+  index: number;
+  key: string | number;
+  start: number;
+  end: number;
+  size: number;
+}
+
+export interface ScrollToIndexOptions {
+  align?: "start" | "center" | "end" | "auto";
+}
+
+export interface VerticalVirtualizer<TScrollElement extends HTMLElement = HTMLElement> {
+  getVirtualItems: () => VirtualItem[];
+  getTotalSize: () => number;
+  measureElement: (el: Element | null) => void;
+  scrollToIndex: (index: number, options?: ScrollToIndexOptions) => void;
+  readonly _scrollElementMarker?: TScrollElement;
+}
+
+export interface UseVerticalVirtualizerOptions<TScrollElement extends HTMLElement = HTMLElement> {
+  count: number;
+  getScrollElement: () => TScrollElement | null;
+  estimateSize: (index: number) => number;
+  overscan?: number;
+  getItemKey?: (index: number) => string | number;
+}
+
+function lowerBoundEnd(offsets: Float64Array, count: number, targetOffset: number): number {
+  let lo = 0;
+  let hi = count - 1;
+  let ans = count - 1;
+  while (lo <= hi) {
+    const mid = (lo + hi) >>> 1;
+    if (offsets[mid + 1]! > targetOffset) {
+      ans = mid;
+      hi = mid - 1;
+    } else {
+      lo = mid + 1;
+    }
+  }
+  return ans;
+}
+
+function upperBoundStart(offsets: Float64Array, count: number, startIdx: number, limitOffset: number): number {
+  let lo = startIdx;
+  let hi = count - 1;
+  let ans = startIdx;
+  while (lo <= hi) {
+    const mid = (lo + hi) >>> 1;
+    if (offsets[mid]! < limitOffset) {
+      ans = mid;
+      lo = mid + 1;
+    } else {
+      hi = mid - 1;
+    }
+  }
+  return ans;
+}
+
+export function useVerticalVirtualizer<TScrollElement extends HTMLElement = HTMLElement>(
+  options: UseVerticalVirtualizerOptions<TScrollElement>,
+): VerticalVirtualizer<TScrollElement> {
+  const { count, getScrollElement, estimateSize, overscan = 5, getItemKey } = options;
+
+  const [viewport, setViewport] = useState<{ scrollTop: number; height: number }>({
+    scrollTop: 0,
+    height: 0,
+  });
+  const [measuredSizes, setMeasuredSizes] = useState<ReadonlyMap<string | number, number>>(() => new Map());
+
+  const keys = useMemo<Array<string | number>>(() => {
+    const list = new Array<string | number>(count);
+    for (let i = 0; i < count; i += 1) {
+      list[i] = getItemKey ? getItemKey(i) : i;
+    }
+    return list;
+  }, [count, getItemKey]);
+
+  const offsets = useMemo<Float64Array>(() => {
+    const arr = new Float64Array(count + 1);
+    let running = 0;
+    for (let i = 0; i < count; i += 1) {
+      arr[i] = running;
+      const measured = measuredSizes.get(keys[i]!);
+      const size = measured !== undefined ? measured : Math.max(1, estimateSize(i));
+      running += size;
+    }
+    arr[count] = running;
+    return arr;
+  }, [count, estimateSize, keys, measuredSizes]);
+
+  const totalSize = offsets[count] ?? 0;
+
+  const virtualItems = useMemo<VirtualItem[]>(() => {
+    if (count <= 0) return [];
+    const safeOverscan = Math.max(0, overscan);
+    let rawStart = 0;
+    let rawEnd = 0;
+    if (viewport.height > 0) {
+      rawStart = lowerBoundEnd(offsets, count, viewport.scrollTop);
+      rawEnd = upperBoundStart(offsets, count, rawStart, viewport.scrollTop + viewport.height);
+    }
+    const startIdx = Math.max(0, rawStart - safeOverscan);
+    const endIdx = Math.min(count - 1, rawEnd + safeOverscan);
+    const items: VirtualItem[] = [];
+    for (let i = startIdx; i <= endIdx; i += 1) {
+      const start = offsets[i]!;
+      const end = offsets[i + 1]!;
+      items.push({
+        index: i,
+        key: keys[i]!,
+        start,
+        end,
+        size: end - start,
+      });
+    }
+    return items;
+  }, [count, keys, offsets, overscan, viewport.height, viewport.scrollTop]);
+
+  const latestRef = useRef({
+    count,
+    keys,
+    offsets,
+    getScrollElement,
+  });
+  useLayoutEffect(() => {
+    latestRef.current = { count, keys, offsets, getScrollElement };
+  }, [count, keys, offsets, getScrollElement]);
+
+  // Attach passive scroll + ResizeObserver only when the resolved scroll element changes.
+  const scrollCleanupRef = useRef<{ el: TScrollElement | null; dispose: () => void } | null>(null);
+  useLayoutEffect(() => {
+    const el = getScrollElement();
+    if (scrollCleanupRef.current?.el === el) return;
+    scrollCleanupRef.current?.dispose();
+    scrollCleanupRef.current = null;
+    if (!el) return;
+
+    const syncViewport = () => {
+      const nextTop = el.scrollTop;
+      const nextHeight = el.clientHeight;
+      setViewport(prev => (prev.scrollTop === nextTop && prev.height === nextHeight ? prev : { scrollTop: nextTop, height: nextHeight }));
+    };
+
+    syncViewport();
+    el.addEventListener("scroll", syncViewport, { passive: true });
+    let ro: ResizeObserver | null = null;
+    if (typeof ResizeObserver !== "undefined") {
+      ro = new ResizeObserver(syncViewport);
+      ro.observe(el);
+    }
+    scrollCleanupRef.current = {
+      el,
+      dispose: () => {
+        el.removeEventListener("scroll", syncViewport);
+        ro?.disconnect();
+      },
+    };
+  });
+  useEffect(() => () => {
+    scrollCleanupRef.current?.dispose();
+    scrollCleanupRef.current = null;
+  }, []);
+
+  const observedNodesRef = useRef<WeakSet<Element>>(new WeakSet());
+  const itemObserverRef = useRef<ResizeObserver | null>(null);
+
+  const commitMeasuredHeight = useCallback((key: string | number, height: number) => {
+    if (!Number.isFinite(height) || height <= 0) return;
+    setMeasuredSizes(prev => {
+      const existing = prev.get(key);
+      if (existing !== undefined && Math.abs(existing - height) < 0.5) return prev;
+      const limit = Math.max(2048, latestRef.current.count * 2);
+      const next = prev.size > limit ? new Map<string | number, number>() : new Map(prev);
+      if (prev.size > limit) {
+        const active = new Set(latestRef.current.keys);
+        for (const [k, v] of prev) {
+          if (active.has(k)) next.set(k, v);
+        }
+      }
+      next.set(key, height);
+      return next;
+    });
+  }, []);
+
+  useEffect(() => {
+    if (typeof ResizeObserver === "undefined") return;
+    const observer = new ResizeObserver(entries => {
+      for (const entry of entries) {
+        const el = entry.target;
+        if (!el.isConnected) {
+          observer.unobserve(el);
+          observedNodesRef.current.delete(el);
+          continue;
+        }
+        const idxAttr = el.getAttribute("data-index");
+        if (idxAttr === null) continue;
+        const idx = Number(idxAttr);
+        const key = latestRef.current.keys[idx];
+        if (key === undefined) continue;
+        const boxHeight = entry.borderBoxSize?.[0]?.blockSize ?? el.getBoundingClientRect().height;
+        commitMeasuredHeight(key, boxHeight);
+      }
+    });
+    itemObserverRef.current = observer;
+    observedNodesRef.current = new WeakSet();
+    return () => {
+      observer.disconnect();
+      itemObserverRef.current = null;
+    };
+  }, [commitMeasuredHeight]);
+
+  const measureElement = useCallback((el: Element | null) => {
+    if (!el) return;
+    const idxAttr = el.getAttribute("data-index");
+    if (idxAttr === null) return;
+    const idx = Number(idxAttr);
+    const key = latestRef.current.keys[idx];
+    if (key === undefined) return;
+    if (!observedNodesRef.current.has(el)) {
+      observedNodesRef.current.add(el);
+      itemObserverRef.current?.observe(el);
+    }
+    const rectHeight = el.getBoundingClientRect().height;
+    const rawOffsetHeight = (el as { offsetHeight?: unknown }).offsetHeight;
+    const fallbackHeight = typeof rawOffsetHeight === "number" ? rawOffsetHeight : 0;
+    const height = rectHeight > 0 ? rectHeight : fallbackHeight;
+    if (height > 0) commitMeasuredHeight(key, height);
+  }, [commitMeasuredHeight]);
+
+  const scrollToIndex = useCallback((index: number, opts?: ScrollToIndexOptions) => {
+    const { count: currentCount, offsets: currentOffsets, getScrollElement: getEl } = latestRef.current;
+    if (currentCount <= 0) return;
+    const el = getEl();
+    if (!el) return;
+    const clamped = Math.max(0, Math.min(currentCount - 1, Math.trunc(index)));
+    const itemStart = currentOffsets[clamped] ?? 0;
+    const itemEnd = currentOffsets[clamped + 1] ?? itemStart;
+    const clientHeight = el.clientHeight;
+    const align = opts?.align ?? "auto";
+
+    let targetTop = el.scrollTop;
+    if (align === "start") {
+      targetTop = itemStart;
+    } else if (align === "end") {
+      targetTop = Math.max(0, itemEnd - clientHeight);
+    } else if (align === "center") {
+      targetTop = Math.max(0, itemStart - (clientHeight - (itemEnd - itemStart)) / 2);
+    } else {
+      if (itemStart < el.scrollTop) targetTop = itemStart;
+      else if (itemEnd > el.scrollTop + clientHeight) targetTop = Math.max(0, itemEnd - clientHeight);
+    }
+    el.scrollTop = targetTop;
+    setViewport(prev => (prev.scrollTop === el.scrollTop && prev.height === clientHeight ? prev : {
+      scrollTop: el.scrollTop,
+      height: clientHeight,
+    }));
+  }, []);
+
+  const getVirtualItems = useCallback(() => virtualItems, [virtualItems]);
+  const getTotalSize = useCallback(() => totalSize, [totalSize]);
+
+  return useMemo<VerticalVirtualizer<TScrollElement>>(() => ({
+    getVirtualItems,
+    getTotalSize,
+    measureElement,
+    scrollToIndex,
+  }), [getVirtualItems, getTotalSize, measureElement, scrollToIndex]);
+}

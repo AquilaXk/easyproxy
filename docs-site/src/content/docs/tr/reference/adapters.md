@@ -149,8 +149,7 @@ Pro/Max için Bearer + `anthropic-beta`).
   `output_config.format` haline gelir. Format, uyumlu bir
   `output_config.effort`'ı koruyarak mevcut bir uyarlanabilir düşünme çıktı
   yapılandırmasıyla birleşir. Yönlendirilen Anthropic Messages istekleri
-  saklanan OAuth çevirisi aracılığıyla aynı formatı korur. Adaptör, Anthropic
-  TypeScript SDK'sının desteklenen JSON Şeması alt kümesini yansıtır:
+  saklanan OAuth çevirisi aracılığıyla aynı formatı korur. Adaptör, yapılandırılmış çıktılar için Anthropic Messages tarafından desteklenen JSON Şeması alt kümesini uygular:
   desteklenmeyen kısıtlamalar model rehberliği olarak `description` içine
   taşınır, `oneOf` `anyOf` haline gelir ve nesne şemaları `additionalProperties:
   false` alır. Bir kök `$ref`, yerel referansın çözümlenebilir kalması için

@@ -1,12 +1,4 @@
-import type * as Echarts from "echarts";
-
-type EchartsModule = typeof import("echarts");
-let echartsLoad: Promise<EchartsModule> | null = null;
-// Loaded on first chart render: keeps ECharts out of the initial page script and lets
-// helpers in this module be imported where the docs-site dependencies are not installed.
-function loadEcharts(): Promise<EchartsModule> {
-  return (echartsLoad ??= import("echarts"));
-}
+import { renderStackedBarChart } from "../../lib/svg-charts";
 import type { TelemetryDashboardCopy } from "../../data/telemetry-dashboard-i18n";
 import {
   DEFAULT_STATS_REQUEST_TIMEOUT_MS,
@@ -57,7 +49,6 @@ export function mountTelemetryDashboard(
   );
   let activeChartMetric: DailyChartMetric = "tokens";
   let latestStats: TelemetryStatsV1 | null = null;
-  let chartInstance: Echarts.ECharts | null = null;
   let currentHeatmapCells: HeatmapCell[] = [];
   let focusedHeatmapDate: string | null = null;
   const statsSequencer = createStatsRequestSequencer(DEFAULT_STATS_REQUEST_TIMEOUT_MS);
@@ -95,11 +86,6 @@ export function mountTelemetryDashboard(
   const renderDailyChart = () => {
     const chartEl = root.querySelector<HTMLElement>("[data-daily-chart]");
     if (!chartEl) return;
-    const textColor = getComputedStyle(document.body).color;
-    const borderColor =
-      getComputedStyle(document.documentElement)
-        .getPropertyValue("--sl-color-gray-5")
-        .trim() || "rgba(128,128,128,0.25)";
 
     const model = buildDailyProviderChart(
       latestStats?.dailyByProvider,
@@ -143,51 +129,13 @@ export function mountTelemetryDashboard(
       }
     }
 
-    const applyChart = (echarts: EchartsModule) => {
-      if (!chartInstance) {
-        chartInstance = echarts.init(chartEl);
-      }
-      chartInstance.setOption(
-        {
-          textStyle: { color: textColor },
-          tooltip: {
-            trigger: "axis",
-            axisPointer: { type: "shadow" },
-          },
-          legend: {
-            top: 0,
-            textStyle: { color: textColor, fontSize: 11 },
-          },
-          grid: { left: 52, right: 16, top: 34, bottom: 28 },
-          xAxis: {
-            type: "category",
-            data: model.days,
-            axisLabel: { color: textColor, fontSize: 11 },
-            axisLine: { lineStyle: { color: borderColor } },
-          },
-          yAxis: {
-            type: "value",
-            axisLabel: {
-              color: textColor,
-              fontSize: 11,
-              formatter: (val: number) => formatCompactNumber(val),
-            },
-            splitLine: { lineStyle: { color: borderColor } },
-          },
-          series: model.series.map((s) => ({
-            name: s.providerKind,
-            type: "bar",
-            stack: "daily",
-            itemStyle: { color: s.color },
-            emphasis: { focus: "series" },
-            data: s.values,
-          })),
-        },
-        { notMerge: true },
-      );
-    };
-    void loadEcharts().then(applyChart).catch(() => {
-      chartEl.dataset.chartUnavailable = "true";
+    renderStackedBarChart(chartEl, {
+      days: model.days,
+      series: model.series,
+      metricLabel,
+      emptyText: copy.noDataInTable,
+      formatCompact: (val) => formatCompactNumber(val),
+      formatExact: (val) => formatExactNumber(val, locale),
     });
   };
 
@@ -695,7 +643,18 @@ export function mountTelemetryDashboard(
     void loadTelemetryStats(activeRange);
   });
 
-  window.addEventListener("resize", () => chartInstance?.resize());
+  const dailyChartHost = root.querySelector<HTMLElement>("[data-daily-chart]");
+  if (dailyChartHost && typeof ResizeObserver !== "undefined") {
+    let lastWidth = dailyChartHost.clientWidth;
+    new ResizeObserver(() => {
+      if (dailyChartHost.clientWidth !== lastWidth) {
+        lastWidth = dailyChartHost.clientWidth;
+        renderDailyChart();
+      }
+    }).observe(dailyChartHost);
+  } else {
+    window.addEventListener("resize", () => renderDailyChart());
+  }
   new MutationObserver(() => renderDailyChart()).observe(document.documentElement, {
     attributes: true,
     attributeFilter: ["data-theme"],

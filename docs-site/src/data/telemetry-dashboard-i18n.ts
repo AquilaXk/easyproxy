@@ -101,8 +101,7 @@ export interface TelemetryDashboardCopy {
   downloadsPartial: string;
   downloadsUnavailable: string;
   noDataInTable: string;
-  creditPrefix: string;
-  creditSuffix: string;
+  footerNote: string;
 }
 
 export const TELEMETRY_DASHBOARD_STRINGS: Readonly<
@@ -212,9 +211,8 @@ export const TELEMETRY_DASHBOARD_STRINGS: Readonly<
     downloadsPartial: "partial",
     downloadsUnavailable: "Unavailable",
     noDataInTable: "No data reported for this window.",
-    creditPrefix:
-      "Visual design and contribution heatmap patterns adapted from",
-    creditSuffix: "(MIT License).",
+    footerNote:
+      "Anonymous daily telemetry aggregated from self-reported EasyProxy installs.",
   },
   es: {
     "title": "Panel de uso",
@@ -305,8 +303,7 @@ export const TELEMETRY_DASHBOARD_STRINGS: Readonly<
     "downloadsPartial": "parcial",
     "downloadsUnavailable": "No disponible",
     "noDataInTable": "No se comunicaron datos para este periodo.",
-    "creditPrefix": "Diseño visual y patrones del mapa de contribuciones adaptados de",
-    "creditSuffix": "(licencia MIT)."
+    "footerNote": "Telemetría diaria anónima agregada a partir de instalaciones de EasyProxy."
 },
   fr: {
     title: "Tableau de bord d’utilisation",
@@ -410,9 +407,8 @@ export const TELEMETRY_DASHBOARD_STRINGS: Readonly<
     downloadsPartial: "partiel",
     downloadsUnavailable: "Indisponible",
     noDataInTable: "Aucune donnée déclarée pour cette période.",
-    creditPrefix:
-      "Design visuel et carte d’activité adaptés de",
-    creditSuffix: "(licence MIT).",
+    footerNote:
+      "Télémétrie quotidienne anonyme agrégée depuis les installations EasyProxy.",
   },
   ko: {
     title: "사용량 대시보드",
@@ -515,9 +511,7 @@ export const TELEMETRY_DASHBOARD_STRINGS: Readonly<
     downloadsPartial: "일부 집계",
     downloadsUnavailable: "확인 불가",
     noDataInTable: "이 기간에 보고된 데이터가 없습니다.",
-    creditPrefix:
-      "시각 디자인 및 기여도 히트맵 패턴 참고:",
-    creditSuffix: "(MIT 라이선스).",
+    footerNote: "EasyProxy 설치에서 자체 보고한 익명 일일 집계 텔레메트리.",
   },
   "zh-cn": {
     title: "使用量仪表盘",
@@ -616,8 +610,7 @@ export const TELEMETRY_DASHBOARD_STRINGS: Readonly<
     downloadsPartial: "部分统计",
     downloadsUnavailable: "暂不可用",
     noDataInTable: "该时间窗口内暂无上报数据。",
-    creditPrefix: "视觉设计与贡献热力图模式改编自",
-    creditSuffix: "（MIT 许可证）。",
+    footerNote: "由 EasyProxy 安装实例上报的匿名每日汇总遥测数据。",
   },
   "zh-tw": {
     title: "使用量儀表板",
@@ -716,8 +709,7 @@ export const TELEMETRY_DASHBOARD_STRINGS: Readonly<
     downloadsPartial: "部分統計",
     downloadsUnavailable: "暫不可用",
     noDataInTable: "此時間視窗內暫無回報資料。",
-    creditPrefix: "視覺設計與貢獻熱力圖模式改編自",
-    creditSuffix: "（MIT 授權條款）。",
+    footerNote: "由 EasyProxy 安裝實例回報的匿名每日彙總遙測資料。",
   },
   ru: {
     title: "Дашборд использования",
@@ -821,9 +813,8 @@ export const TELEMETRY_DASHBOARD_STRINGS: Readonly<
     downloadsPartial: "частично",
     downloadsUnavailable: "Недоступно",
     noDataInTable: "Нет данных за выбранный период.",
-    creditPrefix:
-      "Визуальный дизайн и тепловая карта активности адаптированы из",
-    creditSuffix: "(лицензия MIT).",
+    footerNote:
+      "Анонимная ежедневная телеметрия, агрегированная по данным установок EasyProxy.",
   },
   ja: {
     title: "利用統計ダッシュボード",
@@ -925,9 +916,8 @@ export const TELEMETRY_DASHBOARD_STRINGS: Readonly<
     downloadsPartial: "一部集計",
     downloadsUnavailable: "取得不可",
     noDataInTable: "この期間のレポートデータはありません。",
-    creditPrefix:
-      "ビジュアルデザインとコントリビューションヒートマップは",
-    creditSuffix: "（MITライセンス）を参考に構成されています。",
+    footerNote:
+      "EasyProxy インストールから報告された匿名の日次集計テレメトリ。",
   },
   tr: {
     title: "Kullanım Paneli",
@@ -1029,9 +1019,8 @@ export const TELEMETRY_DASHBOARD_STRINGS: Readonly<
     downloadsPartial: "kısmi",
     downloadsUnavailable: "Kullanılamıyor",
     noDataInTable: "Bu aralık için veri bildirilmedi.",
-    creditPrefix:
-      "Görsel tasarım ve katkı ısı haritası desenleri şuradan uyarlanmıştır:",
-    creditSuffix: "(MIT Lisansı).",
+    footerNote:
+      "EasyProxy kurulumlarından bildirilen anonim günlük özet telemetri.",
   },
 };
 

@@ -1,17 +1,18 @@
 # Third-Party Software Notices
 
 EasyProxy's own source code is licensed under the repository `LICENSE` (MIT License, Copyright (c) 2026 AquilaXk).
-This file lists direct third-party runtime, UI, and desktop dependencies used by EasyProxy and their licenses.
+This file lists retained third-party runtime, UI, documentation, native, and bundled asset/fixture notices and their licenses.
 
 ## Runtime & Proxy Dependencies (`package.json`)
 
-| Package | License | Repository |
+| Package | License | Repository / Notes |
 | :--- | :--- | :--- |
 | `@bufbuild/protobuf` | Apache-2.0 | https://github.com/bufbuild/protobuf-es |
 | `@napi-rs/keyring` | MIT | https://github.com/Brooooooklyn/keyring-node |
 | `bun` | MIT | https://github.com/oven-sh/bun |
-| `wreq-js` | MIT | https://github.com/0x676e67/wreq-js |
+| `wreq-js` (optional) | MIT | https://github.com/0x676e67/wreq-js |
 | `zod` | MIT | https://github.com/colinhacks/zod |
+| `WinSW` (`src/lib/winsw.ts`) | MIT | https://github.com/winsw/winsw (opt-in `epx service install --native` asset, SHA-256 verified, not bundled in npm) |
 
 ## Dashboard Dependencies (`gui/package.json`)
 
@@ -19,11 +20,19 @@ This file lists direct third-party runtime, UI, and desktop dependencies used by
 | :--- | :--- | :--- |
 | `@fontsource-variable/geist` | OFL-1.1 / MIT | https://github.com/fontsource/font-files |
 | `@fontsource-variable/geist-mono` | OFL-1.1 / MIT | https://github.com/fontsource/font-files |
-| `@tanstack/react-virtual` | MIT | https://github.com/TanStack/virtual |
-| `clsx` | MIT | https://github.com/lukeed/clsx |
 | `react` / `react-dom` | MIT | https://github.com/facebook/react |
-| `tailwind-merge` | MIT | https://github.com/dcastil/tailwind-merge |
 | `wanted-sans` | OFL-1.1 | https://github.com/wanteddev/wanted-sans |
+
+## Documentation Site Dependencies (`docs-site/package.json`)
+
+| Package | License | Repository / Notes |
+| :--- | :--- | :--- |
+| `astro` | MIT | https://github.com/withastro/astro |
+| `@astrojs/starlight` | MIT | https://github.com/withastro/starlight |
+| `@fontsource-variable/geist` | OFL-1.1 / MIT | https://github.com/fontsource/font-files |
+| `@fontsource-variable/geist-mono` | OFL-1.1 / MIT | https://github.com/fontsource/font-files |
+| `wanted-sans` | OFL-1.1 | https://github.com/wanteddev/wanted-sans |
+| `sharp` (Astro build-time optional) | Apache-2.0 | https://github.com/lovell/sharp (resolved via `astro` optionalDependencies for static `<Image>` optimization) |
 
 ## Desktop Shell & Native Helper Crates (`desktop/src-tauri/Cargo.toml`, `native/*/Cargo.toml`)
 
@@ -37,8 +46,14 @@ This file lists direct third-party runtime, UI, and desktop dependencies used by
 | `toml_edit` | MIT OR Apache-2.0 | https://github.com/toml-rs/toml |
 | `windows-sys` | MIT OR Apache-2.0 | https://github.com/microsoft/windows-rs |
 
-## Reference Designs & Attributions (MIT / Apache-2.0)
+*(The unshipped diagnostic harness in `scripts/diagnostics/windows-version-control/` also depends on `serde_json` and `windows-sys` under the same licenses.)*
 
-| Reference | License | Applied Scope |
+## Bundled Third-Party Assets, Fonts & Compatibility Fixtures
+
+| Path | License | Upstream Source |
 | :--- | :--- | :--- |
-| `tribgames/mixdog` (https://github.com/tribgames/mixdog) | Apache-2.0 | Usage token-mix and expandable provider-to-model breakdown patterns (`gui/src/components/v2-usage/`), context composition visualization (`gui/src/components/ContextInspectorPanel.tsx`), and device-pixel hairline tokens (`gui/src/design/theme.css`). |
+| `gui/public/provider-icons/` | MIT / CC0-1.0 / Vendor marks | `@lobehub/icons-static-svg` (MIT), `pingdotgg/t3code` (MIT), `simple-icons` (CC0-1.0), and official vendor favicons/marks documented in `gui/public/provider-icons/README.md` |
+| `desktop/ui/fonts/` | SIL OFL-1.1 | `vercel/geist-font` (https://github.com/vercel/geist-font, full text in `desktop/ui/fonts/OFL.txt`) |
+| `tests/fixtures/minisign/` | MIT / ISC | `jedisct1/rust-minisign` (MIT) and `DaGenix/rust-crypto` (ISC, `tests/fixtures/minisign/LICENSE`) |
+| `tests/fixtures/codex-windows-npm-shims.json` | ISC | `npm/cmd-shim@8.0.0` (https://github.com/npm/cmd-shim) |
+| `src/codex/data/upstream-models.json`, `src/codex/data/roster-pinned-models.json` | Apache-2.0 | `openai/codex` (`codex-rs/models-manager/models.json`, https://github.com/openai/codex) |

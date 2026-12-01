@@ -21,7 +21,6 @@ import {
   TELEMETRY_GUIDE_PATH,
   TELEMETRY_RANGES,
   TELEMETRY_STATS_ENDPOINT,
-  TOKSCALE_REPO_URL,
   buildChannelRows,
   buildDailyChartAccessibleTable,
   buildDailyProviderChart,
@@ -59,6 +58,7 @@ import {
   type TelemetryStatsV1 as DashboardStatsV1,
 } from "../../docs-site/src/components/telemetry-dashboard/index";
 import { mountTelemetryDashboard } from "../../docs-site/src/components/telemetry-dashboard/client";
+import { renderScatterChart, renderStackedBarChart } from "../../docs-site/src/lib/svg-charts";
 import {
   TELEMETRY_DASHBOARD_LOCALES,
   TELEMETRY_DASHBOARD_STRINGS,
@@ -235,7 +235,7 @@ describe("docs telemetry dashboard route and navigation", () => {
     expect(header).toContain("flex-shrink: 0;");
   });
 
-  test("constants match collector endpoint, root package.json name, GitHub repo, guide link, and tokscale credit", () => {
+  test("constants match collector endpoint, root package.json name, GitHub repo, and telemetry guide link", () => {
     expect(TELEMETRY_STATS_ENDPOINT).toBe("https://telemetry.easyproxy.me/v1/stats");
     expect(TELEMETRY_RANGES).toEqual(["7d", "30d", "90d", "365d"]);
     expect(DEFAULT_TELEMETRY_RANGE).toBe("30d");
@@ -244,7 +244,6 @@ describe("docs telemetry dashboard route and navigation", () => {
     expect(GITHUB_REPO_SLUG).toBe("AquilaXk/easyproxy");
     expect(GITHUB_RELEASES_URL).toContain("AquilaXk/easyproxy");
     expect(GITHUB_RELEASES_URL).toContain("per_page=100");
-    expect(TOKSCALE_REPO_URL).toBe("https://github.com/junhoyeo/tokscale");
     expect(TELEMETRY_GUIDE_PATH).toBe("guides/telemetry/");
 
     const guidePath = repoPath("docs-site/src/content/docs/guides/telemetry.md");
@@ -779,13 +778,16 @@ describe("telemetry dashboard formatting and bucketing helpers", () => {
     expect(astroSource).toContain("data-self-reported-label");
     expect(astroSource).toContain("data-daily-chart-table");
     expect(astroSource).toContain("var(--sl-color-gray-3)");
-    expect(astroSource).toContain("junhoyeo/tokscale");
+    expect(astroSource).toContain("copy.footerNote");
+    expect(astroSource.toLowerCase()).not.toContain("tokscale");
+    expect(astroSource.toLowerCase()).not.toContain("echarts");
 
     const clientSource = readFileSync(
       repoPath("docs-site/src/components/telemetry-dashboard/client.ts"),
       "utf8",
     );
     expect(clientSource).toContain('aria-describedby", "td-heatmap-tooltip"');
+    expect(clientSource.toLowerCase()).not.toContain("echarts");
 
     const helperDir = repoPath("docs-site/src/components/telemetry-dashboard");
     const scannedFiles = [
@@ -1088,6 +1090,117 @@ describe("telemetry dashboard formatting and bucketing helpers", () => {
       (globalThis as Record<string, unknown>).document = prevDocument;
       (globalThis as Record<string, unknown>).MutationObserver = prevMutationObserver;
       globalThis.fetch = prevFetch;
+    }
+  });
+
+  test("cleanroom SVG scatter and stacked bar charts render points, tooltips, empty states, and escape untrusted labels", () => {
+    class SvgMockNode {
+      tagName: string;
+      children: SvgMockNode[] = [];
+      attrs = new Map<string, string>();
+      style: Record<string, string> = {};
+      listeners = new Map<string, Array<() => void>>();
+      textContent = "";
+      clientWidth = 640;
+      clientHeight = 320;
+      offsetWidth = 160;
+      offsetHeight = 48;
+      dataset: Record<string, string> = {};
+      constructor(tag: string) { this.tagName = tag; }
+      setAttribute(k: string, v: string) { this.attrs.set(k, v); }
+      getAttribute(k: string) { return this.attrs.get(k) ?? null; }
+      appendChild<T extends SvgMockNode>(child: T): T { this.children.push(child); return child; }
+      append(...nodes: SvgMockNode[]) { this.children.push(...nodes); }
+      replaceChildren(...nodes: SvgMockNode[]) { this.children = [...nodes]; }
+      addEventListener(ev: string, cb: () => void) {
+        const list = this.listeners.get(ev) ?? [];
+        list.push(cb);
+        this.listeners.set(ev, list);
+      }
+      dispatch(ev: string) {
+        for (const cb of this.listeners.get(ev) ?? []) cb();
+      }
+      findByTag(tag: string): SvgMockNode[] {
+        const out: SvgMockNode[] = [];
+        const walk = (n: SvgMockNode) => {
+          for (const c of n.children) {
+            if (c.tagName === tag) out.push(c);
+            walk(c);
+          }
+        };
+        walk(this);
+        return out;
+      }
+    }
+
+    const prevDocument = (globalThis as Record<string, unknown>).document;
+    const prevGetComputedStyle = (globalThis as Record<string, unknown>).getComputedStyle;
+    try {
+      const htmlEl = new SvgMockNode("html");
+      (globalThis as Record<string, unknown>).document = {
+        documentElement: htmlEl,
+        createElement: (tag: string) => new SvgMockNode(tag),
+        createElementNS: (_ns: string, tag: string) => new SvgMockNode(tag),
+      };
+      (globalThis as Record<string, unknown>).getComputedStyle = () => ({
+        color: "#e5e7eb",
+        getPropertyValue: () => "",
+      });
+
+      const scatterHost = new SvgMockNode("div");
+      renderScatterChart(
+        scatterHost as unknown as HTMLElement,
+        {
+          id: "coding",
+          xLabel: "Cost",
+          yLabel: "Score",
+          xUnit: "USD",
+          yUnit: "%",
+          rows: [
+            { model: "<img src=x onerror=1>", family: "openai", effort: "high", score: 78.4, cost: 1.25 },
+            { model: "claude-opus", family: "anthropic", effort: null, score: 78.4, cost: 1.25 },
+          ],
+        },
+        { openai: "#10a37f", anthropic: "#d97757" },
+      );
+      const circles = scatterHost.findByTag("circle");
+      expect(circles.length).toBe(2);
+      circles[0]!.dispatch("mouseenter");
+      const tip = scatterHost.findByTag("div").find((n) => n.attrs.get("role") === "status");
+      expect(tip?.style.display).toBe("block");
+      expect(tip?.children[0]?.textContent).toBe("<img src=x onerror=1> (high)");
+
+      const barHost = new SvgMockNode("div");
+      renderStackedBarChart(barHost as unknown as HTMLElement, {
+        days: ["2026-11-01", "2026-11-02"],
+        series: [
+          { providerKind: "anthropic", color: "#d97757", values: [1200, 0] },
+          { providerKind: "openai", color: "#10a37f", values: [800, 2500] },
+        ],
+        metricLabel: "Tokens",
+        emptyText: "No data reported.",
+        formatCompact: formatCompactNumber,
+        formatExact: (v) => String(v),
+      });
+      const hitRects = barHost.findByTag("rect").filter((r) => r.attrs.get("role") === "graphics-symbol");
+      expect(hitRects.length).toBe(2);
+      hitRects[0]!.dispatch("focus");
+      const barTip = barHost.findByTag("div").find((n) => n.attrs.get("role") === "status");
+      expect(barTip?.children[1]?.textContent).toBe("Total: 2000");
+
+      const emptyBarHost = new SvgMockNode("div");
+      renderStackedBarChart(emptyBarHost as unknown as HTMLElement, {
+        days: [],
+        series: [],
+        metricLabel: "Tokens",
+        emptyText: "No data reported.",
+        formatCompact: formatCompactNumber,
+        formatExact: (v) => String(v),
+      });
+      expect(emptyBarHost.children[0]?.textContent).toBe("No data reported.");
+    } finally {
+      (globalThis as Record<string, unknown>).document = prevDocument;
+      (globalThis as Record<string, unknown>).getComputedStyle = prevGetComputedStyle;
     }
   });
 });

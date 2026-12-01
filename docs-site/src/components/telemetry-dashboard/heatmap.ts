@@ -83,20 +83,17 @@ export function formatUtcDayKey(ms: number): string {
   return new Date(ms).toISOString().slice(0, 10);
 }
 
-/**
- * 5-grade intensity bucket adapted from junhoyeo/tokscale `getContributionIntensity` (MIT).
- */
 export function computeHeatmapGrade(
   activeInstalls: number,
   maxActiveInstalls: number,
 ): HeatmapGrade {
-  const value = finiteNonNegativeInt(activeInstalls);
-  const max = finiteNonNegativeInt(maxActiveInstalls);
-  if (value <= 0 || max <= 0) return 0;
-  const ratio = value / max;
-  if (ratio >= 0.75) return 4;
-  if (ratio >= 0.5) return 3;
-  if (ratio >= 0.25) return 2;
+  const count = finiteNonNegativeInt(activeInstalls);
+  const peak = finiteNonNegativeInt(maxActiveInstalls);
+  if (count === 0 || peak === 0) return 0;
+  const fraction = count / peak;
+  if (fraction >= 0.75) return 4;
+  if (fraction >= 0.5) return 3;
+  if (fraction >= 0.25) return 2;
   return 1;
 }
 

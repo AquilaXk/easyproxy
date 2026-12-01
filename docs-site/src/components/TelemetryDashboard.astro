@@ -18,7 +18,6 @@ import {
   TELEMETRY_RANGES,
   TELEMETRY_STATS_ENDPOINT,
   TOKEN_MIX_COLORS,
-  TOKSCALE_REPO_URL,
   getLocalizedWeekdayLabels,
 } from "./telemetry-dashboard/index";
 
@@ -175,7 +174,7 @@ const skeletonCells = Array.from({ length: 53 * 7 }, (_, idx) => idx);
       </div>
     </div>
 
-    <!-- 2. KPI Strip (adapted from tokscale ProfileOverview) -->
+    <!-- 2. KPI Summary Strip -->
     <dl class="td-kpi-strip" aria-label={copy.kpiSectionAria}>
       {kpiCards.map((card) => (
         <div class="td-kpi-cell" data-kpi-card={card.id}>
@@ -192,7 +191,7 @@ const skeletonCells = Array.from({ length: 53 * 7 }, (_, idx) => idx);
     </dl>
   </section>
 
-  <!-- 3. Disjoint Token Mix Bar (adapted from tokscale TokenBreakdown) -->
+  <!-- 3. Disjoint Token Composition Bar -->
   <section class="td-panel" aria-labelledby="td-token-mix-heading">
     <header class="td-panel-header">
       <div>
@@ -254,9 +253,9 @@ const skeletonCells = Array.from({ length: 53 * 7 }, (_, idx) => idx);
     </div>
   </section>
 
-  <!-- 4. Activity: 52-week Heatmap + ECharts Stacked Daily Chart -->
+  <!-- 4. Activity: 52-week Heatmap + Stacked Daily Usage Chart -->
   <div class="td-activity-stack">
-    <!-- 52-week Contribution Heatmap (adapted from tokscale ProfileContributionGraph) -->
+    <!-- 52-week Activity Heatmap -->
     <section class="td-panel" aria-labelledby="td-heatmap-heading">
       <header class="td-panel-header">
         <div>
@@ -344,7 +343,7 @@ const skeletonCells = Array.from({ length: 53 * 7 }, (_, idx) => idx);
       </div>
     </section>
 
-    <!-- ECharts Stacked Daily Usage Chart (from dailyByProvider) -->
+    <!-- Stacked Daily Usage SVG Chart (from dailyByProvider) -->
     <section class="td-panel" aria-labelledby="td-daily-chart-heading">
       <header class="td-panel-header">
         <div>
@@ -398,7 +397,7 @@ const skeletonCells = Array.from({ length: 53 * 7 }, (_, idx) => idx);
     </section>
   </div>
 
-  <!-- 5. Provider-Kind and Model-Family Share Tables (adapted from tokscale ProfileModels) -->
+  <!-- 5. Provider-Kind and Model-Family Share Tables -->
   <div class="td-two-col">
     <section class="td-panel" aria-labelledby="td-providers-heading">
       <header class="td-panel-header">
@@ -701,19 +700,17 @@ const skeletonCells = Array.from({ length: 53 * 7 }, (_, idx) => idx);
     </section>
   </div>
 
-  <!-- Footer credit (junhoyeo/tokscale MIT) -->
   <footer class="td-footer">
     <p>
-      {copy.creditPrefix}{" "}
-      <a
-        href={TOKSCALE_REPO_URL}
-        target="_blank"
-        rel="noopener noreferrer"
-        class="td-inline-link"
-      >
-        junhoyeo/tokscale
-      </a>{" "}
-      {copy.creditSuffix}
+      {copy.footerNote}
+      {showGuideLink && (
+        <>
+          {" · "}
+          <a href={guideHref} class="td-inline-link">
+            {copy.privacyGuideLink}
+          </a>
+        </>
+      )}
     </p>
   </footer>
 </div>
@@ -733,11 +730,11 @@ const skeletonCells = Array.from({ length: 53 * 7 }, (_, idx) => idx);
   }
 
   .td-root {
-    --td-grade-0: #191f2b;
-    --td-grade-1: #1d4ed8;
+    --td-grade-0: #181e29;
+    --td-grade-1: #1e3a8a;
     --td-grade-2: #2563eb;
-    --td-grade-3: #4b91ff;
-    --td-grade-4: #8cc0ff;
+    --td-grade-3: #60a5fa;
+    --td-grade-4: #93c5fd;
     max-width: 74rem;
     margin-inline: auto;
     padding-inline: clamp(0.5rem, 2vw, 1.5rem);
@@ -750,10 +747,10 @@ const skeletonCells = Array.from({ length: 53 * 7 }, (_, idx) => idx);
 
   :global(:root[data-theme="light"]) .td-root {
     --td-grade-0: #eff2f5;
-    --td-grade-1: #79b8ff;
-    --td-grade-2: #388bfd;
-    --td-grade-3: #1f6feb;
-    --td-grade-4: #0d419d;
+    --td-grade-1: #9ec5fe;
+    --td-grade-2: #4f8df7;
+    --td-grade-3: #2563eb;
+    --td-grade-4: #1d4ed8;
   }
 
   .td-root section {
@@ -1016,7 +1013,7 @@ const skeletonCells = Array.from({ length: 53 * 7 }, (_, idx) => idx);
     cursor: pointer;
   }
 
-  /* KPI strip (adapted from tokscale ProfileOverview Metrics) */
+  /* KPI Summary Strip */
   .td-kpi-strip {
     display: grid;
     grid-template-columns: repeat(5, minmax(0, 1fr));
@@ -1120,7 +1117,7 @@ const skeletonCells = Array.from({ length: 53 * 7 }, (_, idx) => idx);
     padding: 1rem 1.25rem 1.15rem;
   }
 
-  /* Token Mix & Outcome Bar (adapted from tokscale TokenBreakdown) */
+  /* Token Mix & Outcome Bar */
   .td-token-bar {
     display: flex;
     width: 100%;
@@ -1215,7 +1212,7 @@ const skeletonCells = Array.from({ length: 53 * 7 }, (_, idx) => idx);
     }
   }
 
-  /* 52-week Contribution Heatmap (adapted from tokscale ProfileContributionGraph) */
+  /* 52-week Activity Heatmap */
   .td-heatmap-summary {
     display: flex;
     flex-direction: column;
@@ -1375,13 +1372,14 @@ const skeletonCells = Array.from({ length: 53 * 7 }, (_, idx) => idx);
     border: 1px solid rgba(128, 128, 128, 0.14);
   }
 
-  /* ECharts Daily Chart */
+  /* Stacked Daily Usage SVG Chart */
   .td-daily-chart {
+    position: relative;
     width: 100%;
-    height: 240px;
+    min-height: 240px;
   }
 
-  /* Breakdown Tables (adapted from tokscale ProfileModels) */
+  /* Breakdown Tables */
   .td-table-wrap {
     overflow-x: auto;
     width: 100%;
