@@ -269,8 +269,47 @@ describe("translated Anthropic structured output strict eligibility (#5901 follo
 
     const cyclic: Schema = { type: "object", properties: {} };
     (cyclic.properties as Schema).self = cyclic;
-    expect(() => normalizeAnthropicOutputSchema(cyclic)).toThrow("maximum nesting depth");
+    expect(() => normalizeAnthropicOutputSchema(cyclic)).toThrow("circular reference");
     expect(isAnthropicOutputSchema(cyclic)).toBe(false);
+
+    const cyclicArr: unknown[] = [];
+    cyclicArr.push(cyclicArr);
+    for (const bad of [
+      { type: "object", properties: {}, required: cyclicArr },
+      { type: "array", items: cyclicArr },
+      { $ref: cyclicArr },
+      { type: "string", description: cyclicArr },
+      { type: "string", title: cyclicArr },
+    ] as Schema[]) {
+      expect(() => normalizeAnthropicOutputSchema(bad)).toThrow("circular reference");
+      expect(isAnthropicOutputSchema(bad)).toBe(false);
+    }
+
+    const cyclicStrict: Schema = { type: "object", properties: {}, required: ["self"], additionalProperties: false };
+    (cyclicStrict.properties as Schema).self = cyclicStrict;
+    expect(satisfiesOpenAiStrictSchema(cyclicStrict)).toBe(false);
+
+    let deepStrict: Schema = { type: "string" };
+    for (let i = 0; i < 100; i += 1) {
+      deepStrict = { type: "object", properties: { a: deepStrict }, required: ["a"], additionalProperties: false };
+    }
+    expect(satisfiesOpenAiStrictSchema(deepStrict)).toBe(false);
+    const deepDefs: Schema = {
+      type: "object", properties: {}, required: [], additionalProperties: false,
+      definitions: { nested: deepStrict },
+    };
+    expect(isAnthropicOutputSchema(deepDefs)).toBe(false);
+    expect(satisfiesOpenAiStrictSchema(deepDefs)).toBe(false);
+
+    const inherited = Object.create({ type: "string", format: "email" }) as Schema;
+    expect(() => normalizeAnthropicOutputSchema(inherited)).toThrow("must have a type defined");
+    expect(isAnthropicOutputSchema(inherited)).toBe(false);
+
+    // Non-cyclic shared DAG references across sibling properties stay valid.
+    const sharedLeaf = { type: "string", format: "email" };
+    const dagSchema: Schema = closedObject({ first: sharedLeaf, second: sharedLeaf });
+    expect(normalizeAnthropicOutputSchema(dagSchema)).toEqual(dagSchema);
+    expect(satisfiesOpenAiStrictSchema(dagSchema)).toBe(true);
 
     const withProto = JSON.parse('{"type":"object","properties":{"__proto__":{"type":"string"}}}') as Schema;
     const normalizedProto = normalizeAnthropicOutputSchema(withProto);

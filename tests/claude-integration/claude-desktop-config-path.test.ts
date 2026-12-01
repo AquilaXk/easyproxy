@@ -13,8 +13,8 @@ import {
 import { removeTreeWithRetry } from "../helpers/remove-tree";
 
 /**
- * GitHub #539. Claude Desktop derives its configLibrary through `GE()`, which has
- * three branches; easyproxy only implemented the third and hardcoded the macOS
+ * GitHub #539. Claude Desktop derives its configLibrary through three platform
+ * branches; easyproxy only implemented the third and hardcoded the macOS
  * shape, so `CLAUDE_USER_DATA_DIR` users and every Windows user got a path Desktop
  * never reads.
  *

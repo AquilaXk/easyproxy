@@ -89,18 +89,41 @@ describe("normalizeArgKeys", () => {
     });
   });
 
-  test("fails closed when a synonym group matches multiple declared canonical keys", () => {
+  test("fails closed when a synonym group or folded collision matches multiple declared keys", () => {
     const dualPathSchema = {
       type: "object",
       properties: { path: { type: "string" }, file_path: { type: "string" } },
     };
     const args = { filename: "a.txt" };
     expect(normalizeArgKeys(args, dualPathSchema)).toBe(args);
+
+    const dualFoldSchema = {
+      type: "object",
+      properties: { file_path: { type: "string" }, filePath: { type: "string" } },
+    };
+    const foldedCollision = { FilePath: "a.ts" };
+    expect(normalizeArgKeys(foldedCollision, dualFoldSchema)).toBe(foldedCollision);
+  });
+
+  test("maps symmetric synonym pairs in both directions when uniquely declared", () => {
+    const workdirSchema = { type: "object", properties: { workdir: { type: "string" } } };
+    expect(normalizeArgKeys({ cwd: "/tmp" }, workdirSchema)).toEqual({ workdir: "/tmp" });
+
+    const filePathSchema = { type: "object", properties: { file_path: { type: "string" } } };
+    expect(normalizeArgKeys({ path: "src/app.ts" }, filePathSchema)).toEqual({ file_path: "src/app.ts" });
   });
 
   test("ignores non-object properties and handles prototype key names safely", () => {
     const args = { toString: "literal", filepath: "a.txt" };
     expect(normalizeArgKeys(args, { type: "object", properties: [] })).toBe(args);
     expect(normalizeArgKeys(args, schema)).toEqual({ toString: "literal", path: "a.txt" });
+
+    // __proto__ must never fold onto an ordinary declared property such as `proto`.
+    const protoSchema = { type: "object", properties: { proto: { type: "string" } } };
+    const protoArgs = JSON.parse('{"__proto__":"http"}') as Record<string, unknown>;
+    const normalized = normalizeArgKeys(protoArgs, protoSchema);
+    expect(normalized).toBe(protoArgs);
+    expect(Object.hasOwn(normalized, "proto")).toBe(false);
+    expect(Object.hasOwn(normalized, "__proto__")).toBe(true);
   });
 });

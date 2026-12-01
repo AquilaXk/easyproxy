@@ -28,7 +28,7 @@ describe("role sizing rubric", () => {
 
   test("the role rubric keeps its exact bytes, and one-shot work gets the rubric plus an addendum", () => {
     const digest = new Bun.CryptoHasher("sha256").update(ROLE_SIZING_SYSTEM_PROMPT).digest("hex");
-    expect(digest).toBe("2ebe2edcf91719432c6f45275b208b7ab07104605fa17ffb0c130a8b6ea2c483");
+    expect(digest).toBe("28584795d54ad1dd8d518f116fa3bed31d3a40537feb6165571061e9556de6aa");
     expect(DELEGATED_WORK_SIZING_SYSTEM_PROMPT.startsWith(`${ROLE_SIZING_SYSTEM_PROMPT}\n\n`)).toBe(true);
     expect(DELEGATED_WORK_SIZING_SYSTEM_PROMPT).toContain("one-shot");
   });

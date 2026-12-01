@@ -3,116 +3,86 @@
  *
  * Models invoked through Cursor sometimes emit parameter names that differ in casing,
  * separator style, or common synonym from a tool's declared JSON Schema (for example
- * `FilePath` or `filepath` for `path`, `oldstring` for `old_string`, or `cmd` for
- * `command`). Keys are rewritten only to properties explicitly declared on the schema;
- * declared keys already supplied in the payload always win over aliases.
+ * `FilePath` or `filepath` for `path`, `oldstring` for `old_string`, `cmd` for `command`,
+ * or `cwd` for `workdir`). Keys are rewritten only to properties explicitly declared on the
+ * schema; ambiguous matches fail closed, and explicitly supplied canonical keys always win.
  */
 
-interface SynonymGroup {
-  readonly canonical: readonly string[];
-  readonly aliases: readonly string[];
-}
-
-const SYNONYM_GROUPS: readonly SynonymGroup[] = [
-  {
-    canonical: ["path", "file_path"],
-    aliases: [
-      "filepath",
-      "filename",
-      "file",
-      "targetpath",
-      "targetfile",
-      "dir",
-      "directory",
-      "directorypath",
-      "targetdirectory",
-      "folder",
-    ],
-  },
-  {
-    canonical: ["command"],
-    aliases: ["cmd", "script", "shellcommand", "terminalcommand"],
-  },
-  {
-    canonical: ["cwd", "workdir"],
-    aliases: ["workdir", "workingdirectory", "currentdirectory"],
-  },
-  {
-    canonical: ["pattern"],
-    aliases: ["globpattern", "filepattern", "searchpattern"],
-  },
-  {
-    canonical: ["include"],
-    aliases: ["includepattern"],
-  },
-  {
-    canonical: ["content"],
-    aliases: ["contents", "text", "body", "data", "payload", "streamcontent"],
-  },
-  {
-    canonical: ["old_string"],
-    aliases: ["oldtext", "oldcontent"],
-  },
-  {
-    canonical: ["new_string"],
-    aliases: ["newtext", "newcontent"],
-  },
-  {
-    canonical: ["force"],
-    aliases: ["recursive"],
-  },
+/**
+ * Symmetric parameter synonym families grounded in EasyProxy's file, shell, search, and edit
+ * tool schemas. Each entry is already folded (lowercase with internal separators removed).
+ */
+const PARAMETER_SYNONYM_SETS: readonly (readonly string[])[] = [
+  ["path", "filepath", "filename", "file", "targetpath", "targetfile", "dir", "directory", "folder"],
+  ["command", "cmd", "script", "shellcommand"],
+  ["cwd", "workdir", "workingdirectory"],
+  ["pattern", "globpattern", "filepattern", "searchpattern"],
+  ["oldstring", "oldtext", "oldcontent"],
+  ["newstring", "newtext", "newcontent"],
+  ["content", "contents", "text", "body"],
 ];
 
-const SYNONYM_BY_FOLDED_ALIAS = new Map<string, SynonymGroup>();
-for (const group of SYNONYM_GROUPS) {
-  for (const alias of group.aliases) {
-    SYNONYM_BY_FOLDED_ALIAS.set(alias, group);
+const SYNONYM_GROUP_BY_FOLDED = new Map<string, number>();
+for (let groupIndex = 0; groupIndex < PARAMETER_SYNONYM_SETS.length; groupIndex += 1) {
+  for (const member of PARAMETER_SYNONYM_SETS[groupIndex]!) {
+    SYNONYM_GROUP_BY_FOLDED.set(member, groupIndex);
   }
 }
 
-function foldIdentifier(key: string): string {
-  return key.toLowerCase().replace(/[_-]+/g, "");
+interface SchemaKeyLookup {
+  readonly foldedToDeclared: ReadonlyMap<string, string | null>;
+  readonly groupToDeclared: ReadonlyMap<number, string | null>;
+}
+
+/**
+ * Fold casing and internal `_`/`-` word separators while preserving leading/trailing
+ * underscores so sentinel keys such as `__proto__` never collapse onto ordinary names.
+ */
+function foldParamKey(key: string): string {
+  return key.replace(/(?<=[A-Za-z0-9])[_-]+(?=[A-Za-z0-9])/g, "").toLowerCase();
 }
 
 function declaredProperties(schema: unknown): Record<string, unknown> | undefined {
   if (!schema || typeof schema !== "object" || Array.isArray(schema)) return undefined;
-  const props = (schema as Record<string, unknown>).properties;
+  const props = Object.hasOwn(schema, "properties")
+    ? (schema as Record<string, unknown>).properties
+    : undefined;
   if (!props || typeof props !== "object" || Array.isArray(props)) return undefined;
   return props as Record<string, unknown>;
 }
 
-function indexFoldedProperties(declaredKeys: readonly string[]): Map<string, string | null> {
-  const index = new Map<string, string | null>();
+function buildSchemaLookup(declaredKeys: readonly string[]): SchemaKeyLookup {
+  const foldedToDeclared = new Map<string, string | null>();
+  const groupToDeclared = new Map<number, string | null>();
   for (const key of declaredKeys) {
-    const folded = foldIdentifier(key);
+    const folded = foldParamKey(key);
     if (!folded) continue;
-    index.set(folded, index.has(folded) ? null : key);
+    foldedToDeclared.set(folded, foldedToDeclared.has(folded) ? null : key);
+    const groupId = SYNONYM_GROUP_BY_FOLDED.get(folded);
+    if (groupId !== undefined) {
+      groupToDeclared.set(groupId, groupToDeclared.has(groupId) ? null : key);
+    }
   }
-  return index;
+  return { foldedToDeclared, groupToDeclared };
 }
 
 function resolveDeclaredTarget(
   rawKey: string,
-  props: Record<string, unknown>,
-  foldedIndex: ReadonlyMap<string, string | null>,
+  lookup: SchemaKeyLookup,
 ): string | undefined {
-  const folded = foldIdentifier(rawKey);
+  if (rawKey === "__proto__") return undefined;
+  const folded = foldParamKey(rawKey);
   if (!folded) return undefined;
 
-  // Step 1: unambiguous case/separator match against the tool's own declared schema keys.
-  const foldedMatch = foldedIndex.get(folded);
-  if (typeof foldedMatch === "string") return foldedMatch;
+  // Step 1: exact case/separator match against the tool's declared schema keys.
+  // An explicit `null` marks an ambiguous schema collision and fails closed immediately.
+  const foldedMatch = lookup.foldedToDeclared.get(folded);
+  if (foldedMatch !== undefined) return foldedMatch ?? undefined;
 
-  // Step 2: unique declared canonical target from the semantic synonym group.
-  const group = SYNONYM_BY_FOLDED_ALIAS.get(folded);
-  if (!group) return undefined;
-  let target: string | undefined;
-  for (const candidate of group.canonical) {
-    if (!Object.hasOwn(props, candidate)) continue;
-    if (target !== undefined) return undefined;
-    target = candidate;
-  }
-  return target;
+  // Step 2: symmetric semantic synonym family when the schema declares a unique member.
+  const groupId = SYNONYM_GROUP_BY_FOLDED.get(folded);
+  if (groupId === undefined) return undefined;
+  return lookup.groupToDeclared.get(groupId) ?? undefined;
 }
 
 function setOwnProperty(target: Record<string, unknown>, key: string, value: unknown): void {
@@ -141,7 +111,7 @@ export function normalizeArgKeys(
   const argEntries = Object.entries(args);
   if (argEntries.every(([key]) => Object.hasOwn(props, key))) return args;
 
-  const foldedIndex = indexFoldedProperties(declaredKeys);
+  const lookup = buildSchemaLookup(declaredKeys);
   let changed = false;
   const normalized: Record<string, unknown> = {};
 
@@ -151,7 +121,7 @@ export function normalizeArgKeys(
       continue;
     }
 
-    const target = resolveDeclaredTarget(key, props, foldedIndex);
+    const target = resolveDeclaredTarget(key, lookup);
     if (target !== undefined) {
       // Drop aliases whenever the canonical key is explicitly present in any order,
       // or when an earlier alias already populated that canonical slot.

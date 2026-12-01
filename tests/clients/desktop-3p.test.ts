@@ -140,7 +140,7 @@ describe("Claude Desktop 3P models", () => {
   });
 
   test("resolves the actual cross-platform Claude Desktop config library (#539)", () => {
-    // Claude Desktop appends "-3p" to its userData root (app.asar `GE()`), so the
+    // Claude Desktop appends "-3p" to its default userData root, so the
     // suffix-less path is one Desktop never reads. Branch-by-branch coverage lives in
     // tests/claude-integration/claude-desktop-config-path.test.ts; this pins the public entry point.
     expect(resolveDesktop3pConfigLibraryPath({
