@@ -913,6 +913,7 @@ async fn read_chunked_bounded(
 }
 
 /// Encodes `application/x-www-form-urlencoded` key/value components matching `url::form_urlencoded`.
+#[cfg_attr(not(any(target_os = "macos", test)), allow(dead_code))]
 pub(crate) fn append_query_pair(out: &mut String, key: &str, value: &str) {
     if !out.is_empty() {
         out.push('&');

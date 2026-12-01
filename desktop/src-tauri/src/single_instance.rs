@@ -102,10 +102,10 @@ fn decode_payload(bytes: &[u8]) -> Result<ActivationPayload, String> {
 mod platform {
     use super::{decode_payload, encode_frame, ActivationPayload, MAX_IPC_PAYLOAD_BYTES};
     use epx_fs_lock::lock::{open_lock_file, FileLock, LockError, LockMode};
-    use std::fs::{self, Permissions};
+    use std::fs::{self, DirBuilder, Permissions};
     use std::io::{Read, Write};
     use std::os::fd::AsRawFd;
-    use std::os::unix::fs::{MetadataExt, PermissionsExt};
+    use std::os::unix::fs::{DirBuilderExt, MetadataExt, PermissionsExt};
     use std::os::unix::net::{UnixListener, UnixStream};
     use std::path::{Path, PathBuf};
     use std::sync::atomic::{AtomicBool, Ordering};
@@ -294,7 +294,11 @@ mod platform {
                 Ok(())
             }
             Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
-                fs::create_dir_all(dir).map_err(|err| err.to_string())?;
+                DirBuilder::new()
+                    .recursive(true)
+                    .mode(0o700)
+                    .create(dir)
+                    .map_err(|err| err.to_string())?;
                 let meta = fs::symlink_metadata(dir).map_err(|err| err.to_string())?;
                 if meta.file_type().is_symlink() || !meta.is_dir() || meta.uid() != expected_uid {
                     return Err(format!("unsafe single-instance dir {}", dir.display()));
@@ -619,6 +623,8 @@ mod platform {
     }
 
     struct OwnedHandle(HANDLE);
+    // SAFETY: `OwnedHandle` uniquely owns a kernel Win32 handle until closed on drop.
+    unsafe impl Send for OwnedHandle {}
     impl OwnedHandle {
         fn into_raw(mut self) -> HANDLE {
             let raw = self.0;
@@ -876,13 +882,13 @@ mod platform {
                 io::Error::last_os_error()
             ));
         }
-        let pipe_addr = pipe as usize;
+        let pipe_guard = OwnedHandle(pipe);
         std::thread::Builder::new()
             .name("epx-single-instance".to_owned())
             .spawn(move || {
-                let _pipe_guard = OwnedHandle(pipe_addr as HANDLE);
+                let _pipe_guard = pipe_guard;
                 loop {
-                    let handle = pipe_addr as HANDLE;
+                    let handle = _pipe_guard.0;
                     // SAFETY: `handle` stays open in `_pipe_guard` for thread lifetime.
                     let connected = unsafe { ConnectNamedPipe(handle, ptr::null_mut()) };
                     if connected == 0 {
