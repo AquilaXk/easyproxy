@@ -603,6 +603,7 @@ describe("headless updater Authenticode verification contract", () => {
             status: "Valid",
             hasSigner: true,
             hasTimestamp: true,
+            subject: "CN=SignPath Foundation, O=SignPath Foundation, L=Lewes, S=Delaware, C=US",
             message: "Signature verified.",
           }),
           stderr: "",
@@ -672,16 +673,35 @@ describe("headless updater Authenticode verification contract", () => {
       ).rejects.toThrow(DesktopUpdateRefusal);
     }
 
+    // Omitted subject must fail closed by default (without requiring callers to pass expectedSubjectPattern).
     await expect(
       verifyWindowsMsiAuthenticode(msiPath, {
         powershellPath: ps,
-        expectedSubjectPattern: /(^|,\s*)CN="?SignPath Foundation"?(,|$)/,
         spawn: async () => ({
           exitCode: 0,
           stdout: JSON.stringify({
             status: "Valid",
             hasSigner: true,
             hasTimestamp: true,
+            message: "Signature verified.",
+          }),
+          stderr: "",
+        }),
+      }),
+    ).rejects.toThrow(DesktopUpdateRefusal);
+
+    // Malformed subject regex string must fail closed as DesktopUpdateRefusal, not raw SyntaxError.
+    await expect(
+      verifyWindowsMsiAuthenticode(msiPath, {
+        powershellPath: ps,
+        expectedSubjectPattern: "[unclosed",
+        spawn: async () => ({
+          exitCode: 0,
+          stdout: JSON.stringify({
+            status: "Valid",
+            hasSigner: true,
+            hasTimestamp: true,
+            subject: "CN=SignPath Foundation, O=SignPath Foundation, L=Lewes, S=Delaware, C=US",
             message: "Signature verified.",
           }),
           stderr: "",

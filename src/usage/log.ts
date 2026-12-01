@@ -1546,6 +1546,7 @@ async function parseUsageTextCooperatively(text: string, signal: AbortSignal): P
   const entryLengths: number[] = [];
   const batchSize = 1_000;
   let pendingSkippedBytes = 0;
+  if (signal.aborted) throw signal.reason;
   let pos = 0;
   let inBatch = 0;
   while (pos < text.length) {
@@ -1555,7 +1556,7 @@ async function parseUsageTextCooperatively(text: string, signal: AbortSignal): P
     const line = text.slice(pos, end);
     pos = nl === -1 ? text.length : nl + 1;
     if (line.trim().length > 0) usageReadCacheStats.parsedLines += 1;
-    const lineBytes = Buffer.byteLength(line, "utf-8") + 1;
+    const lineBytes = Buffer.byteLength(line, "utf-8") + (nl === -1 ? 0 : 1);
     const parsed = parseUsageLine(line);
     if (!parsed) {
       pendingSkippedBytes += lineBytes;

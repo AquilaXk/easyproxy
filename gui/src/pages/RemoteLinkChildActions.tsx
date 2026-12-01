@@ -339,15 +339,23 @@ function useChildJob(apiBase: string, job: ChildJobView, onSnapshot?: (job: Chil
         inFlight = false;
       }
     };
-    let wasHidden = hostDocumentHidden();
-    const stopPoll = startVisibilityPoll(() => void tick(), CHILD_JOB_POLL_MS);
+    let resumedOnEvent = false;
+    const stopPoll = startVisibilityPoll(() => void tick(false), CHILD_JOB_POLL_MS, {
+      onResume: () => {
+        resumedOnEvent = true;
+        void tick(true);
+        queueMicrotask(() => { resumedOnEvent = false; });
+      },
+    });
     const onVisibility = () => {
-      const hidden = hostDocumentHidden();
-      const transitionedToVisible = wasHidden && !hidden;
-      wasHidden = hidden;
-      // startVisibilityPoll already fires a make-up tick on hidden -> visible transitions;
-      // only trigger here when a synthetic visibilitychange arrives while already visible.
-      if (!hidden && !transitionedToVisible) void tick(true);
+      // startVisibilityPoll's onResume runs synchronously before this listener on real
+      // hidden -> visible transitions; avoid firing twice on that same event while still
+      // serving synthetic visibilitychange events dispatched while already visible.
+      if (resumedOnEvent) {
+        resumedOnEvent = false;
+        return;
+      }
+      if (!hostDocumentHidden()) void tick(true);
     };
     document.addEventListener("visibilitychange", onVisibility);
     return () => {

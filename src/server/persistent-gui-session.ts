@@ -105,6 +105,8 @@ function readRecords(bypassCache = false): DeviceRecord[] {
   ) {
     return [...cachedRecordStore.records];
   }
+  // Drop stale cache before reloading so a parse/validation failure cannot leave prior records cached.
+  invalidateRecordStoreCache();
   let fd: number;
   try { fd = openSync(path, constants.O_RDONLY | (process.platform === "win32" ? 0 : constants.O_NOFOLLOW | constants.O_NONBLOCK)); }
   catch (error) {

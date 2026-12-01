@@ -1185,7 +1185,7 @@ describe("restart restarts, repair stays a no-op (#4249)", () => {
     // systemd unit is bounced whichever verb asked. Windows stops and starts the task.
     expect(branch).toContain("(deps.repairSystemd ?? installSystemd)();");
     expect(systemd.slice(systemd.indexOf("function installSystemd()"), systemd.indexOf("function startSystemd()")))
-      .toContain("sh(`systemctl --user restart ${TASK}`);");
+      .toContain('runServiceCommand("systemctl", ["--user", "restart", TASK]);');
   });
 });
 
@@ -1498,12 +1498,14 @@ describe("the surfaces around the repair (#4236 defects 1f, 1h, 2)", () => {
     expect(stop).toContain("for (const target of launchdEvictionTargets())");
     // The legacy verb survives for exactly one case: launchctl could not be spawned at
     // all (`status === null`), which is the only state a second attempt can improve.
-    expect(stop).toContain("launchctl unload");
-    expect(stop.indexOf('run(["bootout"')).toBeLessThan(stop.indexOf("launchctl unload"));
+    const legacyUnload = 'runServiceCommand("launchctl", ["unload"';
+    expect(stop).toContain(legacyUnload);
+    expect(stop.indexOf('run(["bootout"')).toBeLessThan(stop.indexOf(legacyUnload));
     const uninstall = launchd.slice(launchd.indexOf("function uninstallLaunchd("));
     // Uninstall inherits both domains by routing through stopLaunchd.
     expect(uninstall).toContain("stopLaunchd(deps)");
     expect(uninstall).not.toContain("launchctl unload");
+    expect(uninstall).not.toContain(legacyUnload);
   });
 
   /**

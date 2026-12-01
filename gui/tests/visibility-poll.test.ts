@@ -109,3 +109,17 @@ test("mounted while already hidden: no timer, but the listener still resumes it"
   expect(calls).toBe(1); // make-up tick proves the listener was installed
   stop();
 });
+
+test("onResume runs instead of callback on hidden -> visible transition", async () => {
+  setVisibility("hidden");
+  let ticks = 0;
+  let resumes = 0;
+  const stop = startVisibilityPoll(() => { ticks += 1; }, 500, {
+    onResume: () => { resumes += 1; },
+  });
+  setVisibility("visible");
+  await sleep(10);
+  expect(resumes).toBe(1);
+  expect(ticks).toBe(0);
+  stop();
+});

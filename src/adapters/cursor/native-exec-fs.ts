@@ -131,12 +131,13 @@ export function writeExec(execMsg: ExecServerMessage): Uint8Array {
   const path = resolve(args.path);
   try {
     const hasBytes = Boolean(args.fileBytes && args.fileBytes.length > 0);
-    const bytes = hasBytes ? args.fileBytes! : textEncoder.encode(args.fileText ?? "");
-    if (bytes.length > MAX_WRITE_BYTES) {
+    const byteLength = hasBytes ? args.fileBytes!.length : Buffer.byteLength(args.fileText ?? "", "utf8");
+    if (byteLength > MAX_WRITE_BYTES) {
       return execBytes(execMsg, "writeResult", create(WriteResultSchema, {
         result: { case: "error", value: create(WriteErrorSchema, { path, error: `File exceeds ${MAX_WRITE_BYTES} byte write limit` }) },
       }));
     }
+    const bytes = hasBytes ? args.fileBytes! : textEncoder.encode(args.fileText ?? "");
     mkdirSync(dirname(path), { recursive: true });
     writeFileSync(path, bytes);
     const written = hasBytes ? textDecoder.decode(bytes) : (args.fileText ?? "");

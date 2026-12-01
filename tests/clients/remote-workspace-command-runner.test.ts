@@ -361,4 +361,89 @@ describe("remote workspace Linux command sandbox", () => {
     expect(result.exitCode).toBe(0);
     expect(result.stdout.trim()).toBe(Bun.version);
   });
+
+  test("pre-aborted signal rejects without spawning in both Linux and native runners", async () => {
+    const state = fixture();
+    let linuxSpawns = 0;
+    const linuxRunner = createLinuxRemoteWorkspaceCommandRunner({
+      bubblewrapPath: privateBubblewrapFixture(),
+      spawn: (() => { linuxSpawns += 1; throw new Error("should not spawn"); }) as unknown as typeof Bun.spawn,
+    });
+    const preAborted = new AbortController();
+    preAborted.abort();
+    await expect(linuxRunner.run({
+      command: ["true"],
+      root: state.workspace,
+      cwd: state.workspace,
+      timeoutMs: 1_000,
+      maxOutputBytes: 1_024,
+      signal: preAborted.signal,
+    })).rejects.toThrow("cancelled");
+    expect(linuxSpawns).toBe(0);
+
+    const { helper } = fakeNativeHelper(state.root, { version: 1, ok: true, exitCode: 0, stdoutBase64: "", stderrBase64: "" });
+    let nativeSpawns = 0;
+    const nativeRunner = createNativeRemoteWorkspaceCommandRunner({
+      platform: "darwin",
+      helper,
+      writableRoots: [state.workspace],
+      probe: () => ({ version: 1, ok: true, probe: true }),
+      spawn: (() => { nativeSpawns += 1; throw new Error("should not spawn"); }) as unknown as typeof Bun.spawn,
+    });
+    await expect(nativeRunner.run({
+      command: ["true"],
+      root: state.workspace,
+      cwd: state.workspace,
+      timeoutMs: 1_000,
+      maxOutputBytes: 1_024,
+      signal: preAborted.signal,
+    })).rejects.toThrow("cancelled");
+    expect(nativeSpawns).toBe(0);
+  });
+
+  test("native runner cancels open output readers and escalates SIGTERM to SIGKILL on cancel", async () => {
+    const state = fixture();
+    const { helper } = fakeNativeHelper(state.root, { version: 1, ok: true, exitCode: 0, stdoutBase64: "", stderrBase64: "" });
+    const signals: Array<NodeJS.Signals | number | undefined> = [];
+    let stdoutCancelled = false;
+    let stderrCancelled = false;
+    let resolveExited!: (code: number) => void;
+    const exited = new Promise<number>(resolve => { resolveExited = resolve; });
+    const fakeChild = {
+      stdin: { write() {}, end() {} },
+      stdout: new ReadableStream<Uint8Array>({
+        cancel() { stdoutCancelled = true; },
+      }),
+      stderr: new ReadableStream<Uint8Array>({
+        cancel() { stderrCancelled = true; },
+      }),
+      exited,
+      kill(sig?: NodeJS.Signals | number) {
+        signals.push(sig);
+        if (sig === "SIGKILL") resolveExited(137);
+      },
+    };
+    const runner = createNativeRemoteWorkspaceCommandRunner({
+      platform: "darwin",
+      helper,
+      writableRoots: [state.workspace],
+      probe: () => ({ version: 1, ok: true, probe: true }),
+      spawn: (() => fakeChild) as unknown as typeof Bun.spawn,
+    });
+    const abort = new AbortController();
+    const runPromise = runner.run({
+      command: ["true"],
+      root: state.workspace,
+      cwd: state.workspace,
+      timeoutMs: 10_000,
+      maxOutputBytes: 1_024,
+      signal: abort.signal,
+    });
+    await Bun.sleep(10);
+    abort.abort();
+    await expect(runPromise).rejects.toThrow("cancelled");
+    expect(stdoutCancelled).toBe(true);
+    expect(stderrCancelled).toBe(true);
+    expect(signals).toEqual(["SIGTERM", "SIGKILL"]);
+  });
 });

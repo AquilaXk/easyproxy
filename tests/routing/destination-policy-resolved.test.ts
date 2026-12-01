@@ -537,4 +537,24 @@ describe("#3462 Mihomo IPv6 fake-IP answers (fdfe:dcba:9876::/48) under the dedi
     );
     expect(error).toContain("private-network address (fdfe:dcba:9876::7e)");
   });
+
+  test("fails closed on zone-scoped link-local, embedded metadata forms, and unparseable DNS answers even with allowPrivateNetwork", async () => {
+    lookupMock.mockResolvedValueOnce([{ address: "fe80::1%en0", family: 6 }]);
+    expect(await providerDestinationResolvedError("custom", provider("https://ll-zone.example.com/v1", true)))
+      .toContain("blocked link-local address");
+
+    lookupMock.mockResolvedValueOnce([{ address: "fe80::1%en0", family: 6 }]);
+    await expect(resolvePublicAddresses("https://ll-zone.example.com/v1", { allowPrivateNetwork: true }))
+      .rejects.toThrow("link-local address");
+
+    lookupMock.mockResolvedValueOnce([{ address: "not-a-valid-ip", family: 0 }]);
+    expect(await providerDestinationResolvedError("custom", provider("https://bad-answer.example.com/v1", true)))
+      .toContain("unsafe address");
+
+    expect(providerDestinationConfigError("custom", provider("https://[::169.254.169.254]/v1", true)))
+      .toContain("blocked metadata endpoint");
+    lookupMock.mockResolvedValueOnce([{ address: "::169.254.169.254", family: 6 }]);
+    expect(await providerDestinationResolvedError("custom", provider("https://embed-meta.example.com/v1", true)))
+      .toContain("blocked metadata endpoint");
+  });
 });

@@ -2,6 +2,15 @@ import { lookup } from "node:dns/promises";
 import { isIP } from "node:net";
 import { getProviderRegistryEntry } from "../providers/registry";
 import type { EpxProviderConfig } from "../types";
+import {
+  classifyIpLiteral,
+  classifyIpv4Address,
+  classifyIpv6Address,
+  EXPLICIT_ZERO_MAPPED_PREFIX,
+  normalizeIpHost,
+  parseIpv6Hextets,
+  type IpDestinationKind,
+} from "./ip-classification";
 
 const BLOCKED_METADATA_HOSTS = new Set([
   "instance-data.ec2.internal",
@@ -9,131 +18,26 @@ const BLOCKED_METADATA_HOSTS = new Set([
   "metadata.google.internal",
 ]);
 
-const BLOCKED_METADATA_IPV4 = new Set([
-  "100.100.100.200",
-  "169.254.169.254",
-  "169.254.170.2",
-]);
-
-const BLOCKED_METADATA_IPV6_HEXTETS: readonly (readonly number[])[] = [
-  // fd00:ec2::254 (AWS IPv6 IMDS)
-  [0xfd00, 0x0ec2, 0, 0, 0, 0, 0, 0x0254],
-];
-
-const IPV4_MAPPED_PREFIX = [0, 0, 0, 0, 0, 0xffff] as const;
-
-export type DestinationKind =
-  | "public"
-  | "hostname"
-  | "localhost"
-  | "loopback"
-  | "private"
-  | "link-local"
-  | "unspecified"
-  | "metadata";
+export type DestinationKind = IpDestinationKind | "hostname" | "localhost";
 
 interface DestinationAssessment {
   kind: DestinationKind;
   detail: string;
 }
 
-function normalizeHostname(hostname: string): string {
-  const trimmed = hostname.trim().toLowerCase().replace(/\.+$/, "");
-  return trimmed.startsWith("[") && trimmed.endsWith("]") ? trimmed.slice(1, -1) : trimmed;
-}
-
-function parseIpv4(hostname: string): number[] | null {
-  const parts = hostname.split(".");
-  if (parts.length !== 4) return null;
-  const octets = parts.map(part => Number(part));
-  return octets.every(octet => Number.isInteger(octet) && octet >= 0 && octet <= 255) ? octets : null;
-}
-
-function classifyIpv4(hostname: string): DestinationAssessment {
-  if (BLOCKED_METADATA_IPV4.has(hostname)) return { kind: "metadata", detail: "blocked metadata endpoint" };
-  const octets = parseIpv4(hostname);
-  if (!octets) return { kind: "public", detail: "public IP" };
-  const [a, b, c] = octets;
-  if (a === 127) return { kind: "loopback", detail: "loopback address" };
-  if (a === 10 || (a === 172 && b >= 16 && b <= 31) || (a === 192 && b === 168) || (a === 100 && b >= 64 && b <= 127)) {
-    return { kind: "private", detail: "private-network address" };
-  }
-  if (a === 169 && b === 254) return { kind: "link-local", detail: "link-local address" };
-  if (a === 0) return { kind: "unspecified", detail: "unspecified address" };
-  // Reserved / non-public ranges (review finding, PR #96): protocol-assignment,
-  // documentation, benchmark, multicast, and reserved-future space never name a
-  // legitimate provider endpoint.
-  if (a === 192 && b === 0 && (c === 0 || c === 2)) return { kind: "private", detail: "reserved address" };
-  if (a === 198 && (b === 18 || b === 19)) return { kind: "private", detail: "benchmark address" };
-  if (a === 198 && b === 51 && c === 100) return { kind: "private", detail: "documentation address" };
-  if (a === 203 && b === 0 && c === 113) return { kind: "private", detail: "documentation address" };
-  if (a >= 224) return { kind: "private", detail: "multicast/reserved address" };
-  return { kind: "public", detail: "public IP" };
-}
-
-/**
- * Expand an IPv6 literal into its eight hextets, or null when it is not one this can parse.
- * `firstIpv6Hextet` below only needs the leading group; prefix matching needs the whole address,
- * and `::` compression plus the RFC 4291 trailing dotted-quad form both have to be handled.
- */
-function ipv6Hextets(hostname: string): number[] | null {
-  let text = hostname;
-  const dotted = text.match(/(\d{1,3}(?:\.\d{1,3}){3})$/);
-  if (dotted?.index !== undefined) {
-    const octets = dotted[1].split(".").map(Number);
-    if (octets.some(octet => !Number.isInteger(octet) || octet < 0 || octet > 255)) return null;
-    text = text.slice(0, dotted.index)
-      + ((octets[0]! << 8) | octets[1]!).toString(16)
-      + ":"
-      + ((octets[2]! << 8) | octets[3]!).toString(16);
-  }
-  const halves = text.split("::");
-  if (halves.length > 2) return null;
-  const parseGroups = (part: string): number[] | null => {
-    if (!part) return [];
-    const out: number[] = [];
-    for (const piece of part.split(":")) {
-      if (!/^[0-9a-f]{1,4}$/i.test(piece)) return null;
-      out.push(Number.parseInt(piece, 16));
-    }
-    return out;
-  };
-  const head = parseGroups(halves[0] ?? "");
-  const tail = halves.length === 2 ? parseGroups(halves[1] ?? "") : [];
-  if (!head || !tail) return null;
-  if (halves.length === 1) return head.length === 8 ? head : null;
-  const fill = 8 - head.length - tail.length;
-  if (fill < 1) return null;
-  return [...head, ...Array<number>(fill).fill(0), ...tail];
-}
-
-/** RFC 6052 §2.1 well-known NAT64 prefix, 64:ff9b::/96, as its six leading hextets. */
-const NAT64_WELL_KNOWN_PREFIX = [0x64, 0xff9b, 0, 0, 0, 0] as const;
-
-/**
- * `0:0:0:0:ffff:0::/96` — the explicit-zero spelling of a mapped IPv4 that some DNS resolvers
- * return, e.g. `::ffff:0:c612:1b` for `198.18.0.27`.
- *
- * This is deliberately NOT taught to `classifyIpv6`. Under RFC 4291 the mapped prefix is
- * `::ffff:0:0/96`, so `::ffff:0:c612:1b` is a reserved address whose tail merely LOOKS like an
- * IPv4 — it is not equivalent to `198.18.0.27`. Treating the two as equal in the general
- * classifier would admit `::ffff:0:5db8:d822` (tail `93.184.216.34`) as a public destination,
- * which is the merge blocker a maintainer raised on #2812.
- *
- * The reported symptom is narrower than that equivalence: on a fake-IP resolver the answer
- * assesses as `non-global address`, so the `allowBenchmarkAddresses` exception — which exists
- * precisely for Clash/Surge/Mihomo fake-IP — could never be reached for this spelling. The fix
- * therefore lives inside that opt-in, and only for a tail that is itself in `198.18.0.0/15`.
- */
-const EXPLICIT_ZERO_MAPPED_PREFIX = [0, 0, 0, 0, 0xffff, 0] as const;
+const normalizeHostname = normalizeIpHost;
+const classifyIpv4 = classifyIpv4Address;
+const classifyIpv6 = classifyIpv6Address;
+const ipv6Hextets = parseIpv6Hextets;
 
 /**
  * True when this DNS answer may pass the `allowBenchmarkAddresses` opt-in.
  *
  * Ordinary benchmark answers (IPv4 `198.18/19`, canonical `::ffff:198.18.0.27`, and the NAT64
  * form) already carry `detail: "benchmark address"` and pass through the first branch. The
- * second branch adds ONLY the explicit-zero spelling, and only when its embedded quad is itself
- * a benchmark address — so a public, loopback, private, or metadata-looking tail is refused.
+ * second branch adds ONLY the explicit-zero spelling (`::ffff:0:c612:1b`), and only when its
+ * embedded quad is itself a benchmark address — so a public, loopback, private, or metadata-looking
+ * tail is refused (see #2812).
  */
 function isBenchmarkDnsAnswer(address: string, assessment: DestinationAssessment | null): boolean {
   if (assessment?.kind === "private" && assessment.detail === "benchmark address") return true;
@@ -167,87 +71,17 @@ function isMihomoIpv6FakeIpAnswer(address: string, assessment: DestinationAssess
   return MIHOMO_IPV6_FAKE_IP_PREFIX.every((group, index) => hextets[index] === group);
 }
 
-function ipv4FromHextets(hi: number, lo: number): string {
-  return `${(hi >> 8) & 255}.${hi & 255}.${(lo >> 8) & 255}.${lo & 255}`;
-}
-
-function hextetsMatchPrefix(hextets: readonly number[], prefix: readonly number[]): boolean {
-  for (let i = 0; i < prefix.length; i += 1) {
-    if (hextets[i] !== prefix[i]) return false;
-  }
-  return true;
-}
-
-function classifyIpv6(hostname: string): DestinationAssessment {
-  // Normalize via hextet expansion first so expanded/mixed forms (e.g.
-  // `0:0:0:0:0:ffff:7f00:1`, `fd00:0ec2::254`, `0:0:0:0:0:0:0:1`) cannot bypass string checks.
-  const hextets = ipv6Hextets(hostname);
-  if (!hextets) return { kind: "private", detail: "non-global address" };
-
-  if (BLOCKED_METADATA_IPV6_HEXTETS.some(blocked => hextetsMatchPrefix(hextets, blocked))) {
-    return { kind: "metadata", detail: "blocked metadata endpoint" };
-  }
-  // IPv4-mapped IPv6 ::ffff:0:0/96 (both dotted and hex forms, compressed or expanded).
-  if (hextetsMatchPrefix(hextets, IPV4_MAPPED_PREFIX)) {
-    return classifyIpv4(ipv4FromHextets(hextets[6]!, hextets[7]!));
-  }
-  // NAT64 (RFC 6052): on an IPv6-only/DNS64 network every IPv4-only peer is synthesized into
-  // 64:ff9b::<ipv4>, whose leading hextet (0x64) is below the 2000::/3 global-unicast window and
-  // so fell through to "non-global address". Classify the EMBEDDED IPv4 instead so a wrapped
-  // 127.0.0.1 or 10/8 stays blocked rather than becoming an SSRF bypass. Only the well-known
-  // prefix is decoded; RFC 8215's 64:ff9b:1::/48 keeps its non-global treatment.
-  if (hextetsMatchPrefix(hextets, NAT64_WELL_KNOWN_PREFIX)) {
-    return classifyIpv4(ipv4FromHextets(hextets[6]!, hextets[7]!));
-  }
-  if (hextets.every((group, index) => group === (index === 7 ? 1 : 0))) {
-    return { kind: "loopback", detail: "loopback address" };
-  }
-  if (hextets.every(group => group === 0)) {
-    return { kind: "unspecified", detail: "unspecified address" };
-  }
-
-  const first = hextets[0]!;
-  // Multicast ff00::/8, deprecated site-local fec0::/10, ULA fc00::/7, link-local fe80::/10.
-  if (first >= 0xff00) return { kind: "private", detail: "multicast address" };
-  if (first >= 0xfe80 && first <= 0xfebf) return { kind: "link-local", detail: "link-local address" };
-  if (first >= 0xfec0 && first <= 0xfeff) return { kind: "private", detail: "site-local address" };
-  if (first >= 0xfc00 && first <= 0xfdff) return { kind: "private", detail: "private-network address" };
-  // 6to4 (RFC 3056, 2002::/16) embeds an IPv4 address in hextets[1..2] and can tunnel
-  // private/loopback/metadata space. Preserve high-risk embedded kinds; always deny as non-public.
-  if (first === 0x2002) {
-    const embedded = classifyIpv4(ipv4FromHextets(hextets[1]!, hextets[2]!));
-    if (embedded.kind === "metadata" || embedded.kind === "link-local" || embedded.kind === "unspecified" || embedded.kind === "loopback") {
-      return embedded;
-    }
-    return { kind: "private", detail: "6to4 address" };
-  }
-  if (first === 0x2001) {
-    const second = hextets[1]!;
-    // Teredo (RFC 4380, 2001:0000::/32) embeds the obfuscated client IPv4 in hextets[6..7] XOR 0xffff.
-    if (second === 0x0000) {
-      const embedded = classifyIpv4(ipv4FromHextets(hextets[6]! ^ 0xffff, hextets[7]! ^ 0xffff));
-      if (embedded.kind === "metadata" || embedded.kind === "link-local" || embedded.kind === "unspecified" || embedded.kind === "loopback") {
-        return embedded;
-      }
-      return { kind: "private", detail: "Teredo address" };
-    }
-    // Documentation 2001:db8::/32, benchmarking 2001:2::/48, ORCHID 2001:10::/28 & 2001:20::/28.
-    if (second === 0x0db8) return { kind: "private", detail: "documentation address" };
-    if (second === 0x0002 && hextets[2] === 0x0000) return { kind: "private", detail: "benchmark address" };
-    if (second >= 0x0010 && second <= 0x002f) return { kind: "private", detail: "reserved address" };
-  }
-  // Only global unicast 2000::/3 is treated as a public peer.
-  if (first >= 0x2000 && first <= 0x3fff) return { kind: "public", detail: "public IP" };
-  return { kind: "private", detail: "non-global address" };
-}
-
 /** Classify a literal IPv4/IPv6 host string, or return null for non-IP hostnames. */
 export function classifyIpAddress(host: string): UrlDestinationAssessment | null {
-  const normalized = normalizeHostname(host);
-  if (!normalized || normalized.includes("%")) return null;
-  const kind = isIP(normalized);
-  if (kind === 4) return classifyIpv4(normalized);
-  if (kind === 6) return classifyIpv6(normalized);
+  return classifyIpLiteral(host);
+}
+
+function classifyResolvedAddress(address: string, family?: number): DestinationAssessment | null {
+  const literal = classifyIpLiteral(address);
+  if (literal) return literal;
+  const ipKind = isIP(address) || (family === 4 || family === 6 ? family : 0);
+  if (ipKind === 4) return classifyIpv4(address);
+  if (ipKind === 6) return classifyIpv6(normalizeHostname(address));
   return null;
 }
 
@@ -434,9 +268,11 @@ export async function providerDestinationResolvedError(
     return null; // unresolvable now ≠ malicious; the provider simply won't connect
   }
   for (const { address } of addresses) {
-    const ipKind = isIP(address);
-    const assessment = ipKind === 4 ? classifyIpv4(address) : ipKind === 6 ? classifyIpv6(normalizeHostname(address)) : null;
-    if (!assessment || assessment.kind === "public") continue;
+    const assessment = classifyResolvedAddress(address);
+    if (!assessment) {
+      return `baseUrl hostname ${hostname} resolves to an unsafe address (${address})`;
+    }
+    if (assessment.kind === "public") continue;
     // Always deny metadata, link-local, and unspecified targets even for private-network opt-ins.
     if (assessment.kind === "metadata") return `baseUrl hostname ${hostname} resolves to a blocked metadata endpoint (${address})`;
     if (assessment.kind === "link-local" || assessment.kind === "unspecified") {
@@ -545,7 +381,7 @@ export async function resolvePublicAddresses(
     // Prefer classifying from the address string itself — do not trust a mislabeled
     // resolver `family` that could skip IPv4/IPv6 private checks.
     const ipKind = isIP(address) || (family === 4 || family === 6 ? family : 0);
-    const assessment = ipKind === 4 ? classifyIpv4(address) : ipKind === 6 ? classifyIpv6(normalizeHostname(address)) : null;
+    const assessment = classifyResolvedAddress(address, family);
     if (!assessment || assessment.kind !== "public") {
       // Hostname → 198.18.0.0/15 under the explicit opt-in is Clash/Surge/Mihomo
       // fake-IP DNS, not a LAN provider. Accept it without allowPrivateNetwork and

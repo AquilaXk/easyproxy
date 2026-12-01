@@ -494,12 +494,46 @@ async function collectBoundedOutput(
   return new TextDecoder("utf-8", { fatal: false }).decode(body);
 }
 
+function createCommandProcessStopper(
+  child: { kill(signal?: NodeJS.Signals | number): void },
+  escalationMs = 1_500,
+) {
+  let stopped = false;
+  let killTimer: ReturnType<typeof setTimeout> | undefined;
+  const cancelReaders: Array<() => void> = [];
+  return {
+    registerCancel(fn: () => void): void {
+      if (stopped) {
+        fn();
+        return;
+      }
+      cancelReaders.push(fn);
+    },
+    stop(): void {
+      stopped = true;
+      for (const cancelReader of cancelReaders) cancelReader();
+      cancelReaders.length = 0;
+      try { child.kill("SIGTERM"); } catch { /* process already exited */ }
+      if (!killTimer) {
+        killTimer = setTimeout(() => {
+          try { child.kill("SIGKILL"); } catch { /* process already exited */ }
+        }, escalationMs);
+        killTimer.unref?.();
+      }
+    },
+    cleanup(): void {
+      if (killTimer) clearTimeout(killTimer);
+    },
+  };
+}
+
 export function createLinuxRemoteWorkspaceCommandRunner(
   options: LinuxRemoteWorkspaceCommandRunnerOptions = {},
 ): RemoteWorkspaceCommandRunner {
   const spawn = options.spawn ?? Bun.spawn;
   return {
     async run(request): Promise<RemoteWorkspaceCommandResult> {
+      if (request.signal?.aborted) throw new Error("remote workspace command was cancelled");
       assertWorkspaceHasNoExternalHardlinkAliases(request.root);
       const argv = linuxRemoteWorkspaceCommandArgv(request, options);
       const child = spawn(argv, {
@@ -513,18 +547,8 @@ export function createLinuxRemoteWorkspaceCommandRunner(
       let timedOut = false;
       let overflowed = false;
       let cancelled = false;
-      let killTimer: ReturnType<typeof setTimeout> | undefined;
-      const cancelReaders: Array<() => void> = [];
-      const stop = () => {
-        for (const cancelReader of cancelReaders) cancelReader();
-        try { child.kill("SIGTERM"); } catch { /* process already exited */ }
-        if (!killTimer) {
-          killTimer = setTimeout(() => {
-            try { child.kill("SIGKILL"); } catch { /* process already exited */ }
-          }, 1_500);
-          killTimer.unref?.();
-        }
-      };
+      const stopper = createCommandProcessStopper(child);
+      const stop = () => stopper.stop();
       const cancel = () => {
         cancelled = true;
         stop();
@@ -545,8 +569,8 @@ export function createLinuxRemoteWorkspaceCommandRunner(
       }, request.timeoutMs);
       try {
         const [stdoutResult, stderrResult, exitCode] = await Promise.allSettled([
-          collectBoundedOutput(child.stdout, reserve, stop, fn => cancelReaders.push(fn)),
-          collectBoundedOutput(child.stderr, reserve, stop, fn => cancelReaders.push(fn)),
+          collectBoundedOutput(child.stdout, reserve, stop, fn => stopper.registerCancel(fn)),
+          collectBoundedOutput(child.stderr, reserve, stop, fn => stopper.registerCancel(fn)),
           child.exited,
         ]);
         if (cancelled) throw new Error("remote workspace command was cancelled");
@@ -558,7 +582,7 @@ export function createLinuxRemoteWorkspaceCommandRunner(
         return { exitCode: exitCode.value, stdout: stdoutResult.value, stderr: stderrResult.value };
       } finally {
         clearTimeout(timer);
-        if (killTimer) clearTimeout(killTimer);
+        stopper.cleanup();
         request.signal?.removeEventListener("abort", cancel);
       }
     },
@@ -602,6 +626,7 @@ export function createNativeRemoteWorkspaceCommandRunner(
   const spawn = options.spawn ?? Bun.spawn;
   return {
     async run(request): Promise<RemoteWorkspaceCommandResult> {
+      if (request.signal?.aborted) throw new Error("remote workspace command was cancelled");
       const helper = assertNativeHelperIntegrity(options.helper);
       const writableRoots = assertNativeHelperOutsideWritableRoots(helper, options.writableRoots);
       const requestRoot = realpathSync(request.root);
@@ -625,9 +650,8 @@ export function createNativeRemoteWorkspaceCommandRunner(
       let overflowed = false;
       let cancelled = false;
       let timedOut = false;
-      const stop = () => {
-        try { child.kill(); } catch { /* helper already exited */ }
-      };
+      const stopper = createCommandProcessStopper(child);
+      const stop = () => stopper.stop();
       const cancel = () => {
         cancelled = true;
         stop();
@@ -653,8 +677,8 @@ export function createNativeRemoteWorkspaceCommandRunner(
           child.stdin.end();
         }
         const [stdoutResult, stderrResult, exitResult] = await Promise.allSettled([
-          collectBoundedOutput(child.stdout, reserve, stop),
-          collectBoundedOutput(child.stderr, reserve, stop),
+          collectBoundedOutput(child.stdout, reserve, stop, fn => stopper.registerCancel(fn)),
+          collectBoundedOutput(child.stderr, reserve, stop, fn => stopper.registerCancel(fn)),
           child.exited,
         ]);
         if (cancelled) throw new Error("remote workspace command was cancelled");
@@ -676,6 +700,7 @@ export function createNativeRemoteWorkspaceCommandRunner(
         return parseNativeHelperCommandResponse(response, request.maxOutputBytes);
       } finally {
         clearTimeout(timer);
+        stopper.cleanup();
         request.signal?.removeEventListener("abort", cancel);
         try { child.stdin.end(); } catch { /* helper already closed stdin */ }
       }

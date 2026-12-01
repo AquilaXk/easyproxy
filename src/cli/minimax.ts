@@ -170,7 +170,7 @@ export function startMmxTextBridge(
       }, { status: 500 });
     },
     async fetch(req) {
-      if (req.headers.get("origin")) {
+      if (req.headers.has("origin")) {
         return Response.json({
           type: "error",
           error: { type: "forbidden_error", message: "browser origins are not allowed" },

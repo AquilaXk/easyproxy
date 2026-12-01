@@ -151,7 +151,7 @@ function createCallbackServer(state: string): {
       "Access-Control-Allow-Headers": "Content-Type",
     });
     if (request.method === "OPTIONS") return new Response(null, { status: 204, headers });
-    if (origin && origin !== COMMAND_CODE_STUDIO_URL) {
+    if (origin !== null && origin !== COMMAND_CODE_STUDIO_URL) {
       return Response.json({ success: false, error: "Forbidden origin" }, { status: 403, headers });
     }
     if (url.pathname !== CALLBACK_PATH) return Response.json({ success: false, error: "Not found" }, { status: 404, headers });

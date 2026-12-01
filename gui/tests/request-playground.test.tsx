@@ -317,5 +317,38 @@ describe("RequestPlaygroundModal", () => {
     });
     expect(cancelled).toBe(true);
     expect(outputs.at(-1)).toContain("[truncated]");
+    expect(result.telemetry.status).toBe(200);
+  });
+
+  test("executePlaygroundRequest cancels oversized newline-terminated SSE frames before JSON.parse", async () => {
+    let cancelled = false;
+    const hugeLine = new TextEncoder().encode(
+      `data: ${JSON.stringify({ choices: [{ delta: { content: "ok" } }] })}\n`
+      + `data: ${JSON.stringify({ choices: [{ delta: { content: "x".repeat(600 * 1024) } }] })}\n`,
+    );
+    globalThis.fetch = (async () => new Response(new ReadableStream<Uint8Array>({
+      start(controller) {
+        controller.enqueue(hugeLine);
+      },
+      cancel() {
+        cancelled = true;
+      },
+    }), {
+      status: 200,
+      headers: { "Content-Type": "text/event-stream" },
+    })) as typeof fetch;
+    const outputs: string[] = [];
+    await executePlaygroundRequest({
+      apiBase: "http://127.0.0.1:8787",
+      endpoint: "/v1/chat/completions",
+      payload: { model: "gpt-5.3-codex", messages: [{ role: "user", content: "hi" }], stream: true },
+      stream: true,
+      signal: new AbortController().signal,
+      truncatedSuffix: " [truncated]",
+      onStatus: () => {},
+      onOutput: text => outputs.push(text),
+    });
+    expect(cancelled).toBe(true);
+    expect(outputs.at(-1)).toBe("ok [truncated]");
   });
 });

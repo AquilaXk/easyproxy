@@ -21,6 +21,7 @@ import {
   type ProviderRequestSlot,
 } from "../../providers/request-pacing";
 import { withUpstreamHttpVersion } from "../../lib/upstream-http-version";
+import { classifyIpLiteral } from "../../lib/ip-classification";
 import { providerTlsFetch } from "../../lib/provider-tls-profile";
 import { inheritPassiveKeyProof, markPassiveKeyTransparent } from "../../lib/passive-key-fetch-proof";
 import type { CodexWsQuotaObserver } from "./codex-ws-metadata";
@@ -202,89 +203,6 @@ const BLOCKED_METADATA_HOSTS = new Set([
   "instance-data",
 ]);
 
-function parseIpv4Octets(host: string): [number, number, number, number] | null {
-  const parts = host.split(".");
-  if (parts.length !== 4) return null;
-  const octets: number[] = [];
-  for (const part of parts) {
-    if (!/^\d{1,3}$/.test(part) || (part.length > 1 && part.startsWith("0"))) return null;
-    const value = Number(part);
-    if (value < 0 || value > 255) return null;
-    octets.push(value);
-  }
-  return octets as [number, number, number, number];
-}
-
-function isPublicIpv4Tuple(a: number, b: number, c: number, _d: number): boolean {
-  if (a === 0 || a === 10 || a === 127) return false;
-  if (a === 100 && b >= 64 && b <= 127) return false;
-  if (a === 169 && b === 254) return false;
-  if (a === 172 && b >= 16 && b <= 31) return false;
-  if (a === 192 && b === 168) return false;
-  if (a === 192 && b === 0 && (c === 0 || c === 2)) return false;
-  if (a === 198 && (b === 18 || b === 19)) return false;
-  if (a === 198 && b === 51 && c === 100) return false;
-  if (a === 203 && b === 0 && c === 113) return false;
-  if (a >= 224) return false;
-  return true;
-}
-
-function parseIpv6Hextets(host: string): number[] | null {
-  if (!host.includes(":")) return null;
-  const parts = host.split("::");
-  if (parts.length > 2) return null;
-  const parseSide = (side: string): number[] | null => {
-    if (!side) return [];
-    const tokens = side.split(":");
-    const out: number[] = [];
-    for (let i = 0; i < tokens.length; i += 1) {
-      const token = tokens[i]!;
-      if (token.includes(".")) {
-        if (i !== tokens.length - 1) return null;
-        const ipv4 = parseIpv4Octets(token);
-        if (!ipv4) return null;
-        out.push((ipv4[0] << 8) | ipv4[1], (ipv4[2] << 8) | ipv4[3]);
-      } else if (/^[0-9a-f]{1,4}$/.test(token)) {
-        out.push(Number.parseInt(token, 16));
-      } else {
-        return null;
-      }
-    }
-    return out;
-  };
-  const left = parseSide(parts[0]!);
-  if (!left) return null;
-  if (parts.length === 1) return left.length === 8 ? left : null;
-  const right = parseSide(parts[1]!);
-  if (!right) return null;
-  const missing = 8 - (left.length + right.length);
-  if (missing < 1) return null;
-  return [...left, ...new Array<number>(missing).fill(0), ...right];
-}
-
-function isPublicIpv6Host(host: string): boolean {
-  const h = parseIpv6Hextets(host);
-  if (!h) return false;
-  if (h.every(v => v === 0)) return false; // ::
-  if (h[0] === 0 && h[1] === 0 && h[2] === 0 && h[3] === 0 && h[4] === 0 && h[5] === 0 && h[6] === 0 && h[7] === 1) return false; // ::1
-  if (h[0] === 0xfd00 && h[1] === 0x0ec2 && h[2] === 0 && h[3] === 0 && h[4] === 0 && h[5] === 0 && h[6] === 0 && h[7] === 0x0254) return false; // AWS IMDS IPv6
-  if (h[0] === 0 && h[1] === 0 && h[2] === 0 && h[3] === 0 && h[4] === 0 && (h[5] === 0xffff || h[5] === 0)) {
-    return isPublicIpv4Tuple(h[6]! >> 8, h[6]! & 0xff, h[7]! >> 8, h[7]! & 0xff);
-  }
-  if (h[0] === 0x0064 && h[1] === 0xff9b && h[2] === 0 && h[3] === 0 && h[4] === 0 && h[5] === 0) {
-    return isPublicIpv4Tuple(h[6]! >> 8, h[6]! & 0xff, h[7]! >> 8, h[7]! & 0xff);
-  }
-  if (h[0] === 0x2002) return isPublicIpv4Tuple(h[1]! >> 8, h[1]! & 0xff, h[2]! >> 8, h[2]! & 0xff); // 6to4
-  if (h[0] === 0x2001 && h[1] === 0x0000) { // Teredo (XOR 0xffff)
-    const c0 = (h[6]! ^ 0xffff) >> 8, c1 = (h[6]! ^ 0xffff) & 0xff;
-    const c2 = (h[7]! ^ 0xffff) >> 8, c3 = (h[7]! ^ 0xffff) & 0xff;
-    return isPublicIpv4Tuple(c0, c1, c2, c3);
-  }
-  if (h[0] === 0x2001 && (h[1] === 0x0db8 || h[1] === 0x0002 || (h[1]! >= 0x0010 && h[1]! <= 0x002f))) return false;
-  if ((h[0]! & 0xfe00) === 0xfc00 || (h[0]! & 0xffc0) === 0xfe80 || (h[0]! & 0xff00) === 0xff00) return false;
-  return (h[0]! & 0xe000) === 0x2000;
-}
-
 function isVerifiedPublicHostname(hostname: string): boolean {
   let host = hostname.trim().toLowerCase().replace(/\.+$/, "");
   if (!host) return false;
@@ -292,9 +210,9 @@ function isVerifiedPublicHostname(hostname: string): boolean {
   if (host.includes("%")) return false;
   if (BLOCKED_METADATA_HOSTS.has(host)) return false;
   if (host === "localhost" || host.endsWith(".localhost")) return false;
-  const ipv4 = parseIpv4Octets(host);
-  if (ipv4) return isPublicIpv4Tuple(ipv4[0], ipv4[1], ipv4[2], ipv4[3]);
-  if (host.includes(":")) return isPublicIpv6Host(host);
+  const ipAssessment = classifyIpLiteral(host);
+  if (ipAssessment !== null) return ipAssessment.kind === "public";
+  if (host.includes(":")) return false;
   if (!host.includes(".")) return false;
   for (const suffix of NON_PUBLIC_HOSTNAME_SUFFIXES) {
     if (host.endsWith(suffix)) return false;

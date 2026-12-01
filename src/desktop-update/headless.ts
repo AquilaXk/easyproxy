@@ -114,7 +114,7 @@ export interface AuthenticodeSpawnResult {
 
 export interface VerifyAuthenticodeDeps {
   powershellPath?: () => string;
-  /** Pin the Authenticode signer Subject DN (defaults to `DESKTOP_AUTHENTICODE_SUBJECT_PATTERN` when subject is emitted or explicitly enforced). */
+  /** Pin the Authenticode signer Subject DN (defaults to `DESKTOP_AUTHENTICODE_SUBJECT_PATTERN`; pass `null` only to disable). */
   expectedSubjectPattern?: RegExp | string | null;
   spawn?: (
     command: string,
@@ -243,15 +243,20 @@ export async function verifyWindowsMsiAuthenticode(
       `MSI Authenticode check rejected package (${reason.slice(0, 240)})`,
     );
   }
-  const subjectPattern = deps.expectedSubjectPattern === null
-    ? null
-    : deps.expectedSubjectPattern instanceof RegExp
-      ? deps.expectedSubjectPattern
-      : typeof deps.expectedSubjectPattern === "string"
-        ? new RegExp(deps.expectedSubjectPattern)
-        : parsed.subject !== undefined
-          ? DESKTOP_AUTHENTICODE_SUBJECT_PATTERN
-          : null;
+  let subjectPattern: RegExp | null;
+  if (deps.expectedSubjectPattern === null) {
+    subjectPattern = null;
+  } else if (deps.expectedSubjectPattern instanceof RegExp) {
+    subjectPattern = deps.expectedSubjectPattern;
+  } else if (typeof deps.expectedSubjectPattern === "string") {
+    try {
+      subjectPattern = new RegExp(deps.expectedSubjectPattern);
+    } catch {
+      throw new DesktopUpdateRefusal("signature_invalid", "MSI Authenticode subject pattern is invalid");
+    }
+  } else {
+    subjectPattern = DESKTOP_AUTHENTICODE_SUBJECT_PATTERN;
+  }
   if (subjectPattern !== null) {
     const subject = typeof parsed.subject === "string" ? parsed.subject.trim() : "";
     if (!subject || !subjectPattern.test(subject)) {

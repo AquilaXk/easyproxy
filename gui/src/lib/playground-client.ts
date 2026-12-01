@@ -261,15 +261,20 @@ export async function executePlaygroundRequest(options: {
     const decoder = new TextDecoder();
     let out = "";
     let totalBytes = 0;
+    let finished = false;
     try {
       for (;;) {
         const { done, value } = await reader.read();
-        if (done) break;
+        if (done) {
+          finished = true;
+          break;
+        }
         if (!value || value.byteLength === 0) continue;
         const remaining = maxBytes - totalBytes;
         if (value.byteLength >= remaining) {
           out += decoder.decode(value.subarray(0, remaining), { stream: false });
           void reader.cancel().catch(() => {});
+          finished = true;
           break;
         }
         totalBytes += value.byteLength;
@@ -277,6 +282,7 @@ export async function executePlaygroundRequest(options: {
       }
       out += decoder.decode();
     } finally {
+      if (!finished) void reader.cancel().catch(() => {});
       reader.releaseLock();
     }
     return out;
@@ -287,17 +293,54 @@ export async function executePlaygroundRequest(options: {
     const decoder = new TextDecoder();
     let buffer = "";
     let sseOverflow = false;
+    let streamFinished = false;
+
+    const triggerSseOverflow = () => {
+      sseOverflow = true;
+      buffer = "";
+      void reader.cancel().catch(() => {});
+      if (!hitCap) {
+        rendered = rendered.endsWith(truncatedSuffix) ? rendered : `${rendered}${truncatedSuffix}`;
+        hitCap = true;
+        onOutput(rendered);
+      }
+    };
 
     try {
       for (;;) {
         const { done, value } = await reader.read();
-        if (done) break;
-        buffer += decoder.decode(value, { stream: true });
-        let nlIndex = buffer.indexOf("\n");
+        if (done) {
+          streamFinished = true;
+          break;
+        }
+        const decoded = decoder.decode(value, { stream: true });
+        const firstNl = decoded.indexOf("\n");
+        if (firstNl === -1) {
+          if (buffer.length + decoded.length > MAX_SSE_BUFFER_CHARS) {
+            triggerSseOverflow();
+            streamFinished = true;
+            break;
+          }
+          buffer += decoded;
+          continue;
+        }
+        if (buffer.length + firstNl > MAX_SSE_BUFFER_CHARS) {
+          triggerSseOverflow();
+          streamFinished = true;
+          break;
+        }
+        const combined = buffer + decoded;
+        let start = 0;
+        let nlIndex = combined.indexOf("\n", start);
         while (nlIndex !== -1) {
-          const rawLine = buffer.slice(0, nlIndex).trim();
-          buffer = buffer.slice(nlIndex + 1);
-          nlIndex = buffer.indexOf("\n");
+          if (nlIndex - start > MAX_SSE_BUFFER_CHARS) {
+            triggerSseOverflow();
+            streamFinished = true;
+            break;
+          }
+          const rawLine = combined.slice(start, nlIndex).trim();
+          start = nlIndex + 1;
+          nlIndex = combined.indexOf("\n", start);
           if (!rawLine.startsWith("data:")) continue;
           const dataStr = rawLine.slice(5).trim();
           if (!dataStr || dataStr === "[DONE]") continue;
@@ -319,34 +362,37 @@ export async function executePlaygroundRequest(options: {
             }
           }
         }
-        if (buffer.length > MAX_SSE_BUFFER_CHARS) {
-          sseOverflow = true;
-          void reader.cancel().catch(() => {});
-          if (!hitCap) {
-            rendered = rendered.endsWith(truncatedSuffix) ? rendered : `${rendered}${truncatedSuffix}`;
-            hitCap = true;
-            onOutput(rendered);
-          }
+        if (sseOverflow) break;
+        const tailLen = combined.length - start;
+        if (tailLen > MAX_SSE_BUFFER_CHARS) {
+          triggerSseOverflow();
+          streamFinished = true;
           break;
         }
+        buffer = tailLen > 0 ? combined.slice(start) : "";
       }
       if (!sseOverflow) {
-        buffer += decoder.decode();
-        const tail = buffer.trim();
-        if (tail.startsWith("data:") && tail.slice(5).trim() !== "[DONE]") {
-          try {
-            const parsedTail = JSON.parse(tail.slice(5).trim());
-            mergeUsage(extractUsageTokensFromPayload(parsedTail));
-            const piece = extractTextFromJsonPayload(parsedTail);
-            if (piece && !hitCap) {
-              if (firstTokenAt === null) firstTokenAt = performance.now();
-              rendered = appendBounded(rendered, piece, truncatedSuffix).next;
-              onOutput(rendered);
-            }
-          } catch { /* Ignore incomplete final SSE line. */ }
+        const flushed = buffer + decoder.decode();
+        if (flushed.length > MAX_SSE_BUFFER_CHARS) {
+          triggerSseOverflow();
+        } else {
+          const tail = flushed.trim();
+          if (tail.startsWith("data:") && tail.slice(5).trim() !== "[DONE]") {
+            try {
+              const parsedTail = JSON.parse(tail.slice(5).trim());
+              mergeUsage(extractUsageTokensFromPayload(parsedTail));
+              const piece = extractTextFromJsonPayload(parsedTail);
+              if (piece && !hitCap) {
+                if (firstTokenAt === null) firstTokenAt = performance.now();
+                rendered = appendBounded(rendered, piece, truncatedSuffix).next;
+                onOutput(rendered);
+              }
+            } catch { /* Ignore incomplete final SSE line. */ }
+          }
         }
       }
     } finally {
+      if (!streamFinished) void reader.cancel().catch(() => {});
       reader.releaseLock();
     }
   } else {

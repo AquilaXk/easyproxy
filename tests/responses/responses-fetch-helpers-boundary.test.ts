@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { createScanner, LanguageVariant, SyntaxKind } from "typescript/unstable/ast";
-import { fetchWithHeaderTimeout, providerFetch, sendWithConnectionPolicy, storedPoolReplayDispatchNotifier } from "../../src/server/responses/fetch-helpers";
+import { evaluateSafePreconnectOrigin, fetchWithHeaderTimeout, providerFetch, sendWithConnectionPolicy, storedPoolReplayDispatchNotifier } from "../../src/server/responses/fetch-helpers";
 import { createResponsesSendBudget } from "../../src/server/responses/request-send-budget";
 import { createSidecarSendBudget } from "../../src/server/responses/sidecar-send-budget";
 import { createOpenAIChatAdapter } from "../../src/adapters/openai-chat";
@@ -214,6 +214,8 @@ describe("Responses fetch-helper import boundary", () => {
     expect(expectRuntimeImportBoundary(readFileSync(helperPath, "utf8"))).toEqual([
       // Import-free receipt shared with adapter-owned dispatch.
       "../../lib/executor-physical-send-receipt",
+      // Import-free IPv4/IPv6 classifier shared with destination-policy.ts.
+      "../../lib/ip-classification",
       // Import-free sent-header registry read by the request log (#6911).
       "../../lib/outbound-credential-registry",
       // Import-free proof that the executor preserves destination and credentials.
@@ -237,6 +239,26 @@ describe("Responses fetch-helper import boundary", () => {
       "./request-compression",
       "./ws-upstream",
     ]);
+  });
+
+  test("the IP classification helper is an import-free runtime leaf", () => {
+    expect(expectRuntimeImportBoundary(readFileSync(resolve(repoRoot, "src/lib/ip-classification.ts"), "utf8"))).toEqual([]);
+  });
+
+  test("preconnect rejects 6to4, Teredo, IPv4-compatible, and explicit-zero mapped IPv6 even with public embedded IPv4", () => {
+    const provider = { adapter: "openai-responses", baseUrl: "https://api.openai.com/v1" } as const;
+    for (const url of [
+      "https://[2002:0808:0808::1]/v1/responses",
+      "https://[2001:0000:4136:e378:8000:63bf:f7f7:f7f7]/v1/responses",
+      "https://[::8.8.8.8]/v1/responses",
+      "https://[::ffff:0:8.8.8.8]/v1/responses",
+      "https://[2001:2::1]/v1/responses",
+      "https://[fd00:0ec2::254]/v1/responses",
+    ]) {
+      expect(evaluateSafePreconnectOrigin(url, { provider }).ok).toBe(false);
+    }
+    expect(evaluateSafePreconnectOrigin("https://[2001:2:1::1]/v1/responses", { provider }).ok).toBe(true);
+    expect(evaluateSafePreconnectOrigin("https://[2606:4700:4700::1111]/v1/responses", { provider }).ok).toBe(true);
   });
 
   test("the physical-send receipt is an import-free runtime leaf", () => {

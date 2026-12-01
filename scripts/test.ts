@@ -558,8 +558,9 @@ function waitWithTimeout<T>(promise: Promise<T>, timeoutMs: number): Promise<T |
   });
 }
 
+const ANSI_ESCAPE_RE = /\x1b\[[0-9;]*[A-Za-z]/g;
 const TEST_FILE_HEADER_RE = /^([^\s].*\.test\.(?:ts|tsx|js|mjs)):$/;
-const TEST_LINE_TIMING_RE = /\[(\d+(?:\.\d+)?)(ms|s)\]\s*$/;
+const TEST_LINE_TIMING_RE = /^(?:\((?:pass|fail|skip|todo)\)|[✓✗»-])\s+.*\[(\d+(?:\.\d+)?)(ms|s)\]\s*$/;
 
 export interface TestFileTiming {
   file: string;
@@ -581,7 +582,7 @@ export function createTestTimingTracker(expectedFiles: readonly string[] = []) {
   let currentFile: string | null = null;
 
   const processLine = (rawLine: string): void => {
-    const line = rawLine.replace(/\r$/, "").trim();
+    const line = rawLine.replace(ANSI_ESCAPE_RE, "").replace(/\r$/, "").trim();
     if (!line) return;
     const header = TEST_FILE_HEADER_RE.exec(line);
     if (header) {
@@ -652,12 +653,13 @@ export function createTestTimingTracker(expectedFiles: readonly string[] = []) {
         }
       }
       if (options.timedOut) {
+        if (lastActiveFile) {
+          lines.push(`[test] last active file at timeout in ${options.label}: ${lastActiveFile}`);
+        }
         if (unfinished.length > 0) {
           const shown = unfinished.slice(0, 12);
           const more = unfinished.length > shown.length ? ` (+${unfinished.length - shown.length} more)` : "";
           lines.push(`[test] unfinished files at timeout in ${options.label} (${unfinished.length}): ${shown.join(", ")}${more}`);
-        } else if (lastActiveFile) {
-          lines.push(`[test] last active file at timeout in ${options.label}: ${lastActiveFile}`);
         }
       }
       return lines.length > 0 ? lines.join("\n") : null;

@@ -113,7 +113,7 @@ export function startRemoteWorkspaceToolBridge(options: {
     },
     async fetch(req) {
       const url = new URL(req.url);
-      if (req.headers.get("origin")) return json({ error: "browser origins are not allowed" }, 403);
+      if (req.headers.has("origin")) return json({ error: "browser origins are not allowed" }, 403);
       if (!isAuthorized(req.headers.get("authorization"))) return json({ error: "unauthorized" }, 401);
       if (req.method !== "POST" || (url.pathname !== "/invoke" && url.pathname !== "/mcp")) {
         return json({ error: "not found" }, 404);

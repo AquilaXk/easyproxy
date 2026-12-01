@@ -215,24 +215,24 @@ export function zedEventStream(
         fail(controller, "Zed stream frame exceeded the size limit");
         return;
       }
-      if (!setBuffer(buffer + decoded, controller)) return;
+      const combined = buffer + decoded;
       let start = 0;
-      let newline = buffer.indexOf("\n", start);
+      let newline = combined.indexOf("\n", start);
       while (newline >= 0 && !finished) {
         if (newline - start > MAX_ZED_FRAME_CHARS) {
           clearBuffer();
           fail(controller, "Zed stream frame exceeded the size limit");
           return;
         }
-        processLine(buffer.slice(start, newline), controller);
+        processLine(combined.slice(start, newline), controller);
         start = newline + 1;
-        newline = buffer.indexOf("\n", start);
+        newline = combined.indexOf("\n", start);
       }
       if (finished) {
         clearBuffer();
         return;
       }
-      const tail = buffer.slice(start);
+      const tail = combined.slice(start);
       if (tail.length > MAX_ZED_UNTERMINATED_BUFFER_CHARS) {
         clearBuffer();
         fail(controller, "Zed stream frame exceeded the size limit");

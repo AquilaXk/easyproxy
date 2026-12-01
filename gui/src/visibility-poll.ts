@@ -23,6 +23,8 @@ export type VisibilityPollOptions = {
   pauseWhenHidden?: boolean;
   /** Fire the callback once on start. Default false. */
   immediate?: boolean;
+  /** Optional override invoked on hidden -> visible make-up instead of `callback`. */
+  onResume?: () => void;
 };
 
 function hiddenNow(): boolean {
@@ -65,13 +67,15 @@ export function startVisibilityPoll(
 
   // A synchronously throwing callback must not kill the poll: without the guard a
   // make-up tick that throws would skip arm() and never tick again.
-  const tick = () => {
+  const runSafely = (fn: () => void) => {
     try {
-      callback();
+      fn();
     } catch (error) {
       console.error("[visibility-poll]", error);
     }
   };
+  const tick = () => runSafely(callback);
+  const resumeTick = () => runSafely(options?.onResume ?? callback);
 
   const arm = () => {
     if (timer !== null || stopped) return;
@@ -90,7 +94,7 @@ export function startVisibilityPoll(
       return;
     }
     // Make-up tick: the user comes back to fresh data immediately, then cadence.
-    tick();
+    resumeTick();
     arm();
   };
 

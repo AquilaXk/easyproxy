@@ -201,14 +201,13 @@ function stringArraysEqual(left: readonly string[], right: readonly string[]): b
   return true;
 }
 
+const EMPTY_STRINGS: readonly string[] = [];
+
 function registryKnownModelIds(provName: string): readonly string[] {
   const existing = registryKnownIdsCache.get(provName);
   if (existing) return existing;
   const registry = getRegistryEntry(provName);
-  if (!registry) {
-    registryKnownIdsCache.set(provName, []);
-    return [];
-  }
+  if (!registry) return EMPTY_STRINGS;
   const ids = new Set<string>();
   for (const id of registry.models ?? []) ids.add(id);
   // Registry model-keyed hint maps double as known native ids (e.g. NVIDIA carries no
@@ -851,7 +850,7 @@ function routeModelInternal(
 
   const aliasMatches: Array<{ provider: string; model: string; qualified: string }> = [];
   for (const [provName, prov] of activeEntries) {
-    const known = knownModelIdsForProvider(provName, prov, config);
+    const known = resolveKnownModelIdsCached(provName, prov, config).list;
     const native = resolveModelAlias(config, prov, known, modelId, provName);
     if (native) aliasMatches.push({
       provider: provName,

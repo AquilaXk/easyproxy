@@ -104,13 +104,15 @@ describe("test runner color isolation", () => {
   test("createTestTimingTracker aggregates per-file timings across split chunks and reports unfinished files on timeout", () => {
     const tracker = createTestTimingTracker(["tests/a.test.ts", "tests/b.test.ts", "tests/c.test.ts"]);
     tracker.feed("stderr", "tests/a.test.ts:\n✓ first [250.");
-    tracker.feed("stderr", "5ms]\n✓ second [1.25s]\ntests/b.test.ts:\n");
+    tracker.feed("stderr", "5ms]\n[info] noisy stdout log [999ms]\n✓ second [1.25s]\ntests/b.test.ts:\n(pass) b1 [40ms]\n");
     const snap = tracker.snapshot();
     expect(snap.files[0]).toEqual({ file: "tests/a.test.ts", durationMs: 1500.5, tests: 2 });
-    expect(snap.unfinished).toEqual(["tests/b.test.ts", "tests/c.test.ts"]);
+    expect(snap.files[1]).toEqual({ file: "tests/b.test.ts", durationMs: 40, tests: 1 });
+    expect(snap.unfinished).toEqual(["tests/c.test.ts"]);
     expect(snap.lastActiveFile).toBe("tests/b.test.ts");
     const report = tracker.formatReport({ label: "fixture lane", timedOut: true })!;
     expect(report).toContain("1.50s (2 tests) tests/a.test.ts");
-    expect(report).toContain("unfinished files at timeout in fixture lane (2): tests/b.test.ts, tests/c.test.ts");
+    expect(report).toContain("last active file at timeout in fixture lane: tests/b.test.ts");
+    expect(report).toContain("unfinished files at timeout in fixture lane (1): tests/c.test.ts");
   });
 });
