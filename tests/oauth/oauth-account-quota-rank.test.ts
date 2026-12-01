@@ -526,8 +526,15 @@ describe("Antigravity reset-first weekly prioritization", () => {
     expect(
       rankAccountsByResetFirst("google-antigravity", ["e-deep", "h-later", "e-zero", "h-soon"], "gemini-3.8-flash", now),
     ).toEqual(["h-soon", "h-later", "e-deep", "e-zero"]);
+    expect(
+      rankAccountsByResetFirst("google-antigravity", ["e-deep", "u-1", "e-zero", "h-soon", "u-2"], "gemini-3.8-flash", now),
+    ).toEqual(["h-soon", "u-1", "u-2", "e-deep", "e-zero"]);
+    expect(
+      rankAccountsByResetFirst("google-antigravity", ["e-deep", "u-1", "e-zero"], "gemini-3.8-flash", now),
+    ).toEqual(["u-1", "e-deep", "e-zero"]);
 
-    // Kiro exhausted accounts with differing remaining percentages (0% vs 95%) also keep ring order in exhausted tail.
+    // Kiro exhausted accounts with differing remaining percentages (0% vs 95%) also keep ring order in exhausted tail,
+    // while an explicit non-exhausted overage account at 100% stays ahead of unmeasured and exhausted accounts.
     const kiroAccount = (id: string): ProviderAccount => ({
       id,
       credential: { access: `acc-${id}`, refresh: `ref-${id}`, expires: now + 3_600_000 },
@@ -537,11 +544,13 @@ describe("Antigravity reset-first weekly prioritization", () => {
       ["k-exh-5", kiroAccount("k-exh-5")],
       ["k-ok-1", kiroAccount("k-ok-1")],
       ["k-ok-2", kiroAccount("k-ok-2")],
+      ["k-overage", kiroAccount("k-overage")],
+      ["k-unknown", kiroAccount("k-unknown")],
     ]);
     const seedKiro = (id: string, monthlyPercent: number, exhausted: boolean) => {
       const acct = kiroRoster.get(id)!;
       const identity = kiroEvidenceIdentity(acct);
-      setCachedProviderAccountQuotaForTests("kiro", id, { monthlyPercent, updatedAt: now });
+      setCachedProviderAccountQuotaForTests("kiro", id, { monthlyPercent, updatedAt: Date.now() });
       accountQuotaCache.get(`kiro\u0000${id}`)!.identity = identity;
       commitKiroAccountUsageState(`kiro\u0000${id}`, { exhausted }, identity);
     };
@@ -549,12 +558,18 @@ describe("Antigravity reset-first weekly prioritization", () => {
     seedKiro("k-exh-5", 5, true);
     seedKiro("k-ok-1", 30, false);
     seedKiro("k-ok-2", 10, false);
+    seedKiro("k-overage", 100, false);
+    // Capture evaluation clock after commitKiroAccountUsageState so observedAt <= kiroEvalNow under load.
+    const kiroEvalNow = Date.now();
 
     expect(
-      rankAccountsByHeadroom("kiro", ["k-exh-100", "k-ok-1", "k-exh-5", "k-ok-2"], undefined, kiroRoster, now),
+      rankAccountsByHeadroom("kiro", ["k-exh-100", "k-ok-1", "k-exh-5", "k-ok-2"], undefined, kiroRoster, kiroEvalNow),
     ).toEqual(["k-ok-2", "k-ok-1", "k-exh-100", "k-exh-5"]);
     expect(
-      rankAccountsByResetFirst("kiro", ["k-exh-100", "k-ok-1", "k-exh-5", "k-ok-2"], undefined, now, kiroRoster),
+      rankAccountsByResetFirst("kiro", ["k-exh-100", "k-ok-1", "k-exh-5", "k-ok-2"], undefined, kiroEvalNow, kiroRoster),
     ).toEqual(["k-ok-2", "k-ok-1", "k-exh-100", "k-exh-5"]);
+    expect(
+      rankAccountsByResetFirst("kiro", ["k-exh-100", "k-unknown", "k-exh-5", "k-overage"], undefined, kiroEvalNow, kiroRoster),
+    ).toEqual(["k-overage", "k-unknown", "k-exh-100", "k-exh-5"]);
   });
 });

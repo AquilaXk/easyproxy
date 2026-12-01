@@ -1,5 +1,9 @@
 import { afterEach, beforeEach, describe, expect, spyOn, test } from "bun:test";
-import { discoverAntigravityProject, refreshAntigravityToken } from "../../../src/oauth/google-antigravity";
+import {
+  discoverAntigravityProject,
+  refreshAntigravityToken,
+  validateAntigravityImportCredential,
+} from "../../../src/oauth/google-antigravity";
 import { mkdirSync} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -324,6 +328,8 @@ describe("antigravity project discovery", () => {
     const oversizedLoad = JSON.stringify({ padding: pad, cloudaicompanionProject: "proj-huge-load" });
     const oversizedOnboard = JSON.stringify({ padding: pad, done: true, response: { cloudaicompanionProject: "proj-huge-onboard" } });
     let loadReadsAfterCap = 0;
+    let onboardReadsAfterCap = 0;
+    let onboardAttempts = 0;
     const hugeStream = (payload: string, onAfterCap?: () => void) => {
       const bytes = new TextEncoder().encode(payload);
       const chunk = 64 * 1024;
@@ -343,13 +349,18 @@ describe("antigravity project discovery", () => {
 
     const msg = await failedDiscoveryLogin(
       () => new Response(hugeStream(oversizedLoad, () => { loadReadsAfterCap += 1; }), { status: 200 }),
-      () => new Response(hugeStream(oversizedOnboard), { status: 200 }),
+      () => {
+        onboardAttempts += 1;
+        return new Response(hugeStream(oversizedOnboard, () => { onboardReadsAfterCap += 1; }), { status: 200 });
+      },
     );
     expect(msg).toContain('"stage":"loadCodeAssist","status":200,"root":"unparseable","outcome":"unparseable"');
     expect(msg).toContain('"stage":"onboardUser","status":200,"root":"unparseable","outcome":"unparseable"');
     expect(msg).not.toContain("proj-huge-load");
     expect(msg).not.toContain("proj-huge-onboard");
     expect(loadReadsAfterCap).toBe(0);
+    expect(onboardReadsAfterCap).toBe(0);
+    expect(onboardAttempts).toBe(1);
 
     // Mock Response objects without a ReadableStream body remain supported via .json() fallback.
     routeFetch((url) => {
@@ -372,6 +383,83 @@ describe("antigravity project discovery", () => {
       return new Response("no", { status: 404 });
     });
     expect(await discoverAntigravityProject("tok")).toBe("proj-mock-bodyless");
+
+    // Bodyless mocks still respect caller aborts and reject oversized payloads over 256 KiB.
+    const bodylessAbortCtrl = new AbortController();
+    const bodylessAbortReason = new Error("abort-during-bodyless-json");
+    routeFetch(() => Promise.resolve({
+      ok: true,
+      status: 200,
+      body: null,
+      json: async () => {
+        bodylessAbortCtrl.abort(bodylessAbortReason);
+        return { cloudaicompanionProject: "should-not-win" };
+      },
+    } as unknown as Response));
+    await expect(discoverAntigravityProject("tok", bodylessAbortCtrl.signal)).rejects.toBe(bodylessAbortReason);
+
+    const oversizedBodylessMsg = await failedDiscoveryLogin(
+      () => ({
+        ok: true,
+        status: 200,
+        body: null,
+        json: async () => ({ padding: pad, cloudaicompanionProject: "proj-bodyless-huge-load" }),
+      }) as unknown as Response,
+      () => ({
+        ok: true,
+        status: 200,
+        body: null,
+        json: async () => ({ padding: pad, done: true, response: { cloudaicompanionProject: "proj-bodyless-huge-onboard" } }),
+      }) as unknown as Response,
+    );
+    expect(oversizedBodylessMsg).toContain('"stage":"loadCodeAssist","status":200,"root":"unparseable","outcome":"unparseable"');
+    expect(oversizedBodylessMsg).toContain('"stage":"onboardUser","status":200,"root":"unparseable","outcome":"unparseable"');
+    expect(oversizedBodylessMsg).not.toContain("proj-bodyless-huge-load");
+    expect(oversizedBodylessMsg).not.toContain("proj-bodyless-huge-onboard");
+
+    // Real empty-body 200 on token endpoint normalizes to invalid JSON error rather than raw SyntaxError.
+    routeFetch((url) => {
+      if (url.includes("oauth2.googleapis.com/token")) {
+        return new Response(null, { status: 200 });
+      }
+      return new Response("no", { status: 404 });
+    });
+    await expect(refreshAntigravityToken("refresh-tok")).rejects.toThrow("Antigravity token response was not valid JSON");
+
+    // Oversized userinfo stream fails closed and caller abort propagates during identity verification.
+    routeFetch((url) => {
+      if (url.includes("oauth2.googleapis.com/token")) {
+        return Response.json({ access_token: "acc-ok", expires_in: 3600 });
+      }
+      if (url.includes(":loadCodeAssist")) {
+        return Response.json({ cloudaicompanionProject: "proj-ok" });
+      }
+      if (url.includes("/oauth2/v2/userinfo")) {
+        return new Response(hugeStream(JSON.stringify({ id: "sub-1", email: "user@example.com", padding: pad })), { status: 200 });
+      }
+      return new Response("no", { status: 404 });
+    });
+    await expect(validateAntigravityImportCredential("refresh-tok")).rejects.toThrow("Antigravity identity response did not include an email");
+
+    const importAbortCtrl = new AbortController();
+    const importAbortReason = new Error("abort-during-userinfo");
+    routeFetch((url) => {
+      if (url.includes("oauth2.googleapis.com/token")) {
+        return Response.json({ access_token: "acc-ok", expires_in: 3600 });
+      }
+      if (url.includes(":loadCodeAssist")) {
+        return Response.json({ cloudaicompanionProject: "proj-ok" });
+      }
+      if (url.includes("/oauth2/v2/userinfo")) {
+        return new Response(new ReadableStream<Uint8Array>({
+          start() {
+            queueMicrotask(() => importAbortCtrl.abort(importAbortReason));
+          },
+        }), { status: 200 });
+      }
+      return new Response("no", { status: 404 });
+    });
+    await expect(validateAntigravityImportCredential("refresh-tok", importAbortCtrl.signal)).rejects.toBe(importAbortReason);
   });
 });
 

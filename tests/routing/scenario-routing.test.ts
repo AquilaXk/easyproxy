@@ -428,17 +428,23 @@ describe("heuristic scenario classifier & routing", () => {
   });
 
   test("supportsAnthropicOutputConfigEffort handles 7+ digit date majors and high versions without 32-bit shift overflow", () => {
-    // 20251001 << 10 overflows 32-bit signed integer in JS; tuple comparison must preserve >= floor checks.
+    // 2097152 << 10 === -2147483648 and 20251001 << 10 overflows 32-bit signed int; tuple comparison preserves >= floor checks.
     expect(supportsAnthropicOutputConfigEffort("claude-opus-20251001")).toBe(true);
+    expect(supportsAnthropicOutputConfigEffort("anthropic/claude-opus-20251001")).toBe(true);
     expect(supportsAnthropicOutputConfigEffort("claude-sonnet-20260101")).toBe(true);
     expect(supportsAnthropicOutputConfigEffort("claude-haiku-20260501")).toBe(true);
+    expect(supportsAnthropicOutputConfigEffort("claude-opus-2097152")).toBe(true);
     expect(supportsAnthropicOutputConfigEffort("claude-opus-4194304")).toBe(true);
+    expect(supportsAnthropicOutputConfigEffort("claude-opus-4-20250514")).toBe(false);
+    expect(supportsAnthropicOutputConfigEffort("claude-opus-4-6-20260205")).toBe(true);
+    expect(supportsAnthropicOutputConfigEffort("claude-sonnet-4-6/variant")).toBe(true);
     expect(supportsAnthropicOutputConfigEffort("claude-opus-10-0")).toBe(true);
     expect(supportsAnthropicOutputConfigEffort("claude-mythos-5-0")).toBe(true);
     expect(supportsAnthropicOutputConfigEffort("claude-mythos-4-9")).toBe(false);
     expect(supportsAnthropicOutputConfigEffort("claude-fable-0-0")).toBe(true);
     expect(supportsAnthropicOutputConfigEffort("claude-haiku-5-4")).toBe(false);
     expect(supportsAnthropicOutputConfigEffort("claude-constructor-5-0")).toBe(false);
+    expect(supportsAnthropicOutputConfigEffort("claude-toString-5-0")).toBe(false);
 
     const body: Record<string, unknown> = {
       model: "claude-opus-20251001",

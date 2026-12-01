@@ -164,8 +164,38 @@ async function readBoundedOAuthJson(
   signal: AbortSignal,
   label: string,
 ): Promise<unknown> {
+  if (signal.aborted) {
+    throw signal.reason ?? new DOMException("The operation was aborted", "AbortError");
+  }
   if (!response.body) {
-    return await response.json();
+    const jsonPromise = Promise.resolve().then(() => response.json());
+    void jsonPromise.catch(() => undefined);
+    let onAbort: (() => void) | undefined;
+    let parsed: unknown;
+    try {
+      const abortPromise = new Promise<never>((_resolve, reject) => {
+        onAbort = () => reject(signal.reason ?? new DOMException("The operation was aborted", "AbortError"));
+        signal.addEventListener("abort", onAbort, { once: true });
+      });
+      parsed = await Promise.race([jsonPromise, abortPromise]);
+    } catch (err) {
+      if (signal.aborted) {
+        throw signal.reason ?? err;
+      }
+      throw new Error(`${label} response was not valid JSON`);
+    } finally {
+      if (onAbort) signal.removeEventListener("abort", onAbort);
+    }
+    let encoded: string | undefined;
+    try {
+      encoded = JSON.stringify(parsed);
+    } catch {
+      throw new Error(`${label} response was not valid JSON`);
+    }
+    if (typeof encoded === "string" && Buffer.byteLength(encoded, "utf8") > OAUTH_JSON_MAX_BYTES) {
+      throw new OversizedOAuthResponseError(`${label} response exceeded ${OAUTH_JSON_MAX_BYTES} bytes`);
+    }
+    return parsed;
   }
   const readRes = await readBoundedResponseBytes(response, {
     maxBytes: OAUTH_JSON_MAX_BYTES,
@@ -508,7 +538,10 @@ export async function validateAntigravityImportCredential(
   if (!response.ok) {
     throw new Error(`Antigravity identity request failed: ${response.status}`);
   }
-  const profile = await readBoundedOAuthJsonObject(response, reqSignal, "Antigravity identity").catch(() => undefined);
+  const profile = await readBoundedOAuthJsonObject(response, reqSignal, "Antigravity identity").catch(err => {
+    if (signal?.aborted || reqSignal.aborted) throw err;
+    return undefined;
+  });
   if (!profile || typeof profile.email !== "string" || profile.email.length === 0) {
     throw new Error("Antigravity identity response did not include an email");
   }
