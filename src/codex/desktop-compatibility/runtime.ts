@@ -149,7 +149,7 @@ export function createDesktopCompatibilityRuntime(io: DesktopRuntimeIo = {}) {
       try { proxy = await startConnectProxy(previousConnection?.connectPort ?? 0, { interceptPort: relay.port, interceptHosts: ["chatgpt.com"], allowedTargets: ["chatgpt.com:443"] }); }
       catch { throw new Error("desktop_compatibility_connection_unavailable"); }
       const runId = previousConnection?.id ?? randomUUID(), proxyPort = proxy.port;
-      try { pac = Bun.serve({ hostname: "127.0.0.1", port: previousConnection?.pacPort ?? 0, fetch(req) {
+      try { pac = Bun.serve({ development: false, hostname: "127.0.0.1", port: previousConnection?.pacPort ?? 0, maxRequestBodySize: 0, error() { return new Response(null, { status: 500 }); }, fetch(req) {
         const url = new URL(req.url);
         if (req.method !== "GET" || req.headers.has("origin") || url.origin !== `http://127.0.0.1:${pac!.port}` || url.pathname !== `/${runId}/proxy.pac`) return new Response(null, { status: 404 });
         return new Response(`function FindProxyForURL(url, host) { return Date.now() < ${deadline} && host.toLowerCase() === "chatgpt.com" && url.indexOf("https:") === 0 ? "PROXY 127.0.0.1:${proxyPort}; DIRECT" : "DIRECT"; }`,

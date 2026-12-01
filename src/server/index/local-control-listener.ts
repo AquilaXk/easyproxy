@@ -415,8 +415,10 @@ export function createLocalControlListener<T>(): LocalControlListener<T> {
         removeOrphanPrivateSockets(ctx.publicPort, ctx.configDir);
         // Bun binds a process-specific address, so its own stop() can only ever unlink this one.
         bound = Bun.serve<T, never>({
+          development: false,
           unix: privateTarget,
           maxRequestBodySize: 0,
+          error() { return Response.json({ error: "internal server error" }, { status: 500 }); },
           fetch(req, requestServer) {
             let url: URL;
             try { url = new URL(req.url); } catch { return notFound(); }

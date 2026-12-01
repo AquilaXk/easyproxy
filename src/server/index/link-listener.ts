@@ -293,12 +293,14 @@ export function createLinkListenerLifecycle<T>(deps: LinkListenerDeps = {}): Lin
     let bound: Server<unknown>;
     try {
       bound = serve({
+        development: false,
         hostname: "127.0.0.1",
         port: requestedPort,
         // The public listener's idle limit (serve-options.ts). Bun's 10 s default would cut a
         // relayed turn that the Home holds or that streams with a long gap.
         idleTimeout: 255,
         maxRequestBodySize: startContext.maxRequestBodySize,
+        error: () => Response.json({ error: "internal server error" }, { status: 500 }),
         fetch: (req: Request, server: Server<unknown>) => sessions.dispatch(req, server as Server<T>, startContext!.dispatch),
         // Only a verified link upgrade with the feature on ever reaches server.upgrade (link-websocket.ts).
         ...(linkWebsocket ? { websocket: websocketGate.handler(linkWebsocket.handler) } : {}),

@@ -116,3 +116,39 @@ test("default-aliases treats inherited object keys as unknown providers", async 
     delete (Object.prototype as Record<string, unknown>).defaultAliases;
   }
 });
+
+test("provider alias routes reject malformed percent-encoding with 400", async () => {
+  const c = config();
+  for (const [route, body] of [
+    ["alias", { alias: "a" }],
+    ["alias-template", { template: "{modelBasename}" }],
+    ["model-aliases", { set: { m1: "one" } }],
+  ] as const) {
+    const response = await request(c, `/api/providers/%ZZ/${route}`, body);
+    expect(response?.status).toBe(400);
+  }
+});
+
+test("artifact endpoint rejects malformed percent-encoding with 400 instead of 500", async () => {
+  const { mkdtempSync } = await import("node:fs");
+  const { tmpdir } = await import("node:os");
+  const { join } = await import("node:path");
+  const { removeTreeWithRetry } = await import("../helpers/remove-tree");
+  const { startServer } = await import("../../src/server");
+  const previousHome = process.env.EASYPROXY_HOME;
+  const fixtureHome = mkdtempSync(join(tmpdir(), "epx-artifact-decode-"));
+  process.env.EASYPROXY_HOME = fixtureHome;
+  const server = startServer(0, { loadConfig: () => config() });
+  try {
+    expect(server.development).toBe(false);
+    const response = await fetch(`http://127.0.0.1:${server.port}/v1/easyproxy/artifacts/%ZZ`, {
+      headers: { Authorization: "Bearer test-key" },
+    });
+    expect(response.status).toBe(400);
+  } finally {
+    await server.stop(true);
+    if (previousHome === undefined) delete process.env.EASYPROXY_HOME;
+    else process.env.EASYPROXY_HOME = previousHome;
+    removeTreeWithRetry(fixtureHome);
+  }
+});

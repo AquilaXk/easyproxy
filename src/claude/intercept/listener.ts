@@ -1,4 +1,5 @@
 import type { Server } from "bun";
+import { MAX_DECOMPRESSED_BODY_BYTES } from "../../server/request-decompress";
 import { cliCatalogKind, rewriteCliCatalogResponse, type CliCatalogKind } from "./cli-catalog";
 import type { PemKeyPair } from "./local-ca";
 import type { PickerModelEntry } from "./picker-bootstrap";
@@ -114,11 +115,18 @@ export function startClaudeInterceptListener<T = undefined>(options: ClaudeInter
   const upstreamBase = options.upstreamBase ?? CLAUDE_INTERCEPT_UPSTREAM;
   let loopbackOrigin = "";
   const server = Bun.serve<T>({
+    development: false,
     port: options.port ?? 0,
     hostname: "127.0.0.1",
     tls: { cert: options.leaf.certPem, key: options.leaf.keyPem },
     idleTimeout: options.idleTimeout ?? 255,
-    ...(options.maxRequestBodySize !== undefined ? { maxRequestBodySize: options.maxRequestBodySize } : {}),
+    maxRequestBodySize: options.maxRequestBodySize ?? MAX_DECOMPRESSED_BODY_BYTES,
+    error() {
+      return Response.json(
+        { type: "error", error: { type: "api_error", message: "internal server error" } },
+        { status: 500 },
+      );
+    },
     async fetch(req, requestServer) {
       const url = new URL(req.url);
       const native = options.route?.(req) === "relay-native";

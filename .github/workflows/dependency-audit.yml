@@ -8,6 +8,9 @@ on:
       - gui/package.json
       - gui/bun.lock
       - desktop/package.json
+      - desktop/bun.lock
+      - docs-site/package.json
+      - docs-site/bun.lock
       - "**/Cargo.lock"
       - "**/Cargo.toml"
       - .github/workflows/dependency-audit.yml
@@ -19,6 +22,9 @@ on:
       - gui/package.json
       - gui/bun.lock
       - desktop/package.json
+      - desktop/bun.lock
+      - docs-site/package.json
+      - docs-site/bun.lock
       - "**/Cargo.lock"
       - "**/Cargo.toml"
       - .github/workflows/dependency-audit.yml
@@ -51,7 +57,11 @@ jobs:
           role: runtime
 
       - name: Run high-severity Bun dependency audit
-        run: bun run audit:high
+        run: |
+          set -euo pipefail
+          bun run audit:high
+          (cd desktop && bun audit --audit-level=high)
+          (cd docs-site && bun audit --audit-level=high)
 
   audit-cargo:
     name: audit-cargo

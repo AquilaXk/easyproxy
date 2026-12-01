@@ -246,6 +246,11 @@ test("provider errors close the callback response without retaining the socket",
     const response = await callbackResponse(port, `/callback?error=access_denied&state=${flow.flow.generated!.state}`, flow.signal);
     expect(response.status).toBe(500);
     expect(response.headers.get("connection")).toBe("close");
+    expect(response.headers.get("cache-control")).toBe("no-store");
+    expect(response.headers.get("referrer-policy")).toBe("no-referrer");
+    expect(response.headers.get("x-content-type-options")).toBe("nosniff");
+    expect(response.headers.get("x-frame-options")).toBe("DENY");
+    expect(response.headers.get("content-security-policy")).toContain("frame-ancestors 'none'");
     await expect(flow.login).rejects.toThrow("Authorization failed");
   } finally {
     flow.stop();

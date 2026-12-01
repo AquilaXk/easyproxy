@@ -98,11 +98,18 @@ function createCallbackServer(state: string): {
     const origin = request.headers.get("origin");
     const headers = new Headers({
       "Content-Type": "application/json",
+      "Cache-Control": "no-store",
+      "Referrer-Policy": "no-referrer",
+      "X-Content-Type-Options": "nosniff",
+      "X-Frame-Options": "DENY",
       "Access-Control-Allow-Origin": origin === COMMAND_CODE_STUDIO_URL ? origin : COMMAND_CODE_STUDIO_URL,
       "Access-Control-Allow-Methods": "POST, OPTIONS",
       "Access-Control-Allow-Headers": "Content-Type",
     });
     if (request.method === "OPTIONS") return new Response(null, { status: 204, headers });
+    if (origin && origin !== COMMAND_CODE_STUDIO_URL) {
+      return Response.json({ success: false, error: "Forbidden origin" }, { status: 403, headers });
+    }
     if (url.pathname !== CALLBACK_PATH) return Response.json({ success: false, error: "Not found" }, { status: 404, headers });
     if (request.method !== "POST") return Response.json({ success: false, error: "Method not allowed" }, { status: 405, headers });
     try {
@@ -115,12 +122,20 @@ function createCallbackServer(state: string): {
       return Response.json({ success: false, error: message }, { status: 400, headers });
     }
   };
+  const onError = () => Response.json(
+    { success: false, error: "Internal server error" },
+    { status: 500, headers: { "Cache-Control": "no-store", "X-Content-Type-Options": "nosniff" } },
+  );
   const create = (port: number): Array<ReturnType<typeof Bun.serve>> => {
     // The advertised callback host is `127.0.0.1`; on Windows `localhost` commonly resolves to `::1`
     // first, so also bind the IPv6 loopback best-effort (mirrors the shared OAuthCallbackFlow).
-    const servers = [Bun.serve({ hostname: "127.0.0.1", port, fetch })];
+    const servers = [Bun.serve({
+      development: false, hostname: "127.0.0.1", port, maxRequestBodySize: 64 * 1024, fetch, error: onError,
+    })];
     try {
-      servers.push(Bun.serve({ hostname: "::1", port: servers[0].port, fetch }));
+      servers.push(Bun.serve({
+        development: false, hostname: "::1", port: servers[0].port, maxRequestBodySize: 64 * 1024, fetch, error: onError,
+      }));
     } catch (error) {
       if (isAddrInUse(error)) {
         for (const server of servers) server.stop(true);

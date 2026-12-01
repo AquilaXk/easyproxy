@@ -1,4 +1,4 @@
-import { randomBytes, randomUUID } from "node:crypto";
+import { randomBytes, randomUUID, timingSafeEqual } from "node:crypto";
 import type { RemoteWorkspaceCoordinator } from "./workspace-coordinator";
 import {
   REMOTE_WORKSPACE_DYNAMIC_TOOLS,
@@ -95,14 +95,25 @@ export function startRemoteWorkspaceToolBridge(options: {
     });
     return { success: result.result.success, text: result.result.contentItems[0]!.text };
   };
+  const expectedAuthorization = Buffer.from(`Bearer ${token}`, "utf8");
+  const isAuthorized = (header: string | null): boolean => {
+    if (!header) return false;
+    const actual = Buffer.from(header, "utf8");
+    return actual.length === expectedAuthorization.length && timingSafeEqual(actual, expectedAuthorization);
+  };
   let activeRequests = 0;
   const server = Bun.serve({
+    development: false,
     hostname: "127.0.0.1",
     port: 0,
+    maxRequestBodySize: MAX_BRIDGE_BODY_BYTES,
+    error() {
+      return json({ error: "internal server error" }, 500);
+    },
     async fetch(req) {
       const url = new URL(req.url);
       if (req.headers.get("origin")) return json({ error: "browser origins are not allowed" }, 403);
-      if (req.headers.get("authorization") !== `Bearer ${token}`) return json({ error: "unauthorized" }, 401);
+      if (!isAuthorized(req.headers.get("authorization"))) return json({ error: "unauthorized" }, 401);
       if (req.method !== "POST" || (url.pathname !== "/invoke" && url.pathname !== "/mcp")) {
         return json({ error: "not found" }, 404);
       }

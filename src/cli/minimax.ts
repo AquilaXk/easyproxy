@@ -19,6 +19,7 @@ import { selfLaunchArgv } from "../lib/self-launch-argv";
 import { commandInvocation } from "../lib/win-exec";
 import { isLoopbackHostname } from "../server/auth-cors";
 import { findLiveProxy, probeHostname, type LiveProxy } from "../server/proxy-liveness";
+import { MAX_DECOMPRESSED_BODY_BYTES } from "../server/request-decompress";
 import type { EpxConfig } from "../types";
 import { opencodeProxyStartEnv } from "./opencode";
 import { withoutSiblingMarker } from "../codex/sibling-start";
@@ -157,9 +158,23 @@ export function startMmxTextBridge(
 ): MmxTextBridge {
   const upstreamOrigin = `http://${probeHostname(live.hostname)}:${live.port}`;
   const server = Bun.serve({
+    development: false,
     hostname: "127.0.0.1",
     port: 0,
+    maxRequestBodySize: MAX_DECOMPRESSED_BODY_BYTES,
+    error() {
+      return Response.json({
+        type: "error",
+        error: { type: "api_error", message: "internal server error" },
+      }, { status: 500 });
+    },
     async fetch(req) {
+      if (req.headers.get("origin")) {
+        return Response.json({
+          type: "error",
+          error: { type: "forbidden_error", message: "browser origins are not allowed" },
+        }, { status: 403 });
+      }
       const incoming = new URL(req.url);
       const canonicalPath = incoming.pathname === "/anthropic/v1/messages"
         ? "/v1/messages"

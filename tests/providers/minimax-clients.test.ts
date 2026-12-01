@@ -494,4 +494,21 @@ describe("MiniMax CLI wrapper", () => {
       await upstream.stop(true);
     }
   });
+
+  test("rejects browser-originated requests with 403", async () => {
+    const bridge = startMmxTextBridge({ hostname: "127.0.0.1", port: 1 });
+    try {
+      const response = await fetch(`${bridge.baseUrl}/anthropic/v1/messages`, {
+        method: "POST",
+        headers: {
+          "content-type": "application/json",
+          origin: "https://evil.example",
+        },
+        body: JSON.stringify({ model: "mock/model", messages: [] }),
+      });
+      expect(response.status).toBe(403);
+    } finally {
+      await bridge.stop();
+    }
+  });
 });

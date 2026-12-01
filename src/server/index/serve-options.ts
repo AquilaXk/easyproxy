@@ -274,11 +274,15 @@ export function createServeOptions(ctx: ServeOptionsContext) {
     ...(requestMetrics ? { requestMetrics: { snapshot: () => requestMetrics.snapshot() } } : {}),
   };
   const serveOptions = {
+      development: false,
       idleTimeout: 255,
       // Bun rejects an oversized body before `fetch` runs, so the listener has to be raised
       // with the admission limit or the opt-in would do nothing. Fixed at bind time: a live
       // `maxInboundBodyBytes` edit needs a restart, which the config doc states.
       maxRequestBodySize: inboundBodyLimitBytes,
+      error(): Response {
+        return formatErrorResponse(500, "internal_error", "internal server error");
+      },
       async fetch(req: Request, requestServer: Server<WsData>): Promise<Response> {
       const ingress = ingressForServer(requestServer);
       // Bind management-origin trust to the actual Bun listener object resolved above.
@@ -1335,7 +1339,12 @@ export function createServeOptions(ctx: ServeOptionsContext) {
         if (!isAllowedRequestOrigin(req, policy)) {
           return withCors(formatErrorResponse(403, "origin_rejected", "cross-origin data-plane request blocked"), req, policy);
         }
-        const id = decodeURIComponent(url.pathname.slice("/v1/easyproxy/artifacts/".length));
+        let id: string;
+        try {
+          id = decodeURIComponent(url.pathname.slice("/v1/easyproxy/artifacts/".length));
+        } catch {
+          return withCors(formatErrorResponse(400, "invalid_request_error", "invalid artifact id encoding"), req, policy);
+        }
         const { resolveArtifactPath } = await import("../../images/artifacts");
         const artifactPath = resolveArtifactPath(id);
         if (!artifactPath) {

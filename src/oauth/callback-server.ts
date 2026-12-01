@@ -38,10 +38,18 @@ function errorHtml(message: string): string {
 export type CallbackResult = { code: string; state: string };
 
 /** Close every response so pooled sockets cannot send the next login to a retired flow. */
-function closingResponse(body: string, status: number, contentType = "text/html"): Response {
+function closingResponse(body: string, status: number, contentType = "text/html; charset=utf-8"): Response {
   return new Response(body, {
     status,
-    headers: { "Content-Type": contentType, "Connection": "close" },
+    headers: {
+      "Content-Type": contentType,
+      "Connection": "close",
+      "Cache-Control": "no-store",
+      "Referrer-Policy": "no-referrer",
+      "X-Content-Type-Options": "nosniff",
+      "X-Frame-Options": "DENY",
+      "Content-Security-Policy": "default-src 'none'; style-src 'unsafe-inline'; frame-ancestors 'none'",
+    },
   });
 }
 
@@ -187,12 +195,17 @@ export abstract class OAuthCallbackFlow {
 
   #createServers(port: number, expectedState: string): BunServer[] {
     const fetch = (req: Request) => this.#handleCallback(req, expectedState);
+    const error = () => closingResponse("Internal Server Error", 500, "text/plain; charset=utf-8");
     const [primaryHost, ...extraHosts] = loopbackBindHostnames(this.callbackHostname, this.callbackBindHostname);
-    const primary = Bun.serve({ hostname: primaryHost, port, reusePort: false, fetch });
+    const primary = Bun.serve({
+      development: false, hostname: primaryHost, port, reusePort: false, maxRequestBodySize: 0, fetch, error,
+    });
     const servers = [primary];
     for (const host of extraHosts) {
       try {
-        servers.push(Bun.serve({ hostname: host, port: primary.port, reusePort: false, fetch }));
+        servers.push(Bun.serve({
+          development: false, hostname: host, port: primary.port, reusePort: false, maxRequestBodySize: 0, fetch, error,
+        }));
       } catch (err) {
         // extraHosts is only non-empty when we advertise ambiguous `localhost`. A foreign
         // process HOLDING the IPv6 loopback port could then receive the browser's OAuth

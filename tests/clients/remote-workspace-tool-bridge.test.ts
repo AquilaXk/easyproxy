@@ -62,6 +62,25 @@ test("loopback CLI bridge accepts only its bearer and delegates to the E2EE coor
       body: JSON.stringify({ tool: "list_directory", arguments: { path: "." } }),
     });
     expect(denied.status).toBe(401);
+    const wrongSameLen = await fetch(`${bridge.url}/invoke`, {
+      method: "POST",
+      headers: {
+        "content-type": "application/json",
+        authorization: `Bearer ${"x".repeat(bridge.token.length)}`,
+      },
+      body: JSON.stringify({ tool: "list_directory", arguments: { path: "." } }),
+    });
+    expect(wrongSameLen.status).toBe(401);
+    const crossOrigin = await fetch(`${bridge.url}/invoke`, {
+      method: "POST",
+      headers: {
+        "content-type": "application/json",
+        origin: "https://evil.example",
+        authorization: `Bearer ${bridge.token}`,
+      },
+      body: JSON.stringify({ tool: "list_directory", arguments: { path: "." } }),
+    });
+    expect(crossOrigin.status).toBe(403);
     const allowed = await fetch(`${bridge.url}/invoke`, {
       method: "POST",
       headers: { "content-type": "application/json", authorization: `Bearer ${bridge.token}` },

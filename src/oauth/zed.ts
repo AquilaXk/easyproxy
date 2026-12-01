@@ -9,10 +9,18 @@ const LOGIN_TIMEOUT_MS = 300_000;
 
 type ZedServer = ReturnType<typeof Bun.serve>;
 
-function closingResponse(body: string, status: number): Response {
+function closingResponse(body: string, status: number, contentType = "text/html; charset=utf-8"): Response {
   return new Response(body, {
     status,
-    headers: { "Content-Type": "text/html; charset=utf-8", Connection: "close" },
+    headers: {
+      "Content-Type": contentType,
+      Connection: "close",
+      "Cache-Control": "no-store",
+      "Referrer-Policy": "no-referrer",
+      "X-Content-Type-Options": "nosniff",
+      "X-Frame-Options": "DENY",
+      "Content-Security-Policy": "default-src 'none'; frame-ancestors 'none'",
+    },
   });
 }
 
@@ -61,8 +69,11 @@ export async function loginZed(ctrl: OAuthController): Promise<OAuthCredentials>
   });
   try {
     server = Bun.serve({
+      development: false,
       hostname: "127.0.0.1",
       port: 0,
+      maxRequestBodySize: 0,
+      error: () => closingResponse("Internal Server Error", 500, "text/plain; charset=utf-8"),
       fetch: async request => {
         const url = new URL(request.url);
         if (request.method !== "GET" || url.pathname !== "/") return closingResponse("Not found", 404);

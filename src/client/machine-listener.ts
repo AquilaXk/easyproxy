@@ -206,6 +206,7 @@ export function startMachineListener(
     }
     : null;
   const server = (deps.serve ?? (options => Bun.serve(options)))({
+    development: false,
     port: port ?? config.port ?? 10100,
     hostname: "127.0.0.1",
     // A hub client relays only bounded management calls. A link Child carries the Codex data
@@ -214,6 +215,7 @@ export function startMachineListener(
     ...(linkMode ? { idleTimeout: LINK_LISTENER_IDLE_TIMEOUT_SECONDS } : {}),
     // Only an upgrade the link WebSocket admitted ever reaches server.upgrade (link-websocket.ts).
     ...(linkWebsocket ? { websocket: linkWebsocket.handler() } : {}),
+    error() { return Response.json({ error: "internal server error" }, { status: 500 }); },
     async fetch(req: Request, server: Server<unknown>) {
       const url = new URL(req.url);
       if (linkIngress) {
