@@ -694,22 +694,37 @@ mod tests {
                 "epx-sidecar-nokill-{}.txt",
                 std::process::id()
             ));
+            let marker_tmp = std::env::temp_dir().join(format!(
+                "epx-sidecar-nokill-{}.tmp",
+                std::process::id()
+            ));
             let _ = std::fs::remove_file(&marker);
+            let _ = std::fs::remove_file(&marker_tmp);
             let marker_arg = marker.to_string_lossy().into_owned();
+            let marker_tmp_arg = marker_tmp.to_string_lossy().into_owned();
             let fut = SidecarCommand {
                 program: PathBuf::from("/bin/sh"),
                 args: vec![
                     OsString::from("-c"),
-                    OsString::from(format!("sleep 0.15; printf 'survived' > \"{marker_arg}\"")),
+                    OsString::from(format!(
+                        "sleep 0.15; printf 'survived' > \"{marker_tmp_arg}\" && mv \"{marker_tmp_arg}\" \"{marker_arg}\""
+                    )),
                 ],
                 envs: Vec::new(),
             }
             .output();
             let timed = tokio::time::timeout(std::time::Duration::from_millis(30), fut).await;
             assert!(timed.is_err(), "future must time out before child sleeps");
-            tokio::time::sleep(std::time::Duration::from_millis(250)).await;
-            let contents = std::fs::read_to_string(&marker).unwrap_or_default();
+            let mut contents = String::new();
+            for _ in 0..200 {
+                if let Ok(text) = std::fs::read_to_string(&marker) {
+                    contents = text;
+                    break;
+                }
+                tokio::time::sleep(std::time::Duration::from_millis(25)).await;
+            }
             let _ = std::fs::remove_file(&marker);
+            let _ = std::fs::remove_file(&marker_tmp);
             assert_eq!(
                 contents, "survived",
                 "dropping output() must reap child without force-killing it"
