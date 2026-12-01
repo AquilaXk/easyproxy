@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, setDefaultTimeout, test } from
 import { mkdtempSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { removeTreeWithRetry } from "../../helpers/remove-tree";
+import { repoPath } from "../../helpers/repo-root";
 
 // Real child-process spawns resolve packages through bun's install cache; Windows CI runners
 // ("Slow filesystem detected") can take >5s for the first spawn. Explicit headroom.
@@ -28,8 +29,7 @@ const PNG_1PX_B64 =
 
 // A minimal real MCP server, run by the current runtime over stdio.
 const SERVER_SOURCE = `
-import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
-import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
+import { McpServer, StdioServerTransport } from ${JSON.stringify(repoPath("src/lib/mcp-protocol.ts"))};
 import { z } from "zod";
 
 const server = new McpServer({ name: "stdio-fixture", version: "1.0.0" });

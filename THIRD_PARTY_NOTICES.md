@@ -8,7 +8,6 @@ This file lists direct third-party runtime, UI, and desktop dependencies used by
 | Package | License | Repository |
 | :--- | :--- | :--- |
 | `@bufbuild/protobuf` | Apache-2.0 | https://github.com/bufbuild/protobuf-es |
-| `@modelcontextprotocol/sdk` | MIT | https://github.com/modelcontextprotocol/typescript-sdk |
 | `@napi-rs/keyring` | MIT | https://github.com/Brooooooklyn/keyring-node |
 | `bun` | MIT | https://github.com/oven-sh/bun |
 | `wreq-js` | MIT | https://github.com/0x676e67/wreq-js |

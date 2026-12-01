@@ -1,5 +1,4 @@
-import { Client } from "@modelcontextprotocol/sdk/client/index.js";
-import { StdioClientTransport } from "@modelcontextprotocol/sdk/client/stdio.js";
+import { Client, StdioClientTransport } from "../../src/lib/mcp-protocol";
 import { afterEach, describe, expect, test } from "bun:test";
 import { mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -207,9 +206,8 @@ describe("CodeBuddy capture-only MCP server", () => {
   });
 
   test("exits when stdin closes instead of outliving the CLI", async () => {
-    // The pinned MCP SDK (1.30.0) does not detect stdin EOF itself. Without the explicit
-    // end/close handlers, this capture server would linger as an orphaned bun process
-    // whenever the parent terminates the CLI it serves.
+    // Without the explicit end/close handlers, this capture server could linger as an orphaned
+    // bun process whenever the parent terminates the CLI it serves.
     const dir = mkdtempSync(join(tmpdir(), "easyproxy-codebuddy-mcp-eof-"));
     tempDirs.push(dir);
     const catalogPath = join(dir, "tools.json");

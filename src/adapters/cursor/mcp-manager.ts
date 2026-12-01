@@ -1,7 +1,9 @@
-import { Client } from "@modelcontextprotocol/sdk/client/index.js";
-import { StdioClientTransport } from "@modelcontextprotocol/sdk/client/stdio.js";
-import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
-import type { Transport } from "@modelcontextprotocol/sdk/shared/transport.js";
+import {
+  Client,
+  StdioClientTransport,
+  StreamableHTTPClientTransport,
+  type Transport,
+} from "../../lib/mcp-protocol";
 import type { ResolvedMcpServer } from "./mcp-config";
 
 const DEFAULT_CONNECT_TIMEOUT_MS = 15_000;

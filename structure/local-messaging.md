@@ -160,7 +160,7 @@ architecture acceptance remain separate from this contribution implementation.
 ## Opt-in stored-queue MCP host
 
 `src/cli/message-mcp-command.ts` parses `message mcp --codex --codex-home` before
-loading the SDK. Both paths are explicit and absolute; no setup, registration,
+loading the MCP host. Both paths are explicit and absolute; no setup, registration,
 proxy ensure or fallback into the existing sessions/send command occurs. Windows
 is refused. `src/messaging/mcp-queue-server.ts` is activated only by this command,
 exposes stdio tools, and allocates no helper at import or initialization time.
@@ -187,7 +187,7 @@ never appear in argv, receipts or diagnostics.
 
 At most four operations run per host. Each has a 20-second budget including
 execution validation, a 12-second RPC deadline, incremental strict UTF-8 decode
-and a 1 MiB output cap. Cleanup escalates to SIGKILL after 600 ms. SDK cancellation, host disconnect and process signals
+and a 1 MiB output cap. Cleanup escalates to SIGKILL after 600 ms. Client cancellation, host disconnect and process signals
 cancel owned work. EOF is followed by bounded TERM/KILL escalation and joined
 child exit. Cleanup targets invocation-owned groups, never the recipient.
 The native CLI may maintain state in its selected home; EasyProxy adds no store.

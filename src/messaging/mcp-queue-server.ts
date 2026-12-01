@@ -1,5 +1,4 @@
-import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
-import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
+import { McpServer, StdioServerTransport } from "../lib/mcp-protocol";
 import { queueMcpSend, queueMcpThreads, queueMessageInput, queueThreadInput } from "./mcp-queue-tools";
 import { isResumeProfile } from "./resume-permissions";
 import { queueMcpResume, resumeThreadInput } from "./mcp-resume-tools";

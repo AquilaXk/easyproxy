@@ -1,6 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { Client } from "@modelcontextprotocol/sdk/client/index.js";
-import { StdioClientTransport } from "@modelcontextprotocol/sdk/client/stdio.js";
+import { Client, StdioClientTransport } from "../../src/lib/mcp-protocol";
 import { parseQueueMcpArgs } from "../../src/cli/message-mcp-command";
 import { appendFileSync } from "node:fs";
 import { join } from "node:path";
