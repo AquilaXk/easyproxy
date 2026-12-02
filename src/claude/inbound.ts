@@ -16,7 +16,7 @@ import { createHash } from "node:crypto";
 import { claudeSessionUserId } from "../server/request-log-conversation";
 
 export { AnthropicRequestError, DesktopModelMappingUnavailableError } from "./inbound-records";
-export { resolveInboundModel, effortForThinkingBudget, effortFromOutputConfig, extractEpxRouteDirective, extractEpxEffortDirective } from "./inbound-model-options";
+export { resolveInboundModel, effortForThinkingBudget, effortFromOutputConfig, extractEpxRouteDirective, extractEpxEffortDirective, isExplicitClaudeGatewaySelector } from "./inbound-model-options";
 import { AnthropicRequestError, isRec, type Rec } from "./inbound-records";
 import { resolveInboundModel, effortForThinkingBudget, effortFromOutputConfig, formatFromOutputConfig } from "./inbound-model-options";
 import { anthropicNormalizedSystemBlocks, systemCachePrefix, systemToInstructions, toolsToResponses, toolChoiceToResponses } from "./inbound-content-options";

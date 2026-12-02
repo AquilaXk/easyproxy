@@ -11,6 +11,7 @@ import { applyIntegrationCoordinated, disableIntegrationCoordinated, overwriteIn
 import { createAsideProfileContext, asideProfileScope, asideWriteInput, asideRootStore, listAsideProfileStores } from "./aside-profile-context";
 import { asideHomeDir } from "../clients/config-export";
 import { readBoundedRegularFileSync } from "../lib/bounded-file-read";
+import { isClientLifecycleBusyError } from "../client/lifecycle-lock";
 import type { RouteClientOutcome, RouteIntentApplyInput, RouteIntentReceipt } from "./route-intent-contract";
 import { effectiveRouteIntent, readRouteIntentReceipt, routeIntentStatePath, writeRouteIntentReceipt } from "./route-intent-state";
 export { clearRouteIntentReceipt, effectiveRouteIntent, readLocalRouteIntentOff, readRouteIntentReceipt, readRouteIntentReceiptStrict, routeIntentStatePath, setLocalRouteIntentOff } from "./route-intent-state";
@@ -161,8 +162,9 @@ export async function materializeRouteIntent(input: RouteIntentApplyInput): Prom
         receipt.outcomes[ROUTE_CLIENT_IDS.indexOf(client)] = { ...await applyClient({ ...input, overwriteConflict: input.overwriteConflict === true && (input.overwriteClient === undefined || input.overwriteClient === client) }, client, effective.clients[client]),
           intentDigest: routeClientIntentDigest(input.document, client),
           ...(effective.sources[client] === "local" ? { source: "local" as const } : {}) };
-      } catch {
+      } catch (error) {
         input.beforeWrite?.(); // Ownership loss propagates instead of looking like a disk failure.
+        if (isClientLifecycleBusyError(error)) throw error;
         receipt.outcomes[ROUTE_CLIENT_IDS.indexOf(client)] = { client, outcome: "failed", intentDigest: routeClientIntentDigest(input.document, client),
           ...(effective.sources[client] === "local" ? { source: "local" as const } : {}), message: "Local client could not be reconciled safely" };
       }

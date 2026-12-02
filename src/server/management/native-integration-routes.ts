@@ -11,6 +11,7 @@ import { homeHasLinks } from "../../routing/home-route-capture";
 import { recordHomeNativeDecision, RouteIntentStateUnreadableError } from "../../routing/route-intent-state";
 import { withDurableRouteNativeSettings } from "../../routing/route-to-live-settings";
 import { withLinkApply, LinkApplyBusyError } from "../../client/link-home";
+import { isClientLifecycleBusyError } from "../../client/lifecycle-lock";
 import { ConfigMutationLockError, withConfigMutationLockSync } from "../../config/mutation-lock";
 /**
  * Toggle routes for the integrations that are NOT file-merged clients.
@@ -828,6 +829,10 @@ async function handleClaudeDesktopToggle(ctx: NativeDecisionContext): Promise<Re
             { desiredEnabled, residualPaths: removed.residualPaths ?? [] });
         }
         if (!removed.ok) {
+          if (removed.reason === "client_lifecycle_busy") {
+            return postCommitRefusal(409, "claude-desktop", "config_busy",
+              "The native decision was saved, but another client lifecycle operation is running. Retry in a moment to finish removing the Claude Desktop profile.", { desiredEnabled });
+          }
           return postCommitRefusal(409, "claude-desktop", removed.reason === "metadata_unreadable" ? "metadata_unreadable" : "write_failed",
             "Claude Desktop configuration could not be changed safely.", { desiredEnabled });
         }
@@ -858,6 +863,11 @@ async function handleClaudeDesktopToggle(ctx: NativeDecisionContext): Promise<Re
           const fresh = readConfigForAdmittedMutation(); rollback = captureDesktopFirstPartyRollback(fresh); return applyDesktopFirstParty(fresh);
         });
         if (!applied.ok) {
+          if (applied.diagnostic?.cause === "client_lifecycle_busy") {
+            return postCommitRefusal(409, "claude-desktop", "config_busy",
+              "The native decision was saved, but another client lifecycle operation is running. Retry in a moment to apply Claude Desktop.",
+              { desiredEnabled, diagnostic: applied.diagnostic });
+          }
           const reason = applied.reason === "foreign_env" || applied.reason === "intercept_disabled" ? applied.reason : "write_failed";
           return postCommitRefusal(applied.reason === "unreadable" || applied.reason === "ca_unavailable" ? 500 : 409, "claude-desktop", reason,
             firstPartyRefusalMessage(applied.reason, applied.path), { desiredEnabled, ...(applied.diagnostic ? { diagnostic: applied.diagnostic } : {}) });
@@ -884,6 +894,10 @@ async function handleClaudeDesktopToggle(ctx: NativeDecisionContext): Promise<Re
               { desiredEnabled, residualPaths: removed.residualPaths ?? [] });
           }
           if (!removed.ok) {
+            if (removed.reason === "client_lifecycle_busy") {
+              return postCommitRefusal(409, "claude-desktop", "config_busy",
+                "Another client lifecycle operation is running; the mode switch is incomplete." + partialModeWarning, { desiredEnabled });
+            }
             return postCommitRefusal(409, "claude-desktop", removed.reason === "metadata_unreadable" ? "metadata_unreadable" : "write_failed",
               "The gateway profile could not be removed safely; the mode switch is incomplete." + partialModeWarning, { desiredEnabled });
           }
@@ -941,7 +955,13 @@ async function handleClaudeDesktopToggle(ctx: NativeDecisionContext): Promise<Re
             [...desktopVisibleNativeSlugs(latest)], routed, latest.apiKeys?.[0]?.key, "static", writtenProfile, nativeContextLimits(latest));
         });
         if (result === null) return postCommitRefusal(409, "claude-desktop", "desired_state_changed", "Desktop enable was cancelled because desired state changed to off.", { desiredEnabled: false });
-        if (!result.written) return postCommitRefusal(500, "claude-desktop", "write_failed", "Claude Desktop apply failed.", { desiredEnabled: latestDesiredEnabled });
+        if (!result.written) {
+          if (result.reason === "client_lifecycle_busy") {
+            return postCommitRefusal(409, "claude-desktop", "config_busy",
+              "The native decision was saved, but another client lifecycle operation is running. Retry in a moment to apply Claude Desktop.", { desiredEnabled: latestDesiredEnabled });
+          }
+          return postCommitRefusal(500, "claude-desktop", "write_failed", "Claude Desktop apply failed.", { desiredEnabled: latestDesiredEnabled });
+        }
         const committed = await settleConfigRoot(configRoot(), () => persistCommittedDesktopGateway(ctx.config, writtenProfile, result.fingerprint)).catch(() => {
           return { ok: false, reason: "unavailable" } as const;
         });
@@ -958,7 +978,11 @@ async function handleClaudeDesktopToggle(ctx: NativeDecisionContext): Promise<Re
           ].filter(Boolean).join(" "),
         } satisfies NativeToggleEnvelope);
       });
-    } catch {
+    } catch (error) {
+      if (isClientLifecycleBusyError(error)) {
+        return postCommitRefusal(409, "claude-desktop", "config_busy",
+          "The native decision was saved, but another client lifecycle operation is running. Retry in a moment to apply Claude Desktop.", { desiredEnabled });
+      }
       return postCommitRefusal(500, "claude-desktop", "write_failed", "Claude Desktop apply failed.", { desiredEnabled });
     }
   })();
@@ -966,6 +990,11 @@ async function handleClaudeDesktopToggle(ctx: NativeDecisionContext): Promise<Re
     return await claudeDesktopToggleFlight;
   } catch (error) {
     if (committedDesiredEnabled !== undefined) {
+      if (isClientLifecycleBusyError(error)) {
+        return postCommitRefusal(409, "claude-desktop", "config_busy",
+          "Claude Desktop intent was saved, but another client lifecycle operation is running. Retry in a moment.",
+          { desiredEnabled: committedDesiredEnabled });
+      }
       return postCommitRefusal(500, "claude-desktop", "write_failed",
         error instanceof WindowsSecretAclSettleTimeoutError
           ? "Claude Desktop intent was saved, but configuration cleanup or apply did not complete because config-directory ACL settlement timed out."
@@ -1120,7 +1149,7 @@ export async function handleNativeIntegrationRoutes(ctx: ManagementContext): Pro
   catch (error) {
     const clientId = ctx.url.pathname.split("/").at(-1) as NativeIntegrationClientId;
     if (decisionProgress.desiredEnabled !== undefined) {
-      const busy = error instanceof LinkApplyBusyError || (isConfigLockError(error) && isConfigMutationContention(error));
+      const busy = error instanceof LinkApplyBusyError || isClientLifecycleBusyError(error) || (isConfigLockError(error) && isConfigMutationContention(error));
       const firstPartyTimeout = error instanceof WindowsSecretAclSettleTimeoutError && clientId === "claude-desktop"
         && resolveClaudeDesktopApplyMode(ctx.config, observeClaudeDesktopMode(ctx.config)) === "first-party";
       return postCommitRefusal(busy ? 409 : 500, clientId, busy ? "config_busy" : "write_failed",
@@ -1128,7 +1157,7 @@ export async function handleNativeIntegrationRoutes(ctx: ManagementContext): Pro
         { desiredEnabled: decisionProgress.desiredEnabled,
           diagnostic: firstPartyTimeout ? { stage: "ca", cause: "ETIMEDOUT" } : configFailureDiagnostic(error) });
     }
-    if (error instanceof LinkApplyBusyError || (isConfigLockError(error) && isConfigMutationContention(error))) return refusal(409, clientId, "config_busy", "Another Home apply or config mutation is running. Nothing was written; retry in a moment.");
+    if (error instanceof LinkApplyBusyError || isClientLifecycleBusyError(error) || (isConfigLockError(error) && isConfigMutationContention(error))) return refusal(409, clientId, "config_busy", "Another Home apply or config mutation is running. Nothing was written; retry in a moment.");
     if (isConfigLockError(error)) return refusal(500, clientId, "write_failed",
       "Configuration storage is unavailable. Inspect and repair it before retrying.", { diagnostic: configFailureDiagnostic(error) });
     if (error instanceof WindowsSecretAclSettleTimeoutError) {

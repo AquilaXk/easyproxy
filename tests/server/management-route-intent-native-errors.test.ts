@@ -18,6 +18,8 @@ import { linkStorePath } from "../../src/link/paths";
 import type { ManagementContext } from "../../src/server/management/context";
 import type { EpxConfig } from "../../src/types";
 import { createTempHome, type TempHome } from "../helpers/temp-home";
+import { isolateClientLifecycleLock } from "../helpers/client-lifecycle-lock";
+import { ClientLifecycleError, withClientLifecycle } from "../../src/client/lifecycle-lock";
 
 let home: TempHome;
 let config: EpxConfig;
@@ -26,7 +28,8 @@ let restores: Array<() => void>;
 beforeEach(() => {
   home = createTempHome("native-intent-errors-");
   const homedir = spyOn(os, "homedir").mockReturnValue(home.root);
-  restores = [() => homedir.mockRestore()];
+  const lifecycleLock = isolateClientLifecycleLock(home.root);
+  restores = [() => homedir.mockRestore(), () => lifecycleLock.restore()];
   previousEnv = {};
   for (const [key, path] of Object.entries({ HOME: "", USERPROFILE: "", GROK_HOME: "grok", CLAUDE_CONFIG_DIR: "claude",
     EASYPROXY_CLAUDE_DESKTOP_CONFIG_DIR: "desktop", CLAUDE_USER_DATA_DIR: "desktop-user" })) {
@@ -223,4 +226,36 @@ test("Claude native OFF recomputes its decision after a competing ON during ACL 
   expect(config.claudeCode?.enabled).toBe(false);
   expect(JSON.parse(readFileSync(home.path("config.json"), "utf8")).claudeCode.enabled).toBe(false);
   expect(readRouteIntentState().devices).toEqual({});
+});
+
+test("real SQLite client lifecycle contention on Claude Desktop toggle returns 409 config_busy", async () => {
+  mkdirSync(home.path("desktop"), { recursive: true });
+  writeFileSync(home.path("desktop", "_meta.json"), JSON.stringify({ entries: [] }));
+  config.claudeCode = { enabled: true, desktopMode: "gateway" };
+  saveConfig(config);
+
+  const enableBusy = await withClientLifecycle(async () => toggle("claude-desktop", { fetchAllModels: async () => [] }, true));
+  expect(enableBusy.status).toBe(409);
+  expect(enableBusy.body).toMatchObject({ code: "native_integration_refused", clientId: "claude-desktop", reason: "config_busy", desiredEnabled: true });
+
+  const disableBusy = await withClientLifecycle(async () => toggle("claude-desktop", {}, false));
+  expect(disableBusy.status).toBe(409);
+  expect(disableBusy.body).toMatchObject({ code: "native_integration_refused", clientId: "claude-desktop", reason: "config_busy", desiredEnabled: false });
+});
+
+test("escaped client_lifecycle_busy maps to 409 config_busy while non-busy lifecycle failures stay 500 write_failed", async () => {
+  initializeHomeRouteIntentDefaults(config, "test");
+  const busy = await toggle("claude", {}, false, {
+    syncClaudeAgentDefsBestEffort: async () => { throw new ClientLifecycleError("client_lifecycle_busy"); },
+  });
+  expect(busy.status).toBe(409);
+  expect(busy.body).toMatchObject({ code: "native_integration_refused", clientId: "claude", reason: "config_busy", desiredEnabled: false });
+
+  config.claudeCode = { enabled: true };
+  saveConfig(config);
+  const failed = await toggle("claude", {}, false, {
+    syncClaudeAgentDefsBestEffort: async () => { throw new ClientLifecycleError("client_lifecycle_lock_failed"); },
+  });
+  expect(failed.status).toBe(500);
+  expect(failed.body).toMatchObject({ code: "native_integration_failed", clientId: "claude", reason: "write_failed", desiredEnabled: false });
 });

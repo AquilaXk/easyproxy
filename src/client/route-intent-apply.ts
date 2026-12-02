@@ -14,7 +14,7 @@ import { materializeRouteIntent, type RouteClientOutcome, type RouteIntentApplyI
 import type { HomeRouteIntentDocument, RouteClientId, RouteClientIntent } from "../link/route-intent";
 import type { EpxConfig } from "../types";
 import { assertNoClientDisconnectPending, readClientConnectionState, sameClientConnectionOwner } from "./state";
-import { withClientLifecycle, withClientLifecycleSync, type ClientLifecycleLockDeps } from "./lifecycle-lock";
+import { ClientLifecycleError, withClientLifecycle, withClientLifecycleSync, type ClientLifecycleLockDeps } from "./lifecycle-lock";
 import { assertRouteIntentPort } from "./sync-runtime";
 import { resolveApiSurfaceSettings } from "../protocols/settings";
 import { nativeIntentFields, prepareNativeIntentWrite, publishNativeIntentWrite } from "./route-intent-native-originals";
@@ -199,6 +199,7 @@ async function applyNative(
   if (!intent.enabled && state.kind === "connected") {
     guard();
     const result = desktop.removeDesktop3pStandardPivot({ lifecycleLockDeps: options.lifecycleLockDeps });
+    if (!result.ok && result.reason === "client_lifecycle_busy") throw new ClientLifecycleError("client_lifecycle_busy");
     return { client, target, outcome: result.ok ? "current" : result.reason === "conflict" ? "conflict" : "failed" };
   }
   const firstParty = (config: EpxConfig) => desktopMode!.resolveClaudeDesktopMode(config, desktopMode!.observeClaudeDesktopMode(config)) === "first-party";
@@ -240,6 +241,7 @@ async function applyNative(
   if (!intent.enabled) {
     guard();
     const result = desktop.removeDesktop3pStandardPivot({ appliedFingerprint: committedConfig.claudeCode?.desktopProfile?.appliedFingerprint, lifecycleLockDeps: options.lifecycleLockDeps });
+    if (!result.ok && result.reason === "client_lifecycle_busy") throw new ClientLifecycleError("client_lifecycle_busy");
     return { client, target, outcome: result.ok ? "current" : "failed" };
   }
   const { getClaudePickerController } = await import("../claude/intercept/runtime");
@@ -257,7 +259,10 @@ async function applyNative(
       undefined, "static", profile, undefined, options.lifecycleLockDeps,
       refreshOnly ? { appliedFingerprint: appliedFingerprint!, admit: () => !firstParty(loadConfig()) } : undefined, held);
     if (refreshOnly && result.reason === "desktop_refresh_only_skipped") return { client, target, outcome: "current", message: IMPLICIT_DESKTOP_MESSAGE };
-    if (!result.written) return { client, target, outcome: "failed", message: result.reason ?? "Claude Desktop writer refused" };
+    if (!result.written) {
+      if (result.reason === "client_lifecycle_busy") throw new ClientLifecycleError("client_lifecycle_busy");
+      return { client, target, outcome: "failed", message: result.reason ?? "Claude Desktop writer refused" };
+    }
     guard();
     if (firstParty(loadConfig())) return modeConflict;
     if (refreshOnly) {

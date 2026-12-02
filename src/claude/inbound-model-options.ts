@@ -150,6 +150,16 @@ function systemText(body: unknown): string | null {
   return text || null;
 }
 
+/**
+ * True when `model` is an explicit easyproxy gateway selector (`epx-claude*`, legacy
+ * `claude-epx*`, or an active Desktop 3P alias) that outranks a generated agent's
+ * `<!-- epx-route: ... -->` fallback directive (`structure/subagents.md`).
+ */
+export function isExplicitClaudeGatewaySelector(model: string): boolean {
+  const selector = stripOneMillionMarker(model.trim());
+  return selector.length > 0 && (resolveAlias(selector) !== null || resolveDesktop3pAlias(selector) !== null);
+}
+
 export function extractEpxRouteDirective(body: unknown): string | null {
   const text = systemText(body);
   if (!text) return null;
@@ -157,9 +167,8 @@ export function extractEpxRouteDirective(body: unknown): string | null {
   if (!match) return null;
   // Explicit gateway selection belongs to this invocation, not the mutable saved
   // force setting. Bare Claude ids still need the legacy frontmatter fallback.
-  if (isRec(body) && typeof body.model === "string") {
-    const selector = stripOneMillionMarker(body.model);
-    if (resolveAlias(selector) || resolveDesktop3pAlias(selector)) return body.model;
+  if (isRec(body) && typeof body.model === "string" && isExplicitClaudeGatewaySelector(body.model)) {
+    return body.model;
   }
   return match[1]!;
 }

@@ -1,6 +1,6 @@
 import { readClientConnectionState } from "../client/state";
 import { readServiceApiTokenState, readTokenBackupState } from "../lib/service-secrets";
-import { assertClientLifecycleHeld, withClientLifecycleSync, type ClientLifecycleHeld, type ClientLifecycleLockDeps } from "../client/lifecycle-lock";
+import { assertClientLifecycleHeld, isClientLifecycleBusyError, withClientLifecycleSync, type ClientLifecycleHeld, type ClientLifecycleLockDeps } from "../client/lifecycle-lock";
 import { applyRemoteDesktopStore, inspectRemoteDesktopCleanup, restoreRemoteDesktopStore } from "./desktop-remote-store";
 import { canonicalDirectory } from "./desktop-remote-store-io";
 import {
@@ -796,7 +796,9 @@ export function writeDesktop3pConfig(
     });
     if (lifecycleHeld) { assertClientLifecycleHeld(lifecycleHeld); return write(); }
     return withClientLifecycleSync(write, lifecycleLockDeps);
-  } catch { return { written: false, path: resolveDesktop3pConfigLibraryPath(), reason: "desktop_lifecycle_busy_or_unsafe" }; }
+  } catch (error) {
+    return { written: false, path: resolveDesktop3pConfigLibraryPath(), reason: isClientLifecycleBusyError(error) ? "client_lifecycle_busy" : "desktop_lifecycle_busy_or_unsafe" };
+  }
 }
 
 /** Write the hub's exact entries without constructing a client-local alias registry. */
@@ -824,7 +826,9 @@ export function writeRemoteDesktop3pConfig(options: {
         ? { written: result.status === "applied", path: result.path ?? "", fingerprint: result.fingerprint }
         : { written: false, path: "", reason: result.reason };
     }, options.lifecycleLockDeps);
-  } catch { return { written: false, path: "", reason: "desktop_lifecycle_busy_or_unsafe" }; }
+  } catch (error) {
+    return { written: false, path: "", reason: isClientLifecycleBusyError(error) ? "client_lifecycle_busy" : "desktop_lifecycle_busy_or_unsafe" };
+  }
 }
 
 /** Refresh-only writes never follow links, including a dangling backup link. */

@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { buildClaudeAgentDefs, injectClaudeAgentDefs, syncClaudeAgentDefs } from "../../src/claude/agents-inject";
 import { buildClaudeContextWindows } from "../../src/claude/context-windows";
-import { buildDesktop3pRegistry } from "../../src/claude/desktop-3p";
+import { buildDesktop3pRegistry, desktop3pAlias } from "../../src/claude/desktop-3p";
 import { fetchProviderModels } from "../../src/codex/catalog/provider-fetch";
 import { OAUTH_PROVIDERS } from "../../src/oauth";
 import type { EpxConfig } from "../../src/types";
@@ -133,6 +133,54 @@ describe("buildClaudeAgentDefs (devlog 070 + audit 071)", () => {
       expect(d.description).toContain("explicit easyproxy gateway selectors on the wire");
       expect(d.description).toContain("take precedence");
       expect(d.description).not.toContain("unaffected either way");
+    }
+  });
+
+  test("routed haiku tier aliases switch guidance to omit model instead of recommending haiku placeholder", () => {
+    const dir = tempDir();
+    writeFileSync(join(dir, "settings.json"), JSON.stringify({ model: "epx-claude-native--gpt-5.6-sol" }));
+
+    for (const claudeCode of [
+      { tierModels: { haiku: "epx-claude-cursor--gpt-5.6-luna" } },
+      { tierModels: { haiku: "claude-epx-cursor--gpt-5.6-luna[1m]" } },
+      { smallFastModel: "epx-claude-cursor--gpt-5.6-luna" },
+    ]) {
+      const defs = buildClaudeAgentDefs(cfg({ subagentModels: ["gpt-5.6-sol"], claudeCode }), {}, dir);
+      expect(defs.length).toBeGreaterThan(0);
+      for (const d of defs) {
+        expect(d.description).toContain("omit the `model` argument");
+        expect(d.description).not.toContain('Pass model: "haiku"');
+        expect(d.description).not.toContain('model: "sonnet"');
+      }
+    }
+
+    // Desktop 3P alias in tierModels.haiku also overrides epx-route on the wire.
+    const desktopAlias = desktop3pAlias("kimi", "k3");
+    buildDesktop3pRegistry([], [{ provider: "kimi", id: "k3" }]);
+    try {
+      const desktopDefs = buildClaudeAgentDefs(cfg({
+        subagentModels: ["gpt-5.6-sol"],
+        claudeCode: { tierModels: { haiku: desktopAlias } },
+      }), {}, dir);
+      expect(desktopDefs.length).toBeGreaterThan(0);
+      for (const d of desktopDefs) {
+        expect(d.description).toContain("omit the `model` argument");
+        expect(d.description).not.toContain('Pass model: "haiku"');
+      }
+      // Bare Claude or direct provider/model keeps the haiku placeholder.
+      const bareDefs = buildClaudeAgentDefs(cfg({
+        subagentModels: ["gpt-5.6-sol"],
+        claudeCode: { tierModels: { haiku: "claude-haiku-4-5-20251001" } },
+      }), {}, dir);
+      const directDefs = buildClaudeAgentDefs(cfg({
+        subagentModels: ["gpt-5.6-sol"],
+        claudeCode: { tierModels: { haiku: "gemini/gemini-3-flash" } },
+      }), {}, dir);
+      for (const d of [...bareDefs, ...directDefs]) {
+        expect(d.description).toContain('Pass model: "haiku"');
+      }
+    } finally {
+      buildDesktop3pRegistry([], []);
     }
   });
 

@@ -20,7 +20,7 @@ import { accountsAt200k, entryParts, SAFE_AGENT_MODEL_ID, withSubagentContextMar
 import { stripOneMillionMarker } from "./context-windows";
 import { claudeConfigDir } from "./gateway-cache";
 import { DEFAULT_SUBAGENT_MODELS } from "../config";
-import { effectiveBlockedSkillNames, resolveInboundModel } from "./inbound";
+import { effectiveBlockedSkillNames, isExplicitClaudeGatewaySelector, resolveInboundModel } from "./inbound";
 import { AnthropicRequestError } from "./inbound-records";
 import { siblingOfLivePort } from "../codex/sibling-start";
 
@@ -115,6 +115,7 @@ export function buildClaudeAgentDefs(
     });
   };
 
+  const modelArgNote = haikuTierOverridesEpxRoute(config) ? OMIT_MODEL_ARG : NO_MODEL_ARG;
   // Default roster applies only when the field is UNSET — an explicit [] is
   // respected (audit 071 #6: an upgraded config must not lose the default five).
   const roster = rosterOverride
@@ -122,7 +123,7 @@ export function buildClaudeAgentDefs(
   for (const entry of roster.slice(0, 5)) {
     if (typeof entry !== "string" || !SAFE_AGENT_MODEL_ID.test(entry.trim())) continue;
     const { alias, id, provider } = entryParts(entry.trim(), config);
-    push(sanitizeName(id), alias, `Delegate work to ${id} (${provider}) via easyproxy routing. General-purpose worker/explorer on that model. ${NO_MODEL_ARG}`);
+    push(sanitizeName(id), alias, `Delegate work to ${id} (${provider}) via easyproxy routing. General-purpose worker/explorer on that model. ${modelArgNote}`);
   }
 
   // Self-clone slot: pin the picker-saved default (settings.json), falling back to
@@ -136,7 +137,7 @@ export function buildClaudeAgentDefs(
       file: `${OWNED_PREFIX}self.md`,
       name: `${OWNED_PREFIX}self`,
       model: marked,
-      description: `Self-clone: delegate to your default main model (${marked}), synced from the /model picker at launch. ${NO_MODEL_ARG}`,
+      description: `Self-clone: delegate to your default main model (${marked}), synced from the /model picker at launch. ${modelArgNote}`,
       effort: config.claudeCode?.subagentEffort,
       blockedSkills: blockedSkillsFor(marked),
     });
@@ -271,6 +272,12 @@ export function injectClaudeAgentDefs(
   }
   return syncClaudeAgentDefs(buildClaudeAgentDefs(config, windows, configDir, rosterOverride), configDir);
 }
+// COUPLING: mirrors effectiveModelEnv haiku precedence (context-windows.ts) and extractEpxRouteDirective selector precedence (inbound-model-options.ts).
+function haikuTierOverridesEpxRoute(config: EpxConfig): boolean {
+  const effectiveHaiku = config.claudeCode?.tierModels?.haiku ?? config.claudeCode?.smallFastModel;
+  return typeof effectiveHaiku === "string" && isExplicitClaudeGatewaySelector(effectiveHaiku);
+}
+
 /**
  * Dispatcher directive appended to every epx-* description. When the harness
  * sends a bare Claude model id (the default for `model: "haiku"` or a bare
@@ -281,6 +288,9 @@ export function injectClaudeAgentDefs(
  * tier alias, or a Desktop 3P alias) outrank `epx-route` (`structure/subagents.md`).
  * Handing the dispatcher the fixed `"haiku"` placeholder avoids schema-anxiety
  * loops and stays visibly distinct from a genuine Sonnet call in the Claude
- * Code UI (issue #252).
+ * Code UI (issue #252); when `haiku` itself maps to an explicit gateway selector,
+ * `OMIT_MODEL_ARG` instructs omitting `model` so the placeholder does not hijack
+ * the agent's route.
  */
 const NO_MODEL_ARG = "NOTE: when the harness sends a bare Claude model id, this agent's real model is pinned by the easyproxy proxy — the `model` argument is ignored. Pass model: \"haiku\" as a placeholder (or omit it); explicit easyproxy gateway selectors on the wire (such as CLAUDE_CODE_SUBAGENT_MODEL_FORCE or a routed tier/wire alias) take precedence over this pinned route.";
+const OMIT_MODEL_ARG = "NOTE: omit the `model` argument when dispatching this agent — `haiku` currently maps to an explicit easyproxy gateway selector that takes precedence over this agent's `epx-route` pin on the wire (as does CLAUDE_CODE_SUBAGENT_MODEL_FORCE). When the harness sends a bare Claude model id, the `model` argument is ignored and this agent's pinned route is used.";

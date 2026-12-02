@@ -1,9 +1,14 @@
-import { afterEach, beforeEach, expect, test } from "bun:test";
+import { afterEach, beforeEach, expect, spyOn, test } from "bun:test";
+import { mkdirSync, writeFileSync } from "node:fs";
+import * as os from "node:os";
 import { createTempHome, type TempHome } from "../helpers/temp-home";
 import { handleRouteToRoutes } from "../../src/server/management/route-to-routes";
 import { readRouteIntentState, setRouteClientIntent } from "../../src/routing/route-intent-state";
 import { withLinkApply, LinkApplyBusyError } from "../../src/client/link-home";
+import * as lifecycleLock from "../../src/client/lifecycle-lock";
 import { ClientLifecycleError, withClientLifecycle } from "../../src/client/lifecycle-lock";
+import { writeDesktop3pConfig } from "../../src/claude/desktop-3p";
+import { persistCommittedDesktopGateway } from "../../src/claude/desktop-gateway-state";
 import { getDefaultConfig, loadConfig, saveConfig } from "../../src/config";
 import { isolateClientLifecycleLock } from "../helpers/client-lifecycle-lock";
 import type { ManagementContext } from "../../src/server/management/context";
@@ -156,5 +161,95 @@ test("real SQLite client lifecycle contention during Home route-to apply returns
     });
   } finally {
     isolated.restore();
+  }
+});
+test("mid-apply client_lifecycle_busy inside materializeRouteIntent and desktop removal propagates as 409 route_apply_busy", async () => {
+  const prevEnv: Record<string, string | undefined> = {};
+  const envOverrides = {
+    HOME: home.root,
+    USERPROFILE: home.root,
+    EASYPROXY_CLAUDE_DESKTOP_CONFIG_DIR: home.path("desktop"),
+    CLAUDE_USER_DATA_DIR: home.path("desktop-user"),
+    CLAUDE_CONFIG_DIR: home.path(".claude"),
+    GROK_HOME: home.path(".grok"),
+    XDG_CONFIG_HOME: home.path(".config"),
+    ASIDE_HOME: home.path(".aside"),
+  };
+  for (const [key, value] of Object.entries(envOverrides)) {
+    prevEnv[key] = process.env[key];
+    process.env[key] = value;
+  }
+  const homedirSpy = spyOn(os, "homedir").mockReturnValue(home.root);
+  const realSync = lifecycleLock.withClientLifecycleSync;
+  const realAsync = lifecycleLock.withClientLifecycle;
+  const lockPath = home.path("locks", "lifecycle.sqlite");
+  let syncCalls = 0;
+  let failOnCall = 0;
+  const syncSpy = spyOn(lifecycleLock, "withClientLifecycleSync").mockImplementation((work, lockDeps) => {
+    syncCalls += 1;
+    if (syncCalls === failOnCall) throw new ClientLifecycleError("client_lifecycle_busy");
+    return realSync(work, { ...lockDeps, lockPath: lockDeps?.lockPath ?? lockPath });
+  });
+  const asyncSpy = spyOn(lifecycleLock, "withClientLifecycle").mockImplementation((work, lockDeps) =>
+    realAsync(work, { ...lockDeps, lockPath: lockDeps?.lockPath ?? lockPath }));
+  try {
+    mkdirSync(home.path("desktop"), { recursive: true });
+    writeFileSync(home.path("desktop", "_meta.json"), JSON.stringify({ entries: [] }));
+    mkdirSync(home.path(".claude"), { recursive: true });
+    const cfg = {
+      ...getDefaultConfig(),
+      port: 18274,
+      hostname: "127.0.0.1",
+      defaultProvider: "fixture",
+      providers: {
+        fixture: { adapter: "openai-chat" as const, baseUrl: "http://127.0.0.1:1/v1", allowPrivateNetwork: true, liveModels: false, models: ["fixture-model"] },
+      },
+    };
+    saveConfig(cfg);
+    const localContext = (body: unknown, sync = false): ManagementContext => {
+      const req = new Request(`http://localhost/api/route-to${sync ? "/sync" : ""}`, { method: sync ? "POST" : "PUT", body: JSON.stringify(body) });
+      return { req, url: new URL(req.url), config: loadConfig(), version: "test", deps: {} } as ManagementContext;
+    };
+
+    // Contention during applyNative (after initial saveReceipt succeeds) must return 409 route_apply_busy, not route_apply_unresolved.
+    syncCalls = 0; failOnCall = 2;
+    const midPut = await handleRouteToRoutes(localContext({ client: "codex", action: "off", device: "home" }));
+    expect(midPut?.status).toBe(409);
+    expect(await midPut!.json()).toEqual({
+      error: "Another client lifecycle operation is running; no route policy was written",
+      code: "route_apply_busy",
+      desiredCommitted: false,
+    });
+
+    // Contention during POST /api/route-to/sync pass 2 applyNative must return 409 route_apply_busy, not 200 with applied:"failed".
+    syncCalls = 0; failOnCall = 4;
+    const midSync = await handleRouteToRoutes(localContext({ device: "home" }, true));
+    expect(midSync?.status).toBe(409);
+    expect(await midSync!.json()).toEqual({
+      error: "Another client lifecycle operation is running; no route policy was written",
+      code: "route_apply_busy",
+      desiredCommitted: false,
+    });
+
+    // Contention inside removeDesktop3pStandardPivot after claude-desktop switch save must return 409 route_apply_busy with desiredCommitted: true.
+    syncCalls = 0; failOnCall = 0;
+    const written = writeDesktop3pConfig(18274, ["claude-sonnet-4-6"], [{ provider: "fixture", id: "fixture-model" }], undefined, "static", undefined, undefined, { lockPath });
+    persistCommittedDesktopGateway(cfg, undefined, written.fingerprint);
+    syncCalls = 0; failOnCall = 3;
+    const midDesktop = await handleRouteToRoutes(localContext({ client: "claude-desktop", action: "off", device: "home" }));
+    expect(midDesktop?.status).toBe(409);
+    expect(await midDesktop!.json()).toEqual({
+      error: "The Home's claude-desktop switch was saved, but local apply is busy; retry sync",
+      code: "route_apply_busy",
+      desiredCommitted: true,
+    });
+  } finally {
+    syncSpy.mockRestore();
+    asyncSpy.mockRestore();
+    homedirSpy.mockRestore();
+    for (const [key, value] of Object.entries(prevEnv)) {
+      if (value === undefined) delete process.env[key];
+      else process.env[key] = value;
+    }
   }
 });

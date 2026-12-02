@@ -13,6 +13,8 @@ test.each([true, false])("Home-local Claude off preserves shared Messages exposu
       import { materializeLocalRouteIntent } from './src/client/route-intent-apply';
       import { ROUTE_CLIENT_IDS } from './src/link/route-intent';
       import { resolveApiSurfaceSettings } from './src/protocols/settings';
+      import { isolateClientLifecycleLock } from './tests/helpers/client-lifecycle-lock';
+      isolateClientLifecycleLock(process.env.HOME);
       const config = getDefaultConfig(); config.port = 18274; config.claudeCode = { enabled:true };
       if (!${enabled}) config.apiSurfaces = {messages:{enabled:false}};
       saveConfig(config); mkdirSync(process.env.CLAUDE_CONFIG_DIR,{recursive:true});
