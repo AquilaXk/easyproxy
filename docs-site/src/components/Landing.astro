@@ -228,9 +228,12 @@ const icons: Record<string, string> = {
 	windows: 'M3.5 3.5h8v8h-8Zm9 0h8v8h-8Zm-9 9h8v8h-8Zm9 0h8v8h-8Z',
 	macos: 'M9 7.5A2.5 2.5 0 1 0 6.5 10H17.5A2.5 2.5 0 1 0 15 7.5V16.5A2.5 2.5 0 1 0 17.5 14H6.5A2.5 2.5 0 1 0 9 16.5Z',
 	linux: 'M4 5H20V19H4ZM7.5 9.5L10.5 12L7.5 14.5M12.5 14.5H16.5',
-	star: 'M12 3.2L14.7 8.7L20.8 9.6L16.4 13.9L17.4 20L12 17.1L6.6 20L7.6 13.9L3.2 9.6L9.3 8.7Z',
 	download: 'M4 15.5V19H20V15.5M12 4V14.5M8.5 11L12 14.5L15.5 11',
 };
+
+// Official GitHub Invertocat mark (MIT via `@astrojs/starlight`; see `THIRD_PARTY_NOTICES.md`).
+const GITHUB_MARK_PATH =
+	'M12 .3a12 12 0 0 0-3.8 23.38c.6.12.83-.26.83-.57L9 21.07c-3.34.72-4.04-1.61-4.04-1.61-.55-1.39-1.34-1.76-1.34-1.76-1.08-.74.09-.73.09-.73 1.2.09 1.83 1.24 1.83 1.24 1.08 1.83 2.81 1.3 3.5 1 .1-.78.42-1.31.76-1.61-2.67-.3-5.47-1.33-5.47-5.93 0-1.31.47-2.38 1.24-3.22-.14-.3-.54-1.52.1-3.18 0 0 1-.32 3.3 1.23a11.5 11.5 0 0 1 6 0c2.28-1.55 3.29-1.23 3.29-1.23.64 1.66.24 2.88.12 3.18a4.65 4.65 0 0 1 1.23 3.22c0 4.61-2.8 5.63-5.48 5.92.42.36.81 1.1.81 2.22l-.01 3.29c0 .31.2.69.82.57A12 12 0 0 0 12 .3Z';
 
 const providers: string[] = [
 	'Anthropic',
@@ -524,7 +527,7 @@ const docsMap = [
 		</div>
 		<a class="lp-github-cta" href={GITHUB_URL} aria-label={githubAccessibleName}
 			data-gh-stars-label={starLabel} data-gh-stars-locale={starLocale}>
-			<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d={icons.star} /></svg>
+			<svg viewBox="0 0 24 24" width="20" height="20" fill="currentColor" aria-hidden="true"><path d={GITHUB_MARK_PATH} /></svg>
 			<span>{githubCta}</span>
 			{starCount !== null && <span data-gh-stars={starCount}>{formatStarCount(starCount)}</span>}
 		</a>

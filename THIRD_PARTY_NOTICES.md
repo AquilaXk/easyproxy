@@ -53,6 +53,7 @@ This file lists retained third-party runtime, UI, documentation, native, and bun
 | Path | License | Upstream Source |
 | :--- | :--- | :--- |
 | `gui/public/provider-icons/` | MIT / CC0-1.0 / Vendor marks | `@lobehub/icons-static-svg` (MIT), `pingdotgg/t3code` (MIT), `simple-icons` (CC0-1.0), and official vendor favicons/marks documented in `gui/public/provider-icons/README.md` |
+| `gui/src/icons.tsx` (`IconGithub`), `docs-site/src/components/Landing.astro` | MIT / Brand mark | Official GitHub Invertocat SVG path from `@astrojs/starlight` (MIT, https://github.com/withastro/starlight; GitHub Invertocat mark) |
 | `desktop/ui/fonts/` | SIL OFL-1.1 | `vercel/geist-font` (https://github.com/vercel/geist-font, full text in `desktop/ui/fonts/OFL.txt`) |
 | `tests/fixtures/minisign/` | MIT / ISC | `jedisct1/rust-minisign` (MIT) and `DaGenix/rust-crypto` (ISC, `tests/fixtures/minisign/LICENSE`) |
 | `tests/fixtures/codex-windows-npm-shims.json` | ISC | `npm/cmd-shim@8.0.0` (https://github.com/npm/cmd-shim) |

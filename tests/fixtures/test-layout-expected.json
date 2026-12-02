@@ -874,5 +874,6 @@
   "strict-timestamp-and-p0-boundaries.test.ts": "lib",
   "audit-p1-p2-hardening.test.ts": "server",
   "release-unsigned-gate.test.ts": "ci-workflows",
+  "docs-github-mark.test.ts": "ci-workflows",
   "mcp-protocol.test.ts": "lib"
 }

@@ -66,7 +66,7 @@ export function SidebarGithubRow({
   return (
     <div className="sidebar-github-row">
       <a className="sidebar-link sidebar-github-link" href={REPO_URL} target="_blank" rel="noreferrer">
-        <IconGithub /> {t("common.github")}
+        <IconGithub aria-hidden="true" /> {t("common.github")}
       </a>
       {version}
       <div className="sidebar-github-actions">
