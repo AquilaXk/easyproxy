@@ -63,8 +63,9 @@ export default defineConfig({
         { tag: "meta", attrs: { property: "og:image:height", content: "630" } },
         { tag: "meta", attrs: { name: "twitter:card", content: "summary_large_image" } },
         { tag: "meta", attrs: { name: "twitter:image", content: `${SITE_URL}/og.png` } },
-        { tag: "meta", attrs: { name: "theme-color", media: "(prefers-color-scheme: light)", content: "#f8fafc" } },
-        { tag: "meta", attrs: { name: "theme-color", media: "(prefers-color-scheme: dark)", content: "#0b0e14" } },
+        { tag: "meta", attrs: { name: "color-scheme", content: "light dark" } },
+        { tag: "meta", attrs: { name: "theme-color", media: "(prefers-color-scheme: light)", content: "#fbfbfb" } },
+        { tag: "meta", attrs: { name: "theme-color", media: "(prefers-color-scheme: dark)", content: "#0c0c0c" } },
       ],
       social: [
         { icon: "github", label: "GitHub", href: "https://github.com/AquilaXk/easyproxy" },

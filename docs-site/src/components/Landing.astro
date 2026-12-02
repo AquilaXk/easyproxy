@@ -1,14 +1,14 @@
 ---
-// Landing page shared by the localized home pages. Liquid Editorial composition:
-// type-led centered hero, provider pill chips as content, product-as-stage
-// media band, quickstart terminal, bento feature slab, docs link row.
-// Styling lives in src/styles/custom.css under the `.lp` namespace.
+// Landing page shared by all 9 localized home pages.
+// Clean-room architectural developer showcase: 11-step neutral grey scale,
+// square architectural geometry, 1px solid hairline grids, asymmetric 2-column
+// editorial blocks, interactive protocol router, accessible tabbed workflows
+// with WCAG 2.2.2 pause/play control, numbered quickstart, 120-frame scrub
+// walkthrough, numbered capability matrix, and curated docs sitemap.
 import { Image } from 'astro:assets';
-import dashboard from '../assets/dashboard.png';
+import dashboardLight from '../assets/dashboard.png';
+import dashboardDark from '../assets/dashboard-dark.png';
 import picker from '../assets/codex-app-picker.png';
-import heroFieldLight from '../assets/hero-route-light.png';
-import heroFieldDark from '../assets/hero-route-dark.png';
-import CloudCanvas from './CloudCanvas.astro';
 import SiteJsonLd from './SiteJsonLd.astro';
 import { GITHUB_URL, getStarCount, formatStarCount } from '../data/github-stars';
 
@@ -109,6 +109,42 @@ const fr = {
 	'Latest release': 'Dernière version',
 	'Star on GitHub': 'Mettre une étoile sur GitHub',
 	'Star on GitHub, {count} stars': 'Mettre une étoile sur GitHub, {count} étoiles',
+	'Copy': 'Copier',
+	'Copied': 'Copié',
+	'Copy command': 'Copier la commande',
+	'Built-in providers': 'Fournisseurs intégrés',
+	'Coding tools': 'Outils de code',
+	'Wire protocols': 'Protocoles pris en charge',
+	'Local loopback · MIT': 'Boucle locale · MIT',
+	'Protocol translation': 'Traduction de protocole',
+	'One port. Every wire format.': 'Un port. Tous les formats.',
+	'Click a client and upstream provider to inspect how easyproxy translates requests locally on port 10100.': 'Cliquez sur un client et un fournisseur pour voir comment easyproxy traduit les requêtes en local sur le port 10100.',
+	'Coding clients': 'Clients de code',
+	'Upstream providers': 'Fournisseurs en amont',
+	'Inbound': 'Entrant',
+	'Adapter': 'Adaptateur',
+	'Route': 'Route',
+	'Live workflows': 'Démonstrations',
+	'Every client, zero patches.': 'Chaque client, sans patch.',
+	'Keep your editor and CLI workflows intact while switching models, failover combos, and cross-provider sub-agents.': 'Gardez vos outils habituels tout en changeant de modèle, de combinaison de secours et de sous-agent multi-fournisseurs.',
+	'Client demos': 'Démonstrations clients',
+	'Pause animation': 'Mettre en pause',
+	'Play animation': 'Lire l’animation',
+	'Claude Code, running any model': 'Claude Code sur n’importe quel modèle',
+	'Launch stock Claude Code through epx claude. Pick routed models in /model with 1M auto-context while your claude.ai login stays untouched.': 'Lancez Claude Code standard via epx claude. Choisissez vos modèles routés dans /model avec un contexte auto de 1 M tout en conservant votre connexion claude.ai.',
+	'Codex App, native model picker': 'Codex App, sélecteur natif',
+	'Routed providers appear next to native OpenAI models with full reasoning effort ladders, streaming tool calls, and clean exit restore.': 'Les fournisseurs routés s’affichent aux côtés des modèles OpenAI natifs avec niveaux de raisonnement, appels d’outils en flux et restauration propre.',
+	'Claude Desktop, cross-provider sub-agents': 'Claude Desktop, sous-agents multi-fournisseurs',
+	'Claude Opus answers in Claude Desktop and dispatches a GPT-5.6 Sol sub-agent through easyproxy on the same local port.': 'Claude Opus répond dans Claude Desktop et délègue un sous-agent GPT-5.6 Sol via easyproxy sur le même port local.',
+	'Claude Desktop answering as Claude Opus 4.8 and dispatching a GPT-5.6 Sol subagent through easyproxy': 'Claude Desktop répondant avec Claude Opus 4.8 puis déléguant un sous-agent GPT-5.6 Sol via easyproxy',
+	'Grok Build, routed models and sub-agents': 'Grok Build, modèles routés et sous-agents',
+	'Run epx-gpt-5.6-sol in Grok Build and hand off schema verification to a Kimi K3 sub-agent through easyproxy.': 'Exécutez epx-gpt-5.6-sol dans Grok Build et confiez la vérification de schémas à un sous-agent Kimi K3 via easyproxy.',
+	'Grok Build running epx-gpt-5.6-sol through easyproxy and calling a Kimi K3 subagent': 'Grok Build exécutant epx-gpt-5.6-sol via easyproxy et appelant un sous-agent Kimi K3',
+	'Quickstart workflows': 'Démarrage rapide par outil',
+	'Free, local-first, and MIT licensed.': 'Gratuit, local d’abord et sous licence MIT.',
+	'Bounded memory, loopback-only by default, and full protocol transparency. Follow releases or support the project on GitHub.': 'Mémoire bornée, boucle locale par défaut et transparence totale. Suivez les versions ou soutenez le projet sur GitHub.',
+	'Frame-by-frame walkthrough': 'Parcours image par image',
+	'Open source': 'Open source',
 } as const;
 
 const es: Record<keyof typeof fr, string> = {
@@ -198,6 +234,42 @@ const es: Record<keyof typeof fr, string> = {
 	"Latest release": "La última versión",
 	"Star on GitHub": "Dar una estrella en GitHub",
 	"Star on GitHub, {count} stars": "Dar una estrella en GitHub, {count} estrellas",
+	"Copy": "Copiar",
+	"Copied": "Copiado",
+	"Copy command": "Copiar comando",
+	"Built-in providers": "Proveedores integrados",
+	"Coding tools": "Herramientas de código",
+	"Wire protocols": "Protocolos de red",
+	"Local loopback · MIT": "Bucle local · MIT",
+	"Protocol translation": "Traducción de protocolos",
+	"One port. Every wire format.": "Un puerto. Cada protocolo.",
+	"Click a client and upstream provider to inspect how easyproxy translates requests locally on port 10100.": "Selecciona un cliente y un proveedor para ver cómo easyproxy traduce las solicitudes en el puerto local 10100.",
+	"Coding clients": "Clientes de código",
+	"Upstream providers": "Proveedores",
+	"Inbound": "Entrada",
+	"Adapter": "Adaptador",
+	"Route": "Ruta",
+	"Live workflows": "Flujos reales",
+	"Every client, zero patches.": "Cada cliente, sin parches.",
+	"Keep your editor and CLI workflows intact while switching models, failover combos, and cross-provider sub-agents.": "Mantén tu flujo de trabajo habitual mientras cambias de modelo, combos con respaldo y subagentes entre proveedores.",
+	"Client demos": "Demos de clientes",
+	"Pause animation": "Pausar animación",
+	"Play animation": "Reproducir animación",
+	"Claude Code, running any model": "Claude Code con cualquier modelo",
+	"Launch stock Claude Code through epx claude. Pick routed models in /model with 1M auto-context while your claude.ai login stays untouched.": "Inicia Claude Code estándar con epx claude. Elige modelos enrutados en /model con contexto automático de 1M sin tocar tu sesión de claude.ai.",
+	"Codex App, native model picker": "Codex App, selector nativo",
+	"Routed providers appear next to native OpenAI models with full reasoning effort ladders, streaming tool calls, and clean exit restore.": "Los proveedores enrutados aparecen junto a los modelos nativos de OpenAI con niveles de razonamiento, streaming de herramientas y restauración limpia.",
+	"Claude Desktop, cross-provider sub-agents": "Claude Desktop, subagentes multi-proveedor",
+	"Claude Opus answers in Claude Desktop and dispatches a GPT-5.6 Sol sub-agent through easyproxy on the same local port.": "Claude Opus responde en Claude Desktop y delega un subagente GPT-5.6 Sol a través de easyproxy en el mismo puerto local.",
+	"Claude Desktop answering as Claude Opus 4.8 and dispatching a GPT-5.6 Sol subagent through easyproxy": "Claude Desktop respondiendo con Claude Opus 4.8 y delegando un subagente GPT-5.6 Sol a través de easyproxy",
+	"Grok Build, routed models and sub-agents": "Grok Build, modelos enrutados y subagentes",
+	"Run epx-gpt-5.6-sol in Grok Build and hand off schema verification to a Kimi K3 sub-agent through easyproxy.": "Ejecuta epx-gpt-5.6-sol en Grok Build y delega la verificación de esquemas a un subagente Kimi K3 mediante easyproxy.",
+	"Grok Build running epx-gpt-5.6-sol through easyproxy and calling a Kimi K3 subagent": "Grok Build ejecutando epx-gpt-5.6-sol mediante easyproxy y llamando a un subagente Kimi K3",
+	"Quickstart workflows": "Inicio rápido por herramienta",
+	"Free, local-first, and MIT licensed.": "Gratuito, local y con licencia MIT.",
+	"Bounded memory, loopback-only by default, and full protocol transparency. Follow releases or support the project on GitHub.": "Memoria acotada, solo bucle local por defecto y transparencia total de protocolos. Sigue los lanzamientos en GitHub.",
+	"Frame-by-frame walkthrough": "Recorrido cuadro a cuadro",
+	"Open source": "Código abierto",
 };
 
 /** Select landing copy while requiring Spanish and French to cover every source key. */
@@ -211,8 +283,12 @@ const starLabel = t('Star on GitHub, {count} stars', 'GitHub 스타 누르기, �
 const githubAccessibleName = starCount === null ? githubCta
 	: starLabel.replace('{count}', new Intl.NumberFormat(starLocale).format(starCount));
 
+const copyText = t('Copy', '복사', '复制', 'Копировать', 'コピー', '複製', 'Kopyala');
+const copiedText = t('Copied', '복사됨', '已复制', 'Скопировано', 'コピー済み', '已複製', 'Kopyalandı');
+const pauseLabel = t('Pause animation', '애니메이션 일시정지', '暂停动画', 'Пауза', 'アニメーション一時停止', '暫停動畫', 'Animasyonu duraklat');
+const playLabel = t('Play animation', '애니메이션 재생', '播放动画', 'Воспроизвести', 'アニメーション再生', '播放動畫', 'Animasyonu oynat');
+
 const icons: Record<string, string> = {
-	// Cleanroom 24x24 geometric outline icons
 	plug: 'M7.5 8.5H16.5V12.5A4.5 4.5 0 0 1 7.5 12.5ZM9.5 4V8.5M14.5 4V8.5M12 17V21',
 	key: 'M5 14A3.8 3.8 0 1 0 12.6 14A3.8 3.8 0 1 0 5 14M11.6 11.4L19 4M16 7L18.5 9.5',
 	users: 'M6 8A3 3 0 1 0 12 8A3 3 0 1 0 6 8M3.5 19.5C3.5 16.2 6 14.8 9 14.8C12 14.8 14.5 16.2 14.5 19.5M16.5 5.5A2.5 2.5 0 0 1 16.5 10.3M16.5 14.8C18.8 15 20.5 16.4 20.5 19.5',
@@ -224,11 +300,12 @@ const icons: Record<string, string> = {
 	code: 'M9 7L4 12L9 17M15 7L20 12L15 17',
 	terminal: 'M4.5 8L9 12L4.5 16M11.5 16.5H19.5',
 	folder: 'M3.5 5.5H9.5L11.5 8H20.5V18.5H3.5Z',
-	// Platform and action emblems
 	windows: 'M3.5 3.5h8v8h-8Zm9 0h8v8h-8Zm-9 9h8v8h-8Zm9 0h8v8h-8Z',
 	macos: 'M9 7.5A2.5 2.5 0 1 0 6.5 10H17.5A2.5 2.5 0 1 0 15 7.5V16.5A2.5 2.5 0 1 0 17.5 14H6.5A2.5 2.5 0 1 0 9 16.5Z',
 	linux: 'M4 5H20V19H4ZM7.5 9.5L10.5 12L7.5 14.5M12.5 14.5H16.5',
 	download: 'M4 15.5V19H20V15.5M12 4V14.5M8.5 11L12 14.5L15.5 11',
+	copy: 'M8.5 8.5H18.5V18.5H8.5ZM5.5 15.5H4.5V4.5H15.5V5.5',
+	check: 'M5 12.5L9.5 17L19 7.5',
 };
 
 // Official GitHub Invertocat mark (MIT via `@astrojs/starlight`; see `THIRD_PARTY_NOTICES.md`).
@@ -248,21 +325,128 @@ const providers: string[] = [
 	'GLM',
 ];
 
-const quickstartMini = [
-	{ cmd: 'npm install -g --allow-scripts=bun easyproxy', note: t('Install', '설치', '安装', 'Установка', 'インストール', '安裝', 'Kurulum') },
-	{ cmd: 'epx init', note: t('Add a provider and connect Codex', '프로바이더 추가 후 Codex 연결', '添加提供商并连接 Codex', 'Добавьте провайдера и подключите Codex', 'プロバイダーを追加して Codex を接続', '新增供應商並連接 Codex', 'Sağlayıcı ekleyip Codex’i bağlayın') },
-	{ cmd: 'epx start', note: t('Start the proxy', '프록시 시작', '启动代理', 'Запуск прокси', 'プロキシを起動', '啟動代理', "Proxy'yi başlatın") },
-	{ cmd: 'epx claude', note: t('In another terminal: launch Claude Code through epx', '다른 터미널에서: epx를 거쳐 Claude Code 실행', '在另一个终端中：通过 epx 启动 Claude Code', 'В другом терминале: запуск Claude Code через epx', '別のターミナルで: epx 経由で Claude Code を起動', '在另一個終端機中：透過 epx 啟動 Claude Code', 'Başka bir terminalde: Claude Code’u epx üzerinden başlatın') },
+const quickstartSteps = [
+	{ num: '01', title: t('Install', '설치', '安装', 'Установка', 'インストール', '安裝', 'Kurulum'), cmd: 'npm install -g --allow-scripts=bun easyproxy' },
+	{ num: '02', title: t('Add a provider and connect Codex', '프로바이더 추가 후 Codex 연결', '添加提供商并连接 Codex', 'Добавьте провайдера и подключите Codex', 'プロバイダーを追加して Codex を接続', '新增供應商並連接 Codex', 'Sağlayıcı ekleyip Codex’i bağlayın'), cmd: 'epx init' },
+	{ num: '03', title: t('Start the proxy', '프록시 시작', '启动代理', 'Запуск прокси', 'プロキシを起動', '啟動代理', "Proxy'yi başlatın"), cmd: 'epx start' },
 ];
 
-const quickstart = [
-	{ cmd: 'npm install -g --allow-scripts=bun easyproxy', note: t('Install', '설치', '安装', 'Установка', 'インストール', '安裝', 'Kurulum') },
-	{ cmd: 'epx init', note: t('Add a provider and connect Codex', '프로바이더 추가 후 Codex 연결', '添加提供商并连接 Codex', 'Добавьте провайдера и подключите Codex', 'プロバイダーを追加して Codex を接続', '新增供應商並連接 Codex', 'Sağlayıcı ekleyip Codex’i bağlayın') },
-	{ cmd: 'epx start', note: t('Start the proxy', '프록시 시작', '启动代理', 'Запуск прокси', 'プロキシを起動', '啟動代理', "Proxy'yi başlatın") },
-	{ cmd: 'codex "Write a hello world in Rust"', note: t('Codex now routes through epx', '이제 Codex가 epx를 거쳐 실행됨', 'Codex 现在经由 epx 路由', 'Codex теперь работает через epx', 'Codex が epx 経由で動作', 'Codex 現在經由 epx 路由', 'Codex artık epx üzerinden yönlendirilir') },
+const quickstartTabs = [
+	{
+		id: 'qs-cli',
+		label: 'CLI',
+		copy: 'npm install -g --allow-scripts=bun easyproxy\nepx init\nepx start\nepx claude',
+		lines: [
+			{ cmd: 'npm install -g --allow-scripts=bun easyproxy', note: t('Install', '설치', '安装', 'Установка', 'インストール', '安裝', 'Kurulum') },
+			{ cmd: 'epx init', note: t('Add a provider and connect Codex', '프로바이더 추가 후 Codex 연결', '添加提供商并连接 Codex', 'Добавьте провайдера и подключите Codex', 'プロバイダーを追加して Codex を接続', '新增供應商並連接 Codex', 'Sağlayıcı ekleyip Codex’i bağlayın') },
+			{ cmd: 'epx start', note: t('Start the proxy', '프록시 시작', '启动代理', 'Запуск прокси', 'プロキシを起動', '啟動代理', "Proxy'yi başlatın") },
+			{ cmd: 'epx claude', note: t('In another terminal: launch Claude Code through epx', '다른 터미널에서: epx를 거쳐 Claude Code 실행', '在另一个终端中：通过 epx 启动 Claude Code', 'В другом терминале: запуск Claude Code через epx', '別のターミナルで: epx 経由で Claude Code を起動', '在另一個終端機中：透過 epx 啟動 Claude Code', 'Başka bir terminalde: Claude Code’u epx üzerinden başlatın') },
+		],
+	},
+	{
+		id: 'qs-codex',
+		label: 'Codex',
+		copy: 'epx init\nepx start\ncodex -m "anthropic/claude-opus-5-5" "Refactor retry backoff"',
+		lines: [
+			{ cmd: 'epx init', note: t('Add a provider and connect Codex', '프로바이더 추가 후 Codex 연결', '添加提供商并连接 Codex', 'Добавьте провайдера и подключите Codex', 'プロバイダーを追加して Codex を接続', '新增供應商並連接 Codex', 'Sağlayıcı ekleyip Codex’i bağlayın') },
+			{ cmd: 'epx start', note: t('Start the proxy', '프록시 시작', '启动代理', 'Запуск прокси', 'プロキシを起動', '啟動代理', "Proxy'yi başlatın") },
+			{ cmd: 'codex -m "anthropic/claude-opus-5-5" "Refactor retry backoff"', note: t('Codex now routes through epx', '이제 Codex가 epx를 거쳐 실행됨', 'Codex 现在经由 epx 路由', 'Codex теперь работает через epx', 'Codex が epx 経由で動作', 'Codex 現在經由 epx 路由', 'Codex artık epx üzerinden yönlendirilir') },
+		],
+	},
+	{
+		id: 'qs-claude',
+		label: 'Claude Code',
+		copy: 'epx start\nepx claude\nepx claude desktop',
+		lines: [
+			{ cmd: 'epx start', note: t('Start the proxy', '프록시 시작', '启动代理', 'Запуск прокси', 'プロキシを起動', '啟動代理', "Proxy'yi başlatın") },
+			{ cmd: 'epx claude', note: t('In another terminal: launch Claude Code through epx', '다른 터미널에서: epx를 거쳐 Claude Code 실행', '在另一个终端中：通过 epx 启动 Claude Code', 'В другом терминале: запуск Claude Code через epx', '別のターミナルで: epx 経由で Claude Code を起動', '在另一個終端機中：透過 epx 啟動 Claude Code', 'Başka bir terminalde: Claude Code’u epx üzerinden başlatın') },
+			{ cmd: 'epx claude desktop', note: 'Claude Desktop' },
+		],
+	},
+	{
+		id: 'qs-docker',
+		label: 'Docker',
+		copy: 'git clone https://github.com/AquilaXk/easyproxy.git && cd easyproxy\ndocker compose build\nopenssl rand -hex 32 | docker compose run --rm -T hub bun run docker/bootstrap-token.ts\ndocker compose up -d',
+		lines: [
+			{ cmd: 'git clone https://github.com/AquilaXk/easyproxy.git && cd easyproxy', note: '' },
+			{ cmd: 'docker compose build', note: '' },
+			{ cmd: 'openssl rand -hex 32 | docker compose run --rm -T hub bun run docker/bootstrap-token.ts', note: '' },
+			{ cmd: 'docker compose up -d', note: '127.0.0.1:10100' },
+		],
+	},
 ];
 
-// full docs map for the closing sitemap band (also the mobile path to every section)
+const clientDemos: {
+	id: string;
+	tab: string;
+	title: string;
+	body: string;
+	cmd: string;
+	note?: string;
+	gif: string;
+	poster: string;
+	width: number;
+	height: number;
+	alt: string;
+	href: string;
+}[] = [
+	{
+		id: 'demo-claude-code',
+		tab: 'Claude Code',
+		title: t('Claude Code, running any model', '원하는 모델로 실행하는 Claude Code', '用任意模型运行 Claude Code', 'Claude Code на любой модели', '好きなモデルで動く Claude Code', '以任意模型執行 Claude Code', 'Herhangi bir modelle Claude Code'),
+		body: t('Launch stock Claude Code through epx claude. Pick routed models in /model with 1M auto-context while your claude.ai login stays untouched.', 'epx claude로 기본 Claude Code를 그대로 실행합니다. claude.ai 로그인을 유지한 채 /model에서 1M 자동 컨텍스트와 라우팅 모델을 선택합니다.', '通过 epx claude 直接启动原生 Claude Code。保留 claude.ai 登录状态，在 /model 中选择路由模型与 1M 自动上下文。', 'Запускайте стандартный Claude Code через epx claude. Выбирайте маршрутизированные модели в /model с авто-контекстом до 1M, сохраняя вход в claude.ai.', 'epx claude で標準の Claude Code をそのまま起動します。claude.ai ログインを維持したまま /model で 1M 自動コンテキスト対応のルーティングモデルを選択できます。', '透過 epx claude 直接啟動原生 Claude Code。保留 claude.ai 登入狀態，在 /model 中選擇路由模型與 1M 自動脈絡。', 'Standart Claude Code’u epx claude ile başlatın. claude.ai oturumunuzu koruyarak /model içinden 1M otomatik bağlamlı yönlendirilmiş modelleri seçin.'),
+		cmd: 'epx claude',
+		gif: `${base}claude-code-models.gif`,
+		poster: `${base}claude-code-poster.webp`,
+		width: 960,
+		height: 700,
+		alt: t('Claude Code running a routed model through easyproxy — gpt-5.6-luna-medium active in the status bar', 'easyproxy로 라우팅된 모델에서 돌아가는 Claude Code — 상태 표시줄에 gpt-5.6-luna-medium 활성', '通过 easyproxy 运行路由模型的 Claude Code —— 状态栏显示 gpt-5.6-luna-medium 为当前模型', 'Claude Code на маршрутизированной модели через easyproxy — gpt-5.6-luna-medium активна в строке состояния', 'easyproxy でルーティングされたモデルで動作する Claude Code — ステータスバーに gpt-5.6-luna-medium が有効なモデルとして表示', '透過 easyproxy 執行路由模型的 Claude Code —— 狀態列顯示 gpt-5.6-luna-medium 為目前模型', 'easyproxy üzerinden yönlendirilen modeli çalıştıran Claude Code — durum çubuğunda gpt-5.6-luna-medium aktif'),
+		href: `${prefix}guides/claude-code/`,
+	},
+	{
+		id: 'demo-codex',
+		tab: 'Codex App',
+		title: t('Codex App, native model picker', 'Codex App 기본 모델 선택기 그대로', 'Codex App 原生模型选择器', 'Codex App, нативный выбор модели', 'Codex App のネイティブピッカーに統合', 'Codex App 原生模型選擇器', 'Codex App yerel model seçicisi'),
+		body: t('Routed providers appear next to native OpenAI models with full reasoning effort ladders, streaming tool calls, and clean exit restore.', '라우팅된 프로바이더가 기본 OpenAI 모델과 나란히 표시되며 추론 강도 단계, 스트리밍 도구 호출, 종료 시 원상 복구를 모두 지원합니다.', '路由提供商与原生 OpenAI 模型并列展示，完整支持推理强度、流式工具调用以及退出时自动还原配置。', 'Маршрутизированные провайдеры отображаются рядом с нативными моделями OpenAI с уровнями рассуждений, стримингом вызовов инструментов и чистым восстановлением при выходе.', 'ルーティング先プロバイダーがネイティブ OpenAI モデルと並んで表示され、推論 effort 段階、ツール呼び出しのストリーミング、終了時の自動復元に対応します。', '路由供應商與原生 OpenAI 模型並列顯示，完整支援推理強度、串流工具呼叫與結束時自動還原設定。', 'Yönlendirilen sağlayıcılar yerel OpenAI modellerinin yanında akıl yürütme seviyeleri, canlı araç çağrıları ve temiz çıkış geri yüklemesiyle görünür.'),
+		cmd: 'epx init && epx start',
+		gif: `${base}demo.gif`,
+		poster: `${base}demo-frames/001.webp`,
+		width: 900,
+		height: 802,
+		alt: t('Codex App running a task on a routed non-OpenAI model', '라우팅된 비 OpenAI 모델에서 작업 중인 Codex App', 'Codex App 在路由的非 OpenAI 模型上执行任务', 'Codex App выполняет задачу на маршрутизированной модели не от OpenAI', 'ルーティングされた非 OpenAI モデルでタスクを実行する Codex App', 'Codex App 在路由的非 OpenAI 模型上執行任務', 'Codex App’in yönlendirilen OpenAI harici bir model üzerinde görev çalıştırması'),
+		href: `${prefix}guides/codex-integration/`,
+	},
+	{
+		id: 'demo-claude-desktop',
+		tab: 'Claude Desktop',
+		title: t('Claude Desktop, cross-provider sub-agents', 'Claude Desktop 크로스 프로바이더 서브에이전트', 'Claude Desktop 跨提供商子代理', 'Claude Desktop и кросс-провайдерные подагенты', 'Claude Desktop のクロスプロバイダー・サブエージェント', 'Claude Desktop 跨供應商子代理', 'Claude Desktop çapraz sağlayıcı alt ajanları'),
+		body: t('Claude Opus answers in Claude Desktop and dispatches a GPT-5.6 Sol sub-agent through easyproxy on the same local port.', 'Claude Desktop에서 Claude Opus가 답한 뒤 같은 로컬 포트의 easyproxy를 거쳐 GPT-5.6 Sol 서브에이전트에 작업을 위임합니다.', '在 Claude Desktop 中由 Claude Opus 作答，再经同一本地端口的 easyproxy 派发 GPT-5.6 Sol 子代理。', 'Claude Opus отвечает в Claude Desktop и запускает подагента GPT-5.6 Sol через easyproxy на том же локальном порту.', 'Claude Desktop で Claude Opus が応答し、同じローカルポートの easyproxy 経由で GPT-5.6 Sol サブエージェントへタスクを委譲します。', '在 Claude Desktop 中由 Claude Opus 回答，再經同一本機連接埠的 easyproxy 派發 GPT-5.6 Sol 子代理。', 'Claude Opus, Claude Desktop içinde yanıt verir ve aynı yerel porttaki easyproxy üzerinden bir GPT-5.6 Sol alt ajanı görevlendirir.'),
+		cmd: 'epx claude desktop',
+		gif: `${base}claude-desktop-subagent.gif`,
+		poster: `${base}claude-desktop-poster.webp`,
+		width: 960,
+		height: 648,
+		alt: t('Claude Desktop answering as Claude Opus 4.8 and dispatching a GPT-5.6 Sol subagent through easyproxy', 'Claude Desktop이 Claude Opus 4.8로 답하고 easyproxy로 GPT-5.6 Sol 서브에이전트를 실행하는 화면', 'Claude Desktop 以 Claude Opus 4.8 作答并通过 easyproxy 派发 GPT-5.6 Sol 子代理', 'Claude Desktop отвечает как Claude Opus 4.8 и запускает подагента GPT-5.6 Sol через easyproxy', 'Claude Desktop が Claude Opus 4.8 として応答し easyproxy 経由で GPT-5.6 Sol サブエージェントを呼び出す画面', 'Claude Desktop 以 Claude Opus 4.8 回答並透過 easyproxy 派發 GPT-5.6 Sol 子代理', 'Claude Desktop’ın Claude Opus 4.8 ile yanıt verip easyproxy üzerinden GPT-5.6 Sol alt ajanı çalıştırması'),
+		href: `${prefix}guides/sub-agent-surface/`,
+	},
+	{
+		id: 'demo-grok-build',
+		tab: 'Grok Build',
+		title: t('Grok Build, routed models and sub-agents', 'Grok Build 라우팅 모델과 서브에이전트', 'Grok Build 路由模型与子代理', 'Grok Build: маршрутизация и подагенты', 'Grok Build のルーティングモデルとサブエージェント', 'Grok Build 路由模型與子代理', 'Grok Build yönlendirilmiş modeller ve alt ajanlar'),
+		body: t('Run epx-gpt-5.6-sol in Grok Build and hand off schema verification to a Kimi K3 sub-agent through easyproxy.', 'Grok Build에서 epx-gpt-5.6-sol을 실행하고 easyproxy를 거쳐 Kimi K3 서브에이전트에 스키마 검증을 맡깁니다.', '在 Grok Build 中运行 epx-gpt-5.6-sol，并通过 easyproxy 把协议校验交给 Kimi K3 子代理。', 'Запускайте epx-gpt-5.6-sol в Grok Build и передавайте проверку схем подагенту Kimi K3 через easyproxy.', 'Grok Build で epx-gpt-5.6-sol を動かし、easyproxy 経由で Kimi K3 サブエージェントにスキーマ検証を任せます。', '在 Grok Build 中執行 epx-gpt-5.6-sol，並透過 easyproxy 將協定驗證交給 Kimi K3 子代理。', 'Grok Build içinde epx-gpt-5.6-sol çalıştırın ve şema doğrulamasını easyproxy üzerinden Kimi K3 alt ajanına devredin.'),
+		cmd: 'epx start',
+		note: '# auto-registers epx-* models in ~/.grok',
+		gif: `${base}grok-build-subagent.gif`,
+		poster: `${base}grok-build-poster.webp`,
+		width: 960,
+		height: 620,
+		alt: t('Grok Build running epx-gpt-5.6-sol through easyproxy and calling a Kimi K3 subagent', 'Grok Build가 easyproxy로 epx-gpt-5.6-sol을 실행하고 Kimi K3 서브에이전트를 호출하는 화면', 'Grok Build 通过 easyproxy 运行 epx-gpt-5.6-sol 并调用 Kimi K3 子代理', 'Grok Build запускает epx-gpt-5.6-sol через easyproxy и вызывает подагента Kimi K3', 'Grok Build が easyproxy 経由で epx-gpt-5.6-sol を実行し Kimi K3 サブエージェントを呼び出す画面', 'Grok Build 透過 easyproxy 執行 epx-gpt-5.6-sol 並呼叫 Kimi K3 子代理', 'Grok Build’in easyproxy üzerinden epx-gpt-5.6-sol çalıştırıp Kimi K3 alt ajanı çağırması'),
+		href: `${prefix}guides/grok-build/`,
+	},
+];
+
+// Curated docs map for the closing sitemap band (also the mobile path to every section).
+// COUPLING: keep >= 12 guides/ links inside docsMap (tests/ci-workflows/docs-navigation-label.test.ts).
 const docsMap = [
 	{
 		label: t('Getting Started', '시작하기', '开始使用', 'Начало работы', 'はじめに', '開始使用', 'Başlangıç'),
@@ -315,231 +499,561 @@ const docsMap = [
 ];
 ---
 
-{/* Site-name markup: Landing only renders on the locale home pages, so this is
-    the one place Google should see a WebSite entity. */}
 <SiteJsonLd locale={locale} />
 
 <div class="lp not-content">
-	<!-- scene stack: hero -> quickstart -> horizontal rail. Each wrapper owns a
-	     named view-timeline; its sticky inner stage pins under the pill header
-	     while the next scene rides over it (motion.md sticky stacking +
-	     scale-depth morph). -->
 	<div class="lp-scenes">
-	<section class="lp-scene lp-scene-hero">
-	<div class="lp-scene-inner lp-hero-field">
-		<div class="lp-field-bg" aria-hidden="true">
-			<div class="lp-field-photo" data-depth="1">
-				<Image src={heroFieldLight} alt="" class="lp-field-light" loading="eager" widths={[1024, 2048]} sizes="100vw" />
-				<Image src={heroFieldDark} alt="" class="lp-field-dark" loading="lazy" widths={[1024, 2048]} sizes="100vw" />
-			</div>
-			<div class="lp-field-clouds" data-depth="-1.6">
-				<CloudCanvas variant="overlay" />
-			</div>
-			<div class="lp-field-scrim"></div>
-		</div>
-		<div class="lp-hero-copy">
-			<a class="lp-announce" href="#download">
-				<span class="lp-announce-text">{t('Desktop beta', '데스크톱 베타', '桌面版 Beta', 'Бета для десктопа', 'デスクトップ版ベータ', '桌面版 Beta', 'Masaüstü beta')}</span>
-				<svg viewBox="0 0 16 16" width="13" height="13" fill="none" aria-hidden="true"><path d="M3.5 8H12.5M9 4.5L12.5 8L9 11.5" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
-			</a>
-			{/* Product-word drum: the H1 performs the claim — the proxy serves both
-			    Codex and Claude Code. 4-face rotateX cylinder, fixed slot width via
-			    inline-grid stacking; reduced-motion collapses to a static pairing. */}
-			<h1 id="_top">
-				{t('Run ', '', '让 ', 'Запускайте ', '', '讓 ', '')}<span class="lp-drum" aria-label={t('Codex and Claude', 'Codex 및 Claude', 'Codex 和 Claude', 'Codex и Claude', 'Codex と Claude', 'Codex 和 Claude', 'Codex ve Claude')}>
-					<span class="lp-drum-spin" aria-hidden="true">
-						<span class="lp-drum-face lp-drum-codex">Codex</span>
-						<span class="lp-drum-face lp-drum-claude">Claude</span>
-						<span class="lp-drum-face lp-drum-codex">Codex</span>
-						<span class="lp-drum-face lp-drum-claude">Claude</span>
-					</span>
-					<span class="lp-drum-static" aria-hidden="true">Codex<span class="lp-drum-dot"> · </span>Claude</span>
-				</span>{t(' on the models you choose.', '를 원하는 모델로.', ' 跑在你选择的模型上。', ' на выбранных вами моделях.', ' を、好きなモデルで。', ' 跑在你選擇的模型上。', ', seçtiğiniz modellerle çalışsın.')}
-			</h1>
-			<p class="lp-sub">
-				{t('easyproxy is one local gateway for your AI coding tools and models. It serves Codex, Claude Code, Claude Desktop and Grok Build from one port and connects more tools through managed configs, translating each wire format to the provider you choose, with streaming, tool calls, reasoning and images where the model supports them. Zero client patches.', 'easyproxy는 AI 코딩 도구와 모델을 하나로 잇는 로컬 게이트웨이입니다. 포트 하나로 Codex, Claude Code, Claude Desktop, Grok Build를 연결하고 관리형 설정으로 다른 도구도 붙일 수 있으며 각 요청 형식을 원하는 프로바이더에 맞게 변환합니다. 모델이 지원하면 스트리밍, 도구 호출, 추론, 이미지도 그대로 전달됩니다. 클라이언트는 고칠 필요가 없습니다.', 'easyproxy 是一个本地网关，连接你的 AI 编程工具与模型。它用同一个端口服务 Codex、Claude Code、Claude Desktop 和 Grok Build，并通过托管配置连接更多工具，把各自的线路格式翻译为你选择的提供商；在模型支持时，流式、工具调用、推理与图像都会保留。无需修补客户端。', 'easyproxy — единый локальный шлюз для ваших ИИ-инструментов для кода и моделей. Он обслуживает Codex, Claude Code, Claude Desktop и Grok Build через один порт и подключает другие инструменты через управляемые конфигурации, транслируя каждый wire-формат для выбранного провайдера; стриминг, вызовы инструментов, рассуждения и изображения проходят, если их поддерживает модель. Никаких патчей на стороне клиента.', 'easyproxy は、AI コーディングツールとモデルをつなぐ 1 つのローカルゲートウェイです。1 つのポートで Codex、Claude Code、Claude Desktop、Grok Build を提供し、管理された設定でほかのツールも接続します。各 wire フォーマットを選んだプロバイダーへ変換し、モデルが対応していればストリーミング・ツール呼び出し・推論・画像もそのまま通します。クライアントのパッチは不要です。', 'easyproxy 是一個本機閘道，連接你的 AI 程式開發工具與模型。它用同一個連接埠服務 Codex、Claude Code、Claude Desktop 和 Grok Build，並透過代管設定連接更多工具，把各自的線路格式翻譯為你選擇的供應商；在模型支援時，串流、工具呼叫、推理與圖像都會保留。無需修補用戶端。', 'easyproxy, yapay zekâ kodlama araçlarınız ve modelleriniz için tek bir yerel ağ geçididir. Codex, Claude Code, Claude Desktop ve Grok Build’i tek bir port üzerinden sunar, diğer araçları yönetilen yapılandırmalarla bağlar ve her hat formatını seçtiğiniz sağlayıcıya dönüştürür; model destekliyorsa akış, araç çağrıları, akıl yürütme ve görseller korunur. İstemci tarafında sıfır yama.')}
-			</p>
-			<div class="lp-cta">
-				<a class="lp-btn-primary" id="lp-hero-download" href="#download"
-					data-label-macos={t('Download for macOS', 'macOS용 다운로드', '下载 macOS 版', 'Скачать для macOS', 'macOS 版をダウンロード', '下載 macOS 版', "macOS için indir")}
-					data-label-windows={t('Download for Windows', 'Windows용 다운로드', '下载 Windows 版', 'Скачать для Windows', 'Windows 版をダウンロード', '下載 Windows 版', 'Windows için indir')}
-					data-label-linux={t('Download for Linux', 'Linux용 다운로드', '下载 Linux 版', 'Скачать для Linux', 'Linux 版をダウンロード', '下載 Linux 版', 'Linux için indir')}>
-					<span id="lp-hero-download-label">{t('Download', '다운로드', '下载', 'Скачать', 'ダウンロード', '下載', 'İndir')}</span>
-					<svg viewBox="0 0 16 16" width="14" height="14" fill="none" aria-hidden="true"><path d="M3.5 8H12.5M9 4.5L12.5 8L9 11.5" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
-				</a>
-				<a class="lp-btn-ghost" href={`${prefix}getting-started/installation/`}>{t('Get Started', '시작하기', '快速开始', 'Начать', 'はじめる', '快速入門', 'Başlayın')}</a>
-			</div>
-		<ul class="lp-chips" aria-label={t('Supported providers', '지원 프로바이더', '支持的提供商', 'Поддерживаемые провайдеры', '対応プロバイダー', '支援的供應商', 'Desteklenen sağlayıcılar')}>
-				{providers.map((label) => (
-					<li>{label}</li>
-				))}
-				<li class="lp-chip-more"><a href={`${prefix}guides/providers/`}>{t('40+ providers', '프로바이더 40개 이상', '40+ 提供商', '40+ провайдеров', '40+ プロバイダー', '40+ 供應商', '40+ sağlayıcı')}</a></li>
-			</ul>
-		</div>
-		<div class="lp-stage-in">
-			<Image src={dashboard} alt={t('The easyproxy dashboard — live proxy status, routed providers, and available models', 'easyproxy 대시보드 — 실시간 프록시 상태, 라우팅된 프로바이더, 사용 가능한 모델', 'easyproxy 控制台 —— 实时代理状态、路由的提供商与可用模型', 'Дашборд easyproxy — статус прокси в реальном времени, маршрутизированные провайдеры и доступные модели', 'easyproxy ダッシュボード — プロキシのリアルタイム状態、ルーティング済みプロバイダー、利用可能モデル', 'easyproxy 儀表板 —— 即時代理狀態、路由的供應商與可用模型', 'easyproxy kontrol paneli — canlı proxy durumu, yönlendirilen sağlayıcılar ve kullanılabilir modeller')} loading="eager" />
-		</div>
-	</div>
-	</section>
+		<!-- 1. Editorial Hero + Immediate Real GUI Stage -->
+		<section class="lp-scene lp-scene-hero">
+			<div class="lp-scene-inner lp-hero-field">
+				<div class="lp-hero-grid-bg" aria-hidden="true"></div>
+				<div class="lp-hero-copy">
+					<a class="lp-announce" href="#download">
+						<span class="lp-announce-tag">v0.1.0</span>
+						<span class="lp-announce-text">{t('Desktop beta', '데스크톱 베타', '桌面版 Beta', 'Бета для десктопа', 'デスクトップ版ベータ', '桌面版 Beta', 'Masaüstü beta')}</span>
+						<svg viewBox="0 0 16 16" width="12" height="12" fill="none" aria-hidden="true"><path d="M3.5 8H12.5M9 4.5L12.5 8L9 11.5" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
+					</a>
+					<h1 id="_top">
+						{t('Run ', '', '让 ', 'Запускайте ', '', '讓 ', '')}<span class="lp-drum">
+							<span class="lp-sr-only">{t('Codex and Claude', 'Codex 및 Claude', 'Codex 和 Claude', 'Codex и Claude', 'Codex と Claude', 'Codex 和 Claude', 'Codex ve Claude')}</span>
+							<span class="lp-drum-spin" aria-hidden="true">
+								<span class="lp-drum-face lp-drum-codex">Codex</span>
+								<span class="lp-drum-face lp-drum-claude">Claude</span>
+								<span class="lp-drum-face lp-drum-codex">Codex</span>
+								<span class="lp-drum-face lp-drum-claude">Claude</span>
+							</span>
+							<span class="lp-drum-static" aria-hidden="true"><span class="lp-drum-codex">Codex</span><span class="lp-drum-dot"> · </span><span class="lp-drum-claude">Claude</span></span>
+						</span>{t(' on the models you choose.', '를 원하는 모델로.', ' 跑在你选择的模型上。', ' на выбранных вами моделях.', ' を、好きなモデルで。', ' 跑在你選擇的模型上。', ', seçtiğiniz modellerle çalışsın.')}
+					</h1>
+					<p class="lp-sub">
+						{t('easyproxy is one local gateway for your AI coding tools and models. It serves Codex, Claude Code, Claude Desktop and Grok Build from one port and connects more tools through managed configs, translating each wire format to the provider you choose, with streaming, tool calls, reasoning and images where the model supports them. Zero client patches.', 'easyproxy는 AI 코딩 도구와 모델을 하나로 잇는 로컬 게이트웨이입니다. 포트 하나로 Codex, Claude Code, Claude Desktop, Grok Build를 연결하고 관리형 설정으로 다른 도구도 붙일 수 있으며 각 요청 형식을 원하는 프로바이더에 맞게 변환합니다. 모델이 지원하면 스트리밍, 도구 호출, 추론, 이미지도 그대로 전달됩니다. 클라이언트는 고칠 필요가 없습니다.', 'easyproxy 是一个本地网关，连接你的 AI 编程工具与模型。它用同一个端口服务 Codex、Claude Code、Claude Desktop 和 Grok Build，并通过托管配置连接更多工具，把各自的线路格式翻译为你选择的提供商；在模型支持时，流式、工具调用、推理与图像都会保留。无需修补客户端。', 'easyproxy — единый локальный шлюз для ваших ИИ-инструментов для кода и моделей. Он обслуживает Codex, Claude Code, Claude Desktop и Grok Build через один порт и подключает другие инструменты через управляемые конфигурации, транслируя каждый wire-формат для выбранного провайдера; стриминг, вызовы инструментов, рассуждения и изображения проходят, если их поддерживает модель. Никаких патчей на стороне клиента.', 'easyproxy は、AI コーディングツールとモデルをつなぐ 1 つのローカルゲートウェイです。1 つのポートで Codex、Claude Code、Claude Desktop、Grok Build を提供し、管理された設定でほかのツールも接続します。各 wire フォーマットを選んだプロバイダーへ変換し、モデルが対応していればストリーミング・ツール呼び出し・推論・画像もそのまま通します。クライアントのパッチは不要です。', 'easyproxy 是一個本機閘道，連接你的 AI 程式開發工具與模型。它用同一個連接埠服務 Codex、Claude Code、Claude Desktop 和 Grok Build，並透過代管設定連接更多工具，把各自的線路格式翻譯為你選擇的供應商；在模型支援時，串流、工具呼叫、推理與圖像都會保留。無需修補用戶端。', 'easyproxy, yapay zekâ kodlama araçlarınız ve modelleriniz için tek bir yerel ağ geçididir. Codex, Claude Code, Claude Desktop ve Grok Build’i tek bir port üzerinden sunar, diğer araçları yönetilen yapılandırmalarla bağlar ve her hat formatını seçtiğiniz sağlayıcıya dönüştürür; model destekliyorsa akış, araç çağrıları, akıl yürütme ve görseller korunur. İstemci tarafında sıfır yama.')}
+					</p>
 
-	<!-- download sheet: real asset URLs resolved client-side from the latest
-	     GitHub release; every href falls back to releases/latest so the
-	     section stays useful with JS off or the API rate-limited. -->
-	<section class="lp-download" id="download">
-		<h2 class="lp-download-title">{t('Download EasyProxy', 'EasyProxy 다운로드', '下载 EasyProxy', 'Скачать EasyProxy', 'EasyProxy をダウンロード', '下載 EasyProxy', 'EasyProxy’u İndirin')}</h2>
-		<p class="lp-download-sub">{t('The desktop app bundles the proxy, the dashboard and a tray. Beta.', '데스크톱 앱에 프록시, 대시보드, 트레이가 모두 들어 있습니다. 베타 버전입니다.', '桌面应用集成了代理、控制台与托盘。Beta 版。', 'Десктопное приложение объединяет прокси, дашборд и трей. Бета.', 'デスクトップアプリにはプロキシ、ダッシュボード、トレイが同梱されています。ベータ版です。', '桌面應用整合了代理、儀表板與系統匣。Beta 版。', 'Masaüstü uygulaması proxy’yi, kontrol panelini ve tepsi simgesini bir araya getirir. Beta.')}</p>
-		<p class="lp-download-version"><span data-lp-version-wrap hidden>{t('Latest release', '최신 릴리스', '最新版本', 'Последний релиз', '最新リリース', '最新版本', 'Son sürüm')} <span data-lp-version></span></span></p>
-		<div class="lp-dl-grid">
-			<article class="lp-dl-card" data-platform="macos">
-				<svg class="lp-dl-mark" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d={icons.macos} /></svg>
-				<h3>macOS</h3>
-				<p class="lp-dl-meta">{t('Apple Silicon and Intel · macOS 13+ · .dmg', 'Apple Silicon 및 Intel · macOS 13+ · .dmg', 'Apple Silicon 与 Intel · macOS 13+ · .dmg', 'Apple Silicon и Intel · macOS 13+ · .dmg', 'Apple Silicon と Intel · macOS 13+ · .dmg', 'Apple Silicon 與 Intel · macOS 13+ · .dmg', 'Apple Silicon ve Intel · macOS 13+ · .dmg')}</p>
-				<div class="lp-dl-actions">
-					<a class="lp-dl-btn" data-lp-asset="dmg-arm64" href="https://github.com/AquilaXk/easyproxy/releases/latest/download/EasyProxy-macos-arm64.dmg"><svg class="lp-dl-btn-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d={icons.download} /></svg>{t('Download', '다운로드', '下载', 'Скачать', 'ダウンロード', '下載', 'İndir')}<span class="lp-dl-btn-fmt">arm64 .dmg</span></a>
-					<a class="lp-dl-alt" data-lp-asset="dmg-x64" href="https://github.com/AquilaXk/easyproxy/releases/latest/download/EasyProxy-macos-x64.dmg">Intel (x64) .dmg</a>
+					<div class="lp-hero-actions">
+						<div class="lp-cta">
+							<a class="lp-btn-primary" id="lp-hero-download" href="#download"
+								data-label-macos={t('Download for macOS', 'macOS용 다운로드', '下载 macOS 版', 'Скачать для macOS', 'macOS 版をダウンロード', '下載 macOS 版', 'macOS için indir')}
+								data-label-windows={t('Download for Windows', 'Windows용 다운로드', '下载 Windows 版', 'Скачать для Windows', 'Windows 版をダウンロード', '下載 Windows 版', 'Windows için indir')}
+								data-label-linux={t('Download for Linux', 'Linux용 다운로드', '下载 Linux 版', 'Скачать для Linux', 'Linux 版をダウンロード', '下載 Linux 版', 'Linux için indir')}>
+								<span id="lp-hero-download-label">{t('Download', '다운로드', '下载', 'Скачать', 'ダウンロード', '下載', 'İndir')}</span>
+								<svg viewBox="0 0 16 16" width="13" height="13" fill="none" aria-hidden="true"><path d="M3.5 8H12.5M9 4.5L12.5 8L9 11.5" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
+							</a>
+							<a class="lp-btn-ghost" href={`${prefix}getting-started/installation/`}>{t('Get Started', '시작하기', '快速开始', 'Начать', 'はじめる', '快速入門', 'Başlayın')}</a>
+						</div>
+						<div class="lp-install-bar">
+							<code class="lp-install-code"><span class="lp-install-prompt" aria-hidden="true">$</span>npm install -g --allow-scripts=bun easyproxy &amp;&amp; epx start</code>
+							<button
+								type="button"
+								class="lp-copy-btn"
+								data-copy-text="npm install -g --allow-scripts=bun easyproxy && epx start"
+								data-label-copy={copyText}
+								data-label-copied={copiedText}
+								aria-label={t('Copy command', '명령어 복사', '复制命令', 'Копировать команду', 'コマンドをコピー', '複製指令', 'Komutu kopyala')}
+							>
+								<svg data-icon-copy viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d={icons.copy} /></svg>
+								<svg data-icon-check viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d={icons.check} /></svg>
+								<span>{copyText}</span>
+							</button>
+						</div>
+					</div>
 				</div>
-				<p class="lp-dl-reco">{t('Recommended for your system', '내 시스템에 맞는 버전', '为你的系统推荐', 'Рекомендуется для вашей системы', 'お使いのシステムにおすすめ', '為你的系統推薦', 'Sisteminiz için önerilir')}</p>
-			</article>
-			<article class="lp-dl-card" data-platform="windows">
-				<svg class="lp-dl-mark" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d={icons.windows} /></svg>
-				<h3>Windows</h3>
-				<p class="lp-dl-meta">x64 · .msi</p>
-				<p class="lp-dl-note">{t('Installer not code-signed yet', '설치 파일은 아직 코드 서명 전입니다', '安装程序尚未进行代码签名', 'Установщик пока не имеет цифровой подписи', 'インストーラーはまだコード署名されていません', '安裝程式尚未進行程式碼簽署', 'Yükleyici henüz kod imzalı değil')}</p>
-				<div class="lp-dl-actions">
-					<a class="lp-dl-btn" data-lp-asset="msi" href="https://github.com/AquilaXk/easyproxy/releases/latest/download/EasyProxy-windows-x64.msi"><svg class="lp-dl-btn-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d={icons.download} /></svg>{t('Download', '다운로드', '下载', 'Скачать', 'ダウンロード', '下載', 'İndir')}<span class="lp-dl-btn-fmt">.msi</span></a>
-				</div>
-				<p class="lp-dl-reco">{t('Recommended for your system', '내 시스템에 맞는 버전', '为你的系统推荐', 'Рекомендуется для вашей системы', 'お使いのシステムにおすすめ', '為你的系統推薦', 'Sisteminiz için önerilir')}</p>
-			</article>
-			<article class="lp-dl-card" data-platform="linux">
-				<svg class="lp-dl-mark" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d={icons.linux} /></svg>
-				<h3>Linux</h3>
-				<p class="lp-dl-meta">x86_64 · .AppImage</p>
-				<div class="lp-dl-actions">
-					<a class="lp-dl-btn" data-lp-asset="appimage" href="https://github.com/AquilaXk/easyproxy/releases/latest/download/EasyProxy-linux-x86_64.AppImage"><svg class="lp-dl-btn-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d={icons.download} /></svg>{t('Download', '다운로드', '下载', 'Скачать', 'ダウンロード', '下載', 'İndir')}<span class="lp-dl-btn-fmt">.AppImage</span></a>
-					<a class="lp-dl-alt" data-lp-asset="deb" href="https://github.com/AquilaXk/easyproxy/releases/latest/download/EasyProxy-linux-amd64.deb">{t('.deb package', '.deb 패키지', '.deb 软件包', 'Пакет .deb', '.deb パッケージ', '.deb 套件', '.deb paketi')}</a>
-				</div>
-				<p class="lp-dl-reco">{t('Recommended for your system', '내 시스템에 맞는 버전', '为你的系统推荐', 'Рекомендуется для вашей системы', 'お使いのシステムにおすすめ', '為你的系統推薦', 'Sisteminiz için önerilir')}</p>
-			</article>
-		</div>
-		<details class="lp-dl-more" hidden>
-			<summary>{t('Other platforms', '다른 플랫폼 더보기', '其他平台', 'Другие платформы', 'その他のプラットフォーム', '其他平台', 'Diğer platformlar')}</summary>
-			<div class="lp-dl-more-grid"></div>
-		</details>
-		<p class="lp-dl-foot">
-			{t('Prefer the terminal?', '터미널이 더 편하다면', '更喜欢终端？', 'Предпочитаете терминал?', 'ターミナル派ですか？', '更喜歡用終端機？', 'Terminali mi tercih edersiniz?')}
-			<code>npm install -g --allow-scripts=bun easyproxy</code>
-			<a href={`${prefix}getting-started/installation/`}>{t('Installation guide', '설치 가이드', '安装指南', 'Руководство по установке', 'インストールガイド', '安裝指南', 'Kurulum kılavuzu')}</a>
-			<a href="https://github.com/AquilaXk/easyproxy/releases/latest">{t('All releases and checksums', '전체 릴리스와 체크섬', '所有版本与校验和', 'Все релизы и контрольные суммы', 'すべてのリリースとチェックサム', '所有版本與校驗碼', 'Tüm sürümler ve sağlama toplamları')}</a>
-			<a href={`${prefix}guides/desktop-app/`}>{t('Desktop app guide', '데스크톱 앱 가이드', '桌面应用指南', 'Руководство по десктопному приложению', 'デスクトップアプリガイド', '桌面應用程式指南', 'Masaüstü uygulaması kılavuzu')}</a>
-		</p>
-		<!-- SignPath Foundation's terms require this attribution, verbatim, and the code signing
-		     policy link on the download page; use a translation when that page exists. -->
-		<p class="lp-dl-foot">
-			<span>Free code signing provided by <a href="https://about.signpath.io/">SignPath.io</a>, certificate by <a href="https://signpath.org/">SignPath Foundation</a>.</span>
-			<a href={`${signingPolicyPrefix}reference/code-signing/`}>{t('Code signing policy', '코드 서명 정책', '代码签名策略', 'Политика подписи кода', 'コード署名ポリシー', '程式碼簽署政策', 'Kod imzalama politikası')}</a>
-		</p>
-	</section>
 
-	<!-- quickstart sheet scene -->
-	<section class="lp-scene lp-scene-quick">
-	<div class="lp-scene-inner lp-quick">
-		<div class="lp-kinetic" aria-label={t('Install. Start. Connect your tool.', '설치하고, 실행하고, 도구를 연결하세요.', '安装。启动。连接你的工具。', 'Установите. Запустите. Подключите свой инструмент.', 'インストール。起動。ツールを接続。', '安裝。啟動。連接你的工具。', 'Kurun. Başlatın. Aracınızı bağlayın.')}>
-			<p class="lp-kline">{t('Install.', '설치하고,', '安装。', 'Установите.', 'インストール。', '安裝。', 'Kurun.')}</p>
-			<p class="lp-kline">{t('Start.', '실행하고,', '启动。', 'Запустите.', '起動。', '啟動。', 'Başlatın.')}</p>
-			<p class="lp-kline lp-kline-accent">{t('Connect your tool.', '도구를 연결하세요.', '连接你的工具。', 'Подключите свой инструмент.', 'ツールを接続。', '連接你的工具。', 'Aracınızı bağlayın.')}</p>
-		</div>
-		<div class="lp-quick-side">
-			<div class="lp-terminal">
-				<div class="lp-terminal-bar"><span>zsh</span></div>
-				<pre>{quickstartMini.map((line) => (<code><span class="lp-prompt">$ </span>{line.cmd}<span class="lp-note">  # {line.note}</span>{'\n'}</code>))}</pre>
+				<!-- Real EasyProxy GUI capture framed inside a razor-clean 1px hairline window -->
+				<div class="lp-stage-in">
+					<div class="lp-window">
+						<div class="lp-window-bar" aria-hidden="true">
+							<span class="lp-window-url">127.0.0.1:10100 · easyproxy</span>
+							<span class="lp-window-ver">v0.1.0</span>
+						</div>
+						<Image
+							src={dashboardDark}
+							alt={t('The easyproxy dashboard — live proxy status, routed providers, and available models', 'easyproxy 대시보드 — 실시간 프록시 상태, 라우팅된 프로바이더, 사용 가능한 모델', 'easyproxy 控制台 —— 实时代理状态、路由的提供商与可用模型', 'Дашборд easyproxy — статус прокси в реальном времени, маршрутизированные провайдеры и доступные модели', 'easyproxy ダッシュボード — プロキシのリアルタイム状態、ルーティング済みプロバイダー、利用可能モデル', 'easyproxy 儀表板 —— 即時代理狀態、路由的供應商與可用模型', 'easyproxy kontrol paneli — canlı proxy durumu, yönlendirilen sağlayıcılar ve kullanılabilir modeller')}
+							class="lp-dash-dark"
+							loading="eager"
+							fetchpriority="high"
+						/>
+						<Image
+							src={dashboardLight}
+							alt={t('The easyproxy dashboard — live proxy status, routed providers, and available models', 'easyproxy 대시보드 — 실시간 프록시 상태, 라우팅된 프로바이더, 사용 가능한 모델', 'easyproxy 控制台 —— 实时代理状态、路由的提供商与可用模型', 'Дашборд easyproxy — статус прокси в реальном времени, маршрутизированные провайдеры и доступные модели', 'easyproxy ダッシュボード — プロキシのリアルタイム状態、ルーティング済みプロバイダー、利用可能モデル', 'easyproxy 儀表板 —— 即時代理狀態、路由的供應商與可用模型', 'easyproxy kontrol paneli — canlı proxy durumu, yönlendirilen sağlayıcılar ve kullanılabilir modeller')}
+							class="lp-dash-light"
+							loading="eager"
+						/>
+					</div>
+				</div>
 			</div>
-			<a class="lp-inline-link" href={`${prefix}getting-started/quickstart/`}>{t('Full quickstart', '빠른 시작 전체 보기', '完整快速开始', 'Полный быстрый старт', '完全なクイックスタート', '完整快速入門', 'Tam hızlı başlangıç')} →</a>
-			<a class="lp-inline-link" href={`${prefix}reference/client-support/`}>{t('See supported tools', '지원 도구 보기', '查看支持的工具', 'Поддерживаемые инструменты', '対応ツールを見る', '查看支援的工具', 'Desteklenen araçları görün')} →</a>
-		</div>
-	</div>
-	</section>
+		</section>
 
-	<!-- demo scrub: the capture plays through, driven by scroll -->
-	<section class="lp-scene lp-scene-scrub">
-	<div class="lp-scene-inner lp-scrub">
-		<h2 class="lp-scrub-title">{t('Watch Codex run on a routed model.', '라우팅된 모델에서 돌아가는 Codex를 직접 보세요.', '看 Codex 在路由模型上运行。', 'Смотрите, как Codex работает на маршрутизированной модели.', 'ルーティング先のモデルで Codex が動く様子をご覧ください。', '看 Codex 在路由模型上執行。', 'Codex’in yönlendirilen bir model üzerinde çalışmasını izleyin.')}</h2>
-		<div class="lp-scrub-stage">
-			<canvas class="lp-scrub-canvas" data-base={base} data-count="158" width="900" height="802" aria-label={t('Codex App running a task on a routed non-OpenAI model', '라우팅된 비 OpenAI 모델에서 작업 중인 Codex App', 'Codex App 在路由的非 OpenAI 模型上执行任务', 'Codex App выполняет задачу на маршрутизированной модели не от OpenAI', 'ルーティングされた非 OpenAI モデルでタスクを実行する Codex App', 'Codex App 在路由的非 OpenAI 模型上執行任務', 'Codex App’in yönlendirilen OpenAI harici bir model üzerinde görev çalıştırması')}></canvas>
-			<img src={`${base}demo-frames/001.webp`} width="960" height="856" alt={t('Codex App running a task on a routed non-OpenAI model', '라우팅된 비 OpenAI 모델에서 작업 중인 Codex App', 'Codex App 在路由的非 OpenAI 模型上执行任务', 'Codex App выполняет задачу на маршрутизированной модели не от OpenAI', 'ルーティングされた非 OpenAI モデルでタスクを実行する Codex App', 'Codex App 在路由的非 OpenAI 模型上執行任務', 'Codex App’in yönlendirilen OpenAI harici bir model üzerinde görev çalıştırması')} loading="lazy" class="lp-scrub-poster" />
-		</div>
-		<p class="lp-scrub-caption">{t('One task, streamed end to end through easyproxy.', '하나의 작업이 처음부터 끝까지 easyproxy를 거쳐 스트리밍됩니다.', '一个任务，经 easyproxy 全程流式完成。', 'Одна задача — стриминг через easyproxy от начала до конца.', '1 つのタスクが easyproxy を経てエンドツーエンドでストリーミングされます。', '一個任務，經 easyproxy 全程流式完成。', 'Tek bir görev, easyproxy üzerinden uçtan uca canlı akışla tamamlanır.')}</p>
-	</div>
-	</section>
+		<!-- 2. Bare Typographic Metrics Band -->
+		<dl class="lp-stats">
+			<div class="lp-stat">
+				<dd>40+</dd>
+				<dt>{t('Built-in providers', '기본 내장 프로바이더', '内置提供商', 'Встроенных провайдеров', '組み込みプロバイダー', '內建供應商', 'Dahili sağlayıcı')}</dt>
+			</div>
+			<div class="lp-stat">
+				<dd>28+</dd>
+				<dt>{t('Coding tools', '지원 코딩 도구', '支持的编程工具', 'Инструментов для кода', '対応コーディングツール', '支援的開發工具', 'Kodlama aracı')}</dt>
+			</div>
+			<div class="lp-stat">
+				<dd>3</dd>
+				<dt>{t('Wire protocols', '인바운드 프로토콜', '入站协议', 'Входящих протокола', '対応プロトコル', '支援協定', 'Protokol')}</dt>
+			</div>
+			<div class="lp-stat">
+				<dd>127.0.0.1</dd>
+				<dt>{t('Local loopback · MIT', '로컬 루프백 · MIT', '本地回环 · MIT', 'Локальный · MIT', 'ローカル実行 · MIT', '本機迴路 · MIT', 'Yerel · MIT')}</dt>
+			</div>
+		</dl>
+
+		<!-- 3. Asymmetric Block: Interactive Protocol & Routing Architecture -->
+		<section class="lp-block lp-arch" data-arch-root>
+			<div class="lp-block-label">
+				<span class="lp-block-idx" aria-hidden="true">01</span>
+				<h2 class="lp-block-title">{t('Protocol translation', '프로토콜 변환', '协议翻译', 'Трансляция протоколов', 'プロトコル変換', '協定轉換', 'Protokol çevirisi')}</h2>
+			</div>
+			<div class="lp-block-body">
+				<p class="lp-block-lead">
+					<strong>{t('One port. Every wire format.', '포트 하나, 모든 와이어 포맷.', '一个端口，覆盖所有线路格式。', 'Один порт — любой wire-формат.', '1 つのポートで、あらゆるプロトコルへ。', '單一連接埠，涵蓋所有線路格式。', 'Tek port. Her hat formatı.')}</strong>{' '}
+					{t('Click a client and upstream provider to inspect how easyproxy translates requests locally on port 10100.', '클라이언트와 업스트림 프로바이더를 눌러 포트 10100에서 로컬로 요청이 어떻게 변환되는지 확인하세요.', '点击左侧客户端与右侧提供商，查看 easyproxy 如何在本地 10100 端口实时翻译请求。', 'Выберите клиент и провайдера, чтобы увидеть, как easyproxy транслирует запросы локально на порту 10100.', 'クライアントとプロバイダーをクリックして、ローカルのポート 10100 でリクエストがどう変換されるか確認できます。', '點選用戶端與供應商，查看 easyproxy 如何在本機 10100 連接埠轉換請求。', 'easyproxy’nin 10100 yerel portunda istekleri nasıl dönüştürdüğünü görmek için bir istemci ve sağlayıcı seçin.')}
+				</p>
+				<div class="lp-arch-shell">
+					<div class="lp-arch-grid">
+						<div class="lp-arch-col">
+							<p class="lp-arch-col-label">{t('Coding clients', '코딩 클라이언트', '编程客户端', 'Клиенты', 'コーディングクライアント', '開發用戶端', 'Kodlama istemcileri')}</p>
+							<button type="button" class="lp-arch-node" data-arch-client="codex" data-inbound="POST /v1/responses" data-cmd-tpl='codex -m "{model}" "Refactor src/router.ts"' aria-pressed="true">
+								<span>Codex CLI &amp; App</span><span class="lp-arch-tag">/v1/responses</span>
+							</button>
+							<button type="button" class="lp-arch-node" data-arch-client="claude-code" data-inbound="POST /v1/messages" data-cmd-tpl='epx claude' data-note-tpl='# /model {model}' aria-pressed="false">
+								<span>Claude Code</span><span class="lp-arch-tag">/v1/messages</span>
+							</button>
+							<button type="button" class="lp-arch-node" data-arch-client="claude-desktop" data-inbound="POST /v1/messages" data-cmd-tpl='epx claude desktop' data-note-tpl='# {model}' aria-pressed="false">
+								<span>Claude Desktop</span><span class="lp-arch-tag">/v1/messages</span>
+							</button>
+							<button type="button" class="lp-arch-node" data-arch-client="grok" data-inbound="POST /v1/responses" data-cmd-tpl='epx start' data-note-tpl='# grok -> epx-{slug}' aria-pressed="false">
+								<span>Grok Build</span><span class="lp-arch-tag">/v1/responses</span>
+							</button>
+							<button type="button" class="lp-arch-node" data-arch-client="managed" data-inbound="POST /v1/chat/completions" data-cmd-tpl='epx integration client enable --client opencode' aria-pressed="false">
+								<span>OpenCode · Cline · Kilo · Pi</span><span class="lp-arch-tag">/v1/chat</span>
+							</button>
+						</div>
+
+						<div class="lp-arch-hub">
+							<div class="lp-arch-hub-head">
+								<span class="lp-arch-hub-title">easyproxy v0.1.0</span>
+								<span class="lp-arch-hub-port">127.0.0.1:10100</span>
+							</div>
+							<div class="lp-arch-flow">
+								<div class="lp-arch-flow-row"><span>{t('Inbound', '인바운드', '入站', 'Вход', '受信', '入站', 'Gelen')}</span><strong data-arch-inbound>POST /v1/responses</strong></div>
+								<div class="lp-arch-flow-row"><span>{t('Adapter', '어댑터', '适配器', 'Адаптер', 'アダプター', '適配器', 'Adaptör')}</span><strong data-arch-adapter>Anthropic Messages</strong></div>
+								<div class="lp-arch-flow-row"><span>{t('Route', '라우트', '路由', 'Маршрут', 'ルート', '路由', 'Rota')}</span><strong data-arch-route>anthropic/claude-opus-5-5</strong></div>
+							</div>
+							<div class="lp-arch-caps">
+								<span>SSE Streaming</span>
+								<span>Tool Calls</span>
+								<span>Reasoning</span>
+								<span>Vision</span>
+								<span>256 MiB Cap</span>
+							</div>
+						</div>
+
+						<div class="lp-arch-col">
+							<p class="lp-arch-col-label">{t('Upstream providers', '업스트림 프로바이더', '上游提供商', 'Провайдеры', 'アップストリーム', '上游供應商', 'Sağlayıcılar')}</p>
+							<button type="button" class="lp-arch-node" data-arch-provider="anthropic" data-adapter="Anthropic Messages" data-model="anthropic/claude-opus-5-5" data-slug="claude-opus-5-5" aria-pressed="true">
+								<span>Anthropic</span><span class="lp-arch-tag">OAuth / Key</span>
+							</button>
+							<button type="button" class="lp-arch-node" data-arch-provider="openai" data-adapter="OpenAI Responses" data-model="openai/gpt-5.6-sol" data-slug="gpt-5.6-sol" aria-pressed="false">
+								<span>OpenAI Pool</span><span class="lp-arch-tag">Quota Pool</span>
+							</button>
+							<button type="button" class="lp-arch-node" data-arch-provider="google" data-adapter="Google Gemini" data-model="google/gemini-3.8-flash" data-slug="gemini-3.8-flash" aria-pressed="false">
+								<span>Google Gemini</span><span class="lp-arch-tag">1M Context</span>
+							</button>
+							<button type="button" class="lp-arch-node" data-arch-provider="xai" data-adapter="OpenAI-compat / Responses" data-model="xai/grok-4.7" data-slug="grok-4.7" aria-pressed="false">
+								<span>xAI</span><span class="lp-arch-tag">OAuth</span>
+							</button>
+							<button type="button" class="lp-arch-node" data-arch-provider="kimi" data-adapter="OpenAI Chat Completions" data-model="kimi/kimi-k3" data-slug="kimi-k3" aria-pressed="false">
+								<span>Kimi · DeepSeek · Ollama</span><span class="lp-arch-tag">40+ built-in</span>
+							</button>
+						</div>
+					</div>
+					<div class="lp-arch-cmd">
+						<code data-arch-cmd>codex -m "anthropic/claude-opus-5-5" "Refactor src/router.ts"</code>
+						<button
+							type="button"
+							class="lp-copy-btn"
+							data-arch-copy
+							data-copy-text='codex -m "anthropic/claude-opus-5-5" "Refactor src/router.ts"'
+							data-label-copy={copyText}
+							data-label-copied={copiedText}
+							aria-label={t('Copy command', '명령어 복사', '复制命令', 'Копировать команду', 'コマンドをコピー', '複製指令', 'Komutu kopyala')}
+						>
+							<svg data-icon-copy viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d={icons.copy} /></svg>
+							<svg data-icon-check viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d={icons.check} /></svg>
+							<span>{copyText}</span>
+						</button>
+					</div>
+				</div>
+			</div>
+		</section>
+
+		<!-- 4. Asymmetric Block: Multi-Client Live Workflows (4 refreshed GIFs + WCAG 2.2.2 pause/play) -->
+		<section class="lp-block lp-demos" data-tabs-root="demos">
+			<div class="lp-block-label">
+				<span class="lp-block-idx" aria-hidden="true">02</span>
+				<h2 class="lp-block-title">{t('Live workflows', '실제 워크플로우', '真实工作流', 'Реальные сценарии', 'ワークフローデモ', '實際工作流程', 'Canlı iş akışları')}</h2>
+			</div>
+			<div class="lp-block-body">
+				<p class="lp-block-lead">
+					<strong>{t('Every client, zero patches.', '모든 클라이언트, 패치 제로.', '所有客户端，零修补。', 'Любой клиент, ноль патчей.', 'あらゆるクライアントを、パッチなしで。', '所有用戶端，零修補。', 'Her istemci, sıfır yama.')}</strong>{' '}
+					{t('Keep your editor and CLI workflows intact while switching models, failover combos, and cross-provider sub-agents.', '쓰던 에디터와 CLI 흐름은 그대로 두고 모델, 폴백 콤보, 크로스 프로바이더 서브에이전트를 자유롭게 전환하세요.', '保留你熟悉的编辑器与命令行习惯，自由切换模型、故障转移组合与跨提供商子代理。', 'Сохраняйте привычный процесс в редакторе и терминале, переключая модели, отказоустойчивые комбо и подагентов разных провайдеров.', '使い慣れたエディタや CLI の操作感はそのままに、モデル・フェイルオーバーコンボ・クロスプロバイダーのサブエージェントを切り替えられます。', '保留熟悉的編輯器與終端操作方式，自由切換模型、故障轉移組合與跨供應商子代理。', 'Alıştığınız editör ve CLI akışını koruyarak modelleri, yedekli komboları ve çapraz sağlayıcı alt ajanlarını değiştirin.')}
+				</p>
+				<div class="lp-demo-frame">
+					<div class="lp-tabs-bar">
+						<div class="lp-tablist" role="tablist" aria-label={t('Client demos', '클라이언트 데모', '客户端演示', 'Демо клиентов', 'クライアントデモ', '用戶端示範', 'İstemci demoları')}>
+							{clientDemos.map((demo, idx) => (
+								<button
+									type="button"
+									role="tab"
+									class="lp-tab"
+									id={`${demo.id}-tab`}
+									aria-selected={idx === 0 ? 'true' : 'false'}
+									tabindex={idx === 0 ? 0 : -1}
+								>
+									{demo.tab}
+								</button>
+							))}
+						</div>
+						<button
+							type="button"
+							class="lp-anim-toggle"
+							data-gif-toggle
+							data-label-pause={pauseLabel}
+							data-label-play={playLabel}
+						>
+							<span>{pauseLabel}</span>
+						</button>
+					</div>
+					<div class="lp-tabpanels">
+						{clientDemos.map((demo, idx) => (
+							<div
+								role="tabpanel"
+								class="lp-tabpanel"
+								aria-labelledby={`${demo.id}-tab`}
+								hidden={idx === 0 ? undefined : 'until-found'}
+							>
+								<div class="lp-tab-panel-body">
+									<div class="lp-demo-media">
+										<img
+											src={demo.gif}
+											data-gif-src={demo.gif}
+											data-poster-src={demo.poster}
+											width={demo.width}
+											height={demo.height}
+											alt={demo.alt}
+											loading="lazy"
+										/>
+									</div>
+									<div class="lp-demo-foot">
+										<div class="lp-demo-copy">
+											<h3>{demo.title}</h3>
+											<p>{demo.body}</p>
+										</div>
+										<div class="lp-demo-side">
+											<div class="lp-demo-cmd">
+												<code><span class="lp-install-prompt" aria-hidden="true">$</span>{demo.cmd}{demo.note && <span class="lp-cmd-note">  {demo.note}</span>}</code>
+												<button
+													type="button"
+													class="lp-copy-btn"
+													data-copy-text={demo.cmd}
+													data-label-copy={copyText}
+													data-label-copied={copiedText}
+													aria-label={t('Copy command', '명령어 복사', '复制命令', 'Копировать команду', 'コマンドをコピー', '複製指令', 'Komutu kopyala')}
+												>
+													<svg data-icon-copy viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d={icons.copy} /></svg>
+													<svg data-icon-check viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d={icons.check} /></svg>
+													<span>{copyText}</span>
+												</button>
+											</div>
+											<a class="lp-inline-link" href={demo.href}>{demo.tab} →</a>
+										</div>
+									</div>
+								</div>
+							</div>
+						))}
+					</div>
+				</div>
+			</div>
+		</section>
+
+		<!-- 5. Asymmetric Block: Numbered Quickstart + Tabbed CLI -->
+		<section class="lp-scene lp-scene-quick">
+			<div class="lp-scene-inner lp-block lp-quick" data-tabs-root="quickstart">
+				<div class="lp-block-label">
+					<span class="lp-block-idx" aria-hidden="true">03</span>
+					<h2 class="lp-block-title">{t('Quickstart', '빠른 시작', '快速开始', 'Быстрый старт', 'クイックスタート', '快速入門', 'Hızlı Başlangıç')}</h2>
+					<div class="lp-kinetic" aria-label={t('Install. Start. Connect your tool.', '설치하고, 실행하고, 도구를 연결하세요.', '安装。启动。连接你的工具。', 'Установите. Запустите. Подключите свой инструмент.', 'インストール。起動。ツールを接続。', '安裝。啟動。連接你的工具。', 'Kurun. Başlatın. Aracınızı bağlayın.')}>
+						<p class="lp-kline">{t('Install.', '설치하고,', '安装。', 'Установите.', 'インストール。', '安裝。', 'Kurun.')}</p>
+						<p class="lp-kline">{t('Start.', '실행하고,', '启动。', 'Запустите.', '起動。', '啟動。', 'Başlatın.')}</p>
+						<p class="lp-kline lp-kline-accent">{t('Connect your tool.', '도구를 연결하세요.', '连接你的工具。', 'Подключите свой инструмент.', 'ツールを接続。', '連接你的工具。', 'Aracınızı bağlayın.')}</p>
+					</div>
+					<div class="lp-quick-links">
+						<a class="lp-inline-link" href={`${prefix}getting-started/quickstart/`}>{t('Full quickstart', '빠른 시작 전체 보기', '完整快速开始', 'Полный быстрый старт', '完全なクイックスタート', '完整快速入門', 'Tam hızlı başlangıç')} →</a>
+						<a class="lp-inline-link" href={`${prefix}reference/client-support/`}>{t('See supported tools', '지원 도구 보기', '查看支持的工具', 'Поддерживаемые инструменты', '対応ツールを見る', '查看支援的工具', 'Desteklenen araçları görün')} →</a>
+					</div>
+				</div>
+				<div class="lp-block-body lp-quick-side">
+					<ol class="lp-steps">
+						{quickstartSteps.map((step) => (
+							<li>
+								<span class="lp-step-num">{step.num}</span>
+								<span class="lp-step-title">{step.title}</span>
+								<code class="lp-step-cmd">{step.cmd}</code>
+							</li>
+						))}
+					</ol>
+					<div class="lp-cli-box">
+						<div class="lp-tabs-bar lp-tabs-bar-compact">
+							<div class="lp-tablist" role="tablist" aria-label={t('Quickstart workflows', '빠른 시작 워크플로우', '快速开始流程', 'Сценарии быстрого старта', 'クイックスタート手順', '快速入門流程', 'Hızlı başlangıç akışları')}>
+								{quickstartTabs.map((tab, idx) => (
+									<button
+										type="button"
+										role="tab"
+										class="lp-tab"
+										id={`${tab.id}-tab`}
+										aria-selected={idx === 0 ? 'true' : 'false'}
+										tabindex={idx === 0 ? 0 : -1}
+									>
+										{tab.label}
+									</button>
+								))}
+							</div>
+						</div>
+						<div class="lp-tabpanels">
+							{quickstartTabs.map((tab, idx) => (
+								<div
+									role="tabpanel"
+									class="lp-tabpanel"
+									aria-labelledby={`${tab.id}-tab`}
+									hidden={idx === 0 ? undefined : 'until-found'}
+								>
+									<div class="lp-terminal">
+										<pre>{tab.lines.map((line) => (<code><span class="lp-prompt">$ </span>{line.cmd}{line.note && <span class="lp-note">  # {line.note}</span>}{'\n'}</code>))}</pre>
+										<button
+											type="button"
+											class="lp-copy-btn lp-terminal-copy"
+											data-copy-text={tab.copy}
+											data-label-copy={copyText}
+											data-label-copied={copiedText}
+											aria-label={t('Copy command', '명령어 복사', '复制命令', 'Копировать команду', 'コマンドをコピー', '複製指令', 'Komutu kopyala')}
+										>
+											<svg data-icon-copy viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d={icons.copy} /></svg>
+											<svg data-icon-check viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d={icons.check} /></svg>
+											<span>{copyText}</span>
+										</button>
+									</div>
+								</div>
+							))}
+						</div>
+					</div>
+				</div>
+			</div>
+		</section>
+
+		<!-- 6. Scroll-Driven Walkthrough (120 fresh monochrome WebP frames) -->
+		<section class="lp-scene lp-scene-scrub">
+			<div class="lp-scene-inner lp-scrub">
+				<div class="lp-scrub-head">
+					<div>
+						<span class="lp-block-idx" aria-hidden="true">04 · {t('Frame-by-frame walkthrough', '프레임별 워크스루', '逐帧演示', 'Покадровый разбор', 'フレーム別ウォークスルー', '逐幀示範', 'Kare kare inceleme')}</span>
+						<h2 class="lp-scrub-title">{t('Watch Codex run on a routed model.', '라우팅된 모델에서 돌아가는 Codex를 직접 보세요.', '看 Codex 在路由模型上运行。', 'Смотрите, как Codex работает на маршрутизированной модели.', 'ルーティング先のモデルで Codex が動く様子をご覧ください。', '看 Codex 在路由模型上執行。', 'Codex’in yönlendirilen bir model üzerinde çalışmasını izleyin.')}</h2>
+					</div>
+					<p class="lp-scrub-caption">{t('One task, streamed end to end through easyproxy.', '하나의 작업이 처음부터 끝까지 easyproxy를 거쳐 스트리밍됩니다.', '一个任务，经 easyproxy 全程流式完成。', 'Одна задача — стриминг через easyproxy от начала до конца.', '1 つのタスクが easyproxy を経てエンドツーエンドでストリーミングされます。', '一個任務，經 easyproxy 全程流式完成。', 'Tek bir görev, easyproxy üzerinden uçtan uca canlı akışla tamamlanır.')}</p>
+				</div>
+				<div class="lp-scrub-stage">
+					<canvas class="lp-scrub-canvas" data-base={base} data-count="120" width="900" height="802" aria-label={t('Codex App running a task on a routed non-OpenAI model', '라우팅된 비 OpenAI 모델에서 작업 중인 Codex App', 'Codex App 在路由的非 OpenAI 模型上执行任务', 'Codex App выполняет задачу на маршрутизированной модели не от OpenAI', 'ルーティングされた非 OpenAI モデルでタスクを実行する Codex App', 'Codex App 在路由的非 OpenAI 模型上執行任務', 'Codex App’in yönlendirilen OpenAI harici bir model üzerinde görev çalıştırması')}></canvas>
+					<img src={`${base}demo-frames/001.webp`} width="900" height="802" alt={t('Codex App running a task on a routed non-OpenAI model', '라우팅된 비 OpenAI 모델에서 작업 중인 Codex App', 'Codex App 在路由的非 OpenAI 模型上执行任务', 'Codex App выполняет задачу на маршрутизированной модели не от OpenAI', 'ルーティングされた非 OpenAI モデルでタスクを実行する Codex App', 'Codex App 在路由的非 OpenAI 模型上執行任務', 'Codex App’in yönlendirilen OpenAI harici bir model üzerinde görev çalıştırması')} loading="lazy" class="lp-scrub-poster" />
+				</div>
+			</div>
+		</section>
 	</div>
 
-	<!-- feature bento: dominant cell + content-weighted spans -->
+	<!-- 7. Numbered Architectural Capability Matrix + 12-Track Provider Grid -->
 	<section class="lp-bento">
-		<h2 class="lp-bento-title">{t('One proxy, the whole surface.', '프록시 하나로 모든 기능을.', '一个代理，覆盖全部能力。', 'Один прокси — все возможности.', 'プロキシ 1 つで、すべてをカバー。', '一個代理，覆蓋全部能力。', 'Tek bir proxy, tüm yetenekler.')}</h2>
+		<div class="lp-bento-head">
+			<span class="lp-block-idx" aria-hidden="true">05</span>
+			<h2 class="lp-bento-title">{t('One proxy, the whole surface.', '프록시 하나로 모든 기능을.', '一个代理，覆盖全部能力。', 'Один прокси — все возможности.', 'プロキシ 1 つで、すべてをカバー。', '一個代理，覆蓋全部能力。', 'Tek bir proxy, tüm yetenekler.')}</h2>
+		</div>
 		<div class="lp-grid">
 			<article class="lp-cell lp-cell-providers">
-				<h3><svg class="lp-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d={icons.plug} /></svg>{t('Any provider', '어떤 프로바이더든', '任意提供商', 'Любой провайдер', '任意のプロバイダー', '任意供應商', 'Dilediğiniz sağlayıcı')}</h3>
-				<p>
-					{t('Five adapters cover Anthropic Messages, Google Gemini, Azure, the OpenAI Responses passthrough, and every OpenAI-compatible Chat Completions endpoint — 40+ built-in providers.', '어댑터 5종이 Anthropic Messages, Google Gemini, Azure, OpenAI Responses 패스스루, 그리고 모든 OpenAI 호환 Chat Completions 엔드포인트를 지원합니다. 기본 내장 프로바이더만 40개가 넘습니다.', '五个适配器覆盖 Anthropic Messages、Google Gemini、Azure、OpenAI Responses passthrough，以及所有 OpenAI 兼容的 Chat Completions 端点 —— 内置 40+ 提供商。', 'Пять адаптеров покрывают Anthropic Messages, Google Gemini, Azure, OpenAI Responses passthrough и любую OpenAI-совместимую конечную точку Chat Completions — 40+ встроенных провайдеров.', '5 つのアダプターが Anthropic Messages、Google Gemini、Azure、OpenAI Responses passthrough、そしてすべての OpenAI 互換 Chat Completions エンドポイントをカバーします — 組み込みプロバイダー 40+。', '五個適配器覆蓋 Anthropic Messages、Google Gemini、Azure、OpenAI Responses passthrough，以及所有 OpenAI 相容的 Chat Completions 端點 —— 內建 40+ 供應商。', 'Beş adaptör; Anthropic Messages, Google Gemini, Azure, OpenAI Responses doğrudan geçişi ve tüm OpenAI uyumlu Chat Completions uç noktalarını kapsar — 40+ dahili sağlayıcı.')}
-				</p>
-			</article>
-			<article class="lp-cell">
-				<h3><svg class="lp-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d={icons.key} /></svg>{t('OAuth or API key', 'OAuth 또는 API 키', 'OAuth 或 API key', 'OAuth или API-ключ', 'OAuth または API キー', 'OAuth 或 API key', 'OAuth veya API anahtarı')}</h3>
-				<p>{t('Log in with your xAI, Anthropic, or Kimi account — auto-refreshed — forward your ChatGPT login, or paste a key.', 'xAI, Anthropic, Kimi 계정으로 로그인하면 토큰이 자동으로 갱신됩니다. ChatGPT 로그인을 그대로 넘기거나 API 키를 붙여넣어도 됩니다.', '使用 xAI、Anthropic 或 Kimi 账号登录（自动刷新），转发 ChatGPT 登录，或粘贴 API key。', 'Войдите через аккаунт xAI, Anthropic или Kimi — с автообновлением, — пробросьте свой вход ChatGPT или просто вставьте ключ.', 'xAI、Anthropic、Kimi アカウントでログイン（自動更新）、ChatGPT ログインを転送、またはキーを貼り付け。', '使用 xAI、Anthropic 或 Kimi 帳號登入（自動重新整理），轉發 ChatGPT 登入，或貼上 API key。', 'xAI, Anthropic veya Kimi hesabınızla giriş yapın (otomatik yenilenir), ChatGPT oturumunuzu yönlendirin veya doğrudan bir API anahtarı yapıştırın.')}</p>
-			</article>
-			<article class="lp-cell">
-				<h3><svg class="lp-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d={icons.users} /></svg>{t('ChatGPT account pool', 'ChatGPT 계정 풀', 'ChatGPT 账号池', 'Пул аккаунтов ChatGPT', 'ChatGPT アカウントプール', 'ChatGPT 帳號池', 'ChatGPT hesap havuzu')}</h3>
-				<p>{t('Existing threads keep their account; new sessions auto-route to the lowest-usage healthy one after quota refresh.', '기존 스레드는 쓰던 계정을 그대로 유지하고 새 세션은 할당량이 갱신되면 사용량이 가장 적은 정상 계정으로 자동 연결됩니다.', '已有 thread 保持原账号；新会话在刷新额度后自动路由到用量最低的健康账号。', 'Существующие треды сохраняют свой аккаунт; новые сессии после обновления квоты автоматически направляются на наименее загруженный работоспособный аккаунт.', '既存のスレッドはアカウントを維持し、新しいセッションはクォータ更新後に使用量が最も少ない正常なアカウントへ自動ルーティングされます。', '已有 thread 保持原帳號；新會話在重新整理額度後自動路由到用量最低的健康帳號。', 'Mevcut iş parçacıkları kendi hesaplarını korur; yeni oturumlar kota yenilenmesinden sonra en az kullanılan sağlıklı hesaba otomatik olarak yönlendirilir.')}</p>
+				<span class="lp-cell-num" aria-hidden="true">01</span>
+				<h3><svg class="lp-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d={icons.plug} /></svg>{t('Any provider', '어떤 프로바이더든', '任意提供商', 'Любой провайдер', '任意のプロバイダー', '任意供應商', 'Dilediğiniz sağlayıcı')}</h3>
+				<p>{t('Five adapters cover Anthropic Messages, Google Gemini, Azure, the OpenAI Responses passthrough, and every OpenAI-compatible Chat Completions endpoint — 40+ built-in providers.', '어댑터 5종이 Anthropic Messages, Google Gemini, Azure, OpenAI Responses 패스스루, 그리고 모든 OpenAI 호환 Chat Completions 엔드포인트를 지원합니다. 기본 내장 프로바이더만 40개가 넘습니다.', '五个适配器覆盖 Anthropic Messages、Google Gemini、Azure、OpenAI Responses passthrough，以及所有 OpenAI 兼容的 Chat Completions 端点 —— 内置 40+ 提供商。', 'Пять адаптеров покрывают Anthropic Messages, Google Gemini, Azure, OpenAI Responses passthrough и любую OpenAI-совместимую конечную точку Chat Completions — 40+ встроенных провайдеров.', '5 つのアダプターが Anthropic Messages、Google Gemini、Azure、OpenAI Responses passthrough、そしてすべての OpenAI 互換 Chat Completions エンドポイントをカバーします — 組み込みプロバイダー 40+。', '五個適配器覆蓋 Anthropic Messages、Google Gemini、Azure、OpenAI Responses passthrough，以及所有 OpenAI 相容的 Chat Completions 端點 —— 內建 40+ 供應商。', 'Beş adaptör; Anthropic Messages, Google Gemini, Azure, OpenAI Responses doğrudan geçişi ve tüm OpenAI uyumlu Chat Completions uç noktalarını kapsar — 40+ dahili sağlayıcı.')}</p>
+				<div class="lp-adapter-pills">
+					<span>Anthropic Messages</span>
+					<span>Google Gemini</span>
+					<span>OpenAI Responses</span>
+					<span>Azure OpenAI</span>
+					<span>Chat Completions</span>
+				</div>
 			</article>
 			<article class="lp-cell lp-cell-picker">
-				<h3><svg class="lp-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d={icons.picker} /></svg>{t('Native in the model picker', '모델 선택기에 기본 모델처럼', '原生显示在模型选择器中', 'Нативно в селекторе моделей', 'モデルピッカーにネイティブ表示', '原生顯示在模型選擇器中', 'Model seçicide yerel olarak')}</h3>
+				<span class="lp-cell-num" aria-hidden="true">02</span>
+				<h3><svg class="lp-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d={icons.picker} /></svg>{t('Native in the model picker', '모델 선택기에 기본 모델처럼', '原生显示在模型选择器中', 'Нативно в селекторе моделей', 'モデルピッカーにネイティブ表示', '原生顯示在模型選擇器中', 'Model seçicide yerel olarak')}</h3>
 				<p>{t('Routed models show up in Codex App with reasoning effort levels, next to the native ones.', '라우팅된 모델도 추론 강도 옵션과 함께 Codex App 모델 선택기에 기본 모델과 나란히 표시됩니다.', '路由模型带推理强度等级出现在 Codex App 中，与原生模型并列。', 'Маршрутизированные модели появляются в Codex App с уровнями рассуждений — рядом с нативными.', 'ルーティングされたモデルも推論 effort レベル付きで、ネイティブモデルと並んで Codex App のピッカーに表示されます。', '路由模型帶推理強度等級出現在 Codex App 中，與原生模型並列。', 'Yönlendirilen modeller, yerel modellerin yanında akıl yürütme seviyeleriyle birlikte Codex App seçicisinde görüntülenir.')}</p>
 				<Image src={picker} alt={t('Codex App model picker with reasoning effort levels', '추론 강도 옵션이 표시된 Codex App 모델 선택기', '带推理强度等级的 Codex App 模型选择器', 'Селектор моделей Codex App с уровнями рассуждений', '推論 effort レベル付きの Codex App モデルピッカー', '帶推理強度等級的 Codex App 模型選擇器', 'Akıl yürütme seviyelerine sahip Codex App model seçicisi')} loading="lazy" />
 			</article>
+			<article class="lp-cell lp-cell-auth">
+				<span class="lp-cell-num" aria-hidden="true">03</span>
+				<h3><svg class="lp-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d={icons.key} /></svg>{t('OAuth or API key', 'OAuth 또는 API 키', 'OAuth 或 API key', 'OAuth или API-ключ', 'OAuth または API キー', 'OAuth 或 API key', 'OAuth veya API anahtarı')}</h3>
+				<p>{t('Log in with your xAI, Anthropic, or Kimi account — auto-refreshed — forward your ChatGPT login, or paste a key.', 'xAI, Anthropic, Kimi 계정으로 로그인하면 토큰이 자동으로 갱신됩니다. ChatGPT 로그인을 그대로 넘기거나 API 키를 붙여넣어도 됩니다.', '使用 xAI、Anthropic 或 Kimi 账号登录（自动刷新），转发 ChatGPT 登录，或粘贴 API key。', 'Войдите через аккаунт xAI, Anthropic или Kimi — с автообновлением, — пробросьте свой вход ChatGPT или просто вставьте ключ.', 'xAI、Anthropic、Kimi アカウントでログイン（自動更新）、ChatGPT ログインを転送、またはキーを貼り付け。', '使用 xAI、Anthropic 或 Kimi 帳號登入（自動重新整理），轉發 ChatGPT 登入，或貼上 API key。', 'xAI, Anthropic veya Kimi hesabınızla giriş yapın (otomatik yenilenir), ChatGPT oturumunuzu yönlendirin veya doğrudan bir API anahtarı yapıştırın.')}</p>
+			</article>
 			<article class="lp-cell">
-				<h3><svg class="lp-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d={icons.bot} /></svg>{t('Sub-agents', '서브에이전트', '子代理', 'Подагенты', 'サブエージェント', '子代理', 'Alt ajanlar')}</h3>
+				<span class="lp-cell-num" aria-hidden="true">04</span>
+				<h3><svg class="lp-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d={icons.users} /></svg>{t('ChatGPT account pool', 'ChatGPT 계정 풀', 'ChatGPT 账号池', 'Пул аккаунтов ChatGPT', 'ChatGPT アカウントプール', 'ChatGPT 帳號池', 'ChatGPT hesap havuzu')}</h3>
+				<p>{t('Existing threads keep their account; new sessions auto-route to the lowest-usage healthy one after quota refresh.', '기존 스레드는 쓰던 계정을 그대로 유지하고 새 세션은 할당량이 갱신되면 사용량이 가장 적은 정상 계정으로 자동 연결됩니다.', '已有 thread 保持原账号；新会话在刷新额度后自动路由到用量最低的健康账号。', 'Существующие треды сохраняют свой аккаунт; новые сессии после обновления квоты автоматически направляются на наименее загруженный работоспособный аккаунт.', '既存のスレッドはアカウントを維持し、新しいセッションはクォータ更新後に使用量が最も少ない正常なアカウントへ自動ルーティングされます。', '已有 thread 保持原帳號；新會話在重新整理額度後自動路由到用量最低的健康帳號。', 'Mevcut iş parçacıkları kendi hesaplarını korur; yeni oturumlar kota yenilenmesinden sonra en az kullanılan sağlıklı hesaba otomatik olarak yönlendirilir.')}</p>
+			</article>
+			<article class="lp-cell">
+				<span class="lp-cell-num" aria-hidden="true">05</span>
+				<h3><svg class="lp-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d={icons.bot} /></svg>{t('Sub-agents', '서브에이전트', '子代理', 'Подагенты', 'サブエージェント', '子代理', 'Alt ajanlar')}</h3>
 				<p>{t('Pin up to five routed or native models for Codex spawn_agent, and switch the v1 / base / v2 surface globally.', 'Codex spawn_agent에 쓸 라우팅 모델이나 기본 모델을 최대 5개까지 고정하고 v1 / base / v2 서피스를 한 번에 전환합니다.', '为 Codex spawn_agent 固定最多五个路由或原生模型，并全局切换 v1 / base / v2 界面。', 'Закрепите до пяти маршрутизированных или нативных моделей для Codex spawn_agent и глобально переключайте интерфейс v1 / base / v2.', 'Codex spawn_agent 用にルーティング済み/ネイティブモデルを最大 5 つ固定し、v1 / base / v2 サーフェスをグローバルに切り替えます。', '為 Codex spawn_agent 固定最多五個路由或原生模型，並全域切換 v1 / base / v2 介面。', 'Codex spawn_agent için en fazla beş yönlendirilmiş veya yerel model sabitleyin ve v1 / base / v2 arayüzünü genel olarak değiştirin.')}</p>
 			</article>
-			<article class="lp-cell lp-cell-claude">
-				<h3><svg class="lp-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d={icons.terminal} /></svg>Claude Code</h3>
-				<p>{t('epx claude launches Claude Code against the same port — every routed model in the /model picker, auto-context up to 1M, roster sub-agents, and your claude.ai login stays active.', 'epx claude로 같은 포트에서 Claude Code를 실행합니다. 라우팅된 모든 모델이 /model 선택기에 나타나고 최대 1M 자동 컨텍스트와 로스터 서브에이전트를 쓸 수 있으며 claude.ai 로그인도 그대로 유지됩니다.', 'epx claude 让 Claude Code 连接同一端口 —— 所有路由模型出现在 /model 选择器中，auto-context 最高 1M，roster 子代理，claude.ai 登录保持不变。', 'epx claude запускает Claude Code на том же порту — все маршрутизированные модели в селекторе /model, auto-context до 1M, подагенты из ростера, а ваш вход в claude.ai остаётся активным.', 'epx claude が同じポートで Claude Code を起動します — ルーティングされたすべてのモデルが /model ピッカーに表示され、最大 1M の auto-context、ロスターのサブエージェント、claude.ai ログインはそのまま維持されます。', 'epx claude 讓 Claude Code 連線同一連接埠 —— 所有路由模型出現在 /model 選擇器中，auto-context 最高 1M，roster 子代理，claude.ai 登入保持不變。', 'epx claude, Claude Code’u aynı port üzerinden başlatır — /model seçicisindeki tüm yönlendirilmiş modeller, 1M’a kadar otomatik bağlam, alt ajanlar ve claude.ai oturumunuz aktif kalır.')}</p>
-				<img width="960" height="874" src={`${base}claude-code-models.gif`} alt={t('Claude Code running a routed model through easyproxy — gpt-5.6-luna-medium active in the status bar', 'easyproxy로 라우팅된 모델에서 돌아가는 Claude Code — 상태 표시줄에 gpt-5.6-luna-medium 활성', '通过 easyproxy 运行路由模型的 Claude Code —— 状态栏显示 gpt-5.6-luna-medium 为当前模型', 'Claude Code на маршрутизированной модели через easyproxy — gpt-5.6-luna-medium активна в строке состояния', 'easyproxy でルーティングされたモデルで動作する Claude Code — ステータスバーに gpt-5.6-luna-medium が有効なモデルとして表示', '透過 easyproxy 執行路由模型的 Claude Code —— 狀態列顯示 gpt-5.6-luna-medium 為目前模型', 'easyproxy üzerinden yönlendirilen modeli çalıştıran Claude Code — durum çubuğunda gpt-5.6-luna-medium aktif')} loading="lazy" />
-			</article>
 			<article class="lp-cell">
-				<h3><svg class="lp-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d={icons.search} /></svg>{t('Search & vision sidecars', '검색 & 비전 사이드카', '搜索与视觉边车', 'Сайдкары поиска и зрения', '検索 & ビジョンサイドカー', '搜尋與視覺邊車', 'Arama & görme sidecar’ları')}</h3>
+				<span class="lp-cell-num" aria-hidden="true">06</span>
+				<h3><svg class="lp-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d={icons.search} /></svg>{t('Search & vision sidecars', '검색 & 비전 사이드카', '搜索与视觉边车', 'Сайдкары поиска и зрения', '検索 & ビジョンサイドカー', '搜尋與視覺邊車', 'Arama & görme sidecar’ları')}</h3>
 				<p>{t('Give non-OpenAI models real web search and image understanding through a gpt-5.6-luna sidecar.', 'gpt-5.6-luna 사이드카를 붙여 OpenAI 외 모델에서도 실제 웹 검색과 이미지 인식을 쓸 수 있습니다.', '通过 gpt-5.6-luna 边车，让非 OpenAI 模型获得真实的网页搜索与图像理解能力。', 'Дайте моделям не от OpenAI настоящий веб-поиск и понимание изображений через сайдкар gpt-5.6-luna.', 'gpt-5.6-luna サイドカーで非 OpenAI モデルに本格的なウェブ検索と画像理解を提供します。', '透過 gpt-5.6-luna 邊車，讓非 OpenAI 模型獲得真實的網頁搜尋與圖像理解能力。', 'gpt-5.6-luna sidecar’ı sayesinde OpenAI harici modellere gerçek web araması ve görsel anlama yeteneği kazandırın.')}</p>
 			</article>
-			<article class="lp-cell lp-cell-terminal">
-				<h3><svg class="lp-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d={icons.code} /></svg>{t('Quickstart', '빠른 시작', '快速开始', 'Быстрый старт', 'クイックスタート', '快速入門', 'Hızlı Başlangıç')}</h3>
+			<article class="lp-cell lp-cell-claude">
+				<span class="lp-cell-num" aria-hidden="true">07</span>
+				<h3><svg class="lp-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d={icons.terminal} /></svg>Claude Code</h3>
+				<p>{t('epx claude launches Claude Code against the same port — every routed model in the /model picker, auto-context up to 1M, roster sub-agents, and your claude.ai login stays active.', 'epx claude로 같은 포트에서 Claude Code를 실행합니다. 라우팅된 모든 모델이 /model 선택기에 나타나고 최대 1M 자동 컨텍스트와 로스터 서브에이전트를 쓸 수 있으며 claude.ai 로그인도 그대로 유지됩니다.', 'epx claude 让 Claude Code 连接同一端口 —— 所有路由模型出现在 /model 选择器中，auto-context 最高 1M，roster 子代理，claude.ai 登录保持不变。', 'epx claude запускает Claude Code на том же порту — все маршрутизированные модели в селекторе /model, auto-context до 1M, подагенты из ростера, а ваш вход в claude.ai остаётся активным.', 'epx claude が同じポートで Claude Code を起動します — ルーティングされたすべてのモデルが /model ピッカーに表示され、最大 1M の auto-context、ロスターのサブエージェント、claude.ai ログインはそのまま維持されます。', 'epx claude 讓 Claude Code 連線同一連接埠 —— 所有路由模型出現在 /model 選擇器中，auto-context 最高 1M，roster 子代理，claude.ai 登入保持不變。', 'epx claude, Claude Code’u aynı port üzerinden başlatır — /model seçicisindeki tüm yönlendirilmiş modeller, 1M’a kadar otomatik bağlam, alt ajanlar ve claude.ai oturumunuz aktif kalır.')}</p>
+				<div class="lp-adapter-pills">
+					<span>epx claude</span>
+					<span>/model picker</span>
+					<span>1M auto-context</span>
+					<span>claude.ai preserved</span>
+				</div>
+			</article>
+			<article class="lp-cell lp-cell-sync">
+				<span class="lp-cell-num" aria-hidden="true">08</span>
+				<h3><svg class="lp-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d={icons.code} /></svg>{t('Codex Integration', 'Codex 통합', 'Codex 集成', 'Интеграция с Codex', 'Codex 連携', 'Codex 整合', 'Codex Entegrasyonu')}</h3>
 				<p>{t('epx init writes a provider into your Codex config and shares one model catalog with Codex CLI, TUI, App, and SDK. On a standalone owner, epx stop restores native Codex; linked clients and siblings retain their shared routing.', 'epx init이 Codex 설정에 프로바이더를 추가하고 Codex CLI·TUI·App·SDK가 하나의 모델 카탈로그를 함께 씁니다. 독립 실행 소유 인스턴스에서는 epx stop이 기본 Codex를 복원합니다. 연결된 클라이언트와 형제 인스턴스의 공유 라우팅은 유지됩니다.', 'epx init 将 provider 写入 Codex 配置，CLI、TUI、App 与 SDK 共享同一模型目录。在独立所有者实例上，epx stop 恢复原生 Codex；已连接客户端和兄弟实例保留共享路由。', 'epx init записывает провайдера в конфигурацию Codex, а Codex CLI, TUI, App и SDK используют общий каталог моделей. В автономном экземпляре-владельце epx stop восстанавливает нативный Codex; связанные клиенты и соседние экземпляры сохраняют общую маршрутизацию.', 'epx init が Codex 設定にプロバイダーを書き込み、Codex CLI・TUI・App・SDK で 1 つのモデルカタログを共有します。独立した所有インスタンスでは epx stop がネイティブ Codex を復元します。リンク済みクライアントと兄弟インスタンスの共有ルーティングは維持されます。', 'epx init 將供應商寫入 Codex 設定，CLI、TUI、App 與 SDK 共享同一模型目錄。在獨立擁有者執行個體上，epx stop 會還原原生 Codex；已連結用戶端和同層執行個體保留共用路由。', 'epx init, Codex yapılandırmanıza bir sağlayıcı yazar; Codex CLI, TUI, App ve SDK aynı model kataloğunu paylaşır. Bağımsız sahip örnekte epx stop yerel Codex’i geri yükler; bağlı istemciler ve kardeş örnekler ortak yönlendirmeyi korur.')}</p>
-				<div class="lp-terminal">
-					<div class="lp-terminal-bar"><span>zsh</span></div>
-					<pre>{quickstart.map((line) => (<code><span class="lp-prompt">$ </span>{line.cmd}<span class="lp-note">  # {line.note}</span>{'\n'}</code>))}</pre>
+				<div class="lp-adapter-pills">
+					<span>epx init</span>
+					<span>CLI · TUI · App · SDK</span>
+					<span>epx stop restore</span>
 				</div>
 			</article>
 		</div>
+
+		<!-- Hairline Provider Matrix -->
+		<div class="lp-providers-block">
+			<p class="lp-providers-label">{t('Supported providers', '지원 프로바이더', '支持的提供商', 'Поддерживаемые провайдеры', '対応プロバイダー', '支援的供應商', 'Desteklenen sağlayıcılar')}</p>
+			<ul class="lp-chips" aria-label={t('Supported providers', '지원 프로바이더', '支持的提供商', 'Поддерживаемые провайдеры', '対応プロバイダー', '支援的供應商', 'Desteklenen sağlayıcılar')}>
+				{providers.map((label) => (
+					<li>{label}</li>
+				))}
+				<li class="lp-chip-more"><a href={`${prefix}guides/providers/`}>{t('40+ providers', '프로바이더 40개 이상', '40+ 提供商', '40+ провайдеров', '40+ プロバイダー', '40+ 供應商', '40+ sağlayıcı')} →</a></li>
+			</ul>
+		</div>
 	</section>
 
-	<div class="lp-github-row">
-		<div class="lp-cloud-cta">
-			<Image src={heroFieldLight} alt="" class="lp-field-light" loading="lazy" widths={[1024, 2048]} sizes="100vw" />
-			<Image src={heroFieldDark} alt="" class="lp-field-dark" loading="lazy" widths={[1024, 2048]} sizes="100vw" />
-			<CloudCanvas variant="overlay" />
+	<!-- 8. Asymmetric Block: Desktop Download Sheet -->
+	<section class="lp-block lp-download" id="download">
+		<div class="lp-block-label">
+			<span class="lp-block-idx" aria-hidden="true">06</span>
+			<h2 class="lp-block-title lp-download-title">{t('Download EasyProxy', 'EasyProxy 다운로드', '下载 EasyProxy', 'Скачать EasyProxy', 'EasyProxy をダウンロード', '下載 EasyProxy', 'EasyProxy’u İndirin')}</h2>
+			<p class="lp-download-sub">{t('The desktop app bundles the proxy, the dashboard and a tray. Beta.', '데스크톱 앱에 프록시, 대시보드, 트레이가 모두 들어 있습니다. 베타 버전입니다.', '桌面应用集成了代理、控制台与托盘。Beta 版。', 'Десктопное приложение объединяет прокси, дашборд и трей. Бета.', 'デスクトップアプリにはプロキシ、ダッシュボード、トレイが同梱されています。ベータ版です。', '桌面應用整合了代理、儀表板與系統匣。Beta 版。', 'Masaüstü uygulaması proxy’yi, kontrol panelini ve tepsi simgesini bir araya getirir. Beta.')}</p>
+			<p class="lp-download-version"><span data-lp-version-wrap hidden>{t('Latest release', '최신 릴리스', '最新版本', 'Последний релиз', '最新リリース', '最新版本', 'Son sürüm')} <span data-lp-version></span></span></p>
 		</div>
-		<a class="lp-github-cta" href={GITHUB_URL} aria-label={githubAccessibleName}
-			data-gh-stars-label={starLabel} data-gh-stars-locale={starLocale}>
-			<svg viewBox="0 0 24 24" width="20" height="20" fill="currentColor" aria-hidden="true"><path d={GITHUB_MARK_PATH} /></svg>
-			<span>{githubCta}</span>
-			{starCount !== null && <span data-gh-stars={starCount}>{formatStarCount(starCount)}</span>}
-		</a>
-	</div>
+		<div class="lp-block-body">
+			<div class="lp-dl-grid">
+				<article class="lp-dl-card" data-platform="macos">
+					<div class="lp-dl-top">
+						<svg class="lp-dl-mark" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d={icons.macos} /></svg>
+						<p class="lp-dl-reco">{t('Recommended for your system', '내 시스템에 맞는 버전', '为你的系统推荐', 'Рекомендуется для вашей системы', 'お使いのシステムにおすすめ', '為你的系統推薦', 'Sisteminiz için önerilir')}</p>
+					</div>
+					<h3>macOS</h3>
+					<p class="lp-dl-meta">{t('Apple Silicon and Intel · macOS 13+ · .dmg', 'Apple Silicon 및 Intel · macOS 13+ · .dmg', 'Apple Silicon 与 Intel · macOS 13+ · .dmg', 'Apple Silicon и Intel · macOS 13+ · .dmg', 'Apple Silicon と Intel · macOS 13+ · .dmg', 'Apple Silicon 與 Intel · macOS 13+ · .dmg', 'Apple Silicon ve Intel · macOS 13+ · .dmg')}</p>
+					<div class="lp-dl-actions">
+						<a class="lp-dl-btn" data-lp-asset="dmg-arm64" href="https://github.com/AquilaXk/easyproxy/releases/latest/download/EasyProxy-macos-arm64.dmg"><svg class="lp-dl-btn-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d={icons.download} /></svg>{t('Download', '다운로드', '下载', 'Скачать', 'ダウンロード', '下載', 'İndir')}<span class="lp-dl-btn-fmt">arm64 .dmg</span></a>
+						<a class="lp-dl-alt" data-lp-asset="dmg-x64" href="https://github.com/AquilaXk/easyproxy/releases/latest/download/EasyProxy-macos-x64.dmg">Intel (x64) .dmg</a>
+					</div>
+				</article>
+				<article class="lp-dl-card" data-platform="windows">
+					<div class="lp-dl-top">
+						<svg class="lp-dl-mark" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d={icons.windows} /></svg>
+						<p class="lp-dl-reco">{t('Recommended for your system', '내 시스템에 맞는 버전', '为你的系统推荐', 'Рекомендуется для вашей системы', 'お使いのシステムにおすすめ', '為你的系統推薦', 'Sisteminiz için önerilir')}</p>
+					</div>
+					<h3>Windows</h3>
+					<p class="lp-dl-meta">x64 · .msi</p>
+					<p class="lp-dl-note">{t('Installer not code-signed yet', '설치 파일은 아직 코드 서명 전입니다', '安装程序尚未进行代码签名', 'Установщик пока не имеет цифровой подписи', 'インストーラーはまだコード署名されていません', '安裝程式尚未進行程式碼簽署', 'Yükleyici henüz kod imzalı değil')}</p>
+					<div class="lp-dl-actions">
+						<a class="lp-dl-btn" data-lp-asset="msi" href="https://github.com/AquilaXk/easyproxy/releases/latest/download/EasyProxy-windows-x64.msi"><svg class="lp-dl-btn-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d={icons.download} /></svg>{t('Download', '다운로드', '下载', 'Скачать', 'ダウンロード', '下載', 'İndir')}<span class="lp-dl-btn-fmt">.msi</span></a>
+					</div>
+				</article>
+				<article class="lp-dl-card" data-platform="linux">
+					<div class="lp-dl-top">
+						<svg class="lp-dl-mark" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d={icons.linux} /></svg>
+						<p class="lp-dl-reco">{t('Recommended for your system', '내 시스템에 맞는 버전', '为你的系统推荐', 'Рекомендуется для вашей системы', 'お使いのシステムにおすすめ', '為你的系統推薦', 'Sisteminiz için önerilir')}</p>
+					</div>
+					<h3>Linux</h3>
+					<p class="lp-dl-meta">x86_64 · .AppImage</p>
+					<div class="lp-dl-actions">
+						<a class="lp-dl-btn" data-lp-asset="appimage" href="https://github.com/AquilaXk/easyproxy/releases/latest/download/EasyProxy-linux-x86_64.AppImage"><svg class="lp-dl-btn-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d={icons.download} /></svg>{t('Download', '다운로드', '下载', 'Скачать', 'ダウンロード', '下載', 'İndir')}<span class="lp-dl-btn-fmt">.AppImage</span></a>
+						<a class="lp-dl-alt" data-lp-asset="deb" href="https://github.com/AquilaXk/easyproxy/releases/latest/download/EasyProxy-linux-amd64.deb">{t('.deb package', '.deb 패키지', '.deb 软件包', 'Пакет .deb', '.deb パッケージ', '.deb 套件', '.deb paketi')}</a>
+					</div>
+				</article>
+			</div>
+			<details class="lp-dl-more" hidden>
+				<summary>{t('Other platforms', '다른 플랫폼 더보기', '其他平台', 'Другие платформы', 'その他のプラットフォーム', '其他平台', 'Diğer platformlar')}</summary>
+				<div class="lp-dl-more-grid"></div>
+			</details>
+			<div class="lp-dl-notes">
+				<p class="lp-dl-foot">
+					{t('Prefer the terminal?', '터미널이 더 편하다면', '更喜欢终端？', 'Предпочитаете терминал?', 'ターミナル派ですか？', '更喜歡用終端機？', 'Terminali mi tercih edersiniz?')}
+					<code>npm install -g --allow-scripts=bun easyproxy</code>
+					<a href={`${prefix}getting-started/installation/`}>{t('Installation guide', '설치 가이드', '安装指南', 'Руководство по установке', 'インストールガイド', '安裝指南', 'Kurulum kılavuzu')}</a>
+					<a href="https://github.com/AquilaXk/easyproxy/releases/latest">{t('All releases and checksums', '전체 릴리스와 체크섬', '所有版本与校验和', 'Все релизы и контрольные суммы', 'すべてのリリースとチェックサム', '所有版本與校驗碼', 'Tüm sürümler ve sağlama toplamları')}</a>
+					<a href={`${prefix}guides/desktop-app/`}>{t('Desktop app guide', '데스크톱 앱 가이드', '桌面应用指南', 'Руководство по десктопному приложению', 'デスクトップアプリガイド', '桌面應用程式指南', 'Masaüstü uygulaması kılavuzu')}</a>
+				</p>
+				<!-- SignPath Foundation's terms require this attribution, verbatim, and the code signing policy link on the download page. -->
+				<p class="lp-dl-foot">
+					<span>Free code signing provided by <a href="https://about.signpath.io/">SignPath.io</a>, certificate by <a href="https://signpath.org/">SignPath Foundation</a>.</span>
+					<a href={`${signingPolicyPrefix}reference/code-signing/`}>{t('Code signing policy', '코드 서명 정책', '代码签名策略', 'Политика подписи кода', 'コード署名ポリシー', '程式碼簽署政策', 'Kod imzalama politikası')}</a>
+				</p>
+			</div>
+		</div>
+	</section>
 
-	<!-- full docs sitemap band: every section reachable from the landing -->
+	<!-- 9. Asymmetric Block: Open-Source Community CTA -->
+	<section class="lp-block lp-github-row">
+		<div class="lp-block-label">
+			<span class="lp-block-idx" aria-hidden="true">07</span>
+			<h2 class="lp-block-title">{t('Open source', '오픈 소스', '开源', 'Открытый код', 'オープンソース', '開源', 'Açık kaynak')}</h2>
+		</div>
+		<div class="lp-block-body">
+			<p class="lp-block-lead">
+				<strong>{t('Free, local-first, and MIT licensed.', '무료, 로컬 퍼스트, MIT 라이선스.', '免费、本地优先、MIT 开源许可。', 'Бесплатно, локально и под лицензией MIT.', '無料・ローカルファースト・MIT ライセンス。', '免費、本機優先、MIT 開源授權。', 'Ücretsiz, yerel öncelikli ve MIT lisanslı.')}</strong>{' '}
+				{t('Bounded memory, loopback-only by default, and full protocol transparency. Follow releases or support the project on GitHub.', '유계 메모리, 기본 루프백 바인딩, 투명한 프로토콜 변환을 제공합니다. GitHub에서 새 릴리스를 확인하세요.', '有界内存、默认仅回环监听、透明的协议翻译。欢迎在 GitHub 上关注版本发布或支持项目。', 'Ограниченная память, только loopback по умолчанию и полная прозрачность протоколов. Следите за релизами на GitHub.', '上限付きメモリ管理、デフォルトでローカルループバック限定、完全なプロトコル透明性。リリースは GitHub で公開しています。', '有界記憶體、預設僅迴路監聽、透明的協定轉換。歡迎在 GitHub 上追蹤版本或支持專案。', 'Sınırlı bellek, varsayılan olarak yalnızca yerel döngü ve tam protokol şeffaflığı. Sürümleri GitHub’dan takip edin.')}
+			</p>
+			<div class="lp-github-actions">
+				<a class="lp-github-cta" href={GITHUB_URL} aria-label={githubAccessibleName}
+					data-gh-stars-label={starLabel} data-gh-stars-locale={starLocale}>
+					<svg viewBox="0 0 24 24" width="18" height="18" fill="currentColor" aria-hidden="true"><path d={GITHUB_MARK_PATH} /></svg>
+					<span>{githubCta}</span>
+					{starCount !== null && <span data-gh-stars={starCount}>{formatStarCount(starCount)}</span>}
+				</a>
+			</div>
+		</div>
+	</section>
+
+	<!-- 10. Curated Documentation Map -->
 	<section class="lp-next" id="docs-map" aria-label={t('Documentation map', '문서 맵', '文档地图', 'Карта документации', 'ドキュメントマップ', '文件地圖', 'Dokümantasyon haritası')}>
-		<h2>{t('Explore the docs', '문서 살펴보기', '浏览文档', 'Изучите документацию', 'ドキュメントを探る', '瀏覽文件', 'Dokümantasyonu Keşfedin')}</h2>
+		<div class="lp-bento-head">
+			<span class="lp-block-idx" aria-hidden="true">08</span>
+			<h2>{t('Explore the docs', '문서 살펴보기', '浏览文档', 'Изучите документацию', 'ドキュメントを探る', '瀏覽文件', 'Dokümantasyonu Keşfedin')}</h2>
+		</div>
 		<div class="lp-next-grid">
 			{docsMap.map((group) => (
 				<div class="lp-next-col">
-					<h3><svg class="lp-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d={icons[group.icon]} /></svg>{group.label}</h3>
+					<h3><svg class="lp-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d={icons[group.icon]} /></svg>{group.label}</h3>
 					<ul>
 						{group.links.map((link) => (
 							<li><a href={link.href}>{link.label}</a></li>
@@ -561,77 +1075,208 @@ const docsMap = [
 			'easyproxy bağımsız bir topluluk projesidir; OpenAI, Anthropic veya başka bir sağlayıcı ile bağlantılı veya onlar tarafından onaylanmış değildir. Bazı sağlayıcılar trafiği üçüncü taraf proxy’ler üzerinden yönlendiren hesapları sınırlandırabilir — bağlanmadan önce her sağlayıcının Hizmet Şartlarını inceleyin.'
 		)}
 	</p>
+
+	<div class="lp-sr-only" role="status" aria-live="polite" data-lp-announcer></div>
 </div>
 
 <script>
-	// Landing motion layer. Everything here is decoration on top of content
-	// that is already fully visible: nothing is hidden until `cl-motion` lands
-	// on <html>, and reduced motion never gets the class.
-	//  - reveal: fade + 16px rise on the soft ease, staggered, once in view
-	//  - split headings: section titles rise word by word out of a blur
-	//  - hero depth: photo and clouds drift apart with pointer and scroll
-	//  - cards: cursor spotlight + spring-smoothed tilt
-	//  - magnetic CTAs and a counting star total
-	const root = document.documentElement;
+	// Interactive landing behavior: copy buttons, protocol architecture selector,
+	// accessible tabs (with hidden="until-found" + beforematch sync), WCAG 2.2.2
+	// GIF pause/play control, and compositor-friendly pointer/scroll motion.
 	const motionPreference = matchMedia('(prefers-reduced-motion: reduce)');
-	const reduceMotion = motionPreference.matches;
 	const finePointer = matchMedia('(hover: hover) and (pointer: fine)').matches;
 	const lerp = (a: number, b: number, k: number) => a + (b - a) * k;
+	const announcer = document.querySelector<HTMLElement>('[data-lp-announcer]');
 
-	if (!reduceMotion) {
-		root.classList.add('cl-motion');
-
-		const revealGroups: [string, number][] = [
-			['.lp-download-sub, .lp-download-version, .lp-dl-more, .lp-dl-foot', 0.08],
-			['.lp-dl-grid > .lp-dl-card', 0.08],
-			['.lp-scrub-stage, .lp-scrub-caption', 0.1],
-			['.lp-grid > .lp-cell', 0.07],
-			['.lp-github-row', 0],
-			['.lp-next-grid > .lp-next-col', 0.07],
-			['.lp-disclaimer', 0],
-		];
-		for (const [selector, step] of revealGroups) {
-			document.querySelectorAll<HTMLElement>(selector).forEach((el, i) => {
-				el.dataset.reveal = '';
-				el.style.setProperty('--rd', `${(i * step).toFixed(2)}s`);
-			});
-		}
-
-		document
-			.querySelectorAll<HTMLElement>('.lp-download-title, .lp-bento-title, .lp-scrub-title, .lp-next h2')
-			.forEach((heading) => {
-				const text = heading.textContent ?? '';
-				heading.setAttribute('aria-label', text);
-				heading.textContent = '';
-				text.split(/(\s+)/).forEach((part, i) => {
-					if (/^\s+$/.test(part)) {
-						heading.append(part);
-						return;
+	// 1. Copy-to-clipboard buttons
+	for (const btn of document.querySelectorAll<HTMLButtonElement>('[data-copy-text]')) {
+		let resetTimer: ReturnType<typeof setTimeout> | undefined;
+		btn.addEventListener('click', async () => {
+			const payload = (btn.dataset.copyText ?? '').replaceAll('\\n', '\n');
+			if (!payload) return;
+			try {
+				await navigator.clipboard.writeText(payload);
+				const labelSpan = btn.querySelector('span');
+				const copied = btn.dataset.labelCopied ?? 'Copied';
+				const copy = btn.dataset.labelCopy ?? 'Copy';
+				btn.dataset.copied = 'true';
+				if (labelSpan) labelSpan.textContent = copied;
+				if (announcer) {
+					if (announcer.textContent === copied) {
+						announcer.textContent = '';
+						requestAnimationFrame(() => { announcer.textContent = copied; });
+					} else {
+						announcer.textContent = copied;
 					}
-					const word = document.createElement('span');
-					word.className = 'cl-word';
-					word.setAttribute('aria-hidden', 'true');
-					word.style.setProperty('--wd', `${(i / 2) * 0.045}s`);
-					word.textContent = part;
-					heading.append(word);
-				});
-				heading.dataset.reveal = '';
-			});
-
-		const io = new IntersectionObserver(
-			(entries) => {
-				for (const entry of entries) {
-					if (!entry.isIntersecting) continue;
-					entry.target.classList.add('is-in');
-					io.unobserve(entry.target);
 				}
-			},
-			{ rootMargin: '0px 0px -80px 0px' },
-		);
-		document.querySelectorAll('[data-reveal]').forEach((el) => io.observe(el));
+				clearTimeout(resetTimer);
+				resetTimer = setTimeout(() => {
+					delete btn.dataset.copied;
+					if (labelSpan) labelSpan.textContent = copy;
+					if (announcer && announcer.textContent === copied) announcer.textContent = '';
+				}, 1800);
+			} catch {
+				// Clipboard denied or unavailable; leave button state unchanged.
+			}
+		});
 	}
 
-	// One shared animation loop; it sleeps whenever nothing is still settling.
+	const supportsInlineScrollFade =
+		CSS.supports('animation-timeline: scroll()') && CSS.supports('animation-range: 0% 100%');
+	const syncCodeOverflow = (el: HTMLElement | null) => {
+		if (!el || supportsInlineScrollFade) return;
+		const maxScroll = Math.max(0, el.scrollWidth - el.clientWidth);
+		const offset = Math.abs(el.scrollLeft);
+		el.classList.toggle('is-more-start', offset > 1);
+		el.classList.toggle('is-more-end', maxScroll > 1 && offset < maxScroll - 1);
+	};
+	if (!supportsInlineScrollFade) {
+		const codeBars = Array.from(
+			document.querySelectorAll<HTMLElement>('.lp-install-code, .lp-arch-cmd code, .lp-demo-cmd code'),
+		);
+		const resizeObs = new ResizeObserver((entries) => {
+			for (const entry of entries) syncCodeOverflow(entry.target as HTMLElement);
+		});
+		for (const el of codeBars) {
+			el.addEventListener('scroll', () => syncCodeOverflow(el), { passive: true });
+			resizeObs.observe(el);
+			syncCodeOverflow(el);
+		}
+		document.fonts?.ready.then(() => codeBars.forEach(syncCodeOverflow));
+	}
+
+	// 2. Interactive Protocol & Routing Architecture selector
+	const archRoot = document.querySelector<HTMLElement>('[data-arch-root]');
+	if (archRoot) {
+		const clients = Array.from(archRoot.querySelectorAll<HTMLButtonElement>('[data-arch-client]'));
+		const providers = Array.from(archRoot.querySelectorAll<HTMLButtonElement>('[data-arch-provider]'));
+		const outInbound = archRoot.querySelector<HTMLElement>('[data-arch-inbound]');
+		const outAdapter = archRoot.querySelector<HTMLElement>('[data-arch-adapter]');
+		const outRoute = archRoot.querySelector<HTMLElement>('[data-arch-route]');
+		const outCmd = archRoot.querySelector<HTMLElement>('[data-arch-cmd]');
+		const copyBtn = archRoot.querySelector<HTMLButtonElement>('[data-arch-copy]');
+		let activeClient = clients[0];
+		let activeProvider = providers[0];
+
+		const syncArch = () => {
+			if (!activeClient || !activeProvider) return;
+			const inbound = activeClient.dataset.inbound ?? 'POST /v1/responses';
+			const adapter = activeProvider.dataset.adapter ?? 'Anthropic Messages';
+			const model = activeProvider.dataset.model ?? 'anthropic/claude-opus-5-5';
+			const slug = activeProvider.dataset.slug ?? 'claude-opus-5-5';
+			const cmdTpl = activeClient.dataset.cmdTpl ?? 'epx start';
+			const noteTpl = activeClient.dataset.noteTpl ?? '';
+			const cmd = cmdTpl.replaceAll('{model}', model).replaceAll('{slug}', slug);
+			const note = noteTpl ? noteTpl.replaceAll('{model}', model).replaceAll('{slug}', slug) : '';
+			if (outInbound) outInbound.textContent = inbound;
+			if (outAdapter) outAdapter.textContent = adapter;
+			if (outRoute) outRoute.textContent = model;
+			if (outCmd) {
+				outCmd.textContent = cmd;
+				if (note) {
+					const noteEl = document.createElement('span');
+					noteEl.className = 'lp-cmd-note';
+					noteEl.textContent = `  ${note}`;
+					outCmd.append(noteEl);
+				}
+				outCmd.scrollLeft = 0;
+				syncCodeOverflow(outCmd);
+			}
+			if (copyBtn) copyBtn.dataset.copyText = cmd;
+		};
+		for (const c of clients) {
+			c.addEventListener('click', () => {
+				activeClient = c;
+				clients.forEach((b) => b.setAttribute('aria-pressed', String(b === c)));
+				syncArch();
+			});
+		}
+		for (const p of providers) {
+			p.addEventListener('click', () => {
+				activeProvider = p;
+				providers.forEach((b) => b.setAttribute('aria-pressed', String(b === p)));
+				syncArch();
+			});
+		}
+		syncArch();
+	}
+
+	// 3. Accessible tabbed interfaces (selection follows focus, arrow keys, beforematch sync)
+	for (const rootEl of document.querySelectorAll<HTMLElement>('[data-tabs-root]')) {
+		const tablist = rootEl.querySelector<HTMLElement>('[role="tablist"]');
+		const tabs = Array.from(tablist?.querySelectorAll<HTMLButtonElement>('[role="tab"]') ?? []);
+		const panels = Array.from(rootEl.querySelectorAll<HTMLElement>('.lp-tabpanels > [role="tabpanel"]'));
+		const selectTab = (index: number, moveFocus: boolean) => {
+			const safe = ((index % tabs.length) + tabs.length) % tabs.length;
+			tabs.forEach((tab, i) => {
+				const selected = i === safe;
+				tab.setAttribute('aria-selected', String(selected));
+				tab.tabIndex = selected ? 0 : -1;
+			});
+			panels.forEach((panel, i) => {
+				if (i === safe) {
+					panel.removeAttribute('hidden');
+					panel.querySelectorAll<HTMLElement>('.lp-demo-cmd code').forEach(syncCodeOverflow);
+				} else {
+					panel.setAttribute('hidden', 'until-found');
+				}
+			});
+			const current = tabs[safe] as (HTMLButtonElement & { scrollIntoView(opts?: ScrollIntoViewOptions & { container?: string }): void }) | undefined;
+			current?.scrollIntoView({ block: 'nearest', inline: 'nearest', container: 'nearest' });
+			if (moveFocus) current?.focus();
+		};
+		if (tablist && !supportsInlineScrollFade) {
+			const first = tablist.firstElementChild;
+			const last = tablist.lastElementChild;
+			if (first && last) {
+				const fadeObs = new IntersectionObserver((entries) => {
+					for (const { target, intersectionRatio } of entries) {
+						tablist.classList.toggle(target === first ? 'is-more-start' : 'is-more-end', intersectionRatio < 1);
+					}
+				}, { root: tablist, threshold: 1, rootMargin: '1px' });
+				fadeObs.observe(first);
+				fadeObs.observe(last);
+			}
+		}
+		tabs.forEach((tab, i) => {
+			tab.addEventListener('click', () => selectTab(i, false));
+			tab.addEventListener('keydown', (e) => {
+				if (e.key === 'ArrowRight') { e.preventDefault(); selectTab(i + 1, true); }
+				else if (e.key === 'ArrowLeft') { e.preventDefault(); selectTab(i - 1, true); }
+				else if (e.key === 'Home') { e.preventDefault(); selectTab(0, true); }
+				else if (e.key === 'End') { e.preventDefault(); selectTab(tabs.length - 1, true); }
+			});
+		});
+		rootEl.addEventListener('beforematch', (e) => {
+			const panel = (e.target as Element | null)?.closest<HTMLElement>('[role="tabpanel"]');
+			const idx = panel ? panels.indexOf(panel) : -1;
+			if (idx >= 0) selectTab(idx, false);
+		});
+	}
+
+	// 4. WCAG 2.2.2 Pause / Play control for animated client demo GIFs
+	const gifToggle = document.querySelector<HTMLButtonElement>('[data-gif-toggle]');
+	const gifImages = Array.from(document.querySelectorAll<HTMLImageElement>('img[data-gif-src][data-poster-src]'));
+	let gifsPaused = motionPreference.matches;
+	const applyGifState = () => {
+		for (const img of gifImages) {
+			const nextSrc = gifsPaused ? img.dataset.posterSrc : img.dataset.gifSrc;
+			if (nextSrc && img.getAttribute('src') !== nextSrc) img.setAttribute('src', nextSrc);
+		}
+		if (gifToggle) {
+			const span = gifToggle.querySelector('span');
+			const label = gifsPaused ? (gifToggle.dataset.labelPlay ?? 'Play animation') : (gifToggle.dataset.labelPause ?? 'Pause animation');
+			if (span) span.textContent = label;
+			gifToggle.dataset.paused = String(gifsPaused);
+		}
+	};
+	applyGifState();
+	gifToggle?.addEventListener('click', () => {
+		gifsPaused = !gifsPaused;
+		applyGifState();
+	});
+
+	// 5. Shared low-overhead animation loop for hero parallax & magnetic CTAs
 	type Tick = () => boolean;
 	const ticks = new Set<Tick>();
 	let loopId = 0;
@@ -647,15 +1292,16 @@ const docsMap = [
 		loopId ||= requestAnimationFrame(frame);
 	};
 	motionPreference.addEventListener('change', () => {
+		gifsPaused = motionPreference.matches;
+		applyGifState();
 		if (!motionPreference.matches) return;
 		cancelAnimationFrame(loopId);
 		loopId = 0;
 		ticks.clear();
-		root.classList.remove('cl-motion');
 		resetMotion.forEach((reset) => reset());
 	});
 
-	// Hero depth: pointer parallax (fine pointers) + scroll drift.
+	// Hero subtle architectural grid parallax
 	const hero = document.querySelector<HTMLElement>('.lp-hero-field');
 	if (hero) {
 		const target = { x: 0, y: 0, s: 0 };
@@ -666,8 +1312,8 @@ const docsMap = [
 			['--px', '--py', '--sy'].forEach((name) => hero.style.removeProperty(name));
 		});
 		const tick: Tick = () => {
-			cur.x = lerp(cur.x, target.x, 0.06);
-			cur.y = lerp(cur.y, target.y, 0.06);
+			cur.x = lerp(cur.x, target.x, 0.08);
+			cur.y = lerp(cur.y, target.y, 0.08);
 			cur.s = lerp(cur.s, target.s, 0.12);
 			hero.style.setProperty('--px', cur.x.toFixed(4));
 			hero.style.setProperty('--py', cur.y.toFixed(4));
@@ -698,8 +1344,7 @@ const docsMap = [
 		onScroll();
 	}
 
-	// Cards: the hover glow drifts along the bottom edge under the cursor
-	// (CSS eases `left`, so raw pointer positions are enough).
+	// Cell hover tracking + restrained CTA magnetic response
 	if (finePointer) {
 		document.querySelectorAll<HTMLElement>('.lp-cell').forEach((card) => {
 			resetMotion.push(() => card.style.removeProperty('--mx'));
@@ -711,7 +1356,6 @@ const docsMap = [
 			card.addEventListener('pointerleave', () => card.style.removeProperty('--mx'));
 		});
 
-		// Magnetic CTAs drift a few pixels toward the cursor.
 		document.querySelectorAll<HTMLElement>('.lp-btn-primary, .lp-btn-ghost, .lp-github-cta').forEach((btn) => {
 			const target = { x: 0, y: 0 };
 			const cur = { x: 0, y: 0 };
@@ -731,8 +1375,8 @@ const docsMap = [
 			btn.addEventListener('pointermove', (e) => {
 				if (motionPreference.matches) return;
 				const r = btn.getBoundingClientRect();
-				target.x = (e.clientX - (r.left + r.width / 2)) * 0.18;
-				target.y = (e.clientY - (r.top + r.height / 2)) * 0.3;
+				target.x = (e.clientX - (r.left + r.width / 2)) * 0.1;
+				target.y = (e.clientY - (r.top + r.height / 2)) * 0.16;
 				wake(tick);
 			});
 			btn.addEventListener('pointerleave', () => {
@@ -743,10 +1387,7 @@ const docsMap = [
 		});
 	}
 
-	// Hero word roll. The CSS drum sizes its slot to the widest word, so the
-	// shorter word left a gap or crowded the particle after it (worst in
-	// Korean: "Codex를"). Here the slot takes each word's measured width and
-	// eases between them while the words roll through a blur.
+	// Hero word roll (measured width avoids particle collision in Korean/CJK)
 	const drum = document.querySelector<HTMLElement>('.lp-drum');
 	if (drum) {
 		const faces = Array.from(drum.querySelectorAll<HTMLElement>('.lp-drum-spin .lp-drum-face')).slice(0, 2);
@@ -768,11 +1409,10 @@ const docsMap = [
 			if (motionPreference.matches) return;
 			roll.style.width = `${words[index].getBoundingClientRect().width}px`;
 		};
-		// fonts swap in late; measure again once they have
 		fit();
 		document.fonts?.ready.then(fit);
 		addEventListener('resize', fit, { passive: true });
-		const HOLD_MS = 2600;
+		const HOLD_MS = 2800;
 		let timer: ReturnType<typeof setInterval> | undefined;
 		let cleanupTimer: ReturnType<typeof setTimeout> | undefined;
 		const advance = () => {
@@ -801,11 +1441,10 @@ const docsMap = [
 		syncMotion();
 	}
 
-	// The star total counts up once the closing panel comes into view, using
-	// the same compact format the build renders (src/data/github-stars.ts).
+	// GitHub star counter on scroll into view
 	const stars = document.querySelector<HTMLElement>('.lp-github-cta [data-gh-stars]');
 	const total = Number(stars?.dataset.ghStars);
-	if (stars && Number.isFinite(total) && total > 0 && !reduceMotion) {
+	if (stars && Number.isFinite(total) && total > 0 && !motionPreference.matches) {
 		const trim = (n: number) => String(n).replace(/\.0$/, '');
 		const format = (n: number) =>
 			n < 1000 ? String(n)
@@ -819,12 +1458,12 @@ const docsMap = [
 			obs.disconnect();
 			if (motionPreference.matches) return;
 			const start = performance.now();
-			const DURATION = 1600;
+			const DURATION = 1200;
 			const step = (now: number) => {
-				const t = Math.min(1, (now - start) / DURATION);
-				const eased = t === 1 ? 1 : 1 - Math.pow(2, -10 * t);
-				stars.textContent = t === 1 ? final : format(Math.round(total * eased));
-				if (t < 1) starFrame = requestAnimationFrame(step);
+				const ratio = Math.min(1, (now - start) / DURATION);
+				const eased = ratio === 1 ? 1 : 1 - Math.pow(2, -10 * ratio);
+				stars.textContent = ratio === 1 ? final : format(Math.round(total * eased));
+				if (ratio < 1) starFrame = requestAnimationFrame(step);
 			};
 			starFrame = requestAnimationFrame(step);
 		}, { threshold: 0.6 });
@@ -838,9 +1477,9 @@ const docsMap = [
 </script>
 
 <script>
-	// Frame-sequence scrub (motion.md): the demo capture plays through as the
-	// scrub scene scrolls. The poster remains until a frame is ready, and when
-	// motion, viewport or scroll-timeline support makes the scrub unavailable.
+	// Frame-sequence scrub: plays through the fresh 120-frame Codex walkthrough
+	// as the scrub section scrolls. Keeps the single-frame 001.webp poster under
+	// reduced motion, narrow viewports, missing frames, or unsupported timelines.
 	const canvas = document.querySelector<HTMLCanvasElement>('.lp-scrub-canvas');
 	const section = document.querySelector<HTMLElement>('.lp-scene-scrub');
 	const poster = document.querySelector<HTMLImageElement>('.lp-scrub-poster');
@@ -855,7 +1494,9 @@ const docsMap = [
 		let current = -1;
 		let raf = 0;
 		let generation = 0;
-		let enabled = motionViewport.matches && CSS.supports('animation-timeline: view()');
+		const supportsScrollTimeline = () =>
+			CSS.supports('animation-timeline: view()') && CSS.supports('animation-range: 0% 100%');
+		let enabled = motionViewport.matches && supportsScrollTimeline();
 		const load = (i: number) =>
 			new Promise<void>((resolve) => {
 				if (frames[i]) return resolve();
@@ -901,7 +1542,6 @@ const docsMap = [
 			const run = generation;
 			await load(0);
 			if (run !== generation || !enabled || !frames[0] || !ctx) return;
-			// checkpoints first, then fill in idle time
 			const checkpoints = [count - 1, Math.floor(count / 2), Math.floor(count / 4), Math.floor((3 * count) / 4)];
 			await Promise.all(checkpoints.map(load));
 			if (run !== generation || !enabled || !checkpoints.some((i) => i > 0 && frames[i])) return;
@@ -933,7 +1573,7 @@ const docsMap = [
 			if (enabled) observer.observe(section);
 		};
 		motionViewport.addEventListener('change', (event) => {
-			enabled = event.matches && CSS.supports('animation-timeline: view()');
+			enabled = event.matches && supportsScrollTimeline();
 			reconcile();
 		});
 		addEventListener('scroll', () => { if (enabled) raf ||= requestAnimationFrame(update); }, { passive: true });
@@ -943,16 +1583,9 @@ const docsMap = [
 </script>
 
 <script>
-	// Desktop download surface: platform detection upgrades the hero CTA label
-	// and flags the matching card; the latest-release fetch then swaps each
-	// placeholder href for the real asset URL. Every step is optional — a
-	// missing element, a failed fetch or a rate limit leaves the
-	// server-rendered defaults (releases/latest) untouched.
+	// Platform-aware desktop download surface + live latest-release asset resolver
 	const uaPlatform = (navigator as Navigator & { userAgentData?: { platform?: string } })
 		.userAgentData?.platform || navigator.userAgent || '';
-	// Phones, tablets and ChromeOS cannot run the desktop builds; iOS user agents
-	// also say "like Mac OS X", so they are ruled out before the desktop tests.
-	// iPadOS in desktop mode reports a Mac user agent; a touch screen gives it away.
 	const handheld = /iphone|ipad|ipod|android|cros|mobile/i.test(`${uaPlatform} ${navigator.userAgent}`)
 		|| (/mac/i.test(uaPlatform) && navigator.maxTouchPoints > 1);
 	const platform = handheld
@@ -964,16 +1597,14 @@ const docsMap = [
 			: /linux|x11/i.test(uaPlatform)
 				? 'linux'
 				: '';
-	const recommend = (platform: string) => {
+	const recommend = (targetPlatform: string) => {
 		const heroLabel = document.getElementById('lp-hero-download-label');
 		const heroBtn = document.getElementById('lp-hero-download');
-		const label = heroBtn?.dataset[`label${platform[0].toUpperCase()}${platform.slice(1)}`];
+		const label = heroBtn?.dataset[`label${targetPlatform[0].toUpperCase()}${targetPlatform.slice(1)}`];
 		if (heroLabel && label) heroLabel.textContent = label;
-		const card = document.querySelector<HTMLElement>(`.lp-dl-card[data-platform="${platform}"]`);
+		const card = document.querySelector<HTMLElement>(`.lp-dl-card[data-platform="${targetPlatform}"]`);
 		if (!card) return;
 		card.setAttribute('data-recommended', '');
-		// Show only this platform's card; the others move into the disclosure.
-		// Without detection (or JavaScript) all three stay in the grid.
 		const more = document.querySelector<HTMLDetailsElement>('.lp-dl-more');
 		const moreGrid = more?.querySelector<HTMLElement>('.lp-dl-more-grid');
 		if (!more || !moreGrid) return;
@@ -982,9 +1613,6 @@ const docsMap = [
 			.forEach((other) => moreGrid.append(other));
 		more.hidden = false;
 	};
-	// Linux builds are x86_64 only, so an ARM Linux desktop gets no recommendation.
-	// Chromium freezes the Linux user agent to "x86_64", so its architecture hint
-	// wins when present; other browsers report the real machine in the user agent.
 	const uaData = (navigator as Navigator & {
 		userAgentData?: { getHighEntropyValues?: (hints: string[]) => Promise<{ architecture?: string }> };
 	}).userAgentData;
