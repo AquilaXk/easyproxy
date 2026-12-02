@@ -497,8 +497,8 @@ mod platform {
     use std::ptr;
     use std::time::{Duration, Instant};
 
-    type HANDLE = *mut c_void;
-    const INVALID_HANDLE_VALUE: HANDLE = (-1_isize) as HANDLE;
+    type Handle = *mut c_void;
+    const INVALID_HANDLE_VALUE: Handle = (-1_isize) as Handle;
     const ERROR_ALREADY_EXISTS: i32 = 183;
     const ERROR_NO_DATA: i32 = 232;
     const ERROR_PIPE_NOT_CONNECTED: i32 = 233;
@@ -538,14 +538,14 @@ mod platform {
 
     #[link(name = "kernel32")]
     unsafe extern "system" {
-        fn GetCurrentProcess() -> HANDLE;
-        fn CloseHandle(h_object: HANDLE) -> i32;
+        fn GetCurrentProcess() -> Handle;
+        fn CloseHandle(h_object: Handle) -> i32;
         fn LocalFree(h_mem: *mut c_void) -> *mut c_void;
         fn CreateMutexW(
             lp_mutex_attributes: *const c_void,
             b_initial_owner: i32,
             lp_name: *const u16,
-        ) -> HANDLE;
+        ) -> Handle;
         fn CreateNamedPipeW(
             lp_name: *const u16,
             dw_open_mode: u32,
@@ -555,10 +555,10 @@ mod platform {
             n_in_buffer_size: u32,
             n_default_timeout: u32,
             lp_security_attributes: *const SecurityAttributes,
-        ) -> HANDLE;
-        fn ConnectNamedPipe(h_named_pipe: HANDLE, lp_overlapped: *mut c_void) -> i32;
-        fn DisconnectNamedPipe(h_named_pipe: HANDLE) -> i32;
-        fn FlushFileBuffers(h_file: HANDLE) -> i32;
+        ) -> Handle;
+        fn ConnectNamedPipe(h_named_pipe: Handle, lp_overlapped: *mut c_void) -> i32;
+        fn DisconnectNamedPipe(h_named_pipe: Handle) -> i32;
+        fn FlushFileBuffers(h_file: Handle) -> i32;
         fn WaitNamedPipeW(lp_named_pipe_name: *const u16, n_time_out: u32) -> i32;
         fn CreateFileW(
             lp_file_name: *const u16,
@@ -567,17 +567,17 @@ mod platform {
             lp_security_attributes: *const c_void,
             dw_creation_disposition: u32,
             dw_flags_and_attributes: u32,
-            h_template_file: HANDLE,
-        ) -> HANDLE;
+            h_template_file: Handle,
+        ) -> Handle;
         fn ReadFile(
-            h_file: HANDLE,
+            h_file: Handle,
             lp_buffer: *mut u8,
             n_number_of_bytes_to_read: u32,
             lp_number_of_bytes_read: *mut u32,
             lp_overlapped: *mut c_void,
         ) -> i32;
         fn WriteFile(
-            h_file: HANDLE,
+            h_file: Handle,
             lp_buffer: *const u8,
             n_number_of_bytes_to_write: u32,
             lp_number_of_bytes_written: *mut u32,
@@ -588,12 +588,12 @@ mod platform {
     #[link(name = "advapi32")]
     unsafe extern "system" {
         fn OpenProcessToken(
-            process_handle: HANDLE,
+            process_handle: Handle,
             desired_access: u32,
-            token_handle: *mut HANDLE,
+            token_handle: *mut Handle,
         ) -> i32;
         fn GetTokenInformation(
-            token_handle: HANDLE,
+            token_handle: Handle,
             token_information_class: u32,
             token_information: *mut u8,
             token_information_length: u32,
@@ -611,7 +611,7 @@ mod platform {
     }
 
     pub struct Guard {
-        mutex: HANDLE,
+        mutex: Handle,
     }
 
     // SAFETY: `mutex` is a kernel Win32 mutex handle owned exclusively until `Drop`.
@@ -630,11 +630,11 @@ mod platform {
         }
     }
 
-    struct OwnedHandle(HANDLE);
+    struct OwnedHandle(Handle);
     // SAFETY: `OwnedHandle` uniquely owns a kernel Win32 handle until closed on drop.
     unsafe impl Send for OwnedHandle {}
     impl OwnedHandle {
-        fn into_raw(mut self) -> HANDLE {
+        fn into_raw(mut self) -> Handle {
             let raw = self.0;
             self.0 = ptr::null_mut();
             raw
@@ -668,7 +668,7 @@ mod platform {
     }
 
     fn current_user_sid_and_tag() -> Result<(String, String), String> {
-        let mut token: HANDLE = ptr::null_mut();
+        let mut token: Handle = ptr::null_mut();
         // SAFETY: querying current process token.
         let ok = unsafe { OpenProcessToken(GetCurrentProcess(), TOKEN_QUERY, &mut token) };
         if ok == 0 {
@@ -740,7 +740,7 @@ mod platform {
         }
     }
 
-    fn read_exact_handle(handle: HANDLE, out: &mut [u8]) -> Result<(), String> {
+    fn read_exact_handle(handle: Handle, out: &mut [u8]) -> Result<(), String> {
         let mut offset = 0usize;
         while offset < out.len() {
             let mut read = 0u32;
@@ -766,7 +766,7 @@ mod platform {
         Ok(())
     }
 
-    fn write_all_handle(handle: HANDLE, data: &[u8]) -> Result<(), String> {
+    fn write_all_handle(handle: Handle, data: &[u8]) -> Result<(), String> {
         let mut offset = 0usize;
         while offset < data.len() {
             let mut written = 0u32;

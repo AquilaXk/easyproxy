@@ -1,8 +1,5 @@
 //! Cleanroom Win32 Registry client over `advapi32`, plus portable UTF-16LE helpers.
 
-#[cfg(target_os = "windows")]
-use std::io;
-
 pub const MAX_REG_VALUE_BYTES: usize = 256 * 1024;
 
 #[cfg_attr(
@@ -48,14 +45,12 @@ mod os {
     use std::io;
     use std::ptr;
 
-    pub type HKEY = isize;
+    pub type Hkey = isize;
 
-    pub const HKEY_CURRENT_USER: HKEY = 0x8000_0001_u32 as i32 as isize;
-    pub const HKEY_LOCAL_MACHINE: HKEY = 0x8000_0002_u32 as i32 as isize;
+    pub const HKEY_CURRENT_USER: Hkey = 0x8000_0001_u32 as i32 as isize;
+    pub const HKEY_LOCAL_MACHINE: Hkey = 0x8000_0002_u32 as i32 as isize;
 
-    pub const KEY_QUERY_VALUE: u32 = 0x0001;
     pub const KEY_SET_VALUE: u32 = 0x0002;
-    pub const KEY_CREATE_SUB_KEY: u32 = 0x0004;
     pub const KEY_READ: u32 = 0x0002_0019;
     pub const KEY_WRITE: u32 = 0x0002_0006;
     pub const KEY_WOW64_64KEY: u32 = 0x0100;
@@ -71,25 +66,25 @@ mod os {
     #[link(name = "advapi32")]
     unsafe extern "system" {
         fn RegOpenKeyExW(
-            h_key: HKEY,
+            h_key: Hkey,
             lp_sub_key: *const u16,
             ul_options: u32,
             sam_desired: u32,
-            phk_result: *mut HKEY,
+            phk_result: *mut Hkey,
         ) -> i32;
         fn RegCreateKeyExW(
-            h_key: HKEY,
+            h_key: Hkey,
             lp_sub_key: *const u16,
             reserved: u32,
             lp_class: *const u16,
             dw_options: u32,
             sam_desired: u32,
             lp_security_attributes: *const c_void,
-            phk_result: *mut HKEY,
+            phk_result: *mut Hkey,
             lpdw_disposition: *mut u32,
         ) -> i32;
         fn RegQueryValueExW(
-            h_key: HKEY,
+            h_key: Hkey,
             lp_value_name: *const u16,
             lp_reserved: *const u32,
             lp_type: *mut u32,
@@ -97,15 +92,15 @@ mod os {
             lpcb_data: *mut u32,
         ) -> i32;
         fn RegSetValueExW(
-            h_key: HKEY,
+            h_key: Hkey,
             lp_value_name: *const u16,
             reserved: u32,
             dw_type: u32,
             lp_data: *const u8,
             cb_data: u32,
         ) -> i32;
-        fn RegDeleteValueW(h_key: HKEY, lp_value_name: *const u16) -> i32;
-        fn RegCloseKey(h_key: HKEY) -> i32;
+        fn RegDeleteValueW(h_key: Hkey, lp_value_name: *const u16) -> i32;
+        fn RegCloseKey(h_key: Hkey) -> i32;
     }
 
     #[derive(Clone, Debug, PartialEq, Eq)]
@@ -121,12 +116,12 @@ mod os {
     }
 
     pub struct RegKey {
-        handle: HKEY,
+        handle: Hkey,
         owned: bool,
     }
 
     impl RegKey {
-        pub const fn predef(hkey: HKEY) -> Self {
+        pub const fn predef(hkey: Hkey) -> Self {
             Self {
                 handle: hkey,
                 owned: false,
@@ -135,7 +130,7 @@ mod os {
 
         pub fn open_subkey_with_flags(&self, path: &str, sam: u32) -> io::Result<Self> {
             let wide_path = encode_utf16_nul(path).map_err(io::Error::other)?;
-            let mut result: HKEY = 0;
+            let mut result: Hkey = 0;
             // SAFETY: `self.handle` is a valid predefined or open HKEY and `wide_path` is NUL-terminated.
             let status =
                 unsafe { RegOpenKeyExW(self.handle, wide_path.as_ptr(), 0, sam, &mut result) };
@@ -150,7 +145,7 @@ mod os {
 
         pub fn create_subkey(&self, path: &str) -> io::Result<(Self, RegDisposition)> {
             let wide_path = encode_utf16_nul(path).map_err(io::Error::other)?;
-            let mut result: HKEY = 0;
+            let mut result: Hkey = 0;
             let mut disp: u32 = 0;
             // SAFETY: `self.handle` is a valid HKEY and `wide_path` is NUL-terminated.
             let status = unsafe {

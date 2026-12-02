@@ -9,6 +9,7 @@ import {
   validateRequestedTestArgs,
   zeroSelectionFailure,
 } from "../../scripts/test";
+import { resolveInheritedTestRunLock, TEST_RUN_ID_ENV } from "../../scripts/test-run-lock";
 import { repoPath, repoRoot } from "../helpers/repo-root";
 import { SPAWN_BUDGET_MS } from "../helpers/test-budget";
 
@@ -138,14 +139,15 @@ describe("test runner zero-selection refusal and flag guards", () => {
       const oneFile = join(dir, "one.test.ts");
       writeFileSync(oneFile, 'import { test, expect } from "bun:test";\ntest("ok", () => expect(1).toBe(1));\n');
       const stderrChunks: string[] = [];
+      const runId = process.env[TEST_RUN_ID_ENV]!;
       const result = await runTestLane(
         {
           label: "captured-regex-miss",
           args: ["--isolate", "--parallel=1", "--pass-with-no-tests", "-t", "nonexistent_nomatch_regex_xyz", oneFile],
-          timeoutMs: 30_000,
+          timeoutMs: SPAWN_BUDGET_MS,
         },
-        "zero-capture-test",
-        undefined,
+        runId,
+        resolveInheritedTestRunLock({ wrappedRunId: runId, env: process.env }),
         true,
         {
           stdout: () => {},
@@ -157,5 +159,5 @@ describe("test runner zero-selection refusal and flag guards", () => {
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }
-  }, { timeout: SPAWN_BUDGET_MS });
+  }, { timeout: SPAWN_BUDGET_MS * 2 });
 });

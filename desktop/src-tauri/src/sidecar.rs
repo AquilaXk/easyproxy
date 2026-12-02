@@ -525,11 +525,12 @@ pub fn start(
 
 #[cfg(test)]
 mod tests {
-    use super::{
-        read_bounded_async, CommandEvent, SidecarCommand, SidecarEvent, SidecarExit, SidecarWatch,
-        MAX_LINES, MAX_STREAM_LINE_BYTES,
-    };
+    use super::{read_bounded_async, SidecarEvent, SidecarExit, SidecarWatch, MAX_LINES};
+    #[cfg(unix)]
+    use super::{CommandEvent, SidecarCommand, MAX_STREAM_LINE_BYTES};
+    #[cfg(unix)]
     use std::ffi::OsString;
+    #[cfg(unix)]
     use std::path::PathBuf;
     use std::sync::{Arc, Mutex};
 

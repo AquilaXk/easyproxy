@@ -928,13 +928,7 @@ async fn read_chunked_bounded(
 }
 
 /// Encodes `application/x-www-form-urlencoded` key/value components matching `url::form_urlencoded`.
-#[cfg_attr(
-    not(any(target_os = "macos", test)),
-    expect(
-        dead_code,
-        reason = "query encoder is used on macOS tray deep-links and unit tests"
-    )
-)]
+#[cfg(target_os = "macos")]
 pub(crate) fn append_query_pair(out: &mut String, key: &str, value: &str) {
     if !out.is_empty() {
         out.push('&');
@@ -944,6 +938,7 @@ pub(crate) fn append_query_pair(out: &mut String, key: &str, value: &str) {
     push_form_encoded(out, value);
 }
 
+#[cfg(target_os = "macos")]
 fn push_form_encoded(out: &mut String, input: &str) {
     const HEX: &[u8; 16] = b"0123456789ABCDEF";
     for &b in input.as_bytes() {
