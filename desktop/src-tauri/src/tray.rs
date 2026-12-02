@@ -1,3 +1,5 @@
+#[cfg(not(target_os = "macos"))]
+use crate::login_autostart::AutostartExt;
 use crate::{
     exit::{self, ExitReason},
     formatting, popup,
@@ -14,8 +16,6 @@ use tauri::{
     tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent},
     AppHandle, Manager, Wry,
 };
-#[cfg(not(target_os = "macos"))]
-use crate::login_autostart::AutostartExt;
 
 pub struct TrayState {
     pub menu: Mutex<Option<TrayMenu>>,

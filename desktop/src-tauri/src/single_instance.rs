@@ -160,7 +160,10 @@ mod platform {
         // SAFETY: valid open Unix socket fd and initialized out pointers.
         let rc = unsafe { getpeereid(stream.as_raw_fd(), &mut euid, &mut egid) };
         if rc != 0 {
-            return Err(format!("getpeereid failed: {}", std::io::Error::last_os_error()));
+            return Err(format!(
+                "getpeereid failed: {}",
+                std::io::Error::last_os_error()
+            ));
         }
         Ok(euid)
     }
@@ -359,7 +362,12 @@ mod platform {
     {
         let euid = current_euid();
         let dir = default_ipc_dir(euid)?;
-        acquire_or_notify_in_dir(&dir, euid, ActivationPayload::from_current_process(), on_activate)
+        acquire_or_notify_in_dir(
+            &dir,
+            euid,
+            ActivationPayload::from_current_process(),
+            on_activate,
+        )
     }
 
     pub(crate) fn acquire_or_notify_in_dir<F>(
@@ -664,7 +672,10 @@ mod platform {
         // SAFETY: querying current process token.
         let ok = unsafe { OpenProcessToken(GetCurrentProcess(), TOKEN_QUERY, &mut token) };
         if ok == 0 {
-            return Err(format!("OpenProcessToken failed: {}", io::Error::last_os_error()));
+            return Err(format!(
+                "OpenProcessToken failed: {}",
+                io::Error::last_os_error()
+            ));
         }
         let _token_guard = OwnedHandle(token);
 
@@ -745,7 +756,10 @@ mod platform {
                 )
             };
             if ok == 0 || read == 0 {
-                return Err(format!("pipe ReadFile failed: {}", io::Error::last_os_error()));
+                return Err(format!(
+                    "pipe ReadFile failed: {}",
+                    io::Error::last_os_error()
+                ));
             }
             offset += read as usize;
         }
@@ -768,7 +782,10 @@ mod platform {
                 )
             };
             if ok == 0 || written == 0 {
-                return Err(format!("pipe WriteFile failed: {}", io::Error::last_os_error()));
+                return Err(format!(
+                    "pipe WriteFile failed: {}",
+                    io::Error::last_os_error()
+                ));
             }
             offset += written as usize;
         }
@@ -809,18 +826,18 @@ mod platform {
         };
 
         // SAFETY: `mutex_name` and `sa` are valid for call duration.
-        let mutex = unsafe {
-            CreateMutexW(
-                (&raw const sa).cast::<c_void>(),
-                0,
-                mutex_name.as_ptr(),
-            )
-        };
+        let mutex =
+            unsafe { CreateMutexW((&raw const sa).cast::<c_void>(), 0, mutex_name.as_ptr()) };
         if mutex.is_null() {
-            return Err(format!("CreateMutexW failed: {}", io::Error::last_os_error()));
+            return Err(format!(
+                "CreateMutexW failed: {}",
+                io::Error::last_os_error()
+            ));
         }
         let mutex_guard = OwnedHandle(mutex);
-        let last_err = io::Error::last_os_error().raw_os_error().unwrap_or_default();
+        let last_err = io::Error::last_os_error()
+            .raw_os_error()
+            .unwrap_or_default();
         if last_err == ERROR_ALREADY_EXISTS {
             drop(mutex_guard);
             let framed = encode_frame(&ActivationPayload::from_current_process())?;
@@ -892,7 +909,9 @@ mod platform {
                     // SAFETY: `handle` stays open in `_pipe_guard` for thread lifetime.
                     let connected = unsafe { ConnectNamedPipe(handle, ptr::null_mut()) };
                     if connected == 0 {
-                        let err = io::Error::last_os_error().raw_os_error().unwrap_or_default();
+                        let err = io::Error::last_os_error()
+                            .raw_os_error()
+                            .unwrap_or_default();
                         if err == ERROR_NO_DATA || err == ERROR_PIPE_NOT_CONNECTED {
                             // SAFETY: reset pipe state after transient disconnect before next client.
                             unsafe {
@@ -1022,7 +1041,10 @@ mod tests {
         assert_eq!(cwd, "/work");
 
         drop(guard);
-        assert!(!dir.join("epx.sock").exists(), "Guard::drop must clean up socket");
+        assert!(
+            !dir.join("epx.sock").exists(),
+            "Guard::drop must clean up socket"
+        );
 
         // Re-acquiring after Guard::drop must succeed immediately in the same directory.
         let (tx2, rx2) = mpsc::channel();

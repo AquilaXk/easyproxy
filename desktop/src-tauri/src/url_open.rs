@@ -11,10 +11,7 @@ pub fn validate_open_url(raw: &str) -> Result<String, String> {
     if raw.is_empty() || raw.len() > MAX_URL_BYTES {
         return Err("URL is empty or exceeds maximum length".to_owned());
     }
-    if raw
-        .bytes()
-        .any(|b| b < 0x20 || b == 0x7f)
-    {
+    if raw.bytes().any(|b| b < 0x20 || b == 0x7f) {
         return Err("URL contains control characters".to_owned());
     }
     if raw.starts_with('-') {
@@ -50,9 +47,9 @@ pub fn validate_open_url(raw: &str) -> Result<String, String> {
                 .strip_prefix("x-apple.systempreferences:")
                 .ok_or_else(|| "invalid System Preferences URL".to_owned())?;
             if rest.is_empty()
-                || !rest
-                    .bytes()
-                    .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'.' | b'_' | b'-' | b':' | b'?'))
+                || !rest.bytes().all(|b| {
+                    b.is_ascii_alphanumeric() || matches!(b, b'.' | b'_' | b'-' | b':' | b'?')
+                })
             {
                 return Err("System Preferences URL contains disallowed characters".to_owned());
             }
@@ -198,7 +195,10 @@ mod tests {
             "http:127.0.0.1",
             "x-apple.systempreferences:foo;rm -rf /",
         ] {
-            assert!(validate_open_url(bad).is_err(), "expected rejection for {bad:?}");
+            assert!(
+                validate_open_url(bad).is_err(),
+                "expected rejection for {bad:?}"
+            );
         }
 
         let too_long = format!("https://example.com/{}", "a".repeat(8200));

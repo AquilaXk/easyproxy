@@ -61,7 +61,13 @@ fn answer(request: &str, instance: &str, pid: u32, snapshot: Snapshot) -> Option
     }
     let home = snapshot
         .home
-        .and_then(|path| fs::canonicalize(path).ok())
+        .and_then(|path| {
+            #[expect(
+                clippy::disallowed_methods,
+                reason = "recovery presence reports symlink-resolved EasyProxy home path to CLI callers"
+            )]
+            fs::canonicalize(path).ok()
+        })
         .and_then(|path| path.to_str().map(str::to_owned));
     let (state, home) = match home {
         Some(home) if home.len() <= 4096 => (

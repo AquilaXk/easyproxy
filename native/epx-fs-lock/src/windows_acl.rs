@@ -16,7 +16,10 @@ pub type HLOCAL = *mut c_void;
 pub type LPVOID = *mut c_void;
 pub type PSID = *mut c_void;
 pub type PACL = *mut Acl;
-#[allow(non_camel_case_types)]
+#[expect(
+    non_camel_case_types,
+    reason = "matches Win32 SDK PSECURITY_DESCRIPTOR typedef name"
+)]
 pub type PSECURITY_DESCRIPTOR = *mut c_void;
 
 pub const ACL_REVISION: DWORD = 2;
@@ -92,12 +95,7 @@ pub mod sys {
             size: DWORD,
             needed: *mut DWORD,
         ) -> BOOL;
-        pub fn CreateWellKnownSid(
-            kind: DWORD,
-            domain: PSID,
-            sid: PSID,
-            size: *mut DWORD,
-        ) -> BOOL;
+        pub fn CreateWellKnownSid(kind: DWORD, domain: PSID, sid: PSID, size: *mut DWORD) -> BOOL;
         pub fn InitializeAcl(acl: PACL, size: DWORD, revision: DWORD) -> BOOL;
         pub fn AddAccessAllowedAceEx(
             acl: PACL,
@@ -258,8 +256,7 @@ pub fn well_known_sid(kind: DWORD) -> Result<[u32; 17], String> {
     let mut sid = [0u32; 17];
     let mut size = std::mem::size_of_val(&sid) as DWORD;
     // SAFETY: `sid` is 68 bytes (`SECURITY_MAX_SID_SIZE`), DWORD-aligned.
-    if unsafe { CreateWellKnownSid(kind, ptr::null_mut(), sid.as_mut_ptr().cast(), &mut size) }
-        == 0
+    if unsafe { CreateWellKnownSid(kind, ptr::null_mut(), sid.as_mut_ptr().cast(), &mut size) } == 0
     {
         return Err("private-acl-unsafe: CreateWellKnownSid failed".to_owned());
     }
@@ -357,13 +354,11 @@ pub fn create_private_file(path: &Path, policy: WindowsAclPolicy) -> Result<File
         sacl: ptr::null_mut(),
         dacl: ptr::null_mut(),
     };
-    let descriptor_ptr: PSECURITY_DESCRIPTOR =
-        (&mut descriptor as *mut SecurityDescriptor).cast();
+    let descriptor_ptr: PSECURITY_DESCRIPTOR = (&mut descriptor as *mut SecurityDescriptor).cast();
     // SAFETY: The descriptor and ACL are initialized, aligned, and live through `CreateFileW`.
     if unsafe { InitializeSecurityDescriptor(descriptor_ptr, SECURITY_DESCRIPTOR_REVISION) } == 0
-        || unsafe {
-            SetSecurityDescriptorDacl(descriptor_ptr, 1, acl_buf.as_mut_ptr().cast(), 0)
-        } == 0
+        || unsafe { SetSecurityDescriptorDacl(descriptor_ptr, 1, acl_buf.as_mut_ptr().cast(), 0) }
+            == 0
         || unsafe {
             SetSecurityDescriptorControl(descriptor_ptr, SE_DACL_PROTECTED, SE_DACL_PROTECTED)
         } == 0
@@ -441,8 +436,7 @@ fn verify_with_sids(
             && IsValidAcl(dacl) != 0
             && IsValidSid(owner) != 0
             && (EqualSid(owner, user[0] as PSID) != 0
-                || (policy.allow_admin_owner
-                    && EqualSid(owner, admins.as_mut_ptr().cast()) != 0))
+                || (policy.allow_admin_owner && EqualSid(owner, admins.as_mut_ptr().cast()) != 0))
             && (!policy.require_dacl_protected || (control & SE_DACL_PROTECTED != 0))
     };
     if !ok {

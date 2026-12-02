@@ -373,9 +373,9 @@ impl AttachRollbackSnapshot {
     }
 
     fn canonical_homes(paths: &ChildPaths) -> Result<(String, String), String> {
-        let epx = fs::canonicalize(&paths.easyproxy_home)
+        let epx = crate::platform::canonical_path(&paths.easyproxy_home)
             .map_err(|e| format!("cannot resolve EasyProxy home for rollback: {e}"))?;
-        let codex = fs::canonicalize(&paths.codex_home)
+        let codex = crate::platform::canonical_path(&paths.codex_home)
             .map_err(|e| format!("cannot resolve Codex home for rollback: {e}"))?;
         let epx = epx.to_str().ok_or("EasyProxy home is not UTF-8")?;
         let codex = codex.to_str().ok_or("Codex home is not UTF-8")?;

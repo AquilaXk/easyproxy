@@ -13,7 +13,9 @@ fn read_bounded_text(path: &Path) -> Option<String> {
     }
     let file = OpenOptions::new().read(true).open(path).ok()?;
     let mut buf = Vec::with_capacity(meta.len().min(MAX_CONFIG_INSPECT_BYTES) as usize);
-    file.take(MAX_CONFIG_INSPECT_BYTES).read_to_end(&mut buf).ok()?;
+    file.take(MAX_CONFIG_INSPECT_BYTES)
+        .read_to_end(&mut buf)
+        .ok()?;
     String::from_utf8(buf).ok()
 }
 
@@ -31,7 +33,7 @@ fn find_loopback_ports(lower: &str) -> Vec<u16> {
         let mut search_from = 0usize;
         while let Some(offset) = lower[search_from..].find(prefix) {
             let after_colon = search_from + offset + prefix.len();
-            let rest = lower[after_colon..].as_bytes();
+            let rest = &lower.as_bytes()[after_colon..];
             let digit_count = rest.iter().take_while(|b| b.is_ascii_digit()).count();
             if digit_count > 0 && digit_count <= 5 {
                 if let Ok(port) = lower[after_colon..after_colon + digit_count].parse::<u16>() {
@@ -40,7 +42,16 @@ fn find_loopback_ports(lower: &str) -> Vec<u16> {
                         if next_byte.is_none_or(|b| {
                             matches!(
                                 b,
-                                b'/' | b'?' | b'#' | b'"' | b'\'' | b' ' | b'\t' | b'\r' | b'\n' | b',' | b'}'
+                                b'/' | b'?'
+                                    | b'#'
+                                    | b'"'
+                                    | b'\''
+                                    | b' '
+                                    | b'\t'
+                                    | b'\r'
+                                    | b'\n'
+                                    | b','
+                                    | b'}'
                             )
                         }) {
                             ports.push(port);
@@ -158,7 +169,10 @@ fn strip_jsonc(text: &str) -> Option<String> {
             continue;
         }
         if ch == ',' {
-            let next_non_ws = cleaned_chars[i + 1..].iter().copied().find(|c| !c.is_whitespace());
+            let next_non_ws = cleaned_chars[i + 1..]
+                .iter()
+                .copied()
+                .find(|c| !c.is_whitespace());
             if matches!(next_non_ws, Some('}' | ']')) {
                 let prev_non_ws = out.chars().rev().find(|c| !c.is_whitespace());
                 if prev_non_ws.is_some_and(|p| p != '{' && p != '[') {
@@ -225,7 +239,10 @@ fn server_gateway_antigravity(gateway_clients: Option<&Value>) -> Option<(bool, 
     Some((connected || state == "drifted" || any_file, connected))
 }
 
-fn server_native_client(native_integrations: Option<&Value>, client_id: &str) -> Option<(bool, bool)> {
+fn server_native_client(
+    native_integrations: Option<&Value>,
+    client_id: &str,
+) -> Option<(bool, bool)> {
     let clients = native_integrations?.get("clients")?.as_array()?;
     let row = clients
         .iter()
@@ -539,7 +556,8 @@ mod tests {
                 .duration_since(std::time::UNIX_EPOCH)
                 .unwrap_or_default()
                 .as_nanos();
-            let path = std::env::temp_dir().join(format!("{prefix}-{}-{unique}", std::process::id()));
+            let path =
+                std::env::temp_dir().join(format!("{prefix}-{}-{unique}", std::process::id()));
             fs::create_dir_all(&path).unwrap();
             Self(path)
         }
@@ -769,7 +787,8 @@ mod tests {
     }
 
     #[test]
-    fn cursor_supports_jsonc_and_placeholder_key_while_rejecting_query_spoofing_and_disabled_override() {
+    fn cursor_supports_jsonc_and_placeholder_key_while_rejecting_query_spoofing_and_disabled_override(
+    ) {
         let temp = TestDir::new("epx-tray-clients-jsonc");
         let home = temp.path();
 

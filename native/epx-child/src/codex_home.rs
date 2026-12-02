@@ -136,7 +136,7 @@ pub struct CodexHomeGuard {
 }
 
 fn canonical_utf8(path: &Path, what: &str) -> Result<(PathBuf, String), CodexHomeError> {
-    let canonical = fs::canonicalize(path).map_err(|e| {
+    let canonical = crate::platform::canonical_path(path).map_err(|e| {
         if e.kind() == io::ErrorKind::NotFound {
             CodexHomeError::Missing
         } else {

@@ -709,8 +709,7 @@ fn read_bounded_pipe<R: std::io::Read>(mut reader: R, limit: usize) -> Vec<u8> {
 }
 
 #[cfg(target_os = "windows")]
-static AUTHENTICODE_BUSY: std::sync::atomic::AtomicBool =
-    std::sync::atomic::AtomicBool::new(false);
+static AUTHENTICODE_BUSY: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 
 #[cfg(any(target_os = "windows", test))]
 struct AuthenticodeSlot {

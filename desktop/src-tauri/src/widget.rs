@@ -415,10 +415,7 @@ mod macos {
         snapshot: &Snapshot,
     ) -> std::io::Result<bool> {
         if let Some(data_dir) = fallback_container_data {
-            let container_root_ok = data_dir
-                .parent()
-                .map(has_real_directory)
-                .unwrap_or(false);
+            let container_root_ok = data_dir.parent().map(has_real_directory).unwrap_or(false);
             if !container_root_ok || !has_real_directory(data_dir) {
                 return Ok(false);
             }
@@ -819,10 +816,7 @@ mod macos {
                 serde_json::to_string(&snapshot).unwrap(),
                 r#"{"schemaVersion":1,"state":"stopped","stateTitle":"Stopped","detail":"EasyProxy desktop proxy is stopped.","endpointDisplay":"127.0.0.1:10200","menuTitle":null,"today":null,"quotas":[],"chart":null,"lastUpdated":null,"generatedAt":5.0}"#
             );
-            assert_eq!(
-                stopped_snapshot(None).endpoint_display,
-                "127.0.0.1:10100"
-            );
+            assert_eq!(stopped_snapshot(None).endpoint_display, "127.0.0.1:10100");
         }
 
         #[test]
@@ -856,8 +850,7 @@ mod macos {
         #[test]
         fn resolves_group_container_or_guarded_fallback_target() {
             let home = Path::new("/Users/tester");
-            let grouped =
-                snapshot_target_for_home(home, Some("ABCD1234EF.com.easyproxy.desktop"));
+            let grouped = snapshot_target_for_home(home, Some("ABCD1234EF.com.easyproxy.desktop"));
             assert_eq!(
                 grouped.path,
                 home.join("Library/Group Containers/ABCD1234EF.com.easyproxy.desktop/Library/Application Support/EasyProxy/snapshot.json")

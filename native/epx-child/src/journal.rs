@@ -99,9 +99,9 @@ pub fn write_journal(path: &Path, journal: &ChildJournalV1) -> Result<(), String
 }
 
 fn validate_journal_paths(paths: &ChildPaths, journal: &ChildJournalV1) -> Result<(), String> {
-    let current_epx = fs::canonicalize(&paths.easyproxy_home)
+    let current_epx = crate::platform::canonical_path(&paths.easyproxy_home)
         .map_err(|e| format!("cannot resolve current EasyProxy home: {e}"))?;
-    let current_codex = fs::canonicalize(&paths.codex_home)
+    let current_codex = crate::platform::canonical_path(&paths.codex_home)
         .map_err(|e| format!("cannot resolve current Codex home: {e}"))?;
     let catalog = Path::new(&journal.catalog_path);
     let expected_epx_identity = journal
@@ -340,9 +340,9 @@ pub fn apply_attach_or_sync_with_fault(
     ensure_private_dir(&paths.child_dir)?;
     fs::create_dir_all(&paths.codex_home)
         .map_err(|e| format!("failed to create Codex home: {e}"))?;
-    let canonical_epx = fs::canonicalize(&paths.easyproxy_home)
+    let canonical_epx = crate::platform::canonical_path(&paths.easyproxy_home)
         .map_err(|e| format!("cannot resolve EasyProxy home: {e}"))?;
-    let canonical_codex = fs::canonicalize(&paths.codex_home)
+    let canonical_codex = crate::platform::canonical_path(&paths.codex_home)
         .map_err(|e| format!("cannot resolve Codex home: {e}"))?;
     let default_catalog = canonical_codex.join(CATALOG_FILENAME);
     let catalog_path_str = default_catalog

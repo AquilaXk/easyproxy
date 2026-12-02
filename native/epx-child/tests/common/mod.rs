@@ -1,4 +1,7 @@
-#![allow(dead_code)]
+#![expect(
+    dead_code,
+    reason = "shared integration test harness helpers are selectively used by each test crate"
+)]
 //! Shared process-level harness for epx-child integration tests: a mock Home that speaks
 //! link-relay-auth v2, binary runners, and helpers for the env-gated test barrier.
 
@@ -337,7 +340,9 @@ pub fn output_retry_etxtbsy(cmd: &mut Command) -> std::process::Output {
 
 /// Stage an executable via a temp file + rename so the final path is never opened for writing.
 pub fn copy_executable_atomic(src: &Path, dst: &Path) {
-    let parent = dst.parent().expect("planted binary path must have a parent");
+    let parent = dst
+        .parent()
+        .expect("planted binary path must have a parent");
     let suffix = epx_child::platform::random_hex(6).unwrap();
     let tmp = parent.join(format!(".epx-child-stage-{}-{suffix}", std::process::id()));
     let result = (|| -> std::io::Result<()> {

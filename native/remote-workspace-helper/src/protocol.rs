@@ -94,7 +94,10 @@ impl HelperRequest {
     // Staged for the Windows confinement backend, which still reports unavailable; nothing calls
     // it yet, so the lint gate would otherwise fail every Windows build.
     #[cfg(target_os = "windows")]
-    #[allow(dead_code)]
+    #[expect(
+        dead_code,
+        reason = "staged for Windows confinement backend before helper execution lands"
+    )]
     pub fn canonical_paths(&self) -> Result<CanonicalPaths, String> {
         let root = canonical_directory(&self.root, "workspace root")?;
         let cwd = canonical_directory(&self.cwd, "command cwd")?;
@@ -124,7 +127,10 @@ fn validate_path(value: &str, label: &str) -> Result<(), String> {
 }
 
 #[cfg(target_os = "windows")]
-#[allow(dead_code)]
+#[expect(
+    dead_code,
+    reason = "staged for Windows confinement backend before helper execution lands"
+)]
 fn canonical_directory(value: &str, label: &str) -> Result<PathBuf, String> {
     let original = Path::new(value);
     let metadata =
@@ -132,13 +138,20 @@ fn canonical_directory(value: &str, label: &str) -> Result<PathBuf, String> {
     if metadata.file_type().is_symlink() || !metadata.is_dir() {
         return Err(format!("{label} must remain a real directory"));
     }
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "staged Windows confinement validation resolves real path to verify workspace root containment"
+    )]
     original
         .canonicalize()
         .map_err(|_| format!("{label} is unavailable"))
 }
 
 #[cfg(target_os = "windows")]
-#[allow(dead_code)]
+#[expect(
+    dead_code,
+    reason = "staged for Windows confinement backend before helper execution lands"
+)]
 #[derive(Debug)]
 pub struct CanonicalPaths {
     pub root: PathBuf,

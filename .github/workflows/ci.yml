@@ -68,6 +68,7 @@ jobs:
           bun run structure:check
           bun run skill:surface:check
           bun run docs:clients:check
+          bun run rust:policy:check
           bun scripts/release-version-sources.ts check
           bun scripts/generate-update-trust-root.ts --check
 
@@ -117,6 +118,7 @@ jobs:
         uses: dtolnay/rust-toolchain@02cb101ec7c40f2c49e1d9714d64511d8e1b74de # master
         with:
           toolchain: stable
+          components: rustfmt, clippy
 
       - name: Cache Rust builds
         uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
@@ -148,6 +150,9 @@ jobs:
       - name: Test native Rust helpers
         shell: bash
         run: |
+          bun run rust:policy:check
+          bun run rust:fmt:check
+          bun run rust:clippy -- --native-only
           cargo test --locked --manifest-path native/epx-fs-lock/Cargo.toml
           cargo test --locked --manifest-path native/epx-crypto-lite/Cargo.toml
           bun run test:remote-workspace-helper
@@ -203,6 +208,7 @@ jobs:
           set -euo pipefail
           bun scripts/test.ts ./tests/windows
           bun run --cwd desktop prepare-sidecar
+          bun run rust:clippy -- --crate desktop/src-tauri
           cargo test --locked --manifest-path desktop/src-tauri/Cargo.toml --lib -- --test-threads=1
 
       - name: Install Linux desktop test dependencies and run desktop tests
@@ -213,6 +219,7 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev libdbus-1-dev patchelf
           bun run --cwd desktop prepare-sidecar
+          bun run rust:clippy -- --crate desktop/src-tauri
           cargo test --locked --manifest-path desktop/src-tauri/Cargo.toml --lib -- --test-threads=1
 
       - name: Run macOS native and desktop tests
@@ -223,6 +230,7 @@ jobs:
           swift run --package-path app MenuBarCoreTests
           swift run --package-path app NativeTrayTests
           bun run --cwd desktop prepare-sidecar
+          bun run rust:clippy -- --crate desktop/src-tauri
           cargo test --locked --manifest-path desktop/src-tauri/Cargo.toml --lib -- --test-threads=1
 
   docs:

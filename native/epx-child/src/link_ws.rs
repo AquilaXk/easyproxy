@@ -767,7 +767,12 @@ fn write_frame(
             None
         };
         if opcode >= 8 {
-            write_leg_all(shared, leg, &control_frame(opcode, &payload, mask), deadline)?;
+            write_leg_all(
+                shared,
+                leg,
+                &control_frame(opcode, &payload, mask),
+                deadline,
+            )?;
         } else {
             let header = frame_header(opcode, payload.len(), mask);
             write_leg_all(shared, leg, &header, deadline)?;
@@ -1189,7 +1194,11 @@ fn open(
     };
     #[cfg(windows)]
     {
-        for s in [&shared.codex, &shared.home, codex_reader.get_ref().get_ref()] {
+        for s in [
+            &shared.codex,
+            &shared.home,
+            codex_reader.get_ref().get_ref(),
+        ] {
             let _ = s.set_read_timeout(None);
             let _ = s.set_write_timeout(None);
         }

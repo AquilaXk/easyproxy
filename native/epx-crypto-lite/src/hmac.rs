@@ -113,7 +113,8 @@ mod tests {
         let bytes = s.as_bytes();
         assert!(bytes.len().is_multiple_of(2));
         let mut out = Vec::with_capacity(bytes.len() / 2);
-        for pair in bytes.chunks_exact(2) {
+        let (pairs, _) = bytes.as_chunks::<2>();
+        for pair in pairs {
             let hi = (pair[0] as char).to_digit(16).unwrap() as u8;
             let lo = (pair[1] as char).to_digit(16).unwrap() as u8;
             out.push((hi << 4) | lo);
@@ -145,7 +146,10 @@ mod tests {
             "82558a389a443c0ea4cc819899f2083a85f0faa3e578f8077a2e3ff46729665b"
         );
         // Case 5 (truncated to 128 bits in RFC, full 256-bit prefix matches)
-        assert!(encode_hex(&HmacSha256::mac(&[0x0cu8; 20], b"Test With Truncation")).starts_with("a3b6167473100ee06e0c796c2955552b"));
+        assert!(
+            encode_hex(&HmacSha256::mac(&[0x0cu8; 20], b"Test With Truncation"))
+                .starts_with("a3b6167473100ee06e0c796c2955552b")
+        );
         // Case 6 (key > 64 bytes)
         assert_eq!(
             encode_hex(&HmacSha256::mac(

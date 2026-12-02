@@ -110,6 +110,10 @@ const TEMPORARY_ROOTS: [&str; 6] = [
 /// temporary root or is itself a shared sticky directory. An arbitrary override such as
 /// TMPDIR=$HOME can name an ordinary ancestor of a permanent install.
 fn environment_temp_root(temp_dir: &Path) -> Option<PathBuf> {
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "resolves TMPDIR symlinks such as /var -> /private/var before checking recognized temp roots"
+    )]
     let real = fs::canonicalize(temp_dir).ok()?;
     if TEMPORARY_ROOTS
         .iter()
@@ -221,6 +225,10 @@ pub fn stable_bundle(exe: &Path, debug: bool, version: &str) -> Result<Bundle> {
     {
         return Err("temporary-bundle".into());
     }
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "verifies symlink-resolved executable resides in an installed bundle outside temp/translocation dirs"
+    )]
     let real = fs::canonicalize(exe).map_err(|_| "bundle-unavailable")?;
     let s = text(&real)?;
     if has_app_translocation_marker(&real) || is_temporary_bundle_path(&real, &std::env::temp_dir())
@@ -710,17 +718,26 @@ mod tests {
     fn stable_bundle_fixture() -> StableTemp {
         // Stable bundles cannot live under the OS temp directory or /Volumes mounts.
         // Prefer checkout `.tmp`, falling back to `~/Library/Caches` when checked out on /Volumes.
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "test canonicalizes manifest and HOME dirs to detect real temp/volume prefixes"
+        )]
         let manifest_base = fs::canonicalize(env!("CARGO_MANIFEST_DIR"))
             .unwrap()
             .join(".tmp");
-        let (base, parent_to_prune) = if is_temporary_bundle_path(&manifest_base, &std::env::temp_dir()) {
-            let cache_base = fs::canonicalize(std::env::var_os("HOME").expect("HOME required"))
-                .unwrap()
-                .join("Library/Caches/epx-stable-bundle-test");
-            (cache_base.clone(), Some(cache_base))
-        } else {
-            (manifest_base, None)
-        };
+        let (base, parent_to_prune) =
+            if is_temporary_bundle_path(&manifest_base, &std::env::temp_dir()) {
+                #[expect(
+                    clippy::disallowed_methods,
+                    reason = "test canonicalizes HOME cache fallback directory"
+                )]
+                let cache_base = fs::canonicalize(std::env::var_os("HOME").expect("HOME required"))
+                    .unwrap()
+                    .join("Library/Caches/epx-stable-bundle-test");
+                (cache_base.clone(), Some(cache_base))
+            } else {
+                (manifest_base, None)
+            };
         assert!(
             !is_temporary_bundle_path(&base, &std::env::temp_dir())
                 && !has_app_translocation_marker(&base),
@@ -728,7 +745,10 @@ mod tests {
         );
         fs::create_dir_all(&base).unwrap();
         record::check(&base, true).unwrap();
-        let root = base.join(format!("epx-stable-bundle-{}", epx_crypto_lite::uuid::Uuid::new_v4()));
+        let root = base.join(format!(
+            "epx-stable-bundle-{}",
+            epx_crypto_lite::uuid::Uuid::new_v4()
+        ));
         record::private_dir(&root).unwrap();
         StableTemp(root, parent_to_prune)
     }
@@ -797,9 +817,16 @@ mod tests {
         assert!(r.posix.is_none());
     }
     fn root() -> PathBuf {
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "test canonicalizes temp root to match OS symlink resolution on macOS"
+        )]
         fs::canonicalize(std::env::temp_dir())
             .unwrap()
-            .join(format!("epx-posix-{}", epx_crypto_lite::uuid::Uuid::new_v4()))
+            .join(format!(
+                "epx-posix-{}",
+                epx_crypto_lite::uuid::Uuid::new_v4()
+            ))
     }
     #[test]
     fn rc_edit_is_idempotent_and_repositions_after_later_npm_prepend() {
@@ -1097,7 +1124,10 @@ mod tests {
         })
         .unwrap();
         assert!(non_fhs.status.success());
-        let non_fhs_lines: Vec<_> = std::str::from_utf8(&non_fhs.stdout).unwrap().lines().collect();
+        let non_fhs_lines: Vec<_> = std::str::from_utf8(&non_fhs.stdout)
+            .unwrap()
+            .lines()
+            .collect();
         let non_fhs_ctx: serde_json::Value = serde_json::from_str(non_fhs_lines[0]).unwrap();
         let non_fhs_proof = non_fhs_ctx["proof"].as_str().unwrap();
         assert_eq!(non_fhs_proof.len(), 43);

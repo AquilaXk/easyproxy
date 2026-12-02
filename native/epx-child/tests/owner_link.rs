@@ -809,7 +809,8 @@ fn a_relay_of_another_home_keeps_the_planted_binary_from_being_purged() {
         "the purge removed a binary another home's relay runs from"
     );
 
-    let mut detach_cmd = planted_command(&planted, &fake_home, &x.epx, &x.codex, x.port, &["detach"]);
+    let mut detach_cmd =
+        planted_command(&planted, &fake_home, &x.epx, &x.codex, x.port, &["detach"]);
     let out = output_retry_etxtbsy(&mut detach_cmd);
     assert!(
         out.status.success(),

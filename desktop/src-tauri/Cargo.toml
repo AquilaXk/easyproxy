@@ -44,3 +44,15 @@ strip = "symbols"
 # while the dev profile compiles the same graph.
 [profile.release.build-override]
 strip = false
+
+# BEGIN EASYPROXY RUST LINT POLICY (managed by scripts/rust-lint-policy.ts)
+[lints.rust]
+unsafe_op_in_unsafe_fn = "deny"
+unfulfilled_lint_expectations = "deny"
+
+[lints.clippy]
+all = { level = "warn", priority = -1 }
+allow_attributes = "deny"
+allow_attributes_without_reason = "deny"
+disallowed_methods = "deny"
+# END EASYPROXY RUST LINT POLICY

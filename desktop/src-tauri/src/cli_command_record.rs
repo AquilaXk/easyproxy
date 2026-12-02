@@ -567,18 +567,15 @@ fn lock(root: &Path) -> Result<LockGuard> {
     private_check(&p, false, 0o600, false)?;
     // LOCK_EX | LOCK_NB: immediate exclusion; the guard unlocks before closing.
     // A failed acquisition must only close its own file, never unlock another owner.
-    let lock = epx_fs_lock::lock::FileLock::lock_file(
-        f,
-        epx_fs_lock::lock::LockMode::Exclusive,
-        false,
-    )
-    .map_err(|err| {
-        if err.is_would_block() {
-            "lock-busy"
-        } else {
-            "io-failed"
-        }
-    })?;
+    let lock =
+        epx_fs_lock::lock::FileLock::lock_file(f, epx_fs_lock::lock::LockMode::Exclusive, false)
+            .map_err(|err| {
+                if err.is_would_block() {
+                    "lock-busy"
+                } else {
+                    "io-failed"
+                }
+            })?;
     Ok(LockGuard { _lock: lock })
 }
 impl Store {
@@ -1118,6 +1115,10 @@ pub(crate) mod tests {
     pub(crate) struct Temp(pub PathBuf);
     impl Temp {
         pub(crate) fn new() -> Self {
+            #[expect(
+                clippy::disallowed_methods,
+                reason = "test canonicalizes temp root to match OS symlink resolution on macOS"
+            )]
             let p = fs::canonicalize(std::env::temp_dir())
                 .unwrap()
                 .join(format!("epx-cli-{}", Uuid::new_v4()));

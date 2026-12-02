@@ -437,7 +437,10 @@ pub fn fetch_home_authenticated(
     )
 }
 
-#[allow(clippy::too_many_arguments)]
+#[expect(
+    clippy::too_many_arguments,
+    reason = "internal relay helper takes explicit tunnel, credential, auth, body, byte cap, and limit params without wrapper allocation"
+)]
 fn fetch_home_with_limits(
     tunnel_port: u16,
     creds: &RelayCredentials,
@@ -464,7 +467,10 @@ fn fetch_home_with_limits(
     result
 }
 
-#[allow(clippy::too_many_arguments)]
+#[expect(
+    clippy::too_many_arguments,
+    reason = "internal relay transport call takes explicit tunnel, credential, auth, body, byte cap, and limit params"
+)]
 fn fetch_home_inner(
     tunnel_port: u16,
     creds: &RelayCredentials,
@@ -748,7 +754,8 @@ fn serve_foreground_inner(
             thread::spawn(move || {
                 // Returned however the worker ends, a panic included, so a panic never shrinks the pool.
                 let _permit = permit;
-                let _ = handle_client_connection(client_stream, &worker_shared, ConnectionMode::Full);
+                let _ =
+                    handle_client_connection(client_stream, &worker_shared, ConnectionMode::Full);
             });
         }
     }

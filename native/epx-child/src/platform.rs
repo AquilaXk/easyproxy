@@ -17,6 +17,16 @@ pub struct DirectoryIdentity {
     pub file_id: [u8; 16],
 }
 
+/// COUPLING: home/journal and catalog ownership invariants compare symlink-resolved canonical paths
+/// alongside `directory_identity`.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "INV-LINK-CHILD-01 pins home, executable, and catalog paths to canonical symlink-resolved paths validated with directory_identity"
+)]
+pub fn canonical_path(path: impl AsRef<Path>) -> std::io::Result<PathBuf> {
+    fs::canonicalize(path)
+}
+
 pub fn directory_identity(path: &Path) -> Result<DirectoryIdentity, String> {
     #[cfg(unix)]
     {
@@ -894,15 +904,15 @@ fn is_managed_plant_location(
     if exe_path.file_name().and_then(|n| n.to_str()) != Some(expected_name) {
         return Ok(false);
     }
-    let canon_parent = fs::canonicalize(parent)
+    let canon_parent = canonical_path(parent)
         .map_err(|e| format!("failed canonicalizing {}: {e}", parent.display()))?;
     let cache_bin = reject_managed_subpath_symlinks(user_home, &[".cache", "easyproxy", "bin"])?;
-    if fs::canonicalize(&cache_bin).ok().as_ref() == Some(&canon_parent) {
+    if canonical_path(&cache_bin).ok().as_ref() == Some(&canon_parent) {
         return Ok(true);
     }
     if let Some(appdata) = local_appdata {
         let win_bin = reject_managed_subpath_symlinks(appdata, &["easyproxy", "bin"])?;
-        if fs::canonicalize(&win_bin).ok().as_ref() == Some(&canon_parent) {
+        if canonical_path(&win_bin).ok().as_ref() == Some(&canon_parent) {
             return Ok(true);
         }
     }

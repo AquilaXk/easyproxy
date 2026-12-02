@@ -236,13 +236,25 @@ fn unknown<T>(_: T) -> LoginState {
     LoginState::Unknown
 }
 
-#[cfg_attr(all(unix, not(test)), allow(dead_code))]
+#[cfg_attr(
+    all(unix, not(test)),
+    expect(
+        dead_code,
+        reason = "POSIX path helper runs on non-Unix builds and cross-platform unit tests"
+    )
+)]
 fn posix_plist_from_str(home: &str) -> String {
     let base = home.trim_end_matches('/');
     format!("{base}/Library/LaunchAgents/{SERVICE}.plist")
 }
 
-#[cfg_attr(all(unix, not(test)), allow(dead_code))]
+#[cfg_attr(
+    all(unix, not(test)),
+    expect(
+        dead_code,
+        reason = "POSIX sibling helper runs on non-Unix builds and cross-platform unit tests"
+    )
+)]
 fn posix_sibling_from_str(app: &str) -> Option<String> {
     if app == "/" {
         return None;
@@ -730,6 +742,10 @@ mod system {
             ))
         }
 
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "LaunchAgent migration check compares symlink-resolved executable path"
+        )]
         fn realpath(&self, path: &Path) -> io::Result<PathBuf> {
             std::fs::canonicalize(path)
         }
@@ -750,6 +766,10 @@ mod system {
         }
     }
 
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "LaunchAgent judge resolves symlinked app bundle executable path"
+    )]
     fn current_app() -> Option<PathBuf> {
         std::fs::canonicalize(std::env::current_exe().ok()?).ok()
     }

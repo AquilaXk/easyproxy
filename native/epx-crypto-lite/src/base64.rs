@@ -65,15 +65,14 @@ fn encode_with_alphabet(input: &[u8], alphabet: &[u8; 64], pad: bool) -> String 
         full.saturating_add(rem)
     };
     let mut out = String::with_capacity(out_len);
-    let mut chunks = input.chunks_exact(3);
-    for chunk in &mut chunks {
+    let (chunks, rem) = input.as_chunks::<3>();
+    for chunk in chunks {
         let n = ((chunk[0] as usize) << 16) | ((chunk[1] as usize) << 8) | (chunk[2] as usize);
         out.push(alphabet[(n >> 18) & 0x3f] as char);
         out.push(alphabet[(n >> 12) & 0x3f] as char);
         out.push(alphabet[(n >> 6) & 0x3f] as char);
         out.push(alphabet[n & 0x3f] as char);
     }
-    let rem = chunks.remainder();
     match rem.len() {
         1 => {
             let n = (rem[0] as usize) << 16;
@@ -120,7 +119,8 @@ pub fn decode_standard_bytes(input: &[u8]) -> Result<Vec<u8>, DecodeError> {
     let max_out = (input.len() / 4).saturating_mul(3);
     let mut out = Vec::with_capacity(max_out);
     let num_quartets = input.len() / 4;
-    for (qi, chunk) in input.chunks_exact(4).enumerate() {
+    let (quartets, _) = input.as_chunks::<4>();
+    for (qi, chunk) in quartets.iter().enumerate() {
         let base_offset = qi * 4;
         let is_last = qi + 1 == num_quartets;
         let d0 = decode_data_byte(chunk[0], &STANDARD_DECODE, base_offset)?;
@@ -180,13 +180,15 @@ pub fn decode_url_safe_no_pad_bytes(input: &[u8]) -> Result<Vec<u8>, DecodeError
         return Err(DecodeError::InvalidLength);
     }
     let full_len = input.len() - rem;
-    let out_len = (full_len / 4).saturating_mul(3) + match rem {
-        0 => 0,
-        2 => 1,
-        _ => 2,
-    };
+    let out_len = (full_len / 4).saturating_mul(3)
+        + match rem {
+            0 => 0,
+            2 => 1,
+            _ => 2,
+        };
     let mut out = Vec::with_capacity(out_len);
-    for (qi, chunk) in input[..full_len].chunks_exact(4).enumerate() {
+    let (quartets, _) = input[..full_len].as_chunks::<4>();
+    for (qi, chunk) in quartets.iter().enumerate() {
         let base_offset = qi * 4;
         let d0 = decode_data_byte(chunk[0], &URL_SAFE_DECODE, base_offset)?;
         let d1 = decode_data_byte(chunk[1], &URL_SAFE_DECODE, base_offset + 1)?;
@@ -290,10 +292,25 @@ mod tests {
         // Misplaced padding, whitespace, wrong length
         assert_eq!(decode_standard("A==="), Err(DecodeError::InvalidPadding));
         assert_eq!(decode_standard("===="), Err(DecodeError::InvalidPadding));
-        assert_eq!(decode_standard("Zm==Zm=="), Err(DecodeError::InvalidPadding));
+        assert_eq!(
+            decode_standard("Zm==Zm=="),
+            Err(DecodeError::InvalidPadding)
+        );
         assert_eq!(decode_standard("Zm9v="), Err(DecodeError::InvalidLength));
-        assert_eq!(decode_standard("Zm8 "), Err(DecodeError::InvalidByte { offset: 3, byte: b' ' }));
-        assert_eq!(decode_url_safe_no_pad("Zm8="), Err(DecodeError::InvalidByte { offset: 3, byte: b'=' }));
+        assert_eq!(
+            decode_standard("Zm8 "),
+            Err(DecodeError::InvalidByte {
+                offset: 3,
+                byte: b' '
+            })
+        );
+        assert_eq!(
+            decode_url_safe_no_pad("Zm8="),
+            Err(DecodeError::InvalidByte {
+                offset: 3,
+                byte: b'='
+            })
+        );
         assert_eq!(decode_url_safe_no_pad("A"), Err(DecodeError::InvalidLength));
     }
 }

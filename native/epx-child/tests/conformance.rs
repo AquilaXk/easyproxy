@@ -863,7 +863,7 @@ fn attach_writes_relative_catalog_binding_and_journals_the_absolute_file() {
     )
     .unwrap();
     let config = fs::read_to_string(paths.codex_config_path()).unwrap();
-    let expected = fs::canonicalize(&paths.codex_home)
+    let expected = epx_child::platform::canonical_path(&paths.codex_home)
         .unwrap()
         .join("easyproxy-catalog.json");
     let journal = read_journal(&paths.journal_file).unwrap().unwrap();
@@ -1191,7 +1191,7 @@ fn assert_surgical_detach_keeps_unresolved_catalog(
     );
     fs::write(&config_path, &edited).unwrap();
     assert_eq!(
-        fs::canonicalize(paths.codex_home.join(binding))
+        epx_child::platform::canonical_path(paths.codex_home.join(binding))
             .unwrap_err()
             .kind(),
         expected_error

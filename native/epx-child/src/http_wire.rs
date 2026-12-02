@@ -400,7 +400,11 @@ pub fn response_framing(
     }
 }
 
-fn read_exact_incremental<R: BufRead>(reader: &mut R, len: u64, out: &mut Vec<u8>) -> io::Result<()> {
+fn read_exact_incremental<R: BufRead>(
+    reader: &mut R,
+    len: u64,
+    out: &mut Vec<u8>,
+) -> io::Result<()> {
     let initial = (len as usize).min(64 * 1024);
     out.reserve(initial);
     let mut remaining = len;
@@ -657,7 +661,10 @@ mod tests {
             ("Transfer-Encoding".to_string(), "chunked".to_string()),
             ("Content-Length".to_string(), "5".to_string()),
         ];
-        assert_eq!(response_framing(200, "POST", &te_cl), Err(FramingError::Smuggling));
+        assert_eq!(
+            response_framing(200, "POST", &te_cl),
+            Err(FramingError::Smuggling)
+        );
 
         let not_chunked = vec![("Transfer-Encoding".to_string(), "notchunked".to_string())];
         assert_eq!(

@@ -5,7 +5,13 @@ use std::io;
 
 pub const MAX_REG_VALUE_BYTES: usize = 256 * 1024;
 
-#[cfg_attr(not(target_os = "windows"), allow(dead_code))]
+#[cfg_attr(
+    all(not(target_os = "windows"), not(test)),
+    expect(
+        dead_code,
+        reason = "Win32 registry helper only used on Windows OS module; unit tests exercise UTF-16 encoding cross-platform"
+    )
+)]
 pub fn encode_utf16_nul(value: &str) -> Result<Vec<u16>, &'static str> {
     if value.contains('\0') {
         return Err("registry string contains embedded NUL");
@@ -13,15 +19,19 @@ pub fn encode_utf16_nul(value: &str) -> Result<Vec<u16>, &'static str> {
     Ok(value.encode_utf16().chain(Some(0)).collect())
 }
 
-#[cfg_attr(not(target_os = "windows"), allow(dead_code))]
+#[cfg_attr(
+    all(not(target_os = "windows"), not(test)),
+    expect(
+        dead_code,
+        reason = "Win32 registry helper only used on Windows OS module; unit tests exercise UTF-16 decoding cross-platform"
+    )
+)]
 pub fn decode_utf16_bytes(bytes: &[u8]) -> Result<String, &'static str> {
     if bytes.len() > MAX_REG_VALUE_BYTES || !bytes.len().is_multiple_of(2) {
         return Err("invalid registry UTF-16 byte length");
     }
-    let mut words: Vec<u16> = bytes
-        .chunks_exact(2)
-        .map(|pair| u16::from_le_bytes([pair[0], pair[1]]))
-        .collect();
+    let (pairs, _) = bytes.as_chunks::<2>();
+    let mut words: Vec<u16> = pairs.iter().map(|&pair| u16::from_le_bytes(pair)).collect();
     while words.last() == Some(&0) {
         words.pop();
     }
@@ -127,7 +137,8 @@ mod os {
             let wide_path = encode_utf16_nul(path).map_err(io::Error::other)?;
             let mut result: HKEY = 0;
             // SAFETY: `self.handle` is a valid predefined or open HKEY and `wide_path` is NUL-terminated.
-            let status = unsafe { RegOpenKeyExW(self.handle, wide_path.as_ptr(), 0, sam, &mut result) };
+            let status =
+                unsafe { RegOpenKeyExW(self.handle, wide_path.as_ptr(), 0, sam, &mut result) };
             if status != 0 {
                 return Err(io::Error::from_raw_os_error(status));
             }
@@ -249,7 +260,11 @@ mod os {
             Ok(())
         }
 
-        pub fn set_value<T: ToRegValue, N: AsRef<str>>(&self, name: N, value: &T) -> io::Result<()> {
+        pub fn set_value<T: ToRegValue, N: AsRef<str>>(
+            &self,
+            name: N,
+            value: &T,
+        ) -> io::Result<()> {
             let raw = value.to_reg_value()?;
             self.set_raw_value(name.as_ref(), &raw)
         }

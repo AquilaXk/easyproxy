@@ -109,7 +109,10 @@ mod os {
         match fs::symlink_metadata(&plist) {
             Ok(meta) => {
                 if meta.file_type().is_symlink() {
-                    return Err(format!("refusing symlinked LaunchAgent {}", plist.display()));
+                    return Err(format!(
+                        "refusing symlinked LaunchAgent {}",
+                        plist.display()
+                    ));
                 }
                 Ok(meta.file_type().is_file())
             }
@@ -132,6 +135,10 @@ mod os {
         reject_symlink_if_exists(&plist)?;
 
         let executable = std::env::current_exe().map_err(|error| error.to_string())?;
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "resolves real executable target before writing macOS LaunchAgent plist"
+        )]
         let executable = fs::canonicalize(&executable).map_err(|error| error.to_string())?;
         let executable = executable
             .to_str()
@@ -157,7 +164,10 @@ mod os {
         match fs::symlink_metadata(&plist) {
             Ok(meta) => {
                 if meta.file_type().is_symlink() {
-                    return Err(format!("refusing symlinked LaunchAgent {}", plist.display()));
+                    return Err(format!(
+                        "refusing symlinked LaunchAgent {}",
+                        plist.display()
+                    ));
                 }
                 fs::remove_file(&plist).map_err(|error| error.to_string())
             }
@@ -177,7 +187,10 @@ mod os {
     fn desktop_entry_path(app: &AppHandle) -> Result<PathBuf, String> {
         // `desktop-startup.ts` reads `$HOME/.config/autostart/EasyProxy.desktop` intentionally.
         let home = app.path().home_dir().map_err(|error| error.to_string())?;
-        Ok(home.join(".config").join("autostart").join("EasyProxy.desktop"))
+        Ok(home
+            .join(".config")
+            .join("autostart")
+            .join("EasyProxy.desktop"))
     }
 
     fn current_executable(app: &AppHandle) -> Result<PathBuf, String> {
@@ -197,8 +210,22 @@ mod os {
                     || b == 0x7f
                     || matches!(
                         b,
-                        b'"' | b'\'' | b'\\' | b'%' | b'`' | b'>' | b'<' | b'~' | b'|' | b'&'
-                            | b';' | b'$' | b'*' | b'?' | b'#' | b'(' | b')'
+                        b'"' | b'\''
+                            | b'\\'
+                            | b'%'
+                            | b'`'
+                            | b'>'
+                            | b'<'
+                            | b'~'
+                            | b'|'
+                            | b'&'
+                            | b';'
+                            | b'$'
+                            | b'*'
+                            | b'?'
+                            | b'#'
+                            | b'('
+                            | b')'
                     )
             })
         {
@@ -221,7 +248,10 @@ mod os {
         match fs::symlink_metadata(&entry) {
             Ok(meta) => {
                 if meta.file_type().is_symlink() {
-                    return Err(format!("refusing symlinked desktop entry {}", entry.display()));
+                    return Err(format!(
+                        "refusing symlinked desktop entry {}",
+                        entry.display()
+                    ));
                 }
                 Ok(meta.file_type().is_file())
             }
@@ -268,7 +298,10 @@ mod os {
         match fs::symlink_metadata(&entry) {
             Ok(meta) => {
                 if meta.file_type().is_symlink() {
-                    return Err(format!("refusing symlinked autostart file {}", entry.display()));
+                    return Err(format!(
+                        "refusing symlinked autostart file {}",
+                        entry.display()
+                    ));
                 }
                 fs::remove_file(&entry).map_err(|error| error.to_string())
             }

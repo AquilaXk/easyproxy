@@ -107,13 +107,11 @@ impl SidecarCommand {
         let (tx, rx) = channel::<CommandEvent>(256);
 
         let tx_out = tx.clone();
-        let stdout_thread = stdout.map(|pipe| {
-            std::thread::spawn(move || forward_lines(pipe, true, tx_out))
-        });
+        let stdout_thread =
+            stdout.map(|pipe| std::thread::spawn(move || forward_lines(pipe, true, tx_out)));
         let tx_err = tx.clone();
-        let stderr_thread = stderr.map(|pipe| {
-            std::thread::spawn(move || forward_lines(pipe, false, tx_err))
-        });
+        let stderr_thread =
+            stderr.map(|pipe| std::thread::spawn(move || forward_lines(pipe, false, tx_err)));
 
         std::thread::spawn(move || {
             if let Some(handle) = stdout_thread {
@@ -194,7 +192,13 @@ impl SidecarCommand {
 
         let out_task = tokio::spawn(read_out);
         let err_task = tokio::spawn(read_err);
-        let status = match reaper.0.as_mut().expect("spawned child must exist").wait().await {
+        let status = match reaper
+            .0
+            .as_mut()
+            .expect("spawned child must exist")
+            .wait()
+            .await
+        {
             Ok(status) => {
                 reaper.0 = None;
                 status
@@ -312,7 +316,7 @@ fn forward_lines<R: Read>(pipe: R, is_stdout: bool, tx: Sender<CommandEvent>) {
         let mut hit_eof = false;
         loop {
             let chunk = match reader.fill_buf() {
-                Ok(buf) if buf.is_empty() => {
+                Ok([]) => {
                     hit_eof = true;
                     break;
                 }

@@ -58,11 +58,13 @@ mod tests {
     impl Scratch {
         fn new(label: &str) -> Self {
             let seq = SCRATCH_SEQ.fetch_add(1, Ordering::Relaxed);
-            let base = fs::canonicalize(std::env::temp_dir()).unwrap_or_else(|_| std::env::temp_dir());
-            let dir = base.join(format!(
-                "epx-fs-lock-{label}-{}-{seq}",
-                std::process::id()
-            ));
+            #[expect(
+                clippy::disallowed_methods,
+                reason = "test resolves temp root so macOS /var -> /private/var symlink does not trip reject_ancestor_symlinks"
+            )]
+            let base =
+                fs::canonicalize(std::env::temp_dir()).unwrap_or_else(|_| std::env::temp_dir());
+            let dir = base.join(format!("epx-fs-lock-{label}-{}-{seq}", std::process::id()));
             fs::create_dir_all(&dir).unwrap();
             Self(dir)
         }
@@ -177,7 +179,9 @@ mod tests {
         fs::create_dir(&real_dir).unwrap();
         fs::write(&real_file, b"ok").unwrap();
 
-        assert!(!is_symlink_or_reparse(&fs::symlink_metadata(&real_file).unwrap()));
+        assert!(!is_symlink_or_reparse(
+            &fs::symlink_metadata(&real_file).unwrap()
+        ));
         reject_symlink(&real_file).unwrap();
         reject_symlink(&missing_file).unwrap();
         reject_ancestor_symlinks(&real_file).unwrap();

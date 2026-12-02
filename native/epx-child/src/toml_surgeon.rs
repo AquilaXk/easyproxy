@@ -1,4 +1,3 @@
-use std::fs;
 use std::ops::Range;
 use std::path::{Component, Path, PathBuf};
 
@@ -689,7 +688,8 @@ pub(crate) enum CatalogPathMatch {
 }
 
 fn compare_canonical_paths(left: &Path, right: &Path) -> CatalogPathMatch {
-    match fs::canonicalize(left).and_then(|left| fs::canonicalize(right).map(|right| (left, right)))
+    match crate::platform::canonical_path(left)
+        .and_then(|left| crate::platform::canonical_path(right).map(|right| (left, right)))
     {
         Ok((left, right)) if same_catalog_path_spelling(&left, &right) => CatalogPathMatch::Same,
         Ok(_) => CatalogPathMatch::Different,

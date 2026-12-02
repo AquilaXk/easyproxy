@@ -9,10 +9,7 @@ use crate::{
     endpoint::ProxyEndpoint,
 };
 use epx_crypto_lite::{
-    base64::encode_url_safe_no_pad,
-    hmac::HmacSha256,
-    random::fill_random_bytes,
-    sha256::Sha256,
+    base64::encode_url_safe_no_pad, hmac::HmacSha256, random::fill_random_bytes, sha256::Sha256,
 };
 use serde_json::Value;
 use std::{
@@ -71,7 +68,13 @@ impl Method {
     pub const PUT: Self = Self("PUT");
     const WRITE_SNAPSHOT: Self = Self("POST");
 
-    #[cfg_attr(not(test), allow(dead_code))]
+    #[cfg_attr(
+        not(test),
+        expect(
+            dead_code,
+            reason = "method parser is exercised by transport unit tests"
+        )
+    )]
     pub fn from_bytes(bytes: &[u8]) -> Result<Self, TransportError> {
         match bytes {
             b"GET" => Ok(Self::GET),
@@ -121,7 +124,13 @@ impl LocalRequest {
         self
     }
 
-    #[cfg_attr(not(test), allow(dead_code))]
+    #[cfg_attr(
+        not(test),
+        expect(
+            dead_code,
+            reason = "header lookup helper is used by transport unit tests"
+        )
+    )]
     fn header_value(&self, name: &str) -> Option<&str> {
         self.headers
             .iter()
@@ -475,7 +484,10 @@ impl ProxyClient {
 }
 
 fn validate_wire_token(value: &str) -> Result<(), ProxyError> {
-    if value.bytes().any(|b| !b.is_ascii() || b < 0x20 || b == 0x7f) {
+    if value
+        .bytes()
+        .any(|b| !b.is_ascii() || b < 0x20 || b == 0x7f)
+    {
         return Err(ProxyError::Decode(TransportError(
             "HTTP wire token contains control character".to_owned(),
         )));
@@ -584,7 +596,9 @@ async fn read_http_response(stream: &mut TcpStream) -> Result<LocalResponse, Pro
 
     let head_bytes = &buf[..header_end];
     let head_str = std::str::from_utf8(head_bytes).map_err(|_| {
-        ProxyError::Decode(TransportError("HTTP response header is not UTF-8".to_owned()))
+        ProxyError::Decode(TransportError(
+            "HTTP response header is not UTF-8".to_owned(),
+        ))
     })?;
     let (status, framing) = parse_response_head(head_str)?;
     let initial_body = buf[header_end + 4..].to_vec();
@@ -615,9 +629,9 @@ fn find_header_end(buf: &[u8]) -> Option<usize> {
 
 fn parse_response_head(head: &str) -> Result<(StatusCode, BodyFraming), ProxyError> {
     let mut lines = head.split("\r\n");
-    let status_line = lines.next().ok_or_else(|| {
-        ProxyError::Decode(TransportError("missing HTTP status line".to_owned()))
-    })?;
+    let status_line = lines
+        .next()
+        .ok_or_else(|| ProxyError::Decode(TransportError("missing HTTP status line".to_owned())))?;
     let rest = status_line
         .strip_prefix("HTTP/1.1 ")
         .or_else(|| status_line.strip_prefix("HTTP/1.0 "))
@@ -638,9 +652,9 @@ fn parse_response_head(head: &str) -> Result<(StatusCode, BodyFraming), ProxyErr
             "invalid HTTP status code".to_owned(),
         )));
     }
-    let code: u16 = code_str.parse().map_err(|_| {
-        ProxyError::Decode(TransportError("invalid HTTP status code".to_owned()))
-    })?;
+    let code: u16 = code_str
+        .parse()
+        .map_err(|_| ProxyError::Decode(TransportError("invalid HTTP status code".to_owned())))?;
     if !(100..=599).contains(&code) {
         return Err(ProxyError::Decode(TransportError(
             "HTTP status code out of range".to_owned(),
@@ -816,7 +830,7 @@ async fn read_chunked_bounded(
             .split(';')
             .next()
             .unwrap_or("")
-            .trim_end_matches(|c| c == ' ' || c == '\t');
+            .trim_end_matches([' ', '\t']);
         if hex_part.is_empty() || !hex_part.bytes().all(|b| b.is_ascii_hexdigit()) {
             return Err(ProxyError::Decode(TransportError(
                 "invalid HTTP chunk size".to_owned(),
@@ -859,9 +873,10 @@ async fn read_chunked_bounded(
                 if trailer_end == cursor {
                     return Ok(out);
                 }
-                let trailer_line = std::str::from_utf8(&raw[cursor..trailer_end]).map_err(|_| {
-                    ProxyError::Decode(TransportError("non-UTF-8 HTTP trailer".to_owned()))
-                })?;
+                let trailer_line =
+                    std::str::from_utf8(&raw[cursor..trailer_end]).map_err(|_| {
+                        ProxyError::Decode(TransportError("non-UTF-8 HTTP trailer".to_owned()))
+                    })?;
                 if !trailer_line.is_ascii()
                     || !trailer_line.contains(':')
                     || trailer_line
@@ -913,7 +928,13 @@ async fn read_chunked_bounded(
 }
 
 /// Encodes `application/x-www-form-urlencoded` key/value components matching `url::form_urlencoded`.
-#[cfg_attr(not(any(target_os = "macos", test)), allow(dead_code))]
+#[cfg_attr(
+    not(any(target_os = "macos", test)),
+    expect(
+        dead_code,
+        reason = "query encoder is used on macOS tray deep-links and unit tests"
+    )
+)]
 pub(crate) fn append_query_pair(out: &mut String, key: &str, value: &str) {
     if !out.is_empty() {
         out.push('&');
@@ -1126,8 +1147,8 @@ mod tests {
     use super::{account_switch_capability_mac, AccountSwitchKind};
     use super::{
         build_http_request, capability_mac, identity_from, parse_response_head, signed_target,
-        snapshot_capability_mac, BodyFraming, CapabilityHeaders, LocalRequest, Method,
-        ProxyClient, ProxyError, RuntimeIdentity, StatusCode,
+        snapshot_capability_mac, BodyFraming, CapabilityHeaders, LocalRequest, Method, ProxyClient,
+        ProxyError, RuntimeIdentity, StatusCode,
     };
     use crate::{
         auth::{Auth, RecordedRuntime},
@@ -1451,10 +1472,8 @@ mod tests {
                 client.dispatch(bad_userinfo).await,
                 Err(ProxyError::Decode(_))
             ));
-            let mut bad_hdr = LocalRequest::new(
-                Method::GET,
-                format!("http://127.0.0.1:{port}/healthz"),
-            );
+            let mut bad_hdr =
+                LocalRequest::new(Method::GET, format!("http://127.0.0.1:{port}/healthz"));
             bad_hdr.headers.push(("Bad: Header".into(), "x".into()));
             assert!(matches!(
                 client.dispatch(bad_hdr).await,

@@ -37,21 +37,45 @@ use tauri::AppHandle;
 use tokio::time::{timeout_at, Instant};
 
 // Read and written only on Windows; the names are pinned against the WiX fragment by a test.
-#[cfg_attr(not(target_os = "windows"), allow(dead_code))]
+#[cfg_attr(
+    not(target_os = "windows"),
+    expect(dead_code, reason = "Windows installer telemetry registry path")
+)]
 pub const REGISTRY_KEY: &str = r"Software\EasyProxy\Telemetry";
-#[cfg_attr(not(target_os = "windows"), allow(dead_code))]
+#[cfg_attr(
+    not(target_os = "windows"),
+    expect(dead_code, reason = "Windows installer telemetry registry value")
+)]
 pub const REGISTRY_VALUE: &str = "InstallerChoice";
-#[cfg_attr(not(target_os = "windows"), allow(dead_code))]
+#[cfg_attr(
+    not(target_os = "windows"),
+    expect(dead_code, reason = "Windows installer telemetry stamp value")
+)]
 pub const STAMP_VALUE: &str = "InstallerChoiceStamp";
 /// Written by this app under HKCU: the stamp of the last machine-wide opt-out applied for this user.
-#[cfg_attr(not(target_os = "windows"), allow(dead_code))]
+#[cfg_attr(
+    all(not(target_os = "windows"), not(test)),
+    expect(
+        dead_code,
+        reason = "Windows HKCU stamp value used on Windows and cross-platform fake registry tests"
+    )
+)]
 pub const APPLIED_STAMP_VALUE: &str = "AppliedInstallerStamp";
 /// Written by this app under HKCU: the stamp of the last per-user opt-out applied.
-#[cfg_attr(not(target_os = "windows"), allow(dead_code))]
+#[cfg_attr(
+    all(not(target_os = "windows"), not(test)),
+    expect(
+        dead_code,
+        reason = "Windows per-user stamp value used on Windows and cross-platform fake registry tests"
+    )
+)]
 pub const APPLIED_USER_STAMP_VALUE: &str = "AppliedUserInstallerStamp";
 // The installer's value for an opt-out, pinned against the WiX fragment by a test; the app treats any
 // value other than `SEND` as an opt-out.
-#[allow(dead_code)]
+#[expect(
+    dead_code,
+    reason = "WiX installer opt-out sentinel pinned by spec tests; Rust treats any non-SEND value as opt-out"
+)]
 pub const OPT_OUT: &str = "optout";
 pub const SEND: &str = "send";
 
@@ -74,13 +98,25 @@ pub enum Scope {
     /// `HKLM`: every account on the computer.
     Machine,
     /// `HKCU`: this account only. Only the Windows registry reader records it.
-    #[cfg_attr(not(target_os = "windows"), allow(dead_code))]
+    #[cfg_attr(
+        all(not(target_os = "windows"), not(test)),
+        expect(
+            dead_code,
+            reason = "HKCU scope constructed on Windows and cross-platform fake registry tests"
+        )
+    )]
     User,
 }
 
 impl Scope {
     /// The HKCU value this app writes once an opt-out from this scope is applied.
-    #[cfg_attr(not(target_os = "windows"), allow(dead_code))]
+    #[cfg_attr(
+        all(not(target_os = "windows"), not(test)),
+        expect(
+            dead_code,
+            reason = "scope stamp accessor invoked on Windows and cross-platform fake registry tests"
+        )
+    )]
     pub fn applied_value(self) -> &'static str {
         match self {
             Scope::Machine => APPLIED_STAMP_VALUE,

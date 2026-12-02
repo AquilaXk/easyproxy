@@ -1206,7 +1206,10 @@ fn consent_version_note(answer: &resolve::Resolved) -> Option<String> {
 }
 
 /// Report, bind and finish as a guest on the runtime that answered.
-#[allow(clippy::too_many_arguments)]
+#[expect(
+    clippy::too_many_arguments,
+    reason = "startup transition passes explicit AppHandle, state watches, endpoint, deadline, and guest detail"
+)]
 async fn attach_as_guest(
     app: &AppHandle,
     started: Instant,
@@ -1281,7 +1284,10 @@ where
 
 /// Stop the runtime that answered, wait for its silence, and record this installation as
 /// the owner. An `Err` has already been reported; `Ok` means the Starting branch may run.
-#[allow(clippy::too_many_arguments)]
+#[expect(
+    clippy::too_many_arguments,
+    reason = "takeover flow forwards explicit handles, registration, watch state, deadline, and approved resolution"
+)]
 async fn take_over(
     app: &AppHandle,
     started: Instant,
@@ -1758,7 +1764,6 @@ pub(crate) fn navigate_dashboard(window: &tauri::WebviewWindow, dashboard: &str)
         .is_ok()
 }
 
-#[allow(clippy::too_many_arguments)]
 fn fail(
     app: &AppHandle,
     started: Instant,

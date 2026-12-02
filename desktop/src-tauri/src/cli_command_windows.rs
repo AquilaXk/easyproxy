@@ -13,13 +13,11 @@ pub(crate) mod private_acl {
     const UNSAFE: &str = "private-acl-unsafe";
 
     pub fn verify(path: &Path, root: bool) -> Result<()> {
-        verify_path(path, WindowsAclPolicy::desktop_verify(false, root))
-            .map_err(|_| UNSAFE.into())
+        verify_path(path, WindowsAclPolicy::desktop_verify(false, root)).map_err(|_| UNSAFE.into())
     }
 
     pub fn harden(path: &Path, directory: bool) -> Result<()> {
-        harden_path(path, WindowsAclPolicy::desktop_harden(directory))
-            .map_err(|_| UNSAFE.into())
+        harden_path(path, WindowsAclPolicy::desktop_harden(directory)).map_err(|_| UNSAFE.into())
     }
 
     #[cfg(test)]
@@ -27,8 +25,8 @@ pub(crate) mod private_acl {
         use super::*;
         use crate::cli_command_record::{self as record, tests::Temp, Store};
         use epx_fs_lock::windows_acl::{
-            build_allowed_acl as allowed_acl, current_user_sid as user, sys::*,
-            well_known_sid, wide, AceHeader, Acl, Local, DACL_SECURITY_INFORMATION, FULL_CONTROL,
+            build_allowed_acl as allowed_acl, current_user_sid as user, sys::*, well_known_sid,
+            wide, AceHeader, Acl, Local, DACL_SECURITY_INFORMATION, FULL_CONTROL,
             PROTECTED_DACL_SECURITY_INFORMATION, PSID as Ptr, SE_FILE_OBJECT,
         };
         use std::ptr;
@@ -493,6 +491,10 @@ pub fn stable_bundle(exe: &Path, debug: bool, version: &str) -> Result<Bundle> {
     if debug {
         return Err("development-launch".into());
     }
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "verifies Windows executable real path is outside target/temp while persisting non-verbatim exe path"
+    )]
     let real = std::fs::canonicalize(exe).map_err(|_| "bundle-unavailable")?;
     let parent = real.parent().ok_or("unpackaged-launch")?;
     // current_exe is already absolute. Do not persist canonical Windows \\?\ extended syntax.

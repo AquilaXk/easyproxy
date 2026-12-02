@@ -1,0 +1,2 @@
+# Managed by scripts/rust-lint-policy.ts. Do not edit per crate.
+newline_style = "Unix"

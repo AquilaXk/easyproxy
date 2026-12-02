@@ -557,7 +557,10 @@ mod tests {
             "providers": { "openai": { "authMode": "key", "hasApiKey": true } }
         }))
         .unwrap();
-        let openai_key_src = keyed_openai.iter().find(|row| row.name == "openai").unwrap();
+        let openai_key_src = keyed_openai
+            .iter()
+            .find(|row| row.name == "openai")
+            .unwrap();
         assert_eq!(
             openai_key_src.path.as_deref(),
             Some("/api/providers/keys?name=openai&quota=1")

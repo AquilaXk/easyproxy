@@ -49,7 +49,10 @@ mod tray_login;
 // The macOS build selects native_tray.rs as the popup module; compile the portable popup
 // module's tests on macOS too so its navigation rules run on the maintainers' platform.
 #[cfg(all(test, target_os = "macos"))]
-#[allow(dead_code)]
+#[expect(
+    dead_code,
+    reason = "compiled on macOS solely to run portable popup unit tests; production build uses native_tray.rs"
+)]
 #[path = "popup.rs"]
 mod popup_portable_test;
 mod process_spawn;
@@ -63,7 +66,13 @@ mod sidecar;
 mod single_instance;
 mod startup;
 mod supervisor;
-#[cfg_attr(not(target_os = "macos"), allow(dead_code))]
+#[cfg_attr(
+    all(not(target_os = "macos"), not(test)),
+    expect(
+        dead_code,
+        reason = "only invoked on macOS desktop builds; portable unit tests exercise geometry cross-platform"
+    )
+)]
 mod traffic_lights;
 mod tray;
 mod tray_availability;
