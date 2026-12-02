@@ -16,7 +16,10 @@ test("docs Landing CTA, Header, and GUI sidebar share the official GitHub Invert
   const ctaStart = landing.indexOf('class="lp-github-cta"');
   expect(ctaStart).toBeGreaterThan(-1);
   const ctaBlock = landing.slice(ctaStart, landing.indexOf("</a>", ctaStart));
+  expect(ctaBlock).toContain('viewBox="0 0 24 24"');
   expect(ctaBlock).toContain('fill="currentColor"');
+  expect(ctaBlock).toContain('aria-hidden="true"');
+  expect(ctaBlock).toContain("GITHUB_MARK_PATH");
   expect(ctaBlock).not.toContain("icons.star");
   expect(landing).toContain(GITHUB_INVERTOCAT_PATH);
 
@@ -29,5 +32,17 @@ test("docs Landing CTA, Header, and GUI sidebar share the official GitHub Invert
   if (existsSync(starlightIconsPath)) {
     const starlightIcons = readFileSync(starlightIconsPath, "utf8");
     expect(starlightIcons).toContain(GITHUB_INVERTOCAT_PATH);
+  }
+
+  const builtLandingPath = repoPath("docs-site/dist/index.html");
+  if (existsSync(builtLandingPath)) {
+    const builtHtml = readFileSync(builtLandingPath, "utf8");
+    const headerMatch = /<a class="github-link[\s\S]*?<\/a>/.exec(builtHtml);
+    const ctaMatch = /<a class="lp-github-cta"[\s\S]*?<\/a>/.exec(builtHtml);
+    expect(headerMatch).not.toBeNull();
+    expect(ctaMatch).not.toBeNull();
+    expect(headerMatch![0]).toContain(GITHUB_INVERTOCAT_PATH);
+    expect(ctaMatch![0]).toContain(GITHUB_INVERTOCAT_PATH);
+    expect(ctaMatch![0]).toContain('fill="currentColor"');
   }
 });

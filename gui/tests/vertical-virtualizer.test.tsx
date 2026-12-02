@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { Window } from "happy-dom";
-import { act, useRef } from "react";
+import { act, useLayoutEffect, useRef } from "react";
 import type { Root } from "react-dom/client";
 import { useVerticalVirtualizer, type VerticalVirtualizer } from "../src/hooks/use-vertical-virtualizer";
 
@@ -41,7 +41,9 @@ describe("useVerticalVirtualizer", () => {
         estimateSize: () => 40,
         overscan: 3,
       });
-      latest = virt;
+      useLayoutEffect(() => {
+        latest = virt;
+      });
       return <div ref={ref} />;
     }
 
@@ -94,7 +96,9 @@ describe("useVerticalVirtualizer", () => {
         overscan: 2,
         getItemKey: i => items[i]!.id,
       });
-      latest = virt;
+      useLayoutEffect(() => {
+        latest = virt;
+      });
       return (
         <div
           ref={el => {
@@ -170,7 +174,9 @@ describe("useVerticalVirtualizer", () => {
         overscan: 5,
         getItemKey: i => ids[i]!,
       });
-      latest = virt;
+      useLayoutEffect(() => {
+        latest = virt;
+      });
       return (
         <div ref={ref}>
           {virt.getVirtualItems().map(v => (
@@ -218,6 +224,76 @@ describe("useVerticalVirtualizer", () => {
         ["row-a", 90],
         ["row-b", 60],
       ]);
+    } finally {
+      await act(async () => root.unmount());
+    }
+  });
+
+  test("observes initial-mount rows with ResizeObserver for post-mount height changes", async () => {
+    const itemCallbacks = new Map<Element, ResizeObserverCallback>();
+    class DeferredResizeObserver {
+      private cb: ResizeObserverCallback;
+      constructor(cb: ResizeObserverCallback) { this.cb = cb; }
+      observe(target: Element) {
+        if (target.hasAttribute("data-index")) {
+          itemCallbacks.set(target, this.cb);
+        }
+      }
+      unobserve(target: Element) { itemCallbacks.delete(target); }
+      disconnect() { itemCallbacks.clear(); }
+    }
+    Object.defineProperty(globalThis, "ResizeObserver", { configurable: true, value: DeferredResizeObserver });
+
+    const { createRoot } = await import("react-dom/client");
+    const host = document.createElement("div");
+    document.body.append(host);
+    let latest!: VerticalVirtualizer<HTMLDivElement>;
+    let row0!: HTMLDivElement;
+
+    function Harness() {
+      const ref = useRef<HTMLDivElement>(null);
+      const virt = useVerticalVirtualizer({
+        count: 3,
+        getScrollElement: () => ref.current,
+        estimateSize: () => 50,
+        overscan: 2,
+      });
+      useLayoutEffect(() => {
+        latest = virt;
+      });
+      return (
+        <div ref={ref}>
+          {virt.getVirtualItems().map(v => (
+            <div
+              key={v.key}
+              data-index={v.index}
+              ref={el => {
+                if (el && v.index === 0) row0 = el;
+                virt.measureElement(el);
+              }}
+            />
+          ))}
+        </div>
+      );
+    }
+
+    let root!: Root;
+    try {
+      await act(async () => {
+        root = createRoot(host);
+        root.render(<Harness />);
+      });
+      expect(latest.getTotalSize()).toBe(150);
+      const observerCb = itemCallbacks.get(row0);
+      expect(observerCb).toBeDefined();
+
+      await act(async () => {
+        observerCb!(
+          [{ target: row0, borderBoxSize: [{ blockSize: 120, inlineSize: 400 }] } as unknown as ResizeObserverEntry],
+          {} as ResizeObserver,
+        );
+      });
+      expect(latest.getTotalSize()).toBe(220);
     } finally {
       await act(async () => root.unmount());
     }

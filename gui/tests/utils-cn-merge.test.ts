@@ -3,13 +3,14 @@ import { cn } from "../src/lib/utils";
 
 describe("cn() cleanroom className combiner & Tailwind v4 conflict merger", () => {
   test("joins conditional strings, numbers, arrays, and object maps while ignoring falsy entries", () => {
+    const includeLargePadding = false as boolean;
     expect(cn()).toBe("");
     expect(cn(false, null, undefined, "")).toBe("");
     expect(
       cn(
         "btn",
         0,
-        ["btn-sm", ["px-3", false && "px-6"]],
+        ["btn-sm", ["px-3", includeLargePadding && "px-6"]],
         { "btn-primary": true, "btn-ghost": false, "is-active": 1 },
       ),
     ).toBe("btn btn-sm px-3 btn-primary is-active");

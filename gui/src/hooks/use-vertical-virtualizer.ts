@@ -60,6 +60,31 @@ function upperBoundStart(offsets: Float64Array, count: number, startIdx: number,
   return ans;
 }
 
+function mergeMeasuredHeight(
+  prev: ReadonlyMap<string | number, number>,
+  key: string | number,
+  height: number,
+  keys: readonly (string | number)[],
+  count: number,
+): ReadonlyMap<string | number, number> {
+  const existing = prev.get(key);
+  if (existing !== undefined && Math.abs(existing - height) < 0.5) return prev;
+  const limit = Math.max(2048, count * 2);
+  const entries: Array<[string | number, number]> = [];
+  if (prev.size > limit) {
+    const active = new Set(keys);
+    for (const [k, v] of prev) {
+      if (k !== key && active.has(k)) entries.push([k, v]);
+    }
+  } else {
+    for (const [k, v] of prev) {
+      if (k !== key) entries.push([k, v]);
+    }
+  }
+  entries.push([key, height]);
+  return new Map(entries);
+}
+
 export function useVerticalVirtualizer<TScrollElement extends HTMLElement = HTMLElement>(
   options: UseVerticalVirtualizerOptions<TScrollElement>,
 ): VerticalVirtualizer<TScrollElement> {
@@ -127,15 +152,9 @@ export function useVerticalVirtualizer<TScrollElement extends HTMLElement = HTML
     getScrollElement,
   });
 
-  // Attach passive scroll + ResizeObserver only when the resolved scroll element changes.
-  const scrollCleanupRef = useRef<{ el: TScrollElement | null; dispose: () => void } | null>(null);
   useLayoutEffect(() => {
     const el = getScrollElement();
-    if (scrollCleanupRef.current?.el === el) return;
-    scrollCleanupRef.current?.dispose();
-    scrollCleanupRef.current = null;
     if (!el) return;
-
     const syncViewport = () => {
       const nextTop = el.scrollTop;
       const nextHeight = el.clientHeight;
@@ -149,41 +168,20 @@ export function useVerticalVirtualizer<TScrollElement extends HTMLElement = HTML
       ro = new ResizeObserver(syncViewport);
       ro.observe(el);
     }
-    scrollCleanupRef.current = {
-      el,
-      dispose: () => {
-        el.removeEventListener("scroll", syncViewport);
-        ro?.disconnect();
-      },
+    return () => {
+      el.removeEventListener("scroll", syncViewport);
+      ro?.disconnect();
     };
   });
-  useEffect(() => () => {
-    pendingNodesRef.current.clear();
-    scrollCleanupRef.current?.dispose();
-    scrollCleanupRef.current = null;
-  }, []);
 
-  const observedNodesRef = useRef<WeakSet<Element>>(new WeakSet());
+  const mountedNodesRef = useRef<Set<Element>>(new Set());
   const pendingNodesRef = useRef<Set<Element>>(new Set());
   const microtaskScheduledRef = useRef(false);
-  const itemObserverRef = useRef<ResizeObserver | null>(null);
 
   const commitMeasuredHeight = useCallback((key: string | number, height: number) => {
     if (!Number.isFinite(height) || height <= 0) return;
-    setMeasuredSizes(prev => {
-      const existing = prev.get(key);
-      if (existing !== undefined && Math.abs(existing - height) < 0.5) return prev;
-      const limit = Math.max(2048, latestRef.current.count * 2);
-      const next = prev.size > limit ? new Map<string | number, number>() : new Map(prev);
-      if (prev.size > limit) {
-        const active = new Set(latestRef.current.keys);
-        for (const [k, v] of prev) {
-          if (active.has(k)) next.set(k, v);
-        }
-      }
-      next.set(key, height);
-      return next;
-    });
+    const { keys: activeKeys, count: activeCount } = latestRef.current;
+    setMeasuredSizes(prev => mergeMeasuredHeight(prev, key, height, activeKeys, activeCount));
   }, []);
 
   const flushPendingNodes = useCallback((currentKeys: readonly (string | number)[]) => {
@@ -208,16 +206,16 @@ export function useVerticalVirtualizer<TScrollElement extends HTMLElement = HTML
   useLayoutEffect(() => {
     latestRef.current = { count, keys, offsets, getScrollElement };
     flushPendingNodes(keys);
-  }, [count, keys, offsets, getScrollElement, flushPendingNodes]);
+  }, [count, keys, offsets, virtualItems, getScrollElement, flushPendingNodes]);
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (typeof ResizeObserver === "undefined") return;
     const observer = new ResizeObserver(entries => {
       for (const entry of entries) {
         const el = entry.target;
         if (!el.isConnected) {
           observer.unobserve(el);
-          observedNodesRef.current.delete(el);
+          mountedNodesRef.current.delete(el);
           continue;
         }
         const idxAttr = el.getAttribute("data-index");
@@ -229,20 +227,26 @@ export function useVerticalVirtualizer<TScrollElement extends HTMLElement = HTML
         commitMeasuredHeight(key, boxHeight);
       }
     });
-    itemObserverRef.current = observer;
-    observedNodesRef.current = new WeakSet();
+    for (const el of mountedNodesRef.current) {
+      if (el.isConnected) {
+        observer.observe(el);
+      } else {
+        mountedNodesRef.current.delete(el);
+      }
+    }
     return () => {
       observer.disconnect();
-      itemObserverRef.current = null;
     };
-  }, [commitMeasuredHeight]);
+  }, [virtualItems, commitMeasuredHeight]);
+
+  useEffect(() => () => {
+    pendingNodesRef.current.clear();
+    mountedNodesRef.current.clear();
+  }, []);
 
   const measureElement = useCallback((el: Element | null) => {
     if (!el) return;
-    if (!observedNodesRef.current.has(el)) {
-      observedNodesRef.current.add(el);
-      itemObserverRef.current?.observe(el);
-    }
+    mountedNodesRef.current.add(el);
     pendingNodesRef.current.add(el);
     if (!microtaskScheduledRef.current) {
       microtaskScheduledRef.current = true;
