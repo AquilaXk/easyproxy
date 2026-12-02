@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { Window } from "happy-dom";
-import { act, useLayoutEffect, useRef } from "react";
+import { act, StrictMode, useLayoutEffect, useRef } from "react";
 import type { Root } from "react-dom/client";
 import { useVerticalVirtualizer, type VerticalVirtualizer } from "../src/hooks/use-vertical-virtualizer";
 
@@ -297,5 +297,239 @@ describe("useVerticalVirtualizer", () => {
     } finally {
       await act(async () => root.unmount());
     }
+  });
+
+  test("keeps scroll listener and ResizeObservers alive across re-renders and scroll frames without churn", async () => {
+    let scrollAdds = 0;
+    let scrollRemoves = 0;
+    let observerCreations = 0;
+    let observerDisconnects = 0;
+    const rowObservedCount = new Map<Element, number>();
+    const rowUnobserved = new Set<Element>();
+
+    class TrackingResizeObserver {
+      private cb: ResizeObserverCallback;
+      constructor(cb: ResizeObserverCallback) {
+        this.cb = cb;
+        observerCreations += 1;
+      }
+      observe(target: Element) {
+        if (target.hasAttribute("data-index")) {
+          rowObservedCount.set(target, (rowObservedCount.get(target) ?? 0) + 1);
+          return;
+        }
+        this.cb([{ target, borderBoxSize: [{ blockSize: 200, inlineSize: 400 }] } as unknown as ResizeObserverEntry], this as unknown as ResizeObserver);
+      }
+      unobserve(target: Element) {
+        if (target.hasAttribute("data-index")) {
+          rowUnobserved.add(target);
+        }
+      }
+      disconnect() {
+        observerDisconnects += 1;
+      }
+    }
+    Object.defineProperty(globalThis, "ResizeObserver", { configurable: true, value: TrackingResizeObserver });
+
+    const { createRoot } = await import("react-dom/client");
+    const host = document.createElement("div");
+    document.body.append(host);
+    let scrollEl: HTMLDivElement | null = null;
+    let latest!: VerticalVirtualizer<HTMLDivElement>;
+    const trackedEls = new Set<HTMLDivElement>();
+
+    function trackScrollElement(el: HTMLDivElement | null) {
+      if (!el || trackedEls.has(el)) return;
+      trackedEls.add(el);
+      Object.defineProperty(el, "clientHeight", { configurable: true, value: 200 });
+      const origAdd = el.addEventListener.bind(el);
+      const origRemove = el.removeEventListener.bind(el);
+      el.addEventListener = ((type: string, listener: EventListenerOrEventListenerObject, options?: boolean | AddEventListenerOptions) => {
+        if (type === "scroll") scrollAdds += 1;
+        return origAdd(type, listener, options);
+      }) as typeof el.addEventListener;
+      el.removeEventListener = ((type: string, listener: EventListenerOrEventListenerObject, options?: boolean | EventListenerOptions) => {
+        if (type === "scroll") scrollRemoves += 1;
+        return origRemove(type, listener, options);
+      }) as typeof el.removeEventListener;
+    }
+
+    function Harness({ tick, swapKey }: { tick: number; swapKey: string }) {
+      const ref = useRef<HTMLDivElement>(null);
+      const virt = useVerticalVirtualizer({
+        count: 40,
+        getScrollElement: () => ref.current,
+        estimateSize: () => 50,
+        overscan: 1,
+        getItemKey: i => `row-${i}`,
+      });
+      useLayoutEffect(() => {
+        latest = virt;
+      });
+      return (
+        <div
+          key={swapKey}
+          data-tick={tick}
+          ref={el => {
+            ref.current = el;
+            trackScrollElement(el);
+            if (el) scrollEl = el;
+          }}
+        >
+          {virt.getVirtualItems().map(v => (
+            <div key={v.key} data-index={v.index} ref={el => virt.measureElement(el)} />
+          ))}
+        </div>
+      );
+    }
+
+    let root!: Root;
+    try {
+      await act(async () => {
+        root = createRoot(host);
+        root.render(<Harness tick={0} swapKey="first" />);
+      });
+      // Exactly 1 scroll ResizeObserver + 1 row ResizeObserver, 1 scroll listener.
+      expect(scrollAdds).toBe(1);
+      expect(scrollRemoves).toBe(0);
+      expect(observerCreations).toBe(2);
+      expect(observerDisconnects).toBe(0);
+      const firstBatchEls = Array.from(rowObservedCount.keys());
+      expect(firstBatchEls.length).toBe(5); // indices 0..4 (200px / 50px = 4 visible + 1 overscan)
+
+      // Re-render with unrelated prop changes: no detach/reattach or observer churn.
+      await act(async () => {
+        root.render(<Harness tick={1} swapKey="first" />);
+        root.render(<Harness tick={2} swapKey="first" />);
+      });
+      expect(scrollAdds).toBe(1);
+      expect(scrollRemoves).toBe(0);
+      expect(observerCreations).toBe(2);
+      expect(observerDisconnects).toBe(0);
+
+      // Scroll far down so old rows unmount and new rows mount: still no observer recreation!
+      await act(async () => {
+        scrollEl!.scrollTop = 1000;
+        scrollEl!.dispatchEvent(new testWindow.Event("scroll") as unknown as Event);
+      });
+      expect(latest.getVirtualItems()[0]?.index).toBe(19);
+      expect(scrollAdds).toBe(1);
+      expect(scrollRemoves).toBe(0);
+      expect(observerCreations).toBe(2);
+      expect(observerDisconnects).toBe(0);
+      for (const count of rowObservedCount.values()) {
+        expect(count).toBe(1);
+      }
+      for (const oldEl of firstBatchEls) {
+        expect(rowUnobserved.has(oldEl)).toBe(true);
+      }
+
+      // Swapping the scroll element detaches old listener/observer and attaches to the new one.
+      await act(async () => {
+        root.render(<Harness tick={3} swapKey="second" />);
+      });
+      expect(scrollRemoves).toBe(1);
+      expect(scrollAdds).toBe(2);
+      expect(observerCreations).toBe(3);
+      expect(observerDisconnects).toBe(1);
+    } finally {
+      await act(async () => root.unmount());
+    }
+    expect(scrollRemoves).toBe(2);
+    expect(observerDisconnects).toBe(3);
+  });
+
+  test("preserves scroll and row observation under React StrictMode", async () => {
+    const rowCallbacks = new Map<Element, ResizeObserverCallback>();
+    let activeObservers = 0;
+    class StrictModeResizeObserver {
+      private cb: ResizeObserverCallback;
+      private active = true;
+      constructor(cb: ResizeObserverCallback) {
+        this.cb = cb;
+        activeObservers += 1;
+      }
+      observe(target: Element) {
+        if (target.hasAttribute("data-index")) {
+          rowCallbacks.set(target, this.cb);
+        }
+      }
+      unobserve(target: Element) { rowCallbacks.delete(target); }
+      disconnect() {
+        if (this.active) {
+          this.active = false;
+          activeObservers -= 1;
+        }
+        rowCallbacks.clear();
+      }
+    }
+    Object.defineProperty(globalThis, "ResizeObserver", { configurable: true, value: StrictModeResizeObserver });
+
+    const { createRoot } = await import("react-dom/client");
+    const host = document.createElement("div");
+    document.body.append(host);
+    let latest!: VerticalVirtualizer<HTMLDivElement>;
+    let scrollEl!: HTMLDivElement;
+    let row0!: HTMLDivElement;
+
+    function Harness() {
+      const ref = useRef<HTMLDivElement>(null);
+      const virt = useVerticalVirtualizer({
+        count: 10,
+        getScrollElement: () => ref.current,
+        estimateSize: () => 50,
+        overscan: 1,
+      });
+      useLayoutEffect(() => {
+        latest = virt;
+      });
+      return (
+        <div
+          ref={el => {
+            ref.current = el;
+            if (el) {
+              scrollEl = el;
+              Object.defineProperty(el, "clientHeight", { configurable: true, value: 100 });
+            }
+          }}
+        >
+          {virt.getVirtualItems().map(v => (
+            <div
+              key={v.key}
+              data-index={v.index}
+              ref={el => {
+                if (el && v.index === 0) row0 = el;
+                virt.measureElement(el);
+              }}
+            />
+          ))}
+        </div>
+      );
+    }
+
+    let root!: Root;
+    try {
+      await act(async () => {
+        root = createRoot(host);
+        root.render(<StrictMode><Harness /></StrictMode>);
+      });
+      expect(activeObservers).toBe(2);
+      expect(rowCallbacks.has(row0)).toBe(true);
+      await act(async () => {
+        rowCallbacks.get(row0)!(
+          [{ target: row0, borderBoxSize: [{ blockSize: 90, inlineSize: 400 }] } as unknown as ResizeObserverEntry],
+          {} as ResizeObserver,
+        );
+      });
+      expect(latest.getTotalSize()).toBe(540);
+      await act(async () => {
+        scrollEl.scrollTop = 250;
+        scrollEl.dispatchEvent(new testWindow.Event("scroll") as unknown as Event);
+      });
+      expect(latest.getVirtualItems()[0]?.index).toBe(3);
+    } finally {
+      await act(async () => root.unmount());
+    }
+    expect(activeObservers).toBe(0);
   });
 });

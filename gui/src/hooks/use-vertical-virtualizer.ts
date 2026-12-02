@@ -60,6 +60,85 @@ function upperBoundStart(offsets: Float64Array, count: number, startIdx: number,
   return ans;
 }
 
+interface ScrollAttachment<TScrollElement extends HTMLElement> {
+  el: TScrollElement;
+  dispose: () => void;
+}
+
+function attachScrollElement<TScrollElement extends HTMLElement>(
+  el: TScrollElement,
+  onViewport: (scrollTop: number, height: number) => void,
+): ScrollAttachment<TScrollElement> {
+  const syncViewport = () => onViewport(el.scrollTop, el.clientHeight);
+  syncViewport();
+  el.addEventListener("scroll", syncViewport, { passive: true });
+  let ro: ResizeObserver | null = null;
+  if (typeof ResizeObserver !== "undefined") {
+    ro = new ResizeObserver(syncViewport);
+    ro.observe(el);
+  }
+  return {
+    el,
+    dispose: () => {
+      el.removeEventListener("scroll", syncViewport);
+      ro?.disconnect();
+    },
+  };
+}
+
+interface RowObserverController {
+  observeNode: (el: Element) => void;
+  sync: (nodes: Set<Element>) => void;
+  dispose: () => void;
+}
+
+function createRowObserver(
+  onResize: (el: Element, boxHeight: number) => void,
+  onDisconnected: (el: Element) => void,
+): RowObserverController | null {
+  if (typeof ResizeObserver === "undefined") return null;
+  const observed = new WeakSet<Element>();
+  let active = true;
+  const observer = new ResizeObserver(entries => {
+    if (!active) return;
+    for (const entry of entries) {
+      const el = entry.target;
+      if (!el.isConnected) {
+        observer.unobserve(el);
+        observed.delete(el);
+        onDisconnected(el);
+        continue;
+      }
+      const boxHeight = entry.borderBoxSize?.[0]?.blockSize ?? el.getBoundingClientRect().height;
+      onResize(el, boxHeight);
+    }
+  });
+  return {
+    observeNode: el => {
+      if (!active || observed.has(el)) return;
+      observed.add(el);
+      observer.observe(el);
+    },
+    sync: nodes => {
+      if (!active) return;
+      for (const el of nodes) {
+        if (!el.isConnected) {
+          observer.unobserve(el);
+          observed.delete(el);
+          nodes.delete(el);
+        } else if (!observed.has(el)) {
+          observed.add(el);
+          observer.observe(el);
+        }
+      }
+    },
+    dispose: () => {
+      active = false;
+      observer.disconnect();
+    },
+  };
+}
+
 function mergeMeasuredHeight(
   prev: ReadonlyMap<string | number, number>,
   key: string | number,
@@ -152,31 +231,28 @@ export function useVerticalVirtualizer<TScrollElement extends HTMLElement = HTML
     getScrollElement,
   });
 
+  const scrollAttachmentRef = useRef<ScrollAttachment<TScrollElement> | null>(null);
+
   useLayoutEffect(() => {
     const el = getScrollElement();
-    if (!el) return;
-    const syncViewport = () => {
-      const nextTop = el.scrollTop;
-      const nextHeight = el.clientHeight;
-      setViewport(prev => (prev.scrollTop === nextTop && prev.height === nextHeight ? prev : { scrollTop: nextTop, height: nextHeight }));
-    };
-
-    syncViewport();
-    el.addEventListener("scroll", syncViewport, { passive: true });
-    let ro: ResizeObserver | null = null;
-    if (typeof ResizeObserver !== "undefined") {
-      ro = new ResizeObserver(syncViewport);
-      ro.observe(el);
-    }
-    return () => {
-      el.removeEventListener("scroll", syncViewport);
-      ro?.disconnect();
-    };
+    if (scrollAttachmentRef.current?.el === el) return;
+    scrollAttachmentRef.current?.dispose();
+    scrollAttachmentRef.current = el
+      ? attachScrollElement(el, (nextTop, nextHeight) => {
+          setViewport(prev => (prev.scrollTop === nextTop && prev.height === nextHeight ? prev : { scrollTop: nextTop, height: nextHeight }));
+        })
+      : null;
   });
+
+  useLayoutEffect(() => () => {
+    scrollAttachmentRef.current?.dispose();
+    scrollAttachmentRef.current = null;
+  }, []);
 
   const mountedNodesRef = useRef<Set<Element>>(new Set());
   const pendingNodesRef = useRef<Set<Element>>(new Set());
   const microtaskScheduledRef = useRef(false);
+  const rowObserverRef = useRef<RowObserverController | null>(null);
 
   const commitMeasuredHeight = useCallback((key: string | number, height: number) => {
     if (!Number.isFinite(height) || height <= 0) return;
@@ -205,39 +281,32 @@ export function useVerticalVirtualizer<TScrollElement extends HTMLElement = HTML
 
   useLayoutEffect(() => {
     latestRef.current = { count, keys, offsets, getScrollElement };
+    rowObserverRef.current?.sync(mountedNodesRef.current);
     flushPendingNodes(keys);
   }, [count, keys, offsets, virtualItems, getScrollElement, flushPendingNodes]);
 
   useLayoutEffect(() => {
-    if (typeof ResizeObserver === "undefined") return;
-    const observer = new ResizeObserver(entries => {
-      for (const entry of entries) {
-        const el = entry.target;
-        if (!el.isConnected) {
-          observer.unobserve(el);
-          mountedNodesRef.current.delete(el);
-          continue;
-        }
+    const controller = createRowObserver(
+      (el, boxHeight) => {
         const idxAttr = el.getAttribute("data-index");
-        if (idxAttr === null) continue;
+        if (idxAttr === null) return;
         const idx = Number(idxAttr);
         const key = latestRef.current.keys[idx];
-        if (key === undefined) continue;
-        const boxHeight = entry.borderBoxSize?.[0]?.blockSize ?? el.getBoundingClientRect().height;
+        if (key === undefined) return;
         commitMeasuredHeight(key, boxHeight);
-      }
-    });
-    for (const el of mountedNodesRef.current) {
-      if (el.isConnected) {
-        observer.observe(el);
-      } else {
+      },
+      el => {
         mountedNodesRef.current.delete(el);
-      }
-    }
+      },
+    );
+    if (!controller) return;
+    rowObserverRef.current = controller;
+    controller.sync(mountedNodesRef.current);
     return () => {
-      observer.disconnect();
+      controller.dispose();
+      rowObserverRef.current = null;
     };
-  }, [virtualItems, commitMeasuredHeight]);
+  }, [commitMeasuredHeight]);
 
   useEffect(() => () => {
     pendingNodesRef.current.clear();
@@ -247,6 +316,7 @@ export function useVerticalVirtualizer<TScrollElement extends HTMLElement = HTML
   const measureElement = useCallback((el: Element | null) => {
     if (!el) return;
     mountedNodesRef.current.add(el);
+    rowObserverRef.current?.observeNode(el);
     pendingNodesRef.current.add(el);
     if (!microtaskScheduledRef.current) {
       microtaskScheduledRef.current = true;
