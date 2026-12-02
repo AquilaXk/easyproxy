@@ -767,7 +767,9 @@ jobs:
               json.dump({"bundle": {"macOS": {"entitlements": dst_plist}}}, f)
           PY
           else
-            printf '{"bundle":{"macOS":{"signingIdentity":"-"}}}\n' > "$cfg"
+            # Ad-hoc ("-") signatures have no Team ID; macOS AMFI library validation under
+            # hardened runtime refuses dlopen of the ad-hoc packaged keyring .node addon.
+            printf '{"bundle":{"macOS":{"signingIdentity":"-","hardenedRuntime":false}}}\n' > "$cfg"
           fi
           echo "TAURI_BUNDLE_CONFIG_PATH=$cfg" >> "$GITHUB_ENV"
 

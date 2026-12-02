@@ -178,7 +178,9 @@ describe("release workflow and per-arch macOS packaging contracts", () => {
     expect(workflow).toContain('test -f "${bundle}/native-bin/win32-x64/easyproxy-remote-workspace-helper.exe"');
     expect(workflow).not.toContain('test -f "${bundle}/native-bin/${triple}/${helper_exe}"');
     expect(workflow).toContain('bash desktop/scripts/verify-linux-sidecar.sh "$appimage_dir"');
-    expect(workflow).toContain('{"bundle":{"macOS":{"signingIdentity":"-"}}}');
+    expect(workflow).toContain('{"bundle":{"macOS":{"signingIdentity":"-","hardenedRuntime":false}}}');
+    const buildLocal = readFileSync(repoPath("desktop", "scripts", "build-local.ts"), "utf8");
+    expect(buildLocal).toContain('signingIdentity: "-", hardenedRuntime: false');
 
     const verifyLinux = readFileSync(repoPath("desktop", "scripts", "verify-linux-sidecar.sh"), "utf8");
     expect(verifyLinux).toContain('if [ -f "$target" ]');

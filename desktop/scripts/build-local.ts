@@ -59,7 +59,10 @@ function localConfig(platform: string): string {
     createUpdaterArtifacts: false,
     // Sign nested executables and the bundle even without a Developer ID. Leaving
     // their old linker signatures in place creates an app that macOS kills at launch.
-    ...(platform === "darwin" ? { macOS: { signingIdentity: "-" } } : {}),
+    // Disable hardened runtime for ad-hoc ("-") builds only: without a Team ID, AMFI
+    // library validation rejects dlopen of the ad-hoc packaged keyring .node addon.
+    // Signed Developer ID releases keep hardenedRuntime: true (the Tauri default).
+    ...(platform === "darwin" ? { macOS: { signingIdentity: "-", hardenedRuntime: false } } : {}),
   } });
 }
 
