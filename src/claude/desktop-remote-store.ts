@@ -12,8 +12,8 @@ import {
   projection, projectionHash, sameOwner, type DesktopDisconnectReceipt, type DesktopRemoteOwner, type DesktopStoreResult,
 } from "./desktop-remote-store-state";
 import {
-  artifact, cleanBackup, currentConnection, establish, loadBundle, locateLegacy, profileCredential,
-  requireOwner, saveState, selectedFile, serviceGenerations, type Bundle,
+  artifact, cleanBackup, currentConnection, establish, isSealedDesktopApiKey, loadBundle, locateLegacy, profileCredential,
+  projectionMatchesHash, requireOwner, saveState, selectedFile, serviceGenerations, type Bundle,
 } from "./desktop-remote-store-artifact";
 export type { DesktopDisconnectReceipt, DesktopRemoteOwner, DesktopStoreResult } from "./desktop-remote-store-state";
 
@@ -89,7 +89,17 @@ export function inspectRemoteDesktopStore(owner: DesktopRemoteOwner): {
       const target = profilePath(bundle.paths.library, bundle.state.targetId);
       site.path = target;
       const file = io.read(target);
-      if (projectionHash(file?.value ?? null) !== bundle.state.lastProjectionHash) return { kind: "conflict", reason: "profile_edited", path: target };
+      const restoredKey =
+        bundle.state.phase === "restored" ? bundle.baseline?.projection.inferenceGatewayApiKey : undefined;
+      if (
+        !projectionMatchesHash(
+          file?.value ?? null,
+          bundle.state.lastProjectionHash,
+          typeof restoredKey === "string" ? [restoredKey] : [],
+        )
+      ) {
+        return { kind: "conflict", reason: "profile_edited", path: target };
+      }
       return { kind: bundle.state.phase === "restored" ? "restored" : "active" };
     }
     if (existsSync(bundle.paths.root) && !receipt(io)) return { kind: "unsafe", reason: "root_without_state", path: bundle.paths.root };
@@ -162,16 +172,17 @@ export function replaceRemoteDesktopCredential(held: ClientLifecycleHeld, option
     if (!file) throw new DesktopStoreError("unsafe");
     const credential = profileCredential(file.value);
     const local = client.transport === "link" && !!client.link
-      && file.value.inferenceGatewayBaseUrl === `http://127.0.0.1:${config.port}` && file.value.inferenceGatewayApiKey === "easyproxy-loopback";
+      && file.value.inferenceGatewayBaseUrl === `http://127.0.0.1:${config.port}`
+      && (file.value.inferenceGatewayApiKey === "easyproxy-loopback" || isSealedDesktopApiKey(file.value.inferenceGatewayApiKey));
     if (local) {
       // artifact still verifies the recorded projection and selection. Only the service-key
       // generation changes; the local file never receives that secret during rotation.
-      artifact(io, bundle, projection(file.value), "rotate", replacement);
+      artifact(io, bundle, { ...projection(file.value), inferenceGatewayApiKey: "easyproxy-loopback" }, "rotate", replacement);
       cleanBackup(io, bundle, [options.expectedTokenFingerprint, ...generations]);
       return success(io, bundle, "updated");
     }
     if (!credential || credential.origin !== options.owner.serverUrl
-      || ![options.expectedTokenFingerprint, replacement].includes(credential.fingerprint)) throw new DesktopStoreError("conflict");
+      || (![options.expectedTokenFingerprint, replacement].includes(credential.fingerprint) && !isSealedDesktopApiKey(file.value.inferenceGatewayApiKey))) throw new DesktopStoreError("conflict");
     artifact(io, bundle, { ...projection(file.value), inferenceGatewayApiKey: options.replacementKey }, "rotate", replacement);
     cleanBackup(io, bundle, [options.expectedTokenFingerprint, ...generations]);
     return success(io, bundle, "updated");
@@ -200,12 +211,15 @@ function restoreArtifact(io: StoreIO, bundle: Bundle, known: readonly string[]):
   const current = io.read(profilePath(bundle.paths.library, state.targetId));
   const retainedForeignData = current !== null && Object.keys(current.value).length > Object.keys(projection(current.value)).length;
   if (state.pending && state.pending.kind !== "restore") {
-    const observed = projectionHash(current?.value ?? null);
-    if (observed !== state.pending.before && observed !== state.pending.after) throw new DesktopStoreError("conflict");
+    const currentValue = current?.value ?? null;
+    const matchesBefore = projectionMatchesHash(currentValue, state.pending.before);
+    const matchesAfter = projectionMatchesHash(currentValue, state.pending.after);
+    if (!matchesBefore && !matchesAfter) throw new DesktopStoreError("conflict");
+    const observed = projectionHash(currentValue);
     const targetEntry = meta.value.entries.find(e => e.id === state.targetId);
     const uncommittedCreation = !baseline.targetExisted && state.lastProjectionHash === projectionHash(null);
     if ((targetEntry && targetEntry.name !== "easyproxy") || (!targetEntry && !uncommittedCreation)) throw new DesktopStoreError("conflict");
-    const tokenFingerprint = observed === state.pending.after ? state.pending.tokenFingerprint : state.tokenFingerprint;
+    const tokenFingerprint = matchesAfter ? state.pending.tokenFingerprint : state.tokenFingerprint;
     // Transition the intent, not the last committed projection. A profile may
     // already exist while its new metadata row has never been committed.
     saveState(io, bundle, { ...state, tokenFingerprint, pending: {
@@ -329,7 +343,16 @@ export function finishRemoteDesktopCleanup(held: ClientLifecycleHeld, owner: Des
     if (!bundle.state) return absent(io);
     if (bundle.state.phase !== "restored" && bundle.state.phase !== "cleaned") throw new DesktopStoreError("conflict");
     const target = io.read(profilePath(bundle.paths.library, bundle.state.targetId));
-    if (projectionHash(target?.value ?? null) !== bundle.state.lastProjectionHash) throw new DesktopStoreError("conflict");
+    const restoredKey = bundle.baseline?.projection.inferenceGatewayApiKey;
+    if (
+      !projectionMatchesHash(
+        target?.value ?? null,
+        bundle.state.lastProjectionHash,
+        typeof restoredKey === "string" ? [restoredKey] : [],
+      )
+    ) {
+      throw new DesktopStoreError("conflict");
+    }
     cleanBackup(io, bundle, [r.tokenFingerprint, bundle.state.tokenFingerprint]);
     // Mark cleanup before unlink so a crash between the two remains recoverable.
     if (bundle.state.phase !== "cleaned") saveState(io, bundle, { ...bundle.state, phase: "cleaned" });

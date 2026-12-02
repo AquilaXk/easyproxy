@@ -221,7 +221,7 @@ try {
 
   // The desktop header must contain its controls even when translations are wide.
   // Cover both the landing and docs headers at the nav breakpoint and wide rail cap.
-  for (const locale of ['', 'fr/', 'ko/', 'zh-cn/', 'zh-tw/', 'ru/', 'ja/', 'tr/']) {
+  for (const locale of ['', 'es/', 'fr/', 'ko/', 'zh-cn/', 'zh-tw/', 'ru/', 'ja/', 'tr/']) {
     for (const path of ['', 'guides/providers/']) {
       for (const width of [1152, 1180, 1280, 1920, 2560]) {
         const navPage = await browser.newPage({ viewport: { width, height: 900 }, reducedMotion: 'reduce' });
