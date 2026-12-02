@@ -20,7 +20,7 @@ easyproxy는 AI 코딩 도구와 모델을 잇는 하나의 로컬 게이트웨�
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | Codex (CLI, app, SDK) | 예 | — | — | Responses (검토됨) | test-covered ([테스트](https://github.com/AquilaXk/easyproxy/blob/main/tests/codex-integration/codex-inject-missing-config.test.ts)) | — | easyproxy가 직접 설정하므로 별도 설정 파일을 내보내지 않습니다. [가이드](/ko/guides/codex-integration/) |
 | Claude Code | 예 | — | — | Anthropic Messages (검토됨) | test-covered ([테스트](https://github.com/AquilaXk/easyproxy/blob/main/tests/claude-integration/claude-cli.test.ts)) | — | easyproxy가 직접 설정하므로 별도 설정 파일을 내보내지 않습니다. [가이드](/ko/guides/claude-code/) |
-| Claude Desktop | 예 | — | — | Anthropic Messages (검토됨) | implemented | — | easyproxy가 직접 설정하므로 별도 설정 파일을 내보내지 않습니다. |
+| Claude Desktop | 예 | — | — | Anthropic Messages (검토됨) | test-covered ([테스트](https://github.com/AquilaXk/easyproxy/blob/main/tests/claude-integration/claude-desktop-model-visibility.test.ts)) | — | easyproxy가 직접 설정하므로 별도 설정 파일을 내보내지 않습니다. [가이드](/ko/guides/claude-code/) |
 | Grok Build | 예 | — | — | Responses (검토됨) | test-covered ([테스트](https://github.com/AquilaXk/easyproxy/blob/main/tests/providers/xai/grok-config-inject.test.ts)) | — | easyproxy가 직접 설정하므로 별도 설정 파일을 내보내지 않습니다. [가이드](/ko/guides/grok-build/) |
 | Qoder | — | JSON | 예 | OpenAI 호환(엔드포인트는 클라이언트가 선택) | test-covered ([테스트](https://github.com/AquilaXk/easyproxy/blob/main/tests/clients/qoder-client.test.ts)) | — | 로컬 리스너 전용입니다. |
 | Qoder CN | — | JSON | 예 | OpenAI 호환(엔드포인트는 클라이언트가 선택) | implemented | — | 로컬 리스너 전용입니다. |

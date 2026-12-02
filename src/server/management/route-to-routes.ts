@@ -15,6 +15,7 @@ import { EPHEMERAL_NO_ROUTE_INTENT, routeToAsideUnresolved, routeToDeviceStatus,
 import { projectHomeRouteIntent } from "../../link/route-intent";
 import { refreshRouteNativeSettings, withDurableRouteNativeSettings } from "../../routing/route-to-live-settings";
 import { withLinkApply, LinkApplyBusyError } from "../../client/link-home";
+import { isClientLifecycleBusyError } from "../../client/lifecycle-lock";
 import { withConfigMutationLockSync } from "../../config/mutation-lock";
 
 export interface RouteToRouteDeps {
@@ -235,9 +236,21 @@ export async function handleRouteToRoutes(ctx: ManagementContext, deps: RouteToR
     }
     return reply(status);
   } catch (error) {
-    if (error instanceof LinkApplyBusyError) return reply({ error: desiredCommitted
-      ? "Route policy was committed, but local apply is busy; retry sync"
-      : "Another Home apply is running; no route policy was written", code: "route_apply_busy", desiredCommitted }, 409);
+    const readSwitchSaved = (): boolean => {
+      try { return nativeBefore !== undefined && durableHomeSwitch(ctx.config, nativeBefore.client) !== nativeBefore.enabled; }
+      catch { return false; /* An unreadable switch proves nothing was saved. */ }
+    };
+    if (error instanceof LinkApplyBusyError || isClientLifecycleBusyError(error)) {
+      const switchSaved = readSwitchSaved();
+      const saved = desiredCommitted || switchSaved;
+      return reply({ error: switchSaved
+        ? `The Home's ${nativeBefore!.client} switch was saved, but local apply is busy; retry sync`
+        : desiredCommitted
+          ? "Route policy was committed, but local apply is busy; retry sync"
+          : isClientLifecycleBusyError(error)
+            ? "Another client lifecycle operation is running; no route policy was written"
+            : "Another Home apply is running; no route policy was written", code: "route_apply_busy", desiredCommitted: saved }, 409);
+    }
     // Names the file the operator has to fix or remove; nothing else from the local exception.
     if (error instanceof RouteIntentStateUnreadableError) return reply({ error: desiredCommitted
       ? `Route policy was saved, but route intent in ${error.path} could not be read afterwards. Inspect it, fix or remove it, then retry sync.`
@@ -246,9 +259,7 @@ export async function handleRouteToRoutes(ctx: ManagementContext, deps: RouteToR
     if (error instanceof Error && error.message === "unknown_device") return reply({ error: "unknown device: use home, this, or a link id or alias from epx link status", code: "unknown_device" }, 404);
     // Do not project paths, config bytes, or transport credentials from a local exception. Say
     // what was saved before the failure: route policy, or the Home's native switch.
-    let switchSaved = false;
-    try { switchSaved = nativeBefore !== undefined && durableHomeSwitch(ctx.config, nativeBefore.client) !== nativeBefore.enabled; }
-    catch { /* An unreadable switch proves nothing was saved. */ }
+    const switchSaved = readSwitchSaved();
     const saved = desiredCommitted || switchSaved;
     return reply({ error: switchSaved ? `The Home's ${nativeBefore!.client} switch was saved, but applying it failed; inspect the local integration status and retry sync`
       : desiredCommitted ? "Route policy was saved, but applying it failed; inspect the local integration status and retry sync"

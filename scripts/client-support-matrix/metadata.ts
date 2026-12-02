@@ -242,6 +242,12 @@ export const NATIVE_CLIENT_METADATA: Readonly<Record<string, NativeClientMetadat
     label: "Claude Desktop",
     protocols: ["anthropic-messages"],
     anchors: [{ file: "src/claude/desktop-3p.ts", text: 'inferenceProvider: "gateway",' }],
+    test: {
+      file: "tests/claude-integration/claude-desktop-model-visibility.test.ts",
+      title: "the generated config and model options carry the persisted selection; an unreadable one lists everything",
+      mentions: ["generateDesktop3pConfig", "desktop3pAlias"],
+    },
+    guide: "guides/claude-code",
   },
   grok: {
     label: "Grok Build",

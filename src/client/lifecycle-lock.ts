@@ -14,11 +14,15 @@ export interface ClientLifecycleLockDeps { lockPath?: string }
 
 const activeLeases = new WeakSet<object>();
 
-class ClientLifecycleError extends Error {
+export class ClientLifecycleError extends Error {
   constructor(readonly code: string, options?: ErrorOptions) {
     super(code, options);
     this.name = "ClientLifecycleError";
   }
+}
+
+export function isClientLifecycleBusyError(error: unknown): error is ClientLifecycleError {
+  return error instanceof ClientLifecycleError && error.code === "client_lifecycle_busy";
 }
 
 /** A type assertion, copied property or expired callback cannot manufacture exclusion. */

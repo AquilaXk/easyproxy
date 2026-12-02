@@ -53,7 +53,7 @@ Le sélecteur reste celui de Claude Code. Le modèle derrière est celui que vou
 
 </td>
 <td width="50%">
-  <img src="../assets/claude-code-models.gif" alt="Claude Code exécutant un modèle routé par easyproxy, avec gpt-5.6-luna-medium actif dans la barre d'état" width="100%">
+  <img src="../assets/claude-code-models.gif" alt="Claude Code exécutant un modèle routé par easyproxy, avec k3 (kimi) actif dans l'en-tête de session" width="100%">
 </td>
 </tr>
 <tr>

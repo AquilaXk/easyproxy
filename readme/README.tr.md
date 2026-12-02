@@ -53,7 +53,7 @@ Seçici Claude Code'un kendi seçicisi olarak kalır, arkasındaki modeli siz se
 
 </td>
 <td width="50%">
-  <img src="../assets/claude-code-models.gif" alt="easyproxy üzerinden yönlendirilen bir modeli çalıştıran Claude Code (durum çubuğunda etkin model olarak gpt-5.6-luna-medium görünüyor)" width="100%">
+  <img src="../assets/claude-code-models.gif" alt="easyproxy üzerinden yönlendirilen bir modeli çalıştıran Claude Code (oturum üstbilgisinde etkin model olarak k3 (kimi) görünüyor)" width="100%">
 </td>
 </tr>
 <tr>

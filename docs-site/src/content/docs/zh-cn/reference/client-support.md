@@ -20,7 +20,7 @@ easyproxy 是一个本地网关，连接你的 AI 编程工具与模型。部分
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | Codex (CLI, app, SDK) | 是 | — | — | Responses (已审阅) | test-covered ([测试](https://github.com/AquilaXk/easyproxy/blob/main/tests/codex-integration/codex-inject-missing-config.test.ts)) | — | 由 easyproxy 直接配置，没有导出的配置文件。 [指南](/zh-cn/guides/codex-integration/) |
 | Claude Code | 是 | — | — | Anthropic Messages (已审阅) | test-covered ([测试](https://github.com/AquilaXk/easyproxy/blob/main/tests/claude-integration/claude-cli.test.ts)) | — | 由 easyproxy 直接配置，没有导出的配置文件。 [指南](/zh-cn/guides/claude-code/) |
-| Claude Desktop | 是 | — | — | Anthropic Messages (已审阅) | implemented | — | 由 easyproxy 直接配置，没有导出的配置文件。 |
+| Claude Desktop | 是 | — | — | Anthropic Messages (已审阅) | test-covered ([测试](https://github.com/AquilaXk/easyproxy/blob/main/tests/claude-integration/claude-desktop-model-visibility.test.ts)) | — | 由 easyproxy 直接配置，没有导出的配置文件。 [指南](/zh-cn/guides/claude-code/) |
 | Grok Build | 是 | — | — | Responses (已审阅) | test-covered ([测试](https://github.com/AquilaXk/easyproxy/blob/main/tests/providers/xai/grok-config-inject.test.ts)) | — | 由 easyproxy 直接配置，没有导出的配置文件。 [指南](/zh-cn/guides/grok-build/) |
 | Qoder | — | JSON | 是 | OpenAI 兼容（端点由客户端选择） | test-covered ([测试](https://github.com/AquilaXk/easyproxy/blob/main/tests/clients/qoder-client.test.ts)) | — | 仅限本地监听。 |
 | Qoder CN | — | JSON | 是 | OpenAI 兼容（端点由客户端选择） | implemented | — | 仅限本地监听。 |

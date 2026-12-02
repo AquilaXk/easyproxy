@@ -20,7 +20,7 @@ easyproxy は、AI コーディングツールとモデルをつなぐ 1 つの�
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | Codex (CLI, app, SDK) | はい | — | — | Responses (レビュー済み) | test-covered ([テスト](https://github.com/AquilaXk/easyproxy/blob/main/tests/codex-integration/codex-inject-missing-config.test.ts)) | — | easyproxy が直接設定します。エクスポートされる設定ファイルはありません。 [ガイド](/ja/guides/codex-integration/) |
 | Claude Code | はい | — | — | Anthropic Messages (レビュー済み) | test-covered ([テスト](https://github.com/AquilaXk/easyproxy/blob/main/tests/claude-integration/claude-cli.test.ts)) | — | easyproxy が直接設定します。エクスポートされる設定ファイルはありません。 [ガイド](/ja/guides/claude-code/) |
-| Claude Desktop | はい | — | — | Anthropic Messages (レビュー済み) | implemented | — | easyproxy が直接設定します。エクスポートされる設定ファイルはありません。 |
+| Claude Desktop | はい | — | — | Anthropic Messages (レビュー済み) | test-covered ([テスト](https://github.com/AquilaXk/easyproxy/blob/main/tests/claude-integration/claude-desktop-model-visibility.test.ts)) | — | easyproxy が直接設定します。エクスポートされる設定ファイルはありません。 [ガイド](/ja/guides/claude-code/) |
 | Grok Build | はい | — | — | Responses (レビュー済み) | test-covered ([テスト](https://github.com/AquilaXk/easyproxy/blob/main/tests/providers/xai/grok-config-inject.test.ts)) | — | easyproxy が直接設定します。エクスポートされる設定ファイルはありません。 [ガイド](/ja/guides/grok-build/) |
 | Qoder | — | JSON | はい | OpenAI 互換（エンドポイントはクライアントが選択） | test-covered ([テスト](https://github.com/AquilaXk/easyproxy/blob/main/tests/clients/qoder-client.test.ts)) | — | ローカルリスナーのみ。 |
 | Qoder CN | — | JSON | はい | OpenAI 互換（エンドポイントはクライアントが選択） | implemented | — | ローカルリスナーのみ。 |

@@ -126,9 +126,13 @@ describe("buildClaudeAgentDefs (devlog 070 + audit 071)", () => {
     expect(defs.length).toBeGreaterThan(0);
     for (const d of defs) {
       // A sonnet-labeled placeholder is indistinguishable from a genuine Sonnet
-      // call in the Claude Code UI; guidance must steer to the haiku placeholder.
+      // call in the Claude Code UI; guidance must steer to the haiku placeholder
+      // while accurately noting that explicit gateway selectors take precedence.
       expect(d.description).toContain('model: "haiku"');
       expect(d.description).not.toContain('model: "sonnet"');
+      expect(d.description).toContain("explicit easyproxy gateway selectors on the wire");
+      expect(d.description).toContain("take precedence");
+      expect(d.description).not.toContain("unaffected either way");
     }
   });
 

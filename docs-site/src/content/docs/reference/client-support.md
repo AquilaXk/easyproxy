@@ -20,7 +20,7 @@ easyproxy is one local gateway for your AI coding tools and models. Some tools i
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | Codex (CLI, app, SDK) | Yes | — | — | Responses (curated) | test-covered ([test](https://github.com/AquilaXk/easyproxy/blob/main/tests/codex-integration/codex-inject-missing-config.test.ts)) | — | Set up by easyproxy itself; no exported config file. [guide](/guides/codex-integration/) |
 | Claude Code | Yes | — | — | Anthropic Messages (curated) | test-covered ([test](https://github.com/AquilaXk/easyproxy/blob/main/tests/claude-integration/claude-cli.test.ts)) | — | Set up by easyproxy itself; no exported config file. [guide](/guides/claude-code/) |
-| Claude Desktop | Yes | — | — | Anthropic Messages (curated) | implemented | — | Set up by easyproxy itself; no exported config file. |
+| Claude Desktop | Yes | — | — | Anthropic Messages (curated) | test-covered ([test](https://github.com/AquilaXk/easyproxy/blob/main/tests/claude-integration/claude-desktop-model-visibility.test.ts)) | — | Set up by easyproxy itself; no exported config file. [guide](/guides/claude-code/) |
 | Grok Build | Yes | — | — | Responses (curated) | test-covered ([test](https://github.com/AquilaXk/easyproxy/blob/main/tests/providers/xai/grok-config-inject.test.ts)) | — | Set up by easyproxy itself; no exported config file. [guide](/guides/grok-build/) |
 | Qoder | — | JSON | Yes | OpenAI-compatible (endpoint chosen by the client) | test-covered ([test](https://github.com/AquilaXk/easyproxy/blob/main/tests/clients/qoder-client.test.ts)) | — | Local listener only. |
 | Qoder CN | — | JSON | Yes | OpenAI-compatible (endpoint chosen by the client) | implemented | — | Local listener only. |

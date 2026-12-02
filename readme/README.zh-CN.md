@@ -53,7 +53,7 @@ epx start
 
 </td>
 <td width="50%">
-  <img src="../assets/claude-code-models.gif" alt="Claude Code 通过 easyproxy 运行路由模型（状态栏显示 gpt-5.6-luna-medium 为当前模型）" width="100%">
+  <img src="../assets/claude-code-models.gif" alt="Claude Code 通过 easyproxy 运行路由模型（会话标题栏显示 k3 (kimi) 为当前模型）" width="100%">
 </td>
 </tr>
 <tr>

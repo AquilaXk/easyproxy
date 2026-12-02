@@ -170,13 +170,15 @@ function renderAgentDef(def: ClaudeAgentDef): string {
     // Proxy routing directive (devlog 072): 2.1.207 does not honor custom gateway
     // ids in agent frontmatter (falls back to sonnet — live-proven), but the agent
     // BODY rides the subagent's system prompt verbatim. The proxy detects this
-    // directive and overrides the request model before routing/passthrough.
+    // directive and overrides bare Claude fallback ids before routing/passthrough;
+    // explicit easyproxy gateway selectors on the wire (such as
+    // CLAUDE_CODE_SUBAGENT_MODEL_FORCE or a routed tier/Desktop 3P alias) take precedence.
     `<!-- epx-route: ${def.model} -->`,
     ...(def.effort ? [`<!-- epx-effort: ${def.effort} -->`] : []),
     "",
     `You are a delegated worker running on \`${def.model}\` through the local easyproxy proxy.`,
     `IDENTITY: your ACTUAL underlying model is \`${def.model}\` — the easyproxy proxy routes this`,
-    "session there regardless of what model name the Claude Code harness displays or claims.",
+    "session there for bare Claude fallback ids regardless of what model name the Claude Code harness displays or claims (unless an explicit easyproxy gateway selector overrides it on the wire).",
     "If asked which model you are, answer with the id above; do not guess a Claude model name.",
     ...blockedSkillGuard,
     "",
@@ -270,12 +272,15 @@ export function injectClaudeAgentDefs(
   return syncClaudeAgentDefs(buildClaudeAgentDefs(config, windows, configDir, rosterOverride), configDir);
 }
 /**
- * Dispatcher directive appended to every epx-* description. The epx-route body
- * directive makes the Agent tool's `model` argument INERT (the proxy overrides
- * the request model before routing — live-proven), so instead of asking the
- * dispatcher to omit it (which caused schema-anxiety loops), we hand it a fixed
- * placeholder: any value works; "haiku" is canonical because a haiku-labeled call
- * is visibly a placeholder in the Claude Code UI, while "sonnet" was
- * indistinguishable from a genuine Sonnet call (issue #252).
+ * Dispatcher directive appended to every epx-* description. When the harness
+ * sends a bare Claude model id (the default for `model: "haiku"` or a bare
+ * frontmatter fallback), the `epx-route` body directive makes the Agent tool's
+ * `model` argument inert (the proxy overrides the request model before routing).
+ * Explicit easyproxy gateway selectors on the wire (such as
+ * `CLAUDE_CODE_SUBAGENT_MODEL_FORCE`, a routed `ANTHROPIC_DEFAULT_HAIKU_MODEL`
+ * tier alias, or a Desktop 3P alias) outrank `epx-route` (`structure/subagents.md`).
+ * Handing the dispatcher the fixed `"haiku"` placeholder avoids schema-anxiety
+ * loops and stays visibly distinct from a genuine Sonnet call in the Claude
+ * Code UI (issue #252).
  */
-const NO_MODEL_ARG = "NOTE: this agent's real model is pinned by the easyproxy proxy — the `model` argument is ignored. Pass model: \"haiku\" as a placeholder (or omit it); routing is unaffected either way.";
+const NO_MODEL_ARG = "NOTE: when the harness sends a bare Claude model id, this agent's real model is pinned by the easyproxy proxy — the `model` argument is ignored. Pass model: \"haiku\" as a placeholder (or omit it); explicit easyproxy gateway selectors on the wire (such as CLAUDE_CODE_SUBAGENT_MODEL_FORCE or a routed tier/wire alias) take precedence over this pinned route.";

@@ -27,6 +27,8 @@ function scenario(body: string) {
       import { applyProtocolSettingsPatch } from './src/server/management/protocol-settings-patch';
       import { readHomeRouteIntentState } from './src/routing/home-route-intent';
       import { readRouteIntentState, setRouteClientIntent, writeRouteIntentState } from './src/routing/route-intent-state';
+      import { isolateClientLifecycleLock } from './tests/helpers/client-lifecycle-lock';
+      isolateClientLifecycleLock(process.env.HOME);
       const library = process.env.EASYPROXY_CLAUDE_DESKTOP_CONFIG_DIR;
       writeFileSync(join(library,'_meta.json'),JSON.stringify({entries:[]}));
       const local = getDefaultConfig(); local.port=18274; local.hostname='127.0.0.1';

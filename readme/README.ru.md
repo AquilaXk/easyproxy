@@ -53,7 +53,7 @@ epx start
 
 </td>
 <td width="50%">
-  <img src="../assets/claude-code-models.gif" alt="Claude Code работает на маршрутизированной модели через easyproxy (в строке состояния активна gpt-5.6-luna-medium)" width="100%">
+  <img src="../assets/claude-code-models.gif" alt="Claude Code работает на маршрутизированной модели через easyproxy (в заголовке сессии активна k3 (kimi))" width="100%">
 </td>
 </tr>
 <tr>

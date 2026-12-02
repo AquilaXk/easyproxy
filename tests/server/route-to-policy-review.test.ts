@@ -3,6 +3,9 @@ import { createTempHome, type TempHome } from "../helpers/temp-home";
 import { handleRouteToRoutes } from "../../src/server/management/route-to-routes";
 import { readRouteIntentState, setRouteClientIntent } from "../../src/routing/route-intent-state";
 import { withLinkApply, LinkApplyBusyError } from "../../src/client/link-home";
+import { ClientLifecycleError, withClientLifecycle } from "../../src/client/lifecycle-lock";
+import { getDefaultConfig, loadConfig, saveConfig } from "../../src/config";
+import { isolateClientLifecycleLock } from "../helpers/client-lifecycle-lock";
 import type { ManagementContext } from "../../src/server/management/context";
 import type { LinkRecord } from "../../src/link/store";
 let home: TempHome;
@@ -85,4 +88,73 @@ test("failed child sync returns its matrix alongside the failure status", async 
   const body = await response!.json();
   expect(body.devices.map((row: { id: string }) => row.id)).toEqual([id]);
   expect(body.syncs).toEqual([{ id, state: "failed", reason: "fixture_failed" }]);
+});
+test("client_lifecycle_busy maps to 409 route_apply_busy across policy, native-switch, and sync paths while non-busy lifecycle errors stay 500", async () => {
+  const afterPolicy = await handleRouteToRoutes(context({ client: "aside", action: "on" }), {
+    applyHome: async () => { throw new ClientLifecycleError("client_lifecycle_busy"); },
+  });
+  expect(afterPolicy?.status).toBe(409);
+  expect(await afterPolicy!.json()).toEqual({
+    error: "Route policy was committed, but local apply is busy; retry sync",
+    code: "route_apply_busy",
+    desiredCommitted: true,
+  });
+
+  saveConfig({ ...getDefaultConfig(), port: 18274 });
+  const beforeSwitch = await handleRouteToRoutes(context({ client: "codex", action: "off", device: "home" }), {
+    applyHome: async () => { throw new ClientLifecycleError("client_lifecycle_busy"); },
+  });
+  expect(beforeSwitch?.status).toBe(409);
+  expect(await beforeSwitch!.json()).toEqual({
+    error: "Another client lifecycle operation is running; no route policy was written",
+    code: "route_apply_busy",
+    desiredCommitted: false,
+  });
+
+  const afterSwitch = await handleRouteToRoutes(context({ client: "codex", action: "off", device: "home" }), {
+    applyHome: async () => {
+      saveConfig({ ...loadConfig(), clientIntegrations: { codex: false } });
+      throw new ClientLifecycleError("client_lifecycle_busy");
+    },
+  });
+  expect(afterSwitch?.status).toBe(409);
+  expect(await afterSwitch!.json()).toEqual({
+    error: "The Home's codex switch was saved, but local apply is busy; retry sync",
+    code: "route_apply_busy",
+    desiredCommitted: true,
+  });
+
+  const syncBusy = await handleRouteToRoutes(context({ device: "home" }, true), {
+    applyHome: async () => { throw new ClientLifecycleError("client_lifecycle_busy"); },
+  });
+  expect(syncBusy?.status).toBe(409);
+  expect(await syncBusy!.json()).toEqual({
+    error: "Another client lifecycle operation is running; no route policy was written",
+    code: "route_apply_busy",
+    desiredCommitted: false,
+  });
+
+  // Fail-closed: non-busy lifecycle failures (ACL, symlink, IO) must not masquerade as retryable 409 busy.
+  const lockFailed = await handleRouteToRoutes(context({ client: "codex", action: "on", device: "home" }), {
+    applyHome: async () => { throw new ClientLifecycleError("client_lifecycle_lock_failed"); },
+  });
+  expect(lockFailed?.status).toBe(500);
+  expect(await lockFailed!.json()).toMatchObject({ code: "route_to_failed", desiredCommitted: false });
+});
+test("real SQLite client lifecycle contention during Home route-to apply returns 409 route_apply_busy", async () => {
+  saveConfig({ ...getDefaultConfig(), port: 18274 });
+  const isolated = isolateClientLifecycleLock(home.root);
+  try {
+    await withClientLifecycle(async () => {
+      const response = await handleRouteToRoutes(context({ client: "codex", action: "off", device: "home" }));
+      expect(response?.status).toBe(409);
+      expect(await response!.json()).toEqual({
+        error: "Another client lifecycle operation is running; no route policy was written",
+        code: "route_apply_busy",
+        desiredCommitted: false,
+      });
+    });
+  } finally {
+    isolated.restore();
+  }
 });

@@ -6,6 +6,7 @@ import { buildClaudeEnv, buildNativeClaudeEnv } from "../../src/cli/claude";
 import { entryParts, resolveSubagentForceModel, withSubagentContextMarker } from "../../src/claude/subagent-model";
 import { inspectSubagentForceStatus, probeInstalledClaudeCodeVersion, subagentForceSupport } from "../../src/claude/subagent-force-status";
 import { extractEpxRouteDirective } from "../../src/claude/inbound-model-options";
+import { buildDesktop3pRegistry, desktop3pAlias } from "../../src/claude/desktop-3p";
 import { configDiagnosticsFromRaw, validateConfigCandidate } from "../../src/config/diagnostics";
 import { removeTreeWithRetry } from "../helpers/remove-tree";
 import type { EpxConfig } from "../../src/types";
@@ -130,13 +131,22 @@ test("wire selection survives exported overrides and saved force changed or clea
 });
 
 test("legacy bare fallback stays intact and main turns have no route override", () => {
-  for (const model of ["claude-sonnet-5", "unknown", "epx-claude-invalid"]) {
+  for (const model of ["claude-sonnet-5", "claude-haiku-4-5-20251001", "unknown", "epx-claude-invalid"]) {
     expect(extractEpxRouteDirective({ model, system: "<!-- epx-route: epx-claude-other--roster -->" }))
       .toBe("epx-claude-other--roster");
   }
   for (const model of ["epx-claude-mock--model", "claude-epx-mock--model", "epx-claude2-openrouter--vendor~smodel[1M]"]) {
     expect(extractEpxRouteDirective({ model, system: "<!-- epx-route: other -->" })).toBe(model);
     expect(extractEpxRouteDirective({ model, system: "ordinary main turn" })).toBeNull();
+  }
+  const desktopAlias = desktop3pAlias("kimi", "k3");
+  buildDesktop3pRegistry([], [{ provider: "kimi", id: "k3" }]);
+  try {
+    expect(extractEpxRouteDirective({ model: desktopAlias, system: "<!-- epx-route: epx-claude-other--roster -->" }))
+      .toBe(desktopAlias);
+    expect(extractEpxRouteDirective({ model: desktopAlias, system: "ordinary main turn" })).toBeNull();
+  } finally {
+    buildDesktop3pRegistry([], []);
   }
 });
 
