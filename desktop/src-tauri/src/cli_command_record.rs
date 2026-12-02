@@ -1,5 +1,4 @@
 use epx_crypto_lite::base64::{decode_standard, encode_standard};
-#[cfg(unix)]
 use epx_crypto_lite::sha256::Sha256;
 use epx_crypto_lite::uuid::Uuid;
 use serde::{Deserialize, Serialize};
@@ -10,7 +9,6 @@ use std::{
 };
 
 pub type Result<T> = std::result::Result<T, String>;
-#[cfg(unix)]
 pub fn hash(bytes: &[u8]) -> String {
     Sha256::digest_hex(bytes)
 }
