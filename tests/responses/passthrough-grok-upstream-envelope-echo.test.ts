@@ -543,6 +543,143 @@ describe("xAI echo filter arming", () => {
     expect(events.find(event => event.type === "response.completed")?.response).toEqual(snapshot(text));
   });
 
+  test("response.incomplete aligns collapsed output_text, releases retained budget, and skips completion callback", async () => {
+    const budget = createTestTranslatorBudget({ maxTurnBytes: 4096 });
+    const completed: Record<string, unknown>[] = [];
+    try {
+      const rewrite = createGrokUpstreamEnvelopeEchoBlockRewrite(response => completed.push(response), {
+        stripEnvelopeEcho: false,
+        collapseCumulativeDeltas: true,
+        translatorBudget: budget,
+      });
+      const text = "Partial answer before max_output_tokens";
+      expect(rewrite(frame("response.output_text.delta", { output_index: 0, content_index: 0, delta: text.slice(0, 14) }).trimEnd())).toHaveLength(1);
+      expect(rewrite(frame("response.output_text.delta", { output_index: 0, content_index: 0, delta: text }).trimEnd())).toHaveLength(1);
+      expect(rewrite(frame("response.output_text.delta", { output_index: 0, content_index: 0, delta: text }).trimEnd())).toEqual([]);
+      expect(budget.snapshot().currentBytes).toBeGreaterThan(0);
+      const incompleteBlocks = rewrite(frame("response.incomplete", {
+        response: {
+          id: "resp_inc", status: "incomplete", model: "grok-4.6",
+          incomplete_details: { reason: "max_output_tokens" },
+          output: [{ type: "message", role: "assistant", content: [{ type: "output_text", text: text.repeat(2) }] }],
+        },
+      }).trimEnd());
+      expect(budget.snapshot().currentBytes).toBe(0);
+      expect(completed).toEqual([]);
+      const incomplete = JSON.parse(incompleteBlocks[0]!.split("\ndata: ")[1]!) as {
+        type: string; response: { output: { content: { text: string }[] }[] };
+      };
+      expect(incomplete.type).toBe("response.incomplete");
+      expect(incomplete.response.output[0]?.content[0]?.text).toBe(text);
+      rewrite.dispose?.();
+    } finally {
+      budget.dispose();
+    }
+  });
+
+  test("adversarial distinct text-part flood fails closed with TranslatorBudgetExceededError", () => {
+    const budget = createTestTranslatorBudget();
+    try {
+      const rewrite = createGrokUpstreamEnvelopeEchoBlockRewrite(undefined, {
+        stripEnvelopeEcho: false,
+        collapseCumulativeDeltas: true,
+        translatorBudget: budget,
+      });
+      for (let i = 0; i < 256; i++) {
+        rewrite(frame("response.output_text.delta", { output_index: i, content_index: 0, delta: "x" }).trimEnd());
+      }
+      expect(() => rewrite(frame("response.output_text.delta", { output_index: 256, content_index: 0, delta: "x" }).trimEnd()))
+        .toThrow(TranslatorBudgetExceededError);
+      rewrite.dispose?.();
+      expect(budget.snapshot().currentBytes).toBe(0);
+    } finally {
+      budget.dispose();
+    }
+  });
+
+  test("combo required-tool stream guard converts unfulfilled cli-chat-proxy first turn to response.failed without corrupting event framing", async () => {
+    const runComboFirstTurn = async (includeToolCall: boolean) => {
+      const text = "Checking ping.";
+      const output = includeToolCall
+        ? [
+          { type: "message", role: "assistant", content: [{ type: "output_text", text: text.repeat(2) }] },
+          { type: "function_call", id: "fc_1", call_id: "call_1", name: "ping", arguments: "{}", status: "completed" },
+        ]
+        : [{ type: "message", role: "assistant", content: [{ type: "output_text", text: text.repeat(2) }] }];
+      const sse = [
+        frame("response.output_text.delta", { output_index: 0, content_index: 0, delta: text.slice(0, 8) }),
+        frame("response.output_text.delta", { output_index: 0, content_index: 0, delta: text }),
+        frame("response.output_text.delta", { output_index: 0, content_index: 0, delta: text }),
+        ...(includeToolCall ? [frame("response.output_item.done", { output_index: 1, item: output[1] })] : []),
+        frame("response.completed", { response: { id: "resp_combo", status: "completed", model: "grok-4.6", output } }),
+        "data: [DONE]\n\n",
+      ].join("");
+      const rawBody = {
+        input: "Call ping.",
+        tool_choice: "required",
+        tools: [{ type: "function", name: "ping", parameters: { type: "object", properties: {} } }],
+      };
+      const outboundRequestBody = JSON.stringify(rawBody);
+      const request = new Request("http://127.0.0.1/v1/responses", { method: "POST" });
+      const adapterRequest = { url: "https://cli-chat-proxy.grok.com/v1/responses", method: "POST", headers: {}, body: outboundRequestBody };
+      const budget = createTestTranslatorBudget();
+      const remembered: unknown[] = [];
+      type Args = Parameters<typeof deliverPassthroughResponse>;
+      try {
+        const bytes = new TextEncoder().encode(sse);
+        const upstreamBody = new ReadableStream<Uint8Array>({ start(controller) { controller.enqueue(bytes); controller.close(); } });
+        const upstreamResponse = new Response(upstreamBody, { status: 200, headers: { "content-type": "text/event-stream" } });
+        const result = await deliverPassthroughResponse(
+          { req: request, config: { providers: {} }, logCtx: { model: "", provider: "" }, options: { comboAttempt: true } } as Args[0],
+          { authCtx: { kind: "none" } } as Args[1],
+          { parsed: { stream: true, modelId: "grok-4.6", _rawBody: rawBody },
+          clientRequestedStream: true, translatorBudget: budget, route: {
+            provider: { adapter: "openai-responses", baseUrl: "https://cli-chat-proxy.grok.com/v1" },
+            providerName: "xai", modelId: "grok-4.6", staticPolicy: { model: {} },
+          } } as Args[2],
+          { requestBindings: new Map() } as Args[3], {},
+          { plaintextV2AgentMessageToolNames: new Set(), plaintextV2AgentMessageAliasedToolNames: new Set(),
+            routedMuseToolNameAliases: new Map(), routedNamespaceToolAliases: new Map(),
+            commitReasoningReplayServingRoute() {}, recordTerminalOutcomes: false,
+          } as Args[5],
+          { upstreamResponse, upstream: new AbortController(), request: adapterRequest, connectMs: 0,
+            imageGenCallAliases: new Map(), selfNamedNamespaceScrubAuthorization: new Set(), authorizedBareNamespaceToolAliases: new Map(),
+            routedCustomToolNames: new Set(), routedCustomToolRepairNames: new Set(), declaredWireToolNames: new Set(["ping"]),
+            routedToolSearchNames: new Set(), functionRepairSchemas: new Map(), declaredNamelessClientCallTypes: new Set(),
+            providerExecutedCallTypes: new Set(), declaredBareWireToolNames: new Set(), recoverableBareCustomWireToolNames: new Set(),
+            undeclaredToolGuardActive: false, rememberPassthroughResponse: true,
+            rememberPassthroughResponseChecked(value: unknown) { remembered.push(value); },
+            noteInspectedPayload() {}, normalizeFunctionCompletionJson: (value: string) => value, outboundRequestBody,
+          } as Args[6],
+        );
+        const raw = await result.text();
+        expect(budget.snapshot().currentBytes).toBe(0);
+        return { raw, remembered };
+      } finally { budget.dispose(); }
+    };
+
+    const failed = await runComboFirstTurn(false);
+    expect(failed.remembered).toEqual([]);
+    expect(failed.raw).toContain("event: response.failed\n");
+    expect(failed.raw).not.toContain("event: response.completed\n");
+    const failedEvent = failed.raw.split(/\n\n/).filter(block => block.includes("data: {"))
+      .map(block => JSON.parse(block.split("\ndata: ")[1]!) as Record<string, any>)
+      .find(event => event.type === "response.failed");
+    expect(failedEvent).toMatchObject({
+      type: "response.failed",
+      response: { status: "failed", error: { code: "required_tool_contract_unsatisfied", retryable: false } },
+    });
+
+    const fulfilled = await runComboFirstTurn(true);
+    expect(fulfilled.remembered).toHaveLength(1);
+    expect(fulfilled.raw).toContain("event: response.completed\n");
+    expect(fulfilled.raw).not.toContain("event: response.failed\n");
+    const completedEvent = fulfilled.raw.split(/\n\n/).filter(block => block.includes("data: {"))
+      .map(block => JSON.parse(block.split("\ndata: ")[1]!) as Record<string, any>)
+      .find(event => event.type === "response.completed");
+    expect(completedEvent?.response?.output?.[0]?.content?.[0]?.text).toBe("Checking ping.");
+  });
+
   test("cumulative snapshot collapsing is scoped strictly to the Grok CLI OAuth proxy host", () => {
     expect(isXaiGrokCliResponsesDestination({ baseUrl: "https://cli-chat-proxy.grok.com/v1" })).toBe(true);
     expect(isXaiGrokCliResponsesDestination({ baseUrl: "https://cli-chat-proxy.grok.com:443/v1" })).toBe(true);

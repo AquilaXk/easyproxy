@@ -760,4 +760,20 @@ test("native first-party transition maps thrown client_lifecycle_busy during gat
     desiredEnabled: true,
   });
   expect(settings()).toEqual(before);
+
+  const applyBusy = await dispatch(
+    "/api/claude-desktop/apply",
+    { method: "POST", body: JSON.stringify({ mode: "first-party" }) },
+    saved,
+    {
+      removeDesktop3pStandardPivot: () => { throw new ClientLifecycleError("client_lifecycle_busy"); },
+    },
+  );
+  expectStatus(applyBusy, 409);
+  expect(applyBusy.body).toMatchObject({
+    code: "claude_desktop_gateway_removal_failed",
+    reason: "client_lifecycle_busy",
+    desiredEnabled: true,
+  });
+  expect(settings()).toEqual(before);
 });

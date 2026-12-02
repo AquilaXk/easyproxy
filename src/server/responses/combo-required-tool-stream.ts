@@ -92,7 +92,9 @@ export function createComboRequiredToolStreamGuard(
   const clientGuard = terminalGuard(fulfills, ownership, evidence, normalizeItem);
   return {
     rememberCompleted(response: RecordValue, remember: (response: RecordValue) => void) {
-      const event = { type: "response.completed", response };
+      // Project onto a shallow copy so an upstream-ordered rewrite still passes the unmutated
+      // response.completed payload to blockRewrite for event/type failure conversion.
+      const event = { type: "response.completed", response: { ...response } };
       if (responsesCompletionError(event) == null && !clientGuard.project(event)) remember(response);
     },
     inspectorFactory(handlers: SseInspectorHandlers) {

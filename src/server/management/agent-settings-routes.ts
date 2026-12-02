@@ -5,6 +5,7 @@ import { readConfigForAdmittedMutation } from "../../config/persisted-mutation";
 import { mirrorDesiredEnabledOntoSnapshot, persistDesktopModeField, persistDesktopProfileField } from "./claude-desktop-config-writers";
 import { getConfigDir as configRoot, withConfigDirHardeningSettled as settleConfigRoot } from "../../config/paths";
 import { WindowsSecretAclSettleTimeoutError } from "../../lib/windows-secret-acl";
+import { isClientLifecycleBusyError } from "../../client/lifecycle-lock";
 import { ensureManagementClaudeIntercept, interceptStartRefusal, interceptStatus } from "./claude-intercept-routes";
 import { persistCommittedDesktopGateway } from "../../claude/desktop-gateway-state";
 import { captureDesktopAppliedMarker, commitDesktopAppliedMarker } from "../../claude/desktop-applied-marker";
@@ -1192,7 +1193,11 @@ async function handleAgentSettingsRoutesImpl(ctx: ManagementContext): Promise<Re
             try { removed = await settleConfigRoot(configRoot(), () => (deps.removeDesktop3pStandardPivot ?? removeDesktop3pStandardPivot)({ appliedFingerprint: readConfigForAdmittedMutation().claudeCode?.desktopProfile?.appliedFingerprint ?? null, replaceWhileEnabled: true })); }
             catch (error) {
               removed = { ok: false, changed: false, kind: "write_failed", libraryPath: library.libraryPath,
-                reason: error instanceof WindowsSecretAclSettleTimeoutError ? "acl_settlement_timeout" : "desktop_mutation_failed" };
+                reason: error instanceof WindowsSecretAclSettleTimeoutError
+                  ? "acl_settlement_timeout"
+                  : isClientLifecycleBusyError(error)
+                    ? "client_lifecycle_busy"
+                    : "desktop_mutation_failed" };
             }
             if (!removed.ok) {
               const restored = removed.changed || !applied.changed || await rollbackDesktopFirstPartySettled(getConfigDir(), rollback).catch(() => false);

@@ -91,6 +91,9 @@ export type GrokUpstreamEnvelopeEchoOptions = {
   translatorBudget?: TranslatorBudget;
 };
 
+// COUPLING: matches MAX_COMPLETED_OUTPUT_ITEMS in src/server/relay.ts; caps per-turn text parts fail-closed.
+const MAX_TRACKED_TEXT_PARTS = 256;
+
 /** Keep xAI text deltas, done events, terminal snapshots and replay state in agreement. */
 export function createGrokUpstreamEnvelopeEchoBlockRewrite(
   onCompletedResponse?: (response: Record<string, unknown>) => void,
@@ -101,6 +104,7 @@ export function createGrokUpstreamEnvelopeEchoBlockRewrite(
   const translatorBudget = options?.translatorBudget;
   const states = new Map<string, TextState>();
   let totalSeenBytes = 0;
+  let totalDeliveredBytes = 0;
   let disposed = false;
   let errorCompletionSeen = false;
   const key = (output: unknown, content: unknown): string =>
@@ -124,12 +128,22 @@ export function createGrokUpstreamEnvelopeEchoBlockRewrite(
     state.seenBytes += addedBytes;
     state.seen += novel;
   };
+  const recordDelivered = (state: TextState, chunk: string): void => {
+    const addedBytes = Buffer.byteLength(chunk, "utf8");
+    if (addedBytes === 0) return;
+    if (totalDeliveredBytes + addedBytes > TRANSLATOR_MAX_TURN_BYTES) {
+      releaseSeen(state);
+      throw new TranslatorBudgetExceededError("retained_collectors", TRANSLATOR_MAX_TURN_BYTES);
+    }
+    totalDeliveredBytes += addedBytes;
+    state.delivered += chunk;
+  };
   const flush = (state: TextState): string[] => {
     releaseSeen(state);
     if (!state.filter) return [];
     const suffix = state.filter.finish();
     if (!suffix) return [];
-    state.delivered += suffix;
+    recordDelivered(state, suffix);
     return [replaceSseDataPayload(state.lastDeltaBlock, JSON.stringify({ ...state.lastDeltaEvent, delta: suffix }))];
   };
   const rewrite = (block: string): readonly string[] => {
@@ -145,6 +159,9 @@ export function createGrokUpstreamEnvelopeEchoBlockRewrite(
       let state = states.get(id);
       if (!state && event.delta.length === 0) return [];
       if (!state) {
+        if (states.size >= MAX_TRACKED_TEXT_PARTS) {
+          throw new TranslatorBudgetExceededError("retained_collectors", TRANSLATOR_MAX_TURN_BYTES);
+        }
         state = {
           filter: stripEnvelopeEcho ? new ToolEnvelopeEchoFilter() : null,
           delivered: "",
@@ -175,7 +192,7 @@ export function createGrokUpstreamEnvelopeEchoBlockRewrite(
       } else {
         delta = novel;
       }
-      state.delivered += delta;
+      recordDelivered(state, delta);
       if (!delta) return [];
       return [replaceSseDataPayload(block, JSON.stringify({ ...event, delta }))];
     }
@@ -203,11 +220,11 @@ export function createGrokUpstreamEnvelopeEchoBlockRewrite(
       }
       return [...pending, replaceSseDataPayload(block, JSON.stringify(event))];
     }
-    if (event.type === "response.completed" && record(event.response)) {
+    if ((event.type === "response.completed" || event.type === "response.incomplete") && record(event.response)) {
       const pending = [...states.values()].flatMap(flush);
       outputText(event.response, (index, content, text) =>
         states.get(key(index, content))?.delivered ?? (stripEnvelopeEcho ? stripToolEnvelopeEcho(text) : text));
-      if (!errorCompletionSeen) onCompletedResponse?.(event.response);
+      if (event.type === "response.completed" && !errorCompletionSeen) onCompletedResponse?.(event.response);
       return [...pending, replaceSseDataPayload(block, JSON.stringify(event))];
     }
     return [block];
@@ -218,6 +235,7 @@ export function createGrokUpstreamEnvelopeEchoBlockRewrite(
       disposed = true;
       for (const state of states.values()) releaseSeen(state);
       states.clear();
+      totalDeliveredBytes = 0;
     },
   });
 }

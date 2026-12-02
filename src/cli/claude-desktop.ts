@@ -12,7 +12,7 @@ import { readClientConnectionState, assertClientConnectionUnchanged, assertNoCli
 import { downloadDesktop3pModels, HubClientError, normalizeHubOrigin } from "../client/hub-client";
 import { readServiceApiTokenState } from "../lib/service-secrets";
 import { applyRemoteDesktopStore, type DesktopStoreResult } from "../claude/desktop-remote-store";
-import { assertClientLifecycleHeld, withClientLifecycle, withClientLifecycleSync, type ClientLifecycleHeld, type ClientLifecycleLockDeps } from "../client/lifecycle-lock";
+import { assertClientLifecycleHeld, isClientLifecycleBusyError, withClientLifecycle, withClientLifecycleSync, type ClientLifecycleHeld, type ClientLifecycleLockDeps } from "../client/lifecycle-lock";
 import {
   DESKTOP_FAMILIES,
   moveDesktopRoute,
@@ -474,7 +474,11 @@ async function applyFirstPartyDesktopOffline(deps: ApplyProfileDeps, held: Clien
       lifecycleLockDeps: deps.lifecycleLockDeps, lifecycleHeld: held })); }
     catch (error) {
       removed = { ok: false, changed: false, kind: "write_failed", libraryPath: library.libraryPath,
-        reason: error instanceof WindowsSecretAclSettleTimeoutError ? "acl_settlement_timeout" : "desktop_mutation_failed" };
+        reason: error instanceof WindowsSecretAclSettleTimeoutError
+          ? "acl_settlement_timeout"
+          : isClientLifecycleBusyError(error)
+            ? "client_lifecycle_busy"
+            : "desktop_mutation_failed" };
     }
     gatewayRemoved = removed.changed;
     if (!removed.ok) {
