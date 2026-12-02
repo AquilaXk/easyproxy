@@ -46,6 +46,7 @@ impl WindowsAclPolicy {
 mod tests {
     use super::WindowsAclPolicy;
     use super::lock::{FileLock, LockMode, open_lock_file};
+    #[cfg(unix)]
     use super::symlink::{is_symlink_or_reparse, reject_ancestor_symlinks, reject_symlink};
     use std::fs;
     use std::path::PathBuf;

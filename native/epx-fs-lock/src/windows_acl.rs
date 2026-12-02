@@ -287,9 +287,14 @@ pub fn build_allowed_acl(sids: &[PSID], flags: DWORD) -> Result<Vec<u32>, String
     Ok(acl_buf)
 }
 
-fn build_policy_acl(
-    policy: WindowsAclPolicy,
-) -> Result<(Vec<usize>, [u32; 17], [u32; 17], Vec<u32>), String> {
+struct PolicyAcl {
+    user: Vec<usize>,
+    system: [u32; 17],
+    admins: [u32; 17],
+    acl_buf: Vec<u32>,
+}
+
+fn build_policy_acl(policy: WindowsAclPolicy) -> Result<PolicyAcl, String> {
     let user = current_user_sid()?;
     let mut system = well_known_sid(WIN_LOCAL_SYSTEM_SID)?;
     let mut admins = well_known_sid(WIN_BUILTIN_ADMINISTRATORS_SID)?;
@@ -308,7 +313,12 @@ fn build_policy_acl(
         0
     };
     let acl_buf = build_allowed_acl(&sids, flags)?;
-    Ok((user, system, admins, acl_buf))
+    Ok(PolicyAcl {
+        user,
+        system,
+        admins,
+        acl_buf,
+    })
 }
 
 pub fn verify_path(path: &Path, policy: WindowsAclPolicy) -> Result<(), String> {
@@ -319,7 +329,12 @@ pub fn verify_path(path: &Path, policy: WindowsAclPolicy) -> Result<(), String> 
 }
 
 pub fn harden_path(path: &Path, policy: WindowsAclPolicy) -> Result<(), String> {
-    let (user, mut system, mut admins, mut acl_buf) = build_policy_acl(policy)?;
+    let PolicyAcl {
+        user,
+        mut system,
+        mut admins,
+        mut acl_buf,
+    } = build_policy_acl(policy)?;
     let acl_ptr = acl_buf.as_mut_ptr().cast::<Acl>();
     let mut wname = wide(path)?;
     // SAFETY: `wname` is NUL-terminated and `acl_ptr` remains valid through the call.
@@ -344,7 +359,12 @@ pub fn harden_path(path: &Path, policy: WindowsAclPolicy) -> Result<(), String> 
 }
 
 pub fn create_private_file(path: &Path, policy: WindowsAclPolicy) -> Result<File, String> {
-    let (user, mut system, mut admins, mut acl_buf) = build_policy_acl(policy)?;
+    let PolicyAcl {
+        user,
+        mut system,
+        mut admins,
+        mut acl_buf,
+    } = build_policy_acl(policy)?;
     let mut descriptor = SecurityDescriptor {
         revision: 0,
         reserved: 0,

@@ -10,6 +10,7 @@ import {
   zeroSelectionFailure,
 } from "../../scripts/test";
 import { repoPath, repoRoot } from "../helpers/repo-root";
+import { SPAWN_BUDGET_MS } from "../helpers/test-budget";
 
 function runTestWrapper(args: string[]) {
   const result = Bun.spawnSync([process.execPath, repoPath("scripts", "test.ts"), ...args], {
@@ -20,6 +21,7 @@ function runTestWrapper(args: string[]) {
     },
     stdout: "pipe",
     stderr: "pipe",
+    timeout: SPAWN_BUDGET_MS,
   });
   return {
     exitCode: result.exitCode,
@@ -128,7 +130,7 @@ describe("test runner zero-selection refusal and flag guards", () => {
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }
-  });
+  }, { timeout: SPAWN_BUDGET_MS * 2 });
 
   test("runTestLane refuses 0-test false passes even when capture=true", async () => {
     const dir = mkdtempSync(join(tmpdir(), "epx-zero-capture-"));
@@ -155,5 +157,5 @@ describe("test runner zero-selection refusal and flag guards", () => {
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }
-  });
+  }, { timeout: SPAWN_BUDGET_MS });
 });
