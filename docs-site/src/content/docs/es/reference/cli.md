@@ -126,7 +126,7 @@ Muchos comandos de administración comparten estas correspondencias; otras famil
 |---|---|
 | 0 | éxito |
 | 2 | rechazo de uso local en los controladores de gestión; también no compatible con `doctor --json` |
-| 64 | argumentos inválidos a `capabilities`, `ready` o `resolve`, antes de su descubrimiento / solicitud de trabajo |
+| 64 | argumentos inválidos a `capabilities`, `ready`, `resolve`, `stop` o `message`, antes de su descubrimiento / solicitud de trabajo |
 | 4 | HTTP 404 - la cuenta, el proveedor, la clave o la ruta con nombre no existe |
 | 5 | HTTP 409: conflicto, por un bloqueo ocupado o porque cambió el estado durante la operación |
 | 1 | todo lo demás, incluyendo fallos de transporte y otros errores HTTP |

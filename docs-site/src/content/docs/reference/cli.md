@@ -238,7 +238,7 @@ Many management commands share these mappings; other CLI families retain their o
 |---|---|
 | 0 | success |
 | 2 | local usage refusal in management handlers; also unsupported `doctor --json` |
-| 64 | invalid arguments to `capabilities`, `ready`, or `resolve`, before their discovery/request work |
+| 64 | invalid arguments to `capabilities`, `ready`, `resolve`, `stop`, or `message`, before their discovery/request work |
 | 4 | HTTP 404 — the named account, provider, key, or route does not exist |
 | 5 | HTTP 409 — conflict; a lock is held or state changed underneath |
 | 1 | everything else, including transport failure and other HTTP errors |

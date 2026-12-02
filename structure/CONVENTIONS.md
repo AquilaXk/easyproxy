@@ -119,6 +119,16 @@ violated is worse than admitting the gap: it converts an open question into fals
 4. `bun run structure:index` to regenerate [`INDEX.md`](INDEX.md).
 5. `bun run structure:check` until it is green.
 
+## Sentence relocation ("never delete without moving")
+
+When code, flags, or contracts change, never silently delete a normative sentence from `structure/` or operator docs without accounting for where the rule lives next:
+
+| Change | Action | Rule |
+|---|---|---|
+| Contract or code moved | Move the normative sentence to the new owner doc and update `manifest.json` links | Never leave stale authority links or silently drop the invariant |
+| Duplicated rule across docs | Keep one authoritative sentence in the owner doc and link to it from dependents | Never copy-paste diverging copies across multiple files |
+| Retired behavior or flag | Move context to historical notes or remove only after linked code and tests retire together | Never delete an existing guarantee while dependents or code still enforce it |
+
 ## What the gate checks
 
 `bun run structure:check` — also run by `tests/ci-workflows/structure-ssot.test.ts`, so it blocks CI —

@@ -1,6 +1,6 @@
 ---
 name: epx
-description: "Operate easyproxy (`epx`): discover CLI tasks offline, inspect local configuration, and manage a running proxy’s account pool, providers, models, routing, usage report, and management API. Use for proxy operation rather than editing the easyproxy codebase."
+description: "Operate easyproxy (epx) proxy via CLI and management API: configure providers, models, routing, account pool, and usage report."
 ---
 
 # Operating `epx`
@@ -82,7 +82,7 @@ file convergence, skipped work and partial completion are different outcomes;
 read back the relevant setting after a write. Exit 0 also covers previews and
 intentional no-ops. Management failures normally print stderr prose even with
 `--json`; usage codes include 2 and legacy 64 exceptions for `capabilities`,
-`ready`, and `resolve`. See [JSON shapes](references/02_json_shapes.md) and
+`ready`, `resolve`, `stop`, and `message`. See [JSON shapes](references/02_json_shapes.md) and
 [failure semantics](references/04_failure_semantics.md) before scripting recovery.
 
 ## Observation and explicit-key API tasks

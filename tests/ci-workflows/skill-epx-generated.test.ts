@@ -3,7 +3,11 @@ import { cpSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writ
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { CAPABILITIES, HEAD_CAPABILITIES, capabilityInvocation } from "../../src/cli/capabilities";
-import { renderManagementSurfaces } from "../../scripts/generate-epx-skill-surface";
+import {
+  MAX_SKILL_DESCRIPTION_BYTES,
+  renderManagementSurfaces,
+  validateSkillFrontmatter,
+} from "../../scripts/generate-epx-skill-surface";
 import { CAPABILITY_DATA_FILES } from "../helpers/cli-capability-data";
 import { repoPath } from "../helpers/repo-root";
 
@@ -75,6 +79,7 @@ function withGenerator(run: (root: string, references: string) => void): void {
     mkdirSync(join(root, "scripts"));
     mkdirSync(join(root, "src", "cli"), { recursive: true });
     cpSync(repoPath("scripts", "generate-epx-skill-surface.ts"), join(root, "scripts", "generate-epx-skill-surface.ts"));
+    cpSync(repoPath("skills", "epx", "SKILL.md"), join(root, "skills", "epx", "SKILL.md"));
     for (const name of CAPABILITY_DATA_FILES) {
       cpSync(repoPath("src", "cli", name), join(root, "src", "cli", name));
     }
@@ -277,6 +282,58 @@ describe("generated operating-skill chapter contract", () => {
         expect(result.status).not.toBe(0);
         expect(result.stderr).toContain(message!);
       }
+    });
+  });
+
+  test("validateSkillFrontmatter and --check enforce single-line metadata and the 160-byte UTF-8 budget", () => {
+    const exact160 = "a".repeat(MAX_SKILL_DESCRIPTION_BYTES);
+    expect(validateSkillFrontmatter(`---\nname: epx\ndescription: "${exact160}"\n---\n`)).toEqual({
+      ok: true,
+      name: "epx",
+      description: exact160,
+      descriptionBytes: MAX_SKILL_DESCRIPTION_BYTES,
+    });
+
+    // Multi-byte UTF-8 check: 53 * 3 bytes (한) + 2 bytes (ab) = 161 UTF-8 bytes (< 160 chars, > 160 bytes)
+    const overUtf8 = "한".repeat(53) + "ab";
+    expect(Buffer.byteLength(overUtf8, "utf8")).toBe(161);
+    const overResult = validateSkillFrontmatter(`---\nname: epx\ndescription: "${overUtf8}"\n---\n`);
+    expect(overResult.ok).toBe(false);
+    if (!overResult.ok) {
+      expect(overResult.errors.some(e => e.includes("161 UTF-8 bytes"))).toBe(true);
+    }
+
+    for (const invalid of [
+      "# No frontmatter\n",
+      "---\nname: epx\ndescription: unclosed\n",
+      "---\nname: epx\n---extra\ndescription: ok\n",
+      "---\nname: epx\n---\n",
+      "---\nname: epx\ndescription: >\n  folded\n---\n",
+      "---\nname: epx\ndescription: ok\n  indented\n---\n",
+      `---\nname: epx\ndescription: ok\ndescription: "${"x".repeat(MAX_SKILL_DESCRIPTION_BYTES + 1)}"\n---\n`,
+    ]) {
+      expect(validateSkillFrontmatter(invalid).ok).toBe(false);
+    }
+
+    withGenerator((root, references) => {
+      const files = renderManagementSurfaces();
+      for (const [file, content] of Object.entries(files)) {
+        writeFileSync(join(references, file), content);
+      }
+      expect(generate(root, "--check").status).toBe(0);
+
+      writeFileSync(
+        join(root, "skills", "epx", "SKILL.md"),
+        `---\nname: epx\ndescription: "${"x".repeat(MAX_SKILL_DESCRIPTION_BYTES + 1)}"\n---\n`,
+      );
+      const oversize = generate(root, "--check");
+      expect(oversize.status).toBe(1);
+      expect(oversize.stderr).toContain("161 UTF-8 bytes");
+
+      rmSync(join(root, "skills", "epx", "SKILL.md"));
+      const missing = generate(root, "--check");
+      expect(missing.status).toBe(1);
+      expect(missing.stderr).toContain("SKILL.md is missing");
     });
   });
 });

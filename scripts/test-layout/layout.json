@@ -689,6 +689,8 @@
     "strict-timestamp-and-p0-boundaries.test.ts": "lib",
     "audit-p1-p2-hardening.test.ts": "server",
     "mcp-protocol.test.ts": "lib",
-    "rust-lint-policy.test.ts": "ci-workflows"
+    "rust-lint-policy.test.ts": "ci-workflows",
+    "package-version-parity.test.ts": "ci-workflows",
+    "test-runner-zero-selection.test.ts": "ci-workflows"
   }
 }

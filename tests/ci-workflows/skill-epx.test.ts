@@ -1,7 +1,12 @@
 import { describe, expect, test } from "bun:test";
 import { readFileSync, existsSync, readdirSync } from "node:fs";
 import { join } from "node:path";
-import { renderManagementSurface, renderManagementSurfaces } from "../../scripts/generate-epx-skill-surface";
+import {
+  MAX_SKILL_DESCRIPTION_BYTES,
+  renderManagementSurface,
+  renderManagementSurfaces,
+  validateSkillFrontmatter,
+} from "../../scripts/generate-epx-skill-surface";
 import { CAPABILITIES, HEAD_CAPABILITIES, capabilityInvocation } from "../../src/cli/capabilities";
 import { CLI_COMMANDS } from "../../src/cli/registry";
 import { repoPath } from "../helpers/repo-root";
@@ -57,6 +62,11 @@ describe("skills/epx structure", () => {
     // Without these it will not activate on the tasks it covers.
     for (const trigger of ["epx", "easyproxy", "account pool", "usage report", "management API"]) {
       expect(front, trigger).toContain(trigger);
+    }
+    const validated = validateSkillFrontmatter(text);
+    expect(validated.ok).toBe(true);
+    if (validated.ok) {
+      expect(validated.descriptionBytes).toBeLessThanOrEqual(MAX_SKILL_DESCRIPTION_BYTES);
     }
   });
 

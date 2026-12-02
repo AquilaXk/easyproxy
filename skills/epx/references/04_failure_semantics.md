@@ -11,7 +11,7 @@ exit contract. Its common mappings and the main exceptions are:
 |---|---|---|
 | 0 | success | — |
 | 2 | locally rejected usage in management handlers; also unsupported `doctor --json` | fix arguments |
-| 64 | usage validation in `capabilities`, `ready`, `resolve` | fix arguments; no discovery/request for invalid input |
+| 64 | usage validation in `capabilities`, `ready`, `resolve`, `stop`, `message` | fix arguments; no discovery/request for invalid input |
 | 4 | HTTP 404 — the named account, provider, key, or route does not exist | no |
 | 5 | HTTP 409 — conflict; a lock is held or state moved under you | inspect first; stale baselines require review |
 | 6 | `epx sync` completed the Home step but a Child failed or timed out, or the link store was unreadable; `epx link check`, `update`, `sync` or `restart-codex` finished with an item `busy`, `offline`, `refused`, `owner-action` or `unsupported`, or with a success that carries a reason (`restart-skipped:link-active`, `post-update-sync-failed`) or a restart that did not go out | inspect the fan-out result or the job's items |

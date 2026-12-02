@@ -358,8 +358,27 @@ export function changedSelectionFailure(
   if (!summary) {
     return `[test] could not validate --changed=${preflight.comparisonCommit} (${preflight.comparisonRef} merge base): Bun did not emit a recognizable selection summary for a diff containing ${preflight.changedFiles.length} changed file(s).`;
   }
-  if (Number(summary[1]) !== 0 || Number(summary[2]) !== 0) return null;
-  return `[test] --changed=${preflight.comparisonCommit} (${preflight.comparisonRef} merge base) selected 0 tests across 0 files, but the diff contains ${preflight.changedFiles.length} changed file(s). Bun follows only the parsed module graph; run the relevant focused tests for subprocess, read-as-data, or golden-file dependencies, or run the full suite.`;
+  const ranTests = Number(summary[1]);
+  const ranFiles = Number(summary[2]);
+  if (ranTests !== 0) return null;
+  return `[test] --changed=${preflight.comparisonCommit} (${preflight.comparisonRef} merge base) selected 0 tests across ${ranFiles} ${ranFiles === 1 ? "file" : "files"}, but the diff contains ${preflight.changedFiles.length} changed file(s). Bun follows only the parsed module graph; run the relevant focused tests for subprocess, read-as-data, or golden-file dependencies, or run the full suite.`;
+}
+
+/** Reject unsupported wrapper options such as --filter before invoking bun test. */
+export function validateRequestedTestArgs(requested: readonly string[]): void {
+  const delimiterIndex = requested.indexOf("--");
+  const wrapperArgs = delimiterIndex === -1 ? requested : requested.slice(0, delimiterIndex);
+  for (let i = 0; i < wrapperArgs.length; i += 1) {
+    const arg = wrapperArgs[i]!;
+    if (arg === "--filter" || arg.startsWith("--filter=")) {
+      throw new Error(
+        `[test] unsupported option ${arg}: bun test does not accept --filter; use -t <pattern> or --test-name-pattern <pattern>.`,
+      );
+    }
+    if (!arg.includes("=") && BUN_TEST_OPTIONS_REQUIRING_VALUES.has(arg)) {
+      i += 1;
+    }
+  }
 }
 
 /**
@@ -561,7 +580,101 @@ function waitWithTimeout<T>(promise: Promise<T>, timeoutMs: number): Promise<T |
 const ANSI_ESCAPE_RE = /\x1b\[[0-9;]*[A-Za-z]/g;
 const TEST_FILE_HEADER_RE = /^([^\s].*\.test\.(?:ts|tsx|js|mjs)):$/;
 const TEST_LINE_TIMING_RE = /^(?:\((?:pass|fail|skip|todo)\)|[✓✗»-])\s+.*\[(\d+(?:\.\d+)?)(ms|s)\]\s*$/;
+const RAN_SUMMARY_RE = /^Ran\s+(\d+)\s+tests?\s+across\s+(\d+)\s+files?\b/i;
+const NO_MATCHING_FILES_RE = /^(?:The following filters did not match any test files:|No tests found!?$)/i;
+const REGEX_ZERO_MATCH_RE = /^error:\s+regex\s+.*\s+matched\s+0\s+tests?\b/i;
 const MAX_TRACKER_PARTIAL_CHARS = 16_384;
+
+export interface TestSummarySnapshot {
+  ranTests: number | null;
+  ranFiles: number | null;
+  noFilesMatched: boolean;
+  zeroRegexMatch: boolean;
+}
+
+/** Incrementally observe Bun's stderr test summary lines to fail closed on 0-test runs. */
+export function createTestSummaryObserver() {
+  let partial = "";
+  let discarding = false;
+  let ranTests: number | null = null;
+  let ranFiles: number | null = null;
+  let noFilesMatched = false;
+  let zeroRegexMatch = false;
+
+  const processLine = (rawLine: string): void => {
+    const line = rawLine.replace(ANSI_ESCAPE_RE, "").replace(/\r$/, "").trim();
+    if (!line) return;
+    const ran = RAN_SUMMARY_RE.exec(line);
+    if (ran) {
+      ranTests = Number(ran[1]);
+      ranFiles = Number(ran[2]);
+      return;
+    }
+    if (NO_MATCHING_FILES_RE.test(line)) {
+      noFilesMatched = true;
+      return;
+    }
+    if (REGEX_ZERO_MATCH_RE.test(line)) {
+      zeroRegexMatch = true;
+    }
+  };
+
+  return {
+    feed(stream: "stdout" | "stderr", chunk: string): void {
+      if (stream !== "stderr" || !chunk) return;
+      let start = 0;
+      let nl = chunk.indexOf("\n", start);
+      while (nl !== -1) {
+        if (discarding) {
+          discarding = false;
+        } else {
+          const segmentLen = nl - start;
+          if (partial.length + segmentLen <= MAX_TRACKER_PARTIAL_CHARS) {
+            processLine(partial + chunk.slice(start, nl));
+          }
+          partial = "";
+        }
+        start = nl + 1;
+        nl = chunk.indexOf("\n", start);
+      }
+      if (discarding) return;
+      const tailLen = chunk.length - start;
+      if (tailLen === 0) return;
+      if (partial.length + tailLen > MAX_TRACKER_PARTIAL_CHARS) {
+        partial = "";
+        discarding = true;
+      } else {
+        partial += chunk.slice(start);
+      }
+    },
+    flush(): void {
+      if (!discarding && partial) processLine(partial);
+      partial = "";
+      discarding = false;
+    },
+    snapshot(): TestSummarySnapshot {
+      return { ranTests, ranFiles, noFilesMatched, zeroRegexMatch };
+    },
+  };
+}
+
+export function zeroSelectionFailure(
+  summary: TestSummarySnapshot,
+  label: string,
+  options: { allowZeroSelection?: boolean } = {},
+): string | null {
+  if (summary.noFilesMatched) {
+    return `[test] ${label} did not match any test files; refusing zero-selection exit 0.`;
+  }
+  if (summary.zeroRegexMatch) {
+    return `[test] ${label} test name filter matched 0 tests; refusing zero-selection exit 0.`;
+  }
+  if (summary.ranTests === 0 && !options.allowZeroSelection) {
+    const fileCount = summary.ranFiles ?? 0;
+    return `[test] ${label} ran 0 tests across ${fileCount} ${fileCount === 1 ? "file" : "files"}; refusing zero-selection false pass.`;
+  }
+  return null;
+}
 
 function normalizeTestFilePath(file: string): string {
   return file.replace(/\\/g, "/").replace(/^(?:\.\/)+/, "");
@@ -823,6 +936,7 @@ export async function runTestLane(
     stderr: (value: string) => { process.stderr.write(value); },
   },
   testRunner = getTestRunnerBun(),
+  options: { allowZeroSelection?: boolean } = {},
 ): Promise<{ exitCode: number; output: string }> {
   const isolated = createIsolatedTestEnvironment({
     ...process.env,
@@ -856,6 +970,7 @@ export async function runTestLane(
     if (/\.test\.(?:ts|tsx|js|mjs)$/.test(arg)) expectedFiles.push(arg);
   }
   const timings = createTestTimingTracker(expectedFiles);
+  const summaryObserver = createTestSummaryObserver();
   const child = Bun.spawn([testRunner, "test", ...lane.args], {
     env: isolated.env,
     stdin: "inherit",
@@ -866,6 +981,7 @@ export async function runTestLane(
     retain: capture,
     onChunk(stream, chunk) {
       timings.feed(stream, chunk);
+      summaryObserver.feed(stream, chunk);
       if (!capture) {
         if (stream === "stdout") writers.stdout(chunk);
         else writers.stderr(chunk);
@@ -920,6 +1036,14 @@ export async function runTestLane(
     if (interrupted === "SIGTERM") {
       laneResult = { exitCode: 143, output };
       return laneResult;
+    }
+    if (exitCode === 0) {
+      summaryObserver.flush();
+      const zeroFailure = zeroSelectionFailure(summaryObserver.snapshot(), lane.label, options);
+      if (zeroFailure) {
+        writers.stderr(`${zeroFailure}\n`);
+        exitCode = 1;
+      }
     }
     const elapsedMs = Date.now() - startedAt;
     const seconds = (elapsedMs / 1000).toFixed(1);
@@ -989,6 +1113,12 @@ if (import.meta.main) {
     process.exit(1);
   }
   const requestedTests = process.argv.slice(2);
+  try {
+    validateRequestedTestArgs(requestedTests);
+  } catch (error) {
+    console.error(error instanceof Error ? error.message : String(error));
+    process.exit(1);
+  }
   const guiDependencies = ensureGuiDependencies();
   if (guiDependencies.kind === "failed") {
     console.error(
@@ -1032,8 +1162,17 @@ if (import.meta.main) {
         : undefined;
       let exitCode = 0;
       let captured = "";
+      const allowZeroSelection = Boolean(changedRun && changedRun.changedFiles.length === 0);
       for (const lane of resolveBunTestPlan(requestedTests, changedRun?.comparisonCommit)) {
-        const result = await runTestLane(lane, runId, inheritedLock, Boolean(changedRun), undefined, testRunner);
+        const result = await runTestLane(
+          lane,
+          runId,
+          inheritedLock,
+          Boolean(changedRun),
+          undefined,
+          testRunner,
+          { allowZeroSelection },
+        );
         captured += result.output;
         if (result.exitCode !== 0 && exitCode === 0) exitCode = result.exitCode;
         if ([124, 130, 143].includes(result.exitCode)) break;
