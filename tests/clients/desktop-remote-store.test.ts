@@ -596,10 +596,11 @@ describe("connection-owned Desktop projection store", () => {
     // Valid sealed key with an unsafe (symlinked) service token file must fail closed as unsafe/token_unreadable.
     if (process.platform !== "win32") {
       atomicWriteFile(join(library, "original.json"), JSON.stringify({ ...profile(), inferenceGatewayApiKey: "__sealed__:v1:VkFMSUQ=" }));
-      const tokenPath = serviceApiTokenFilePath();
+      const tokenPath = join(dir, "epx", "service-api-token");
+      expect(tokenPath).toBe(serviceApiTokenFilePath());
       const decoy = join(dir, "decoy-token");
       writeFileSync(decoy, `${token}\n`, { mode: 0o600 });
-      rmSync(tokenPath, { force: true });
+      expect(removeServiceApiTokenFileIfOwned(fingerprint)).toBe("removed");
       symlinkSync(decoy, tokenPath);
       expect(inspectRemoteDesktopStore(owner)).toMatchObject({ kind: "unsafe", reason: "token_unreadable" });
     }
