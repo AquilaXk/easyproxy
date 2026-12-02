@@ -739,18 +739,18 @@ const docsMap = [
 		root.classList.add('cl-motion');
 
 		const revealGroups: [string, number][] = [
-			['.lp-download-sub, .lp-download-version, .lp-dl-more, .lp-dl-foot', 0.08],
-			['.lp-dl-grid > .lp-dl-card', 0.08],
-			['.lp-scrub-stage, .lp-scrub-caption', 0.1],
-			['.lp-grid > .lp-cell', 0.07],
+			['.lp-download-sub, .lp-download-version, .lp-dl-more, .lp-dl-foot', 0.05],
+			['.lp-dl-grid > .lp-dl-card', 0.05],
+			['.lp-scrub-stage, .lp-scrub-caption', 0.08],
+			['.lp-grid > .lp-cell', 0.06],
 			['.lp-github-row', 0],
-			['.lp-next-grid > .lp-next-col', 0.07],
+			['.lp-next-grid > .lp-next-col', 0.06],
 			['.lp-disclaimer', 0],
 		];
 		for (const [selector, step] of revealGroups) {
-			document.querySelectorAll<HTMLElement>(selector).forEach((el, i) => {
+			document.querySelectorAll<HTMLElement>(selector).forEach((el) => {
 				el.dataset.reveal = '';
-				el.style.setProperty('--rd', `${(i * step).toFixed(2)}s`);
+				if (step > 0) el.dataset.revealStep = String(step);
 			});
 		}
 
@@ -775,15 +775,29 @@ const docsMap = [
 				heading.dataset.reveal = '';
 			});
 
+		// WHY: extend the bottom rootMargin by 24px to compensate for the pre-reveal
+		// translate offset (16px default, 24px on bento cells) so footers and lower
+		// cards near the viewport bottom always intersect and settle to opacity: 1.
+		const REVEAL_ROOT_MARGIN = '0px 0px 24px 0px';
+		// WHY: cap per-batch stagger steps so elements entering together animate in
+		// order without leaving late DOM siblings faded out when scrolled into view.
+		const MAX_BATCH_STAGGER = 4;
 		const io = new IntersectionObserver(
 			(entries) => {
+				let batchIndex = 0;
 				for (const entry of entries) {
 					if (!entry.isIntersecting) continue;
-					entry.target.classList.add('is-in');
-					io.unobserve(entry.target);
+					const el = entry.target as HTMLElement;
+					const step = Number(el.dataset.revealStep ?? '0');
+					if (step > 0) {
+						el.style.setProperty('--rd', `${(Math.min(batchIndex, MAX_BATCH_STAGGER) * step).toFixed(2)}s`);
+						batchIndex += 1;
+					}
+					el.classList.add('is-in');
+					io.unobserve(el);
 				}
 			},
-			{ rootMargin: '0px 0px -80px 0px' },
+			{ rootMargin: REVEAL_ROOT_MARGIN, threshold: 0 },
 		);
 		document.querySelectorAll('[data-reveal]').forEach((el) => io.observe(el));
 	}

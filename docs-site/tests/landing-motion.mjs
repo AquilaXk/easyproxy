@@ -554,6 +554,64 @@ try {
     await uxPage.close();
   }
 
+  // Regression guard: scroll reveal observer must settle elements near the viewport
+  // bottom (.lp-dl-foot, split headings, lower bento cards, and .lp-disclaimer) to
+  // opacity: 1 even on compact desktop heights where negative rootMargin hid them.
+  for (const viewport of [{ width: 1440, height: 900 }, { width: 1280, height: 720 }]) {
+    const revealPage = await browser.newPage({ viewport, reducedMotion: 'no-preference' });
+    await revealPage.route('https://api.github.com/**', route => {
+      if (route.request().url().endsWith('/releases/latest')) {
+        return route.fulfill({
+          status: 200,
+          contentType: 'application/json',
+          body: JSON.stringify({ tag_name: 'v0.1.0', assets: [] }),
+        });
+      }
+      return route.abort();
+    });
+    await open(revealPage);
+    await revealPage.waitForFunction(() => !document.querySelector('[data-lp-version-wrap]')?.hasAttribute('hidden'));
+    await revealPage.locator('#download').scrollIntoViewIfNeeded();
+    await revealPage.waitForFunction(() => {
+      const foots = Array.from(document.querySelectorAll('#download .lp-dl-foot'));
+      const words = Array.from(document.querySelectorAll('.lp-download-title .cl-word'));
+      return foots.length >= 2
+        && foots.every(el => el.classList.contains('is-in') && Number(getComputedStyle(el).opacity) === 1)
+        && words.length >= 2
+        && words.every(w => Number(getComputedStyle(w).opacity) === 1 && getComputedStyle(w).filter === 'none');
+    }, null, { timeout: 3000 });
+
+    // Expanding "Other platforms" must also reveal the moved secondary download cards.
+    if (await revealPage.locator('.lp-dl-more').isVisible()) {
+      await revealPage.locator('.lp-dl-more > summary').click();
+      await revealPage.waitForFunction(() => {
+        const movedCards = Array.from(document.querySelectorAll('.lp-dl-more .lp-dl-card'));
+        return movedCards.length > 0
+          && movedCards.every(el => el.classList.contains('is-in') && Number(getComputedStyle(el).opacity) === 1);
+      }, null, { timeout: 3000 });
+      await revealPage.locator('.lp-dl-more > summary').click();
+    }
+
+    // Lower bento cards (including Search & vision sidecars beside the picker) settle to opacity: 1.
+    await revealPage.locator('.lp-cell-picker').scrollIntoViewIfNeeded();
+    await revealPage.waitForFunction(() => {
+      const visibleCells = Array.from(document.querySelectorAll('.lp-grid > .lp-cell')).filter(el => {
+        const r = el.getBoundingClientRect();
+        return r.bottom > 0 && r.top < innerHeight;
+      });
+      return visibleCells.length >= 2
+        && visibleCells.every(el => el.classList.contains('is-in') && Number(getComputedStyle(el).opacity) === 1);
+    }, null, { timeout: 3000 });
+
+    // Page-bottom disclaimer must also reveal when scrolled to the bottom of the document.
+    await revealPage.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
+    await revealPage.waitForFunction(() => {
+      const disc = document.querySelector('.lp-disclaimer');
+      return !!disc && disc.classList.contains('is-in') && Number(getComputedStyle(disc).opacity) === 1;
+    }, null, { timeout: 3000 });
+    await revealPage.close();
+  }
+
   // Regression guard: docs tables wrap cleanly (no dead void on narrow tables, keyboard focusable,
   // wide table horizontal scroll + sticky column) and mobile TOC has an opaque/frosted background.
   const tablePage = await browser.newPage({ viewport: { width: 1440, height: 900 }, reducedMotion: 'reduce' });
