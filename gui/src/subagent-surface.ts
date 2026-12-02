@@ -5,7 +5,7 @@
  * fallback for a runtime older than the advisory. `gui/tests/subagent-surface-warning.test.tsx`
  * pins it to `src/config/multi-agent-surface.ts` so the two cannot drift.
  */
-export const SUBAGENT_SURFACE_GUIDE_URL = "https://easyproxy.me/guides/subagent-v1-default/";
+export const SUBAGENT_SURFACE_GUIDE_URL = "https://aquilaxk.github.io/easyproxy/guides/subagent-v1-default/";
 
 export type SubagentSurfaceMode = "v1" | "default" | "v2" | "v2-plaintext";
 

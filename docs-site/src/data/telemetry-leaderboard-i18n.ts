@@ -1,5 +1,5 @@
 /**
- * Copy for the easyproxy.me leaderboard section (TelemetryLeaderboard.astro): connected public
+ * Copy for the aquilaxk.github.io/easyproxy leaderboard section (TelemetryLeaderboard.astro): connected public
  * profiles only. Same locales as the anonymous dashboard copy, kept in a separate table because
  * profiles are something a person connects, while the anonymous telemetry is on by default.
  */

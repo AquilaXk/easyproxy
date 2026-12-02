@@ -89,7 +89,7 @@ describe("docs-site leaderboard", () => {
   });
 
   test("renders names as text, follows ?profile=, and never fetches an invalid handle", async () => {
-    const win = new Window({ url: "https://easyproxy.me/dashboard/" });
+    const win = new Window({ url: "https://aquilaxk.github.io/easyproxy/dashboard/" });
     const doc = win.document;
     const hadDocument = Object.prototype.hasOwnProperty.call(globalThis, "document");
     const previousDocument = Reflect.get(globalThis, "document");

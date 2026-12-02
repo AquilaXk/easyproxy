@@ -33,7 +33,7 @@ Sending becomes active only after a person has seen the disclosure or recorded a
    or dashboard load until you click **Continue** or record a choice in **Proxy details** or the CLI.
 2. **Interactive terminal prompt** — `epx start`, `epx init`, and `epx service install` first print
    a disclosure block (what is sent, what is never sent, that project-wide aggregates are public at
-   `easyproxy.me/dashboard`, how to inspect the exact payload with `epx telemetry status --json`,
+   `aquilaxk.github.io/easyproxy/dashboard`, how to inspect the exact payload with `epx telemetry status --json`,
    and how to turn telemetry off with `epx telemetry disable`, `EPX_TELEMETRY=0`, `DO_NOT_TRACK=1`,
    or the **Proxy details** toggle) and then ask `Share anonymous usage statistics? [Y/n]` once when
    both stdin and stdout are interactive TTYs (`isatty`), `EPX_SERVICE` is unset, and `isAgentDriven()`

@@ -132,7 +132,7 @@ describe("Claude account pool conditions", () => {
     expect(details!.textContent).toContain(DICTS.en["anthropicPool.detailsFailover"]);
     expect(details!.textContent).toContain("sends no keep-warm requests");
     const link = details!.querySelector("a");
-    expect(link?.getAttribute("href")).toBe("https://easyproxy.me/guides/claude-code/#claude-oauth-account-pool-experimental");
+    expect(link?.getAttribute("href")).toBe("https://aquilaxk.github.io/easyproxy/guides/claude-code/#claude-oauth-account-pool-experimental");
     expect(link?.getAttribute("rel")).toBe("noreferrer");
   });
 

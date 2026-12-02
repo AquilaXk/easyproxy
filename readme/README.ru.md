@@ -13,7 +13,7 @@
   <br>
   Используйте выбранные модели с Codex, Claude Code, Claude Desktop и Grok Build или подключайте OpenCode, Pi, Qoder, WorkBuddy, Kilo, Cline, T3 Code и другие через управляемые конфигурации.
   <br>
-  <a href="#quick-start"><b>Установить ↓</b></a> · <a href="https://easyproxy.me/ru/reference/client-support/"><b>Поддерживаемые инструменты →</b></a>
+  <a href="#quick-start"><b>Установить ↓</b></a> · <a href="https://aquilaxk.github.io/easyproxy/ru/reference/client-support/"><b>Поддерживаемые инструменты →</b></a>
 </p>
 
 <p align="center">
@@ -35,7 +35,7 @@
 </p>
 
 <p align="center">
-  <a href="../README.md">English</a> · <a href="README.fr.md">Français</a> · <a href="README.ko.md">한국어</a> · <a href="README.zh-CN.md">简体中文</a> · <a href="README.zh-TW.md">繁體中文</a> · <b>Русский</b> · <a href="README.ja.md">日本語</a> · <a href="README.tr.md">Türkçe</a> · 📖 <a href="https://easyproxy.me/ru/"><b>Полная документация →</b></a>
+  <a href="../README.md">English</a> · <a href="README.fr.md">Français</a> · <a href="README.ko.md">한국어</a> · <a href="README.zh-CN.md">简体中文</a> · <a href="README.zh-TW.md">繁體中文</a> · <b>Русский</b> · <a href="README.ja.md">日本語</a> · <a href="README.tr.md">Türkçe</a> · 📖 <a href="https://aquilaxk.github.io/easyproxy/ru/"><b>Полная документация →</b></a>
 </p>
 
 ```bash
@@ -94,13 +94,13 @@ Sol ведёт сессию и вызывает подагента Kimi K3.
 </tr>
 </table>
 
-easyproxy — лёгкий локальный шлюз между вашими инструментами программирования и поставщиками моделей. Он принимает запросы API Responses, Chat Completions и Anthropic Messages и переводит их в протокол провайдера, передавая потоковые ответы, вызовы инструментов, рассуждения и изображения там, где это поддерживают клиент, модель и провайдер. Используйте Claude, Gemini, Grok, GLM, DeepSeek, Kimi, Qwen, Ollama и других провайдеров с Codex, Claude Code, Claude Desktop, Grok Build и инструментами со [страницы поддержки клиентов](https://easyproxy.me/ru/reference/client-support/).
+easyproxy — лёгкий локальный шлюз между вашими инструментами программирования и поставщиками моделей. Он принимает запросы API Responses, Chat Completions и Anthropic Messages и переводит их в протокол провайдера, передавая потоковые ответы, вызовы инструментов, рассуждения и изображения там, где это поддерживают клиент, модель и провайдер. Используйте Claude, Gemini, Grok, GLM, DeepSeek, Kimi, Qwen, Ollama и других провайдеров с Codex, Claude Code, Claude Desktop, Grok Build и инструментами со [страницы поддержки клиентов](https://aquilaxk.github.io/easyproxy/ru/reference/client-support/).
 
 ## Основные возможности
 
 - **Любая LLM в Codex, Claude Code, Claude Desktop и Grok Build.** Более 40 встроенных провайдеров, каждый со своим нативным UI.
-- **Combos.** Один виртуальный id модели с failover или взвешенным round-robin между провайдерами. См. [руководство по combos](https://easyproxy.me/ru/guides/combos/).
-- **Подагенты на любой модели.** Выводите маршрутизируемые модели в селектор подагентов Codex с управлением поверхностями v1/v2 и цепочками fallback. См. [руководство по подагентам](https://easyproxy.me/ru/guides/sub-agent-surface/).
+- **Combos.** Один виртуальный id модели с failover или взвешенным round-robin между провайдерами. См. [руководство по combos](https://aquilaxk.github.io/easyproxy/ru/guides/combos/).
+- **Подагенты на любой модели.** Выводите маршрутизируемые модели в селектор подагентов Codex с управлением поверхностями v1/v2 и цепочками fallback. См. [руководство по подагентам](https://aquilaxk.github.io/easyproxy/ru/guides/sub-agent-surface/).
 - **Один вход или API-ключ.** OAuth для xAI, Anthropic и Kimi; проброс `codex login`; вставка ключа или ссылки `${ENV_VAR}`.
 - **Сайдкары веб-поиска и зрения.** Модели не от OpenAI получают настоящий веб-поиск и понимание изображений через сайдкар поверх вашего входа ChatGPT.
 - **Живая панель и журнал.** Панель показывает провайдеров, статус OAuth, выбор моделей и живой журнал запросов с количеством токенов кэша.
@@ -159,12 +159,12 @@ epx start                         # прокси + панель управлен
 |---|---|
 | Codex | Включите переключатель Codex на странице **Route** панели, затем запускайте `codex` как обычно. При локальном прослушивании встроенный провайдер Codex будет направлен на прокси. В терминале выполните `epx init` до добавления провайдеров в панели и примите приглашение Codex. |
 | Claude Code | Установив CLI `claude`, выполните `epx claude`. Команда при необходимости запускает прокси и запускает через него Claude Code. |
-| Claude Desktop | Выполните `epx claude desktop`. При новой установке команда настраивает профиль шлюза для всего приложения; существующая настройка first-party сохраняется, а `epx claude desktop apply --gateway` явно переключает режим. См. [руководство Claude Code](https://easyproxy.me/ru/guides/claude-code/). После переключения полностью закройте и снова откройте Claude Desktop. |
-| Grok Build | При локальном прослушивании и включённой интеграции Grok команда `epx start` регистрирует модели, если существует `~/.grok`; выберите модель `epx-*` в Grok Build. Об удалённой настройке см. [руководство Grok Build](https://easyproxy.me/ru/guides/grok-build/). После добавления провайдеров перезапустите прокси (или выполните `epx ensure`, если включён автозапуск Codex), чтобы обновить список. |
+| Claude Desktop | Выполните `epx claude desktop`. При новой установке команда настраивает профиль шлюза для всего приложения; существующая настройка first-party сохраняется, а `epx claude desktop apply --gateway` явно переключает режим. См. [руководство Claude Code](https://aquilaxk.github.io/easyproxy/ru/guides/claude-code/). После переключения полностью закройте и снова откройте Claude Desktop. |
+| Grok Build | При локальном прослушивании и включённой интеграции Grok команда `epx start` регистрирует модели, если существует `~/.grok`; выберите модель `epx-*` в Grok Build. Об удалённой настройке см. [руководство Grok Build](https://aquilaxk.github.io/easyproxy/ru/guides/grok-build/). После добавления провайдеров перезапустите прокси (или выполните `epx ensure`, если включён автозапуск Codex), чтобы обновить список. |
 | Инструменты с управляемой интеграцией | Используйте страницу **Route** панели или `epx integration client enable --client <id>`. |
 | Любой другой инструмент | Укажите пользовательский базовый URL, совместимый с OpenAI: `http://localhost:10100/v1`, либо базовый URL Anthropic: `http://localhost:10100`. |
 
-На [странице поддержки клиентов](https://easyproxy.me/ru/reference/client-support/) указаны способы подключения и протоколы каждого инструмента.
+На [странице поддержки клиентов](https://aquilaxk.github.io/easyproxy/ru/reference/client-support/) указаны способы подключения и протоколы каждого инструмента.
 
 <details>
 <summary><b>Настольное приложение (бета)</b></summary>
@@ -175,7 +175,7 @@ epx start                         # прокси + панель управлен
 |---|---|---|
 | macOS 14+ (Apple Silicon) | `EasyProxy-<version>-macos-arm64.dmg` | Пока не подписана и не нотаризована (подпись Apple Developer ID появится позже). Если macOS блокирует первый запуск, откройте **Системные настройки → Конфиденциальность и безопасность** и нажмите **Всё равно открыть**; ПКМ → Открыть в macOS 15+ больше не работает. Альтернатива: `xattr -dr com.apple.quarantine /Applications/EasyProxy.app` |
 | macOS 14+ (Intel) | `EasyProxy-<version>-macos-x64.dmg` | Отдельная сборка для Intel x64; до появления подписи первый запуск выполняется так же |
-| Windows (x64) | `EasyProxy-<version>-windows-x64.msi` | Подпись кода через SignPath Foundation внедряется ([политика подписи кода](https://easyproxy.me/ru/reference/code-signing/)); пока релиз не подписан, SmartScreen спросит один раз: выберите **Подробнее → Выполнить в любом случае** |
+| Windows (x64) | `EasyProxy-<version>-windows-x64.msi` | Подпись кода через SignPath Foundation внедряется ([политика подписи кода](https://aquilaxk.github.io/easyproxy/ru/reference/code-signing/)); пока релиз не подписан, SmartScreen спросит один раз: выберите **Подробнее → Выполнить в любом случае** |
 | Linux (x86_64) | `EasyProxy-<version>-linux-x86_64.AppImage` или `-linux-amd64.deb` | Для трея нужен рабочий стол с поддержкой AppIndicator |
 
 Рядом с каждым файлом на странице релиза есть `.sha256`, а имена установщиков без версии (`EasyProxy-macos-arm64.dmg`, `EasyProxy-macos-x64.dmg`, `EasyProxy-windows-x64.msi`, `EasyProxy-linux-x86_64.AppImage`, `EasyProxy-linux-amd64.deb`) в `/releases/latest` ведут на те же проверенные сборки. На macOS 14+ приложение также
@@ -185,8 +185,8 @@ epx start                         # прокси + панель управлен
 `bun install && bun run build:gui` в корне репозитория, затем в `desktop/` выполните
 `bun install && bun run prepare-sidecar && bun run prepare-widget && bun run build:local` на macOS
 или `bun install && bun run prepare-sidecar && bun run build:local` на Windows и Linux (шаг с виджетом
-работает только на macOS). В [руководстве по настольному приложению](https://easyproxy.me/ru/guides/desktop-app/) и
-[руководстве по приложению macOS в строке меню](https://easyproxy.me/ru/guides/macos-menu-bar/)
+работает только на macOS). В [руководстве по настольному приложению](https://aquilaxk.github.io/easyproxy/ru/guides/desktop-app/) и
+[руководстве по приложению macOS в строке меню](https://aquilaxk.github.io/easyproxy/ru/guides/macos-menu-bar/)
 описан первый запуск, а
 [`CLI_CONSENT.md`](../CLI_CONSENT.md#where-things-are-installed) перечисляет всё, что записывается на диск.
 
@@ -201,7 +201,7 @@ epx start                         # прокси + панель управлен
 | Linux (x64 / arm64) | Полная поддержка | systemd (пользовательский unit) | `.AppImage` / `.deb` для x86_64 |
 | Windows (x64) | Полная поддержка | Task Scheduler (скрыто) / опциональная нативная служба (`--native`, WinSW) | `.msi` для x64 |
 
-Для установки CLI требуется [Node](https://nodejs.org) 18+; настольному приложению не нужны ни Node, ни Bun. Рантайм Bun добавляется автоматически при `npm install`, поэтому отдельно устанавливать Bun не нужно, а на Windows не нужен WSL. Если npm заблокировал скрипты установки встроенного рантайма, см. [документацию по установке](https://easyproxy.me/ru/getting-started/installation/).
+Для установки CLI требуется [Node](https://nodejs.org) 18+; настольному приложению не нужны ни Node, ни Bun. Рантайм Bun добавляется автоматически при `npm install`, поэтому отдельно устанавливать Bun не нужно, а на Windows не нужен WSL. Если npm заблокировал скрипты установки встроенного рантайма, см. [документацию по установке](https://aquilaxk.github.io/easyproxy/ru/getting-started/installation/).
 
 </details>
 
@@ -254,7 +254,7 @@ services:
 
 Токен и изменяемое состояние живут в именованном томе `epx-state`; ни одно учётное данное не
 попадает в образ, Compose-файл, окружение или аргументы оболочки. См.
-[руководство по развёртыванию Remote Hub](https://easyproxy.me/ru/guides/remote-hub/)
+[руководство по развёртыванию Remote Hub](https://aquilaxk.github.io/easyproxy/ru/guides/remote-hub/)
 для настройки провайдеров, аутентифицированных проверок приёмки, удалённого управления и отката.
 
 </details>
@@ -322,7 +322,7 @@ codex -m "ollama/llama3" "Отрефакторьте эту функцию"
 Опустите префикс `provider/`, чтобы использовать провайдера по умолчанию или автоматически
 подобрать его по шаблону имени модели. Id моделей провайдера, содержащие `/`,
 отдаются с внутренними слэшами, заменёнными на `-`; исходная форма со всеми слэшами
-тоже продолжает работать. Подробности: [документация по маршрутизации моделей](https://easyproxy.me/ru/guides/model-routing/).
+тоже продолжает работать. Подробности: [документация по маршрутизации моделей](https://aquilaxk.github.io/easyproxy/ru/guides/model-routing/).
 
 <details>
 <summary><b>Маршрутизация JEV Auto (опционально)</b></summary>
@@ -342,7 +342,7 @@ JEV вызывается только для `jev-auto` и только один
 Combo JEV может вместо этого обращаться к самостоятельно размещённой модели решений, например к
 бесключевой `tev1` в Ollama: добавьте провайдера `jev-decision`, у которого `baseUrl` — полный адрес
 `/v1/systemone`, и укажите его в `decisionProvider` Combo. Учётные данные TypeSafe туда никогда не
-отправляются. Подробнее: [самостоятельно размещённая модель решений](https://easyproxy.me/ru/guides/combos/).
+отправляются. Подробнее: [самостоятельно размещённая модель решений](https://aquilaxk.github.io/easyproxy/ru/guides/combos/).
 
 </details>
 
@@ -352,7 +352,7 @@ OpenAI (вход ChatGPT или API-ключ), Anthropic, Google Gemini, xAI, Ki
 (локально + Cloud), Cursor (экспериментально) и любой OpenAI-совместимый endpoint, а также DeepSeek,
 Groq, OpenRouter, OpenGateway, Together, Fireworks, Cerebras, Mistral, Hugging Face, NVIDIA NIM, MiniMax,
 Qwen Cloud, Qoder Global и CN (официальный PAT + CLI), SiliconFlow и другие. Полный список: `epx init` или
-[документация по провайдерам](https://easyproxy.me/ru/guides/providers/).
+[документация по провайдерам](https://aquilaxk.github.io/easyproxy/ru/guides/providers/).
 
 ## CLI
 
@@ -375,7 +375,7 @@ epx update [--tag preview]     # обновить easyproxy
 
 Если предпочтительный порт занят, запуск останавливается и сообщает, какой процесс его занимает, вместо перехода
 на другой порт, поэтому второй прокси никогда не останется работать рядом с первым. Освободите порт или укажите
-другой с помощью `--port`. Полный справочник: [документация CLI](https://easyproxy.me/ru/reference/cli/).
+другой с помощью `--port`. Полный справочник: [документация CLI](https://aquilaxk.github.io/easyproxy/ru/reference/cli/).
 
 <details>
 <summary><b>Здоровье и готовность</b></summary>
@@ -419,7 +419,7 @@ npm uninstall -g easyproxy
 По умолчанию easyproxy привязывается к `127.0.0.1` и не требует дополнительной аутентификации.
 Привязка за пределами loopback (`"hostname": "0.0.0.0"`) **требует** bearer-токен: прокси
 откажется запускаться без `EASYPROXY_API_AUTH_TOKEN`, и каждый клиентский запрос должен нести его
-как `x-easyproxy-api-key`. Подробности: [справочник по конфигурации](https://easyproxy.me/ru/reference/configuration/).
+как `x-easyproxy-api-key`. Подробности: [справочник по конфигурации](https://aquilaxk.github.io/easyproxy/ru/reference/configuration/).
 
 <details>
 <summary><b>Пул аккаунтов ChatGPT (расширенный)</b></summary>
@@ -445,7 +445,7 @@ easyproxy также умеет управлять **пулом аккаунто
   > мер, блокировок и других действий в отношении аккаунтов. EasyProxy не одобряет использование
   > дополнительных аккаунтов для обхода лимитов провайдера и совместное использование учётных
   > данных между людьми. Вы отвечаете за соблюдение актуальных условий каждого провайдера. См.
-  > [руководство по пулу аккаунтов Codex Auth](https://easyproxy.me/ru/guides/web-dashboard/)
+  > [руководство по пулу аккаунтов Codex Auth](https://aquilaxk.github.io/easyproxy/ru/guides/web-dashboard/)
   > и [актуальные Terms of Use OpenAI](https://openai.com/policies/terms-of-use/).
 
 </details>
@@ -465,18 +465,18 @@ bun run test
 
 ## Документация
 
-Публичная документация собирается из [`docs-site/`](../docs-site) и публикуется на **[easyproxy.me](https://easyproxy.me/ru/)**:
+Публичная документация собирается из [`docs-site/`](../docs-site) и публикуется на **[aquilaxk.github.io/easyproxy](https://aquilaxk.github.io/easyproxy/ru/)**:
 
-- [Установка](https://easyproxy.me/ru/getting-started/installation/)
-- [Провайдеры](https://easyproxy.me/ru/guides/providers/)
-- [Маршрутизация моделей](https://easyproxy.me/ru/guides/model-routing/)
-- [Комбо](https://easyproxy.me/ru/guides/combos/)
-- [Интерфейс подагентов](https://easyproxy.me/ru/guides/sub-agent-surface/)
-- [Веб-дашборд](https://easyproxy.me/ru/guides/web-dashboard/)
-- [Настольное приложение](https://easyproxy.me/ru/guides/desktop-app/)
-- [Развёртывание Remote Hub](https://easyproxy.me/ru/guides/remote-hub/)
-- [Справочник CLI](https://easyproxy.me/ru/reference/cli/)
-- [Справочник по конфигурации](https://easyproxy.me/ru/reference/configuration/)
+- [Установка](https://aquilaxk.github.io/easyproxy/ru/getting-started/installation/)
+- [Провайдеры](https://aquilaxk.github.io/easyproxy/ru/guides/providers/)
+- [Маршрутизация моделей](https://aquilaxk.github.io/easyproxy/ru/guides/model-routing/)
+- [Комбо](https://aquilaxk.github.io/easyproxy/ru/guides/combos/)
+- [Интерфейс подагентов](https://aquilaxk.github.io/easyproxy/ru/guides/sub-agent-surface/)
+- [Веб-дашборд](https://aquilaxk.github.io/easyproxy/ru/guides/web-dashboard/)
+- [Настольное приложение](https://aquilaxk.github.io/easyproxy/ru/guides/desktop-app/)
+- [Развёртывание Remote Hub](https://aquilaxk.github.io/easyproxy/ru/guides/remote-hub/)
+- [Справочник CLI](https://aquilaxk.github.io/easyproxy/ru/reference/cli/)
+- [Справочник по конфигурации](https://aquilaxk.github.io/easyproxy/ru/reference/configuration/)
 
 Заметки мейнтейнеров, служащие источником истины, находятся в [`structure/`](../structure),
 сообщения о проблемах безопасности находятся в [`SECURITY.md`](../SECURITY.md).
@@ -490,7 +490,7 @@ bun run test
 
 ## Обратная связь
 
-Нашли ошибку или не хватает функции? [Откройте задачу](https://github.com/AquilaXk/easyproxy/issues) или загляните в [документацию](https://easyproxy.me/ru/). Если EasyProxy экономит вам время, звезда поможет другим найти проект.
+Нашли ошибку или не хватает функции? [Откройте задачу](https://github.com/AquilaXk/easyproxy/issues) или загляните в [документацию](https://aquilaxk.github.io/easyproxy/ru/). Если EasyProxy экономит вам время, звезда поможет другим найти проект.
 
 ## Спонсорство
 
@@ -502,13 +502,13 @@ EasyProxy бесплатен и распространяется с открыт
 
 ## Политика подписи кода (Code signing policy)
 
-Исполняемые файлы Windows переходят на подпись Authenticode. В [руководстве по подписи кода Windows](https://easyproxy.me/ru/reference/code-signing/) описаны ход внедрения, проверка подписи и полная политика.
+Исполняемые файлы Windows переходят на подпись Authenticode. В [руководстве по подписи кода Windows](https://aquilaxk.github.io/easyproxy/ru/reference/code-signing/) описаны ход внедрения, проверка подписи и полная политика.
 
 Free code signing provided by [SignPath.io](https://about.signpath.io/), certificate by [SignPath Foundation](https://signpath.org/).
 
 - Committers and reviewers: [AquilaXk](https://github.com/AquilaXk)
 - Approvers: [AquilaXk](https://github.com/AquilaXk)
-- Privacy: easyproxy sends one anonymous daily usage summary (a per-day install hash that changes daily, version, release channel, platform, install channel, provider kind, coarse model family, active minutes and request, token and error counts; never prompts, model outputs, keys, accounts, hostnames or paths) to telemetry.easyproxy.me, and only after the person installing or operating it has seen the notice in the dashboard or an interactive CLI prompt and has not declined. It can be turned off in that notice, in the Windows installer ("Send anonymous usage statistics", checked by default), in Proxy details, or with epx telemetry disable, EPX_TELEMETRY=0 or DO_NOT_TRACK=1. Only project-wide aggregates of this anonymous data are public. A separate public leaderboard profile is off unless you connect one yourself (dashboard Home or epx telemetry profile connect); it shares only a chosen handle, display name and colour and your daily request, token and model-family totals, never your anonymous telemetry ID, and disconnecting deletes it. Everything else goes only to the providers and services you configure. See the [telemetry guide](https://easyproxy.me/ru/guides/telemetry/).
+- Privacy: easyproxy sends one anonymous daily usage summary (a per-day install hash that changes daily, version, release channel, platform, install channel, provider kind, coarse model family, active minutes and request, token and error counts; never prompts, model outputs, keys, accounts, hostnames or paths) to telemetry.easyproxy.me, and only after the person installing or operating it has seen the notice in the dashboard or an interactive CLI prompt and has not declined. It can be turned off in that notice, in the Windows installer ("Send anonymous usage statistics", checked by default), in Proxy details, or with epx telemetry disable, EPX_TELEMETRY=0 or DO_NOT_TRACK=1. Only project-wide aggregates of this anonymous data are public. A separate public leaderboard profile is off unless you connect one yourself (dashboard Home or epx telemetry profile connect); it shares only a chosen handle, display name and colour and your daily request, token and model-family totals, never your anonymous telemetry ID, and disconnecting deletes it. Everything else goes only to the providers and services you configure. See the [telemetry guide](https://aquilaxk.github.io/easyproxy/ru/guides/telemetry/).
 
 ## Отказ от ответственности
 

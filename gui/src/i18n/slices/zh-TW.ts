@@ -204,7 +204,7 @@ export const proxyV2CopyZhTw = {
   "proxyV2.telemetryDetails": "報告使用隨機本機安裝 ID 的每日雜湊；關閉遙測會立即刪除該 ID。絕不收集提示詞、回覆、API 金鑰、帳號信箱、自訂 URL 或檔案路徑。", "proxyV2.telemetryWhatIsSent": "預覽 JSON", "proxyV2.telemetryPreviewHint": "根據最近一個完整 UTC 日產生的完整 JSON 負載：",
   "proxyV2.telemetryPreviewIneligible": "該日不會傳送", "proxyV2.telemetryEnvOverride": "已被環境變數 {envVar} 停用。若要在此變更，請在代理環境中取消設定該變數。", "proxyV2.telemetryReadOnlyHint": "由該遠端連線的 Home 代理管理。",
   "proxyV2.telemetryLoadFailed": "無法載入遙測狀態。", "proxyV2.telemetrySaveFailed": "無法儲存遙測偏好設定。", "proxyV2.telemetrySaveUnconfirmed": "暫時無法確認遙測設定，稍後會再次檢查。",
-  "proxyV2.telemetrySaveNeedsHumanSession": "此工作階段由已記住的裝置還原，無法儲存遙測選擇。請在執行代理的電腦上開啟儀表板，或在終端機執行 epx telemetry enable 或 epx telemetry disable。", "proxyV2.telemetryConsentTitle": "透過匿名使用統計協助改進 easyproxy", "proxyV2.telemetryConsentBody": "easyproxy 可每天向 telemetry.easyproxy.me 傳送一次匿名彙總；easyproxy.me/dashboard 只公開專案整體總數。您可以在此處、稍後在代理詳情中、使用 epx telemetry disable，或在代理環境中設定 EPX_TELEMETRY=0 或 DO_NOT_TRACK=1 來關閉。",
+  "proxyV2.telemetrySaveNeedsHumanSession": "此工作階段由已記住的裝置還原，無法儲存遙測選擇。請在執行代理的電腦上開啟儀表板，或在終端機執行 epx telemetry enable 或 epx telemetry disable。", "proxyV2.telemetryConsentTitle": "透過匿名使用統計協助改進 easyproxy", "proxyV2.telemetryConsentBody": "easyproxy 可每天向 telemetry.easyproxy.me 傳送一次匿名彙總；aquilaxk.github.io/easyproxy/dashboard 只公開專案整體總數。您可以在此處、稍後在代理詳情中、使用 epx telemetry disable，或在代理環境中設定 EPX_TELEMETRY=0 或 DO_NOT_TRACK=1 來關閉。",
   "proxyV2.telemetrySentTitle": "傳送的資料", "proxyV2.telemetrySentItems": "每天更換的安裝雜湊、版本、發布管道、系統與架構、安裝管道、首次回報標記、活躍分鐘數、供應商類型、粗粒度模型系列、請求結果、Token 總數及固定錯誤碼。", "proxyV2.telemetryNeverTitle": "絕不傳送",
   "proxyV2.telemetryNeverItems": "提示詞、模型輸出、請求或回應正文、API 金鑰、OAuth 權杖、帳號 ID 或信箱、自訂基礎 URL、主機名稱、檔案路徑或原始錯誤訊息。", "proxyV2.telemetryPolicyLink": "閱讀完整隱私權政策", "proxyV2.telemetryConsentCheckbox": "共享匿名每日使用統計",
   "proxyV2.telemetryConsentContinue": "繼續", "proxyV2.advisorLede": "第二個模型，審查 Worker 的進展並回傳建議。", "proxyV2.advisorSettings": "顧問設定",
@@ -216,7 +216,7 @@ export const proxyV2CopyZhTw = {
   "proxyV2.advTermStorage": "儲存空間 · Log Guard", "proxyV2.advTermDesktop": "Desktop 相容性", "proxyV2.hubCount": "顯示 {count} 項",
 } as const;
 export const telemetryProfileCopyZhTw = {
-  "telemetryProfile.title": "公開資料與排名", "telemetryProfile.lede": "加入 easyproxy.me 排行榜，查看你的用量排名。在你主動連接前保持關閉。", "telemetryProfile.publicWhat": "公開：你選擇的帳號名稱、名稱與顏色，你的排名，以及每日請求、Token 與模型系列合計。",
+  "telemetryProfile.title": "公開資料與排名", "telemetryProfile.lede": "加入 aquilaxk.github.io/easyproxy 排行榜，查看你的用量排名。在你主動連接前保持關閉。", "telemetryProfile.publicWhat": "公開：你選擇的帳號名稱、名稱與顏色，你的排名，以及每日請求、Token 與模型系列合計。",
   "telemetryProfile.neverWhat": "絕不分享：提示詞、回覆、金鑰、帳號、電子郵件、裝置或你的匿名遙測 ID。", "telemetryProfile.learnMore": "運作方式", "telemetryProfile.connect": "連接",
   "telemetryProfile.connecting": "正在連接…", "telemetryProfile.cancel": "取消", "telemetryProfile.handleLabel": "帳號名稱",
   "telemetryProfile.handleHint": "3–24 個小寫字母、數字或連字號", "telemetryProfile.nameLabel": "顯示名稱", "telemetryProfile.colourLabel": "顏色",

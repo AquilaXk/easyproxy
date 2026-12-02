@@ -232,4 +232,4 @@ export function isTelemetryConsentSessionRefused(error: unknown): boolean {
 }
 
 /** The full privacy policy; the same URL as `TELEMETRY_POLICY_URL` in `src/telemetry/disclosure.ts`. */
-export const TELEMETRY_POLICY_URL = "https://easyproxy.me/reference/code-signing/#privacy";
+export const TELEMETRY_POLICY_URL = "https://aquilaxk.github.io/easyproxy/reference/code-signing/#privacy";

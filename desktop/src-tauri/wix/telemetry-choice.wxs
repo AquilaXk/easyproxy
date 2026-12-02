@@ -48,11 +48,11 @@
         <Control Id="Description" Type="Text" X="25" Y="23" Width="280" Height="15" Transparent="yes" NoPrefix="yes" Text="Anonymous daily usage telemetry:" />
         <Control Id="Point1" Type="Text" X="20" Y="50" Width="330" Height="30" NoPrefix="yes" Text="• Sent daily to telemetry.easyproxy.me: a daily-changing install hash, version, release channel, OS/arch, install channel, first-report flag, provider kind, model family, active minutes, request/token/error counts." />
         <Control Id="Point2" Type="Text" X="20" Y="82" Width="330" Height="30" NoPrefix="yes" Text="• Never sent: prompts, model outputs, request/response bodies, API keys, OAuth tokens, account IDs or emails, custom base URLs, hostnames, file paths, or error text." />
-        <Control Id="Point3" Type="Text" X="20" Y="114" Width="330" Height="20" NoPrefix="yes" Text="• Public aggregates: project-wide totals are published at easyproxy.me/dashboard." />
+        <Control Id="Point3" Type="Text" X="20" Y="114" Width="330" Height="20" NoPrefix="yes" Text="• Public aggregates: project-wide totals are published at aquilaxk.github.io/easyproxy/dashboard." />
         <Control Id="Point4" Type="Text" X="20" Y="136" Width="330" Height="10" NoPrefix="yes" Text="• See the exact payload: epx telemetry status --json" />
         <Control Id="Point5" Type="Text" X="20" Y="148" Width="330" Height="30" NoPrefix="yes" Text="• Turn off anytime: epx telemetry disable, the Proxy details toggle in the dashboard, or EPX_TELEMETRY=0 / DO_NOT_TRACK=1 in the proxy's own environment (a service does not see variables set in your shell)." />
         <Control Id="PolicyLink" Type="Hyperlink" X="20" Y="182" Width="330" Height="12">
-          <Text><![CDATA[<a href="https://easyproxy.me/reference/code-signing/#privacy">Read the full privacy policy</a>]]></Text>
+          <Text><![CDATA[<a href="https://aquilaxk.github.io/easyproxy/reference/code-signing/#privacy">Read the full privacy policy</a>]]></Text>
         </Control>
         <Control Id="SendCheckBox" Type="CheckBox" X="20" Y="196" Width="330" Height="17" Property="EPX_TELEMETRY_SEND" CheckBoxValue="1" Text="Send anonymous usage statistics" />
         <Control Id="KeepNote" Type="Text" X="34" Y="213" Width="316" Height="10" NoPrefix="yes" Text="Checked keeps each account's choice; unchecking turns it off for all." />

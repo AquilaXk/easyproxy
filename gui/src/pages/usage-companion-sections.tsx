@@ -204,7 +204,7 @@ export function CompanionInstall({ response, fetchedAt, installOs, onInstallOs, 
         <div className="flex flex-wrap items-center gap-2">
           {shell && <Button variant="outline" size="sm" onClick={onOpenInBrowser}>{t("usage.companion.openInBrowser")}</Button>}
           <a className="inline-flex h-8 items-center gap-1.5 rounded-control px-3 text-[13px] font-medium text-fg-muted no-underline transition-colors hover:bg-surface-2 hover:text-fg [&_svg]:size-3.5"
-            href="https://easyproxy.me/guides/macos-menu-bar/" target="_blank" rel="noreferrer">
+            href="https://aquilaxk.github.io/easyproxy/guides/macos-menu-bar/" target="_blank" rel="noreferrer">
             {t("usage.companion.installGuide")}<IconExternal aria-hidden="true" />
           </a>
         </div>

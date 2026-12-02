@@ -3,7 +3,7 @@ import { getLoadedDict } from "./i18n/runtime-catalogs";
 
 const ADMIN_TOKEN_DIALOG_ID = "easyproxy-admin-token-dialog";
 const ADMIN_TOKEN_USERNAME = "EasyProxy";
-const ADMIN_TOKEN_DOCS_URL = "https://easyproxy.me/guides/web-dashboard/#finding-the-admin-token";
+const ADMIN_TOKEN_DOCS_URL = "https://aquilaxk.github.io/easyproxy/guides/web-dashboard/#finding-the-admin-token";
 
 export type AdminTokenValidation = "accepted" | "rejected" | "unavailable" | "remember-unsupported";
 export type AdminTokenVerifier = (token: string, rememberDevice?: boolean) => Promise<AdminTokenValidation>;

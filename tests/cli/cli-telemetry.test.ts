@@ -296,7 +296,7 @@ describe("epx telemetry CLI and interactive prompt", () => {
       // D5: Pin required elements of the disclosure text:
       expect(printedBeforeConfirm).toContain("telemetry.easyproxy.me");
       expect(printedBeforeConfirm).toContain("Never sent: prompts, model outputs");
-      expect(printedBeforeConfirm).toContain("easyproxy.me/dashboard");
+      expect(printedBeforeConfirm).toContain("aquilaxk.github.io/easyproxy/dashboard");
       expect(printedBeforeConfirm).toContain("epx telemetry status --json");
       expect(printedBeforeConfirm).toContain("epx telemetry disable");
       expect(printedBeforeConfirm).toContain("EPX_TELEMETRY=0");

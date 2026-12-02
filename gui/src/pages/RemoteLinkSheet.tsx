@@ -178,7 +178,7 @@ export function RemoteLinkSheet({
               </div>
             ))}
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <a href="https://easyproxy.me/guides/remote-link/" target="_blank" rel="noopener noreferrer" className="text-[13px] font-medium text-highlight hover:underline">{t("link.setup.guide")}</a>
+              <a href="https://aquilaxk.github.io/easyproxy/guides/remote-link/" target="_blank" rel="noopener noreferrer" className="text-[13px] font-medium text-highlight hover:underline">{t("link.setup.guide")}</a>
               <Button variant="ghost" size="sm" onClick={onRescan} disabled={busy !== null}><IconRefresh />{t(discovery === "failed" ? "link.retry" : "link.rescan")}</Button>
             </div>
           </div>

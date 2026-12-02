@@ -12,7 +12,7 @@ import { handleStats } from "./stats";
 import type { CollectorEnv, ExecutionContext, ScheduledController } from "./types";
 
 export const ALLOWED_CORS_ORIGINS = Object.freeze([
-  "https://easyproxy.me",
+  "https://aquilaxk.github.io",
   "http://localhost:4321",
 ] as const);
 

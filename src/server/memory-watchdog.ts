@@ -54,7 +54,7 @@ const DEFAULT_INTERVAL_MS = 60_000;
 const DEFAULT_WARN_THRESHOLD_BYTES = 4 * 1024 ** 3; // 4 GiB
 const DEFAULT_RING_SIZE = 360; // ≈6h at 60s
 const WARN_INTERVAL_MS = 30 * 60_000;
-const DOCS_URL = "https://easyproxy.me/troubleshooting/windows-memory/";
+const DOCS_URL = "https://aquilaxk.github.io/easyproxy/troubleshooting/windows-memory/";
 
 let active: MemoryWatchdog | null = null;
 

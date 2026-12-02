@@ -13,7 +13,7 @@
   <br>
   在 Codex、Claude Code、Claude Desktop 和 Grok Build 中使用你选择的模型，或通过托管配置连接 OpenCode、Pi、Qoder、WorkBuddy、Kilo、Cline、T3 Code 等工具。
   <br>
-  <a href="#quick-start"><b>安装 ↓</b></a> · <a href="https://easyproxy.me/zh-cn/reference/client-support/"><b>查看受支持的工具 →</b></a>
+  <a href="#quick-start"><b>安装 ↓</b></a> · <a href="https://aquilaxk.github.io/easyproxy/zh-cn/reference/client-support/"><b>查看受支持的工具 →</b></a>
 </p>
 
 <p align="center">
@@ -35,7 +35,7 @@
 </p>
 
 <p align="center">
-  <a href="../README.md">English</a> · <a href="README.fr.md">Français</a> · <a href="README.ko.md">한국어</a> · <b>简体中文</b> · <a href="README.zh-TW.md">繁體中文</a> · <a href="README.ru.md">Русский</a> · <a href="README.ja.md">日本語</a> · <a href="README.tr.md">Türkçe</a> · 📖 <a href="https://easyproxy.me/zh-cn/"><b>完整文档 →</b></a>
+  <a href="../README.md">English</a> · <a href="README.fr.md">Français</a> · <a href="README.ko.md">한국어</a> · <b>简体中文</b> · <a href="README.zh-TW.md">繁體中文</a> · <a href="README.ru.md">Русский</a> · <a href="README.ja.md">日本語</a> · <a href="README.tr.md">Türkçe</a> · 📖 <a href="https://aquilaxk.github.io/easyproxy/zh-cn/"><b>完整文档 →</b></a>
 </p>
 
 ```bash
@@ -94,13 +94,13 @@ Sol 驱动会话，并调用 Kimi K3 子代理。
 </tr>
 </table>
 
-easyproxy 是连接编程工具与模型提供商的轻量级本地网关。它接受 Responses、Chat Completions 和 Anthropic Messages API 请求，并将请求转换为提供商使用的协议；在客户端、模型和提供商支持的情况下，传递流式输出、工具调用、推理和图像。你可以在 Codex、Claude Code、Claude Desktop、Grok Build 及[客户端支持页面](https://easyproxy.me/zh-cn/reference/client-support/)列出的工具中使用 Claude、Gemini、Grok、GLM、DeepSeek、Kimi、Qwen、Ollama 等提供商。
+easyproxy 是连接编程工具与模型提供商的轻量级本地网关。它接受 Responses、Chat Completions 和 Anthropic Messages API 请求，并将请求转换为提供商使用的协议；在客户端、模型和提供商支持的情况下，传递流式输出、工具调用、推理和图像。你可以在 Codex、Claude Code、Claude Desktop、Grok Build 及[客户端支持页面](https://aquilaxk.github.io/easyproxy/zh-cn/reference/client-support/)列出的工具中使用 Claude、Gemini、Grok、GLM、DeepSeek、Kimi、Qwen、Ollama 等提供商。
 
 ## 亮点
 
 - **在 Codex、Claude Code、Claude Desktop 和 Grok Build 中使用任意 LLM。** 开箱即用 40 多个提供商，各自保留原生界面。
-- **Combos。** 用一个虚拟模型 id 跨提供商做故障转移或加权 round-robin。详见 [combo 指南](https://easyproxy.me/zh-cn/guides/combos/)。
-- **任意模型上的子代理。** 把路由模型放进 Codex 的子代理选择器，支持 v1/v2 表面控制和回退链。详见[子代理指南](https://easyproxy.me/zh-cn/guides/sub-agent-surface/)。
+- **Combos。** 用一个虚拟模型 id 跨提供商做故障转移或加权 round-robin。详见 [combo 指南](https://aquilaxk.github.io/easyproxy/zh-cn/guides/combos/)。
+- **任意模型上的子代理。** 把路由模型放进 Codex 的子代理选择器，支持 v1/v2 表面控制和回退链。详见[子代理指南](https://aquilaxk.github.io/easyproxy/zh-cn/guides/sub-agent-surface/)。
 - **登录一次，或直接接入 API 密钥。** xAI、Anthropic 和 Kimi 支持 OAuth；也可转发 `codex login`、粘贴密钥，或使用 `${ENV_VAR}` 引用。
 - **网页搜索与视觉边车。** 非 OpenAI 模型通过 ChatGPT 登录上的边车，获得真实的网页搜索和图片理解能力。
 - **实时仪表板与日志。** 仪表板展示提供商、OAuth 状态、模型选择，以及带缓存令牌计数的实时请求日志。
@@ -154,12 +154,12 @@ epx start                         # 代理 + 仪表板：localhost:10100
 |---|---|
 | Codex | 打开仪表盘 **Route** 页面上的 Codex 开关，然后照常运行 `codex`。在本地监听下，这会让 Codex 内置提供商指向代理。使用终端时，请在仪表盘添加提供商之前运行 `epx init` 并接受其 Codex 提示。 |
 | Claude Code | 安装 `claude` CLI 后运行 `epx claude`。它会在需要时启动代理，并通过代理启动 Claude Code。 |
-| Claude Desktop | 运行 `epx claude desktop`。全新安装时会为整个应用设置网关配置；已有的 first-party 设置会保持原样，可运行 `epx claude desktop apply --gateway` 明确切换。详见 [Claude Code 指南](https://easyproxy.me/zh-cn/guides/claude-code/)。切换后请完全退出并重新打开 Claude Desktop。 |
-| Grok Build | 在本地监听且启用 Grok 集成时，若 `~/.grok` 存在，`epx start` 会注册模型；在 Grok Build 中选择 `epx-*` 模型。远程配置请参见 [Grok Build 指南](https://easyproxy.me/zh-cn/guides/grok-build/)。添加提供商后，重启代理（或在启用 Codex 自启动时运行 `epx ensure`）以刷新列表。 |
+| Claude Desktop | 运行 `epx claude desktop`。全新安装时会为整个应用设置网关配置；已有的 first-party 设置会保持原样，可运行 `epx claude desktop apply --gateway` 明确切换。详见 [Claude Code 指南](https://aquilaxk.github.io/easyproxy/zh-cn/guides/claude-code/)。切换后请完全退出并重新打开 Claude Desktop。 |
+| Grok Build | 在本地监听且启用 Grok 集成时，若 `~/.grok` 存在，`epx start` 会注册模型；在 Grok Build 中选择 `epx-*` 模型。远程配置请参见 [Grok Build 指南](https://aquilaxk.github.io/easyproxy/zh-cn/guides/grok-build/)。添加提供商后，重启代理（或在启用 Codex 自启动时运行 `epx ensure`）以刷新列表。 |
 | 有托管集成的工具 | 使用仪表盘 **Route** 页面，或运行 `epx integration client enable --client <id>`。 |
 | 其他工具 | 将自定义 OpenAI 兼容 base URL 设为 `http://localhost:10100/v1`，或将 Anthropic base URL 设为 `http://localhost:10100`。 |
 
-[客户端支持页面](https://easyproxy.me/zh-cn/reference/client-support/)列出了各工具的接入方式及所用协议。
+[客户端支持页面](https://aquilaxk.github.io/easyproxy/zh-cn/reference/client-support/)列出了各工具的接入方式及所用协议。
 
 <details>
 <summary><b>桌面应用（测试版）</b></summary>
@@ -173,7 +173,7 @@ epx start                         # 代理 + 仪表板：localhost:10100
 |---|---|---|
 | macOS 14+（Apple Silicon） | `EasyProxy-<version>-macos-arm64.dmg` | 暂未签名和公证（Apple Developer ID 签名将在之后加入）。如果 macOS 阻止首次启动，请打开 **系统设置 → 隐私与安全性**，点击 **仍要打开**；macOS 15+ 上右键 → 打开已不再有效。替代方式：`xattr -dr com.apple.quarantine /Applications/EasyProxy.app` |
 | macOS 14+（Intel） | `EasyProxy-<version>-macos-x64.dmg` | 独立 Intel x64 构建；签名前首次启动步骤相同 |
-| Windows (x64) | `EasyProxy-<version>-windows-x64.msi` | 正在通过 SignPath Foundation 推出代码签名（[代码签名政策](https://easyproxy.me/zh-cn/reference/code-signing/)）；在版本签名之前，SmartScreen 会询问一次，选择 **更多信息 → 仍要运行** |
+| Windows (x64) | `EasyProxy-<version>-windows-x64.msi` | 正在通过 SignPath Foundation 推出代码签名（[代码签名政策](https://aquilaxk.github.io/easyproxy/zh-cn/reference/code-signing/)）；在版本签名之前，SmartScreen 会询问一次，选择 **更多信息 → 仍要运行** |
 | Linux (x86_64) | `EasyProxy-<version>-linux-x86_64.AppImage` 或 `-linux-amd64.deb` | 托盘需要支持 AppIndicator 的桌面环境 |
 
 每个文件在发布页面上都带有对应的 `.sha256`，且不带版本号的安装包别名（`EasyProxy-macos-arm64.dmg`、`EasyProxy-macos-x64.dmg`、`EasyProxy-windows-x64.msi`、`EasyProxy-linux-x86_64.AppImage`、`EasyProxy-linux-amd64.deb`）在 `/releases/latest` 指向同一套经过校验的构建产物。在 macOS 14+ 上，应用还附带一个
@@ -181,8 +181,8 @@ WidgetKit 扩展，可显示代理状态、今日用量和提供商配额；它�
 [`app/`](../app)（`MenuBarCore`）。如需自行构建应用，先在仓库根目录运行
 `bun install && bun run build:gui`，然后在
 `desktop/` 中运行：macOS 上用 `bun install && bun run prepare-sidecar && bun run prepare-widget && bun run build:local`，Windows 和 Linux 上用 `bun install && bun run prepare-sidecar && bun run build:local`（小组件步骤只能在 macOS 上执行）。
-[桌面应用指南](https://easyproxy.me/zh-cn/guides/desktop-app/)和
-[macOS 菜单栏应用指南](https://easyproxy.me/zh-cn/guides/macos-menu-bar/)介绍了首次启动，
+[桌面应用指南](https://aquilaxk.github.io/easyproxy/zh-cn/guides/desktop-app/)和
+[macOS 菜单栏应用指南](https://aquilaxk.github.io/easyproxy/zh-cn/guides/macos-menu-bar/)介绍了首次启动，
 [`CLI_CONSENT.md`](../CLI_CONSENT.md#where-things-are-installed)列出了写入磁盘的所有内容。
 
 </details>
@@ -196,7 +196,7 @@ WidgetKit 扩展，可显示代理状态、今日用量和提供商配额；它�
 | Linux (x64 / arm64) | 完整支持 | systemd（用户单元） | x86_64 `.AppImage` / `.deb` |
 | Windows (x64) | 完整支持 | 任务计划程序（隐藏） / 可选原生服务 (`--native`，WinSW) | x64 `.msi` |
 
-CLI 安装需要 [Node](https://nodejs.org) 18+；桌面应用既不需要 Node 也不需要 Bun。Bun 运行时在 `npm install` 时一并捆绑，无需单独安装 Bun，Windows 上也不需要 WSL。如果 npm 拦截了捆绑运行时的安装脚本，请参见[安装文档](https://easyproxy.me/zh-cn/getting-started/installation/)。
+CLI 安装需要 [Node](https://nodejs.org) 18+；桌面应用既不需要 Node 也不需要 Bun。Bun 运行时在 `npm install` 时一并捆绑，无需单独安装 Bun，Windows 上也不需要 WSL。如果 npm 拦截了捆绑运行时的安装脚本，请参见[安装文档](https://aquilaxk.github.io/easyproxy/zh-cn/getting-started/installation/)。
 
 </details>
 
@@ -244,7 +244,7 @@ services:
 
 令牌和可变状态留在 `epx-state` 命名卷中；镜像、Compose 文件、环境或 shell 参数里
 都不会放入任何凭证。提供商配置、经认证的验收检查、远程管理和回滚，见
-[Remote Hub 部署指南](https://easyproxy.me/zh-cn/guides/remote-hub/)。
+[Remote Hub 部署指南](https://aquilaxk.github.io/easyproxy/zh-cn/guides/remote-hub/)。
 
 </details>
 
@@ -306,7 +306,7 @@ codex -m "ollama/llama3" "重构这个 function"
 
 省略 `provider/` 前缀则使用默认提供商，或按模型名模式自动匹配。
 包含 `/` 的提供商模型 id 会把内部斜杠别名为 `-` 再对外暴露；带全部斜杠的原始形式
-仍然可用。详情：[模型路由文档](https://easyproxy.me/zh-cn/guides/model-routing/)。
+仍然可用。详情：[模型路由文档](https://aquilaxk.github.io/easyproxy/zh-cn/guides/model-routing/)。
 
 <details>
 <summary><b>JEV Auto 路由（可选）</b></summary>
@@ -322,7 +322,7 @@ JEV 只用于 `jev-auto`，且每次逻辑模型调用只咨询一次。缺少�
 
 JEV Combo 也可以改用自托管的决策模型，例如无需密钥的 Ollama `tev1`：添加一个 `baseUrl` 为完整
 `/v1/systemone` 端点的 `jev-decision` 提供商，并将其设为 Combo 的 `decisionProvider`。TypeSafe 凭据
-绝不会发送到该端点。详见[自托管决策模型](https://easyproxy.me/zh-cn/guides/combos/)。
+绝不会发送到该端点。详见[自托管决策模型](https://aquilaxk.github.io/easyproxy/zh-cn/guides/combos/)。
 
 </details>
 
@@ -332,7 +332,7 @@ OpenAI（ChatGPT 登录或 API 密钥）、Anthropic、Google Gemini、xAI、Kim
 （本地 + Cloud）、Cursor（实验性），以及每一个 OpenAI 兼容端点，还有 DeepSeek、
 Groq、OpenRouter、OpenGateway、Together、Fireworks、Cerebras、Mistral、Hugging Face、NVIDIA NIM、MiniMax、
 Qwen Cloud、Qoder Global 和 CN（官方 PAT + CLI）、SiliconFlow 等。完整列表：`epx init` 或
-[提供商文档](https://easyproxy.me/zh-cn/guides/providers/)。
+[提供商文档](https://aquilaxk.github.io/easyproxy/zh-cn/guides/providers/)。
 
 ## CLI
 
@@ -354,7 +354,7 @@ epx update [--tag preview]     # 更新 easyproxy
 ```
 
 首选端口被占用时，启动会停止并指出占用者，而不会改用其他端口，因此绝不会在第一个代理旁留下另一个
-运行中的代理。请释放该端口，或用 `--port` 指定其他端口。完整参考：[CLI 文档](https://easyproxy.me/zh-cn/reference/cli/)。
+运行中的代理。请释放该端口，或用 `--port` 指定其他端口。完整参考：[CLI 文档](https://aquilaxk.github.io/easyproxy/zh-cn/reference/cli/)。
 
 <details>
 <summary><b>健康与就绪</b></summary>
@@ -398,7 +398,7 @@ npm uninstall -g easyproxy
 默认情况下 easyproxy 绑定到 `127.0.0.1`，无需额外认证。绑定超出
 回环（`"hostname": "0.0.0.0"`）**必须**提供 bearer 令牌：没有
 `EASYPROXY_API_AUTH_TOKEN` 时代理会拒绝启动，并且每个客户端请求都必须把它放在
-`x-easyproxy-api-key` 中。详情：[配置参考](https://easyproxy.me/zh-cn/reference/configuration/)。
+`x-easyproxy-api-key` 中。详情：[配置参考](https://aquilaxk.github.io/easyproxy/zh-cn/reference/configuration/)。
 
 <details>
 <summary><b>ChatGPT 账户池（高级）</b></summary>
@@ -419,7 +419,7 @@ Codex Desktop 登录）只在其他账户耗尽后才被选中。
   > **提供商政策说明：** 账户池仅用于路由和运行韧性；它不保证能避开提供商的速率限制、
   > 执法、停用或其他账户处置。EasyProxy 不支持用额外账户规避提供商限制，也不支持
   > 在人与人之间共享账户凭证。你有责任遵守各提供商的现行条款。见
-  > [Codex Auth 账户池指南](https://easyproxy.me/zh-cn/guides/web-dashboard/)
+  > [Codex Auth 账户池指南](https://aquilaxk.github.io/easyproxy/zh-cn/guides/web-dashboard/)
   > 以及 [OpenAI 现行使用条款](https://openai.com/policies/terms-of-use/)。
 
 </details>
@@ -439,18 +439,18 @@ bun run test
 
 ## 文档
 
-公开文档由 [`docs-site/`](../docs-site) 构建，并发布到 **[easyproxy.me](https://easyproxy.me/zh-cn/)**：
+公开文档由 [`docs-site/`](../docs-site) 构建，并发布到 **[aquilaxk.github.io/easyproxy](https://aquilaxk.github.io/easyproxy/zh-cn/)**：
 
-- [安装](https://easyproxy.me/zh-cn/getting-started/installation/)
-- [提供商](https://easyproxy.me/zh-cn/guides/providers/)
-- [模型路由](https://easyproxy.me/zh-cn/guides/model-routing/)
-- [组合](https://easyproxy.me/zh-cn/guides/combos/)
-- [子代理界面](https://easyproxy.me/zh-cn/guides/sub-agent-surface/)
-- [网页控制台](https://easyproxy.me/zh-cn/guides/web-dashboard/)
-- [桌面应用](https://easyproxy.me/zh-cn/guides/desktop-app/)
-- [Remote Hub 部署](https://easyproxy.me/zh-cn/guides/remote-hub/)
-- [CLI 参考](https://easyproxy.me/zh-cn/reference/cli/)
-- [配置参考](https://easyproxy.me/zh-cn/reference/configuration/)
+- [安装](https://aquilaxk.github.io/easyproxy/zh-cn/getting-started/installation/)
+- [提供商](https://aquilaxk.github.io/easyproxy/zh-cn/guides/providers/)
+- [模型路由](https://aquilaxk.github.io/easyproxy/zh-cn/guides/model-routing/)
+- [组合](https://aquilaxk.github.io/easyproxy/zh-cn/guides/combos/)
+- [子代理界面](https://aquilaxk.github.io/easyproxy/zh-cn/guides/sub-agent-surface/)
+- [网页控制台](https://aquilaxk.github.io/easyproxy/zh-cn/guides/web-dashboard/)
+- [桌面应用](https://aquilaxk.github.io/easyproxy/zh-cn/guides/desktop-app/)
+- [Remote Hub 部署](https://aquilaxk.github.io/easyproxy/zh-cn/guides/remote-hub/)
+- [CLI 参考](https://aquilaxk.github.io/easyproxy/zh-cn/reference/cli/)
+- [配置参考](https://aquilaxk.github.io/easyproxy/zh-cn/reference/configuration/)
 
 维护者 source-of-truth 笔记位于 [`structure/`](../structure)，安全报告见 [`SECURITY.md`](../SECURITY.md)。
 未公开的漏洞请通过
@@ -461,7 +461,7 @@ bun run test
 
 ## 反馈
 
-发现了错误或缺少功能？请在 [GitHub Issues](https://github.com/AquilaXk/easyproxy/issues) 提交反馈，或查阅[文档](https://easyproxy.me/zh-cn/)。如果 EasyProxy 帮你节省了时间，点一颗星能让更多人发现它。
+发现了错误或缺少功能？请在 [GitHub Issues](https://github.com/AquilaXk/easyproxy/issues) 提交反馈，或查阅[文档](https://aquilaxk.github.io/easyproxy/zh-cn/)。如果 EasyProxy 帮你节省了时间，点一颗星能让更多人发现它。
 
 ## 赞助
 
@@ -473,13 +473,13 @@ EasyProxy 免费且开源。赞助将用于支持开发时间和测试所需的�
 
 ## 代码签名政策 (Code signing policy)
 
-Windows 二进制文件正在改用 Authenticode 签名。推出进度、签名验证方法和完整政策见 [Windows 代码签名指南](https://easyproxy.me/zh-cn/reference/code-signing/)。
+Windows 二进制文件正在改用 Authenticode 签名。推出进度、签名验证方法和完整政策见 [Windows 代码签名指南](https://aquilaxk.github.io/easyproxy/zh-cn/reference/code-signing/)。
 
 Free code signing provided by [SignPath.io](https://about.signpath.io/), certificate by [SignPath Foundation](https://signpath.org/).
 
 - Committers and reviewers: [AquilaXk](https://github.com/AquilaXk)
 - Approvers: [AquilaXk](https://github.com/AquilaXk)
-- Privacy: easyproxy sends one anonymous daily usage summary (a per-day install hash that changes daily, version, release channel, platform, install channel, provider kind, coarse model family, active minutes and request, token and error counts; never prompts, model outputs, keys, accounts, hostnames or paths) to telemetry.easyproxy.me, and only after the person installing or operating it has seen the notice in the dashboard or an interactive CLI prompt and has not declined. It can be turned off in that notice, in the Windows installer ("Send anonymous usage statistics", checked by default), in Proxy details, or with epx telemetry disable, EPX_TELEMETRY=0 or DO_NOT_TRACK=1. Only project-wide aggregates of this anonymous data are public. A separate public leaderboard profile is off unless you connect one yourself (dashboard Home or epx telemetry profile connect); it shares only a chosen handle, display name and colour and your daily request, token and model-family totals, never your anonymous telemetry ID, and disconnecting deletes it. Everything else goes only to the providers and services you configure. See the [telemetry guide](https://easyproxy.me/zh-cn/guides/telemetry/).
+- Privacy: easyproxy sends one anonymous daily usage summary (a per-day install hash that changes daily, version, release channel, platform, install channel, provider kind, coarse model family, active minutes and request, token and error counts; never prompts, model outputs, keys, accounts, hostnames or paths) to telemetry.easyproxy.me, and only after the person installing or operating it has seen the notice in the dashboard or an interactive CLI prompt and has not declined. It can be turned off in that notice, in the Windows installer ("Send anonymous usage statistics", checked by default), in Proxy details, or with epx telemetry disable, EPX_TELEMETRY=0 or DO_NOT_TRACK=1. Only project-wide aggregates of this anonymous data are public. A separate public leaderboard profile is off unless you connect one yourself (dashboard Home or epx telemetry profile connect); it shares only a chosen handle, display name and colour and your daily request, token and model-family totals, never your anonymous telemetry ID, and disconnecting deletes it. Everything else goes only to the providers and services you configure. See the [telemetry guide](https://aquilaxk.github.io/easyproxy/zh-cn/guides/telemetry/).
 
 ## 免责声明
 

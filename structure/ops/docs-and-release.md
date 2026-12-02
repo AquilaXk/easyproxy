@@ -128,23 +128,23 @@ limits, so the public guide does not apply them to inference payloads.
 `.github/workflows/deploy-docs.yml` publishes the docs to:
 
 ```text
-https://easyproxy.me/
+https://aquilaxk.github.io/easyproxy/
 ```
 
-The workflow is manually dispatched from `dev` and selects a published stable release: the
-latest stable by default, or an explicitly named stable tag. It resolves that tag to a full
-commit SHA before checkout. The build has read-only contents access; only the deploy job gets
-Pages and OIDC write permissions. There are no push triggers. The scoped `docs-site-build` PR
-job validates the site before merge, including the internal-link integration.
+The workflow runs on `push` to `main` touching `docs-site/**` or `.github/workflows/deploy-docs.yml`,
+and on manual `workflow_dispatch` from `main`. It checks out `${{ github.sha }}` on `refs/heads/main`
+with read-only contents access; only the deploy job gets Pages and OIDC write permissions.
+`docs-site/astro.config.mjs` sets `site: "https://aquilaxk.github.io"` and `base: "/easyproxy"`,
+and `docs-site/src/integrations/rehype-base-path.mjs` prefixes root-relative Markdown links and
+media paths so both Starlight chrome and authored content resolve under `/easyproxy/`.
+The `docs` job in `.github/workflows/ci.yml` validates the site on every push and pull request,
+including the `internal-links` integration.
 
-A maintainer configures Pages to use GitHub Actions and restricts the `github-pages`
-environment to the protected `dev` branch, with required reviewers according to repository
-policy. Do not allow arbitrary branches or tags in that environment: a branch-selected workflow
-can replace its own guards. Protect `dev` and release tags, and verify these settings before
-deploying. The repository default branch is `dev`, so default-branch automation loads from it.
-The legacy `main` and `preview` branches were deleted once the single-branch model was in place;
-released history remains reachable through tags. No repository setting change or production
-deploy is implied by this documentation.
+A maintainer configures Pages to use GitHub Actions (`build_type: "workflow"`) with no custom domain
+and protects `main` and the `github-pages` deployment environment according to repository policy.
+Do not allow arbitrary branches or tags in that environment: a branch-selected workflow
+can replace its own guards. No repository setting change or production deploy is implied by this
+documentation.
 
 Service lifecycle evidence includes the legacy CLI entrypoint `src/cli.ts` as well as the
 service implementation and desktop packaging paths. `validate-dispatch` in `release.yml` checks it with the CI evidence before any packaging job starts, and `verify-npm` and `publish` recheck it; a missing run fails with the `gh workflow run service-lifecycle.yml --ref dev -f source_sha=<sha>` command.
@@ -223,7 +223,7 @@ cannot supply a write-job PR number. If no unique local current-head candidate r
 | `.github/workflows/dependency-audit.yml` | Lockfile/manifest changes on `push`/`pull_request` (`main`), weekly `schedule`, and `workflow_dispatch` | Runs high-severity `bun audit` across root/`gui` and `cargo audit` across every tracked `*Cargo.lock`. |
 | `.github/workflows/latest-guard.yml` | `release` events, daily `schedule`, and `workflow_dispatch` | Verifies that GitHub `releases/latest` matches the newest published non-prerelease `vX.Y.Z` release (`scripts/ci/latest-guard.ts`). |
 | `.github/workflows/release.yml` | `v*.*.*` tags and `workflow_dispatch` on `main` | Validates metadata and signing credentials upfront (`verify-release-credentials.ts`), compiles standalone + desktop bundles, runs `.deb`/AppImage sidecar and Linux packaged E2E checks, verifies checksums/signatures/convenience aliases, publishes GitHub Releases atomically (`publish-github-release.ts`), verifies the live release (`post-release-check.ts`), and writes step timings (`release-timing-report.ts`). |
-| `.github/workflows/deploy-docs.yml` | `workflow_dispatch` on `main` | Builds a published stable release at its resolved commit and deploys `docs-site/` to GitHub Pages. |
+| `.github/workflows/deploy-docs.yml` | `push` (`docs-site/**`, `.github/workflows/deploy-docs.yml`) and `workflow_dispatch` on `main` | Builds `docs-site/` on `main` and deploys to GitHub Pages (`https://aquilaxk.github.io/easyproxy/`). |
 
 Workflows load from the repository default branch, which is `main`.
 

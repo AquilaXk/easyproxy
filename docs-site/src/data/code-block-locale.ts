@@ -4,7 +4,7 @@ export function codeBlockLocale(file: { path?: string; url?: URL }): string {
     if (!candidate) continue;
     let path = candidate.replaceAll("\\", "/");
     try { path = decodeURIComponent(path); } catch { /* Keep a malformed escape literal. */ }
-    const relative = path.split("/src/content/docs/").at(1) ?? path.replace(/^\//, "");
+    const relative = path.split("/src/content/docs/").at(1) ?? path.replace(/^\/easyproxy(?=\/|$)/, "").replace(/^\//, "");
     const locale = /^([a-z]{2}(?:-[a-z]{2})?)\//.exec(relative)?.[1];
     if (locale) return locale.replace(/-([a-z]{2})$/, (_, region: string) => `-${region.toUpperCase()}`);
   }

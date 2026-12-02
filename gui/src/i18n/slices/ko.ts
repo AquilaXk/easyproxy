@@ -204,7 +204,7 @@ export const proxyV2CopyKo = {
   "proxyV2.telemetryDetails": "보고서는 무작위 로컬 설치 ID의 일일 해시를 사용하며 끄면 해당 ID를 즉시 삭제합니다. 프롬프트, 응답, API 키, 계정 이메일, 사용자 지정 URL, 파일 경로는 절대 수집하지 않습니다.", "proxyV2.telemetryWhatIsSent": "JSON 미리보기", "proxyV2.telemetryPreviewHint": "가장 최근 완료된 UTC 일자 기준으로 준비된 실제 JSON 페이로드:",
   "proxyV2.telemetryPreviewIneligible": "이 날짜의 데이터는 전송하지 않습니다", "proxyV2.telemetryEnvOverride": "환경 변수 {envVar}가 이 설정을 껐습니다. 여기서 변경하려면 프록시 환경에서 해당 변수를 해제하세요.", "proxyV2.telemetryReadOnlyHint": "이 원격 링크의 홈 프록시에서 관리합니다.",
   "proxyV2.telemetryLoadFailed": "텔레메트리 상태를 불러오지 못했습니다.", "proxyV2.telemetrySaveFailed": "텔레메트리 설정을 저장하지 못했습니다.", "proxyV2.telemetrySaveUnconfirmed": "텔레메트리 설정 적용을 아직 확인하지 못했습니다. 잠시 후 다시 확인하세요.",
-  "proxyV2.telemetrySaveNeedsHumanSession": "이 세션은 기억된 기기에서 복원되어 텔레메트리 선택을 저장할 수 없습니다. 프록시가 실행 중인 컴퓨터에서 대시보드를 열거나 터미널에서 epx telemetry enable 또는 epx telemetry disable을 실행하세요.", "proxyV2.telemetryConsentTitle": "익명 사용 통계로 easyproxy 개선에 참여하세요", "proxyV2.telemetryConsentBody": "easyproxy는 하루 한 번 익명 요약을 telemetry.easyproxy.me로 전송할 수 있습니다. 공개되는 내용은 easyproxy.me/dashboard의 프로젝트 전체 합계뿐입니다. 여기서 끄거나 나중에 프록시 설정이나 epx telemetry disable 명령, 프록시 환경 변수 EPX_TELEMETRY=0·DO_NOT_TRACK=1로 비활성화할 수 있습니다.",
+  "proxyV2.telemetrySaveNeedsHumanSession": "이 세션은 기억된 기기에서 복원되어 텔레메트리 선택을 저장할 수 없습니다. 프록시가 실행 중인 컴퓨터에서 대시보드를 열거나 터미널에서 epx telemetry enable 또는 epx telemetry disable을 실행하세요.", "proxyV2.telemetryConsentTitle": "익명 사용 통계로 easyproxy 개선에 참여하세요", "proxyV2.telemetryConsentBody": "easyproxy는 하루 한 번 익명 요약을 telemetry.easyproxy.me로 전송할 수 있습니다. 공개되는 내용은 aquilaxk.github.io/easyproxy/dashboard의 프로젝트 전체 합계뿐입니다. 여기서 끄거나 나중에 프록시 설정이나 epx telemetry disable 명령, 프록시 환경 변수 EPX_TELEMETRY=0·DO_NOT_TRACK=1로 비활성화할 수 있습니다.",
   "proxyV2.telemetrySentTitle": "보내는 항목", "proxyV2.telemetrySentItems": "일별 순환 설치 해시, 버전, 릴리스 채널, OS/CPU, 설치 채널, 첫 보고 여부, 활성 시간(분), 프로바이더 종류, 모델 계열, 요청 결과, 토큰 합계, 고정된 오류 코드.",
   "proxyV2.telemetryNeverTitle": "절대 보내지 않는 항목", "proxyV2.telemetryNeverItems": "프롬프트, 모델 출력, 요청/응답 본문, API 키, OAuth 토큰, 계정 ID나 이메일, 사용자 지정 URL, 호스트 이름, 파일 경로, 원본 오류 메시지.", "proxyV2.telemetryPolicyLink": "전체 개인정보 처리방침 보기", "proxyV2.telemetryConsentCheckbox": "익명 일일 사용 통계 공유하기",
   "proxyV2.telemetryConsentContinue": "계속", "proxyV2.advisorLede": "워커의 작업 진행을 검토하고 조언을 반환하는 보조 모델입니다.", "proxyV2.advisorSettings": "어드바이저 설정",
@@ -216,7 +216,7 @@ export const proxyV2CopyKo = {
   "proxyV2.advTermStorage": "저장 공간 · Log Guard", "proxyV2.advTermDesktop": "Desktop 호환성", "proxyV2.hubCount": "{count}개 표시",
 } as const;
 export const telemetryProfileCopyKo = {
-  "telemetryProfile.title": "공개 프로필 & 순위", "telemetryProfile.lede": "easyproxy.me 리더보드에 참여해 사용량 순위를 확인하세요. 직접 연결하기 전에는 비활성화되어 있습니다.", "telemetryProfile.publicWhat": "공개: 직접 고른 핸들·이름·색상, 순위, 일일 요청·토큰·모델 계열 합계.",
+  "telemetryProfile.title": "공개 프로필 & 순위", "telemetryProfile.lede": "aquilaxk.github.io/easyproxy 리더보드에 참여해 사용량 순위를 확인하세요. 직접 연결하기 전에는 비활성화되어 있습니다.", "telemetryProfile.publicWhat": "공개: 직접 고른 핸들·이름·색상, 순위, 일일 요청·토큰·모델 계열 합계.",
   "telemetryProfile.neverWhat": "절대 공유하지 않음: 프롬프트, 응답, 키, 계정, 이메일, 기기, 익명 텔레메트리 ID.", "telemetryProfile.learnMore": "작동 방식", "telemetryProfile.connect": "연결",
   "telemetryProfile.connecting": "연결 중…", "telemetryProfile.cancel": "취소", "telemetryProfile.handleLabel": "핸들",
   "telemetryProfile.handleHint": "소문자·숫자·하이픈 3–24자", "telemetryProfile.nameLabel": "표시 이름", "telemetryProfile.colourLabel": "색상",

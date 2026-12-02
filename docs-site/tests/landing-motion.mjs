@@ -76,7 +76,7 @@ function countImageFrames(rawBytes) {
 
 const { chromium } = await import(pathToFileURL(process.env.PLAYWRIGHT_CORE).href);
 const browser = await chromium.launch({ executablePath: process.env.CHROME_PATH, headless: true });
-const url = process.env.DOCS_URL ?? 'http://127.0.0.1:4317/';
+const url = process.env.DOCS_URL ?? 'http://127.0.0.1:4317/easyproxy/';
 const pause = (page, ms = 150) => page.waitForTimeout(ms);
 const withHeaderCount = html => html.replace(/<a class="github-link[\s\S]*?<\/a>/, link => {
   const scope = link.match(/<span class="gh-main([^\"]*)"/)?.[1];

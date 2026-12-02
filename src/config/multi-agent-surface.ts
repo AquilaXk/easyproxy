@@ -10,7 +10,7 @@ import type { EpxConfig } from "../types";
 export const MULTI_AGENT_SURFACE_ADVISORY_VERSION = 1;
 
 /** The published explanation both advisory surfaces link to. */
-export const SUBAGENT_SURFACE_GUIDE_URL = "https://easyproxy.me/guides/subagent-v1-default/";
+export const SUBAGENT_SURFACE_GUIDE_URL = "https://aquilaxk.github.io/easyproxy/guides/subagent-v1-default/";
 
 /**
  * The surface an operator effectively runs. An absent key still means base: the key is

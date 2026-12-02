@@ -6,14 +6,14 @@
  */
 
 /** The published privacy policy, linked from the installer dialog and the code signing policy. */
-export const TELEMETRY_POLICY_URL = "https://easyproxy.me/reference/code-signing/#privacy";
+export const TELEMETRY_POLICY_URL = "https://aquilaxk.github.io/easyproxy/reference/code-signing/#privacy";
 
 export const TELEMETRY_DISCLOSURE_HEADING = "Anonymous daily usage telemetry:";
 
 export const TELEMETRY_DISCLOSURE_POINTS: readonly string[] = Object.freeze([
   "Sent daily to telemetry.easyproxy.me: a daily-changing install hash, version, release channel, OS/arch, install channel, first-report flag, provider kind, model family, active minutes, request/token/error counts.",
   "Never sent: prompts, model outputs, request/response bodies, API keys, OAuth tokens, account IDs or emails, custom base URLs, hostnames, file paths, or error text.",
-  "Public aggregates: project-wide totals are published at easyproxy.me/dashboard.",
+  "Public aggregates: project-wide totals are published at aquilaxk.github.io/easyproxy/dashboard.",
   "See the exact payload: epx telemetry status --json",
   "Turn off anytime: epx telemetry disable, the Proxy details toggle in the dashboard, or EPX_TELEMETRY=0 / DO_NOT_TRACK=1 in the proxy's own environment (a service does not see variables set in your shell).",
 ]);

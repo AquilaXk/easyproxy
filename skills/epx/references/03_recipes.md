@@ -429,7 +429,7 @@ Full context: [05_remote_hub.md](05_remote_hub.md#inviting-a-machine-epx-hub-inv
 
 These commands and the Aside refresh in `epx sync` require a compatible running epx proxy.
 There is no local profile-file fallback when the server is unavailable or too old. Follow
-the [proxy upgrade, restart, and retry sequence](https://easyproxy.me/guides/integrations/#aside-profile-controls),
+the [proxy upgrade, restart, and retry sequence](https://aquilaxk.github.io/easyproxy/guides/integrations/#aside-profile-controls),
 then fully quit and reopen Aside after its profile files update successfully.
 
 ```bash

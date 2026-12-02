@@ -200,11 +200,11 @@ describe("telemetry collector: opt-in profiles", () => {
 
   test("bearer and write routes are never preflighted; public reads are", async () => {
     for (const path of ["/v1/profiles", "/v1/profiles/me", "/v1/profiles/me/days"]) {
-      const res = await send(path, { method: "OPTIONS", origin: "https://easyproxy.me" });
+      const res = await send(path, { method: "OPTIONS", origin: "https://aquilaxk.github.io" });
       expect(res.status).toBe(405);
       expect(res.headers.get("access-control-allow-origin")).toBeNull();
     }
-    const pre = await send("/v1/leaderboard", { method: "OPTIONS", origin: "https://easyproxy.me" });
+    const pre = await send("/v1/leaderboard", { method: "OPTIONS", origin: "https://aquilaxk.github.io" });
     expect(pre.status).toBe(204);
     expect(pre.headers.get("access-control-allow-headers")).toBe("content-type");
   });

@@ -1,10 +1,9 @@
 /**
  * Every hard-coded link to the public docs has to land on a page the site actually builds.
  *
- * https://easyproxy.me/guides/macos-menu-bar/ was reported as a 404 from outside the project. The
- * live cause was a cancelled deploy, but the same review found a guide linking to
- * /easyproxy/guides/macos-menu-bar/ - the old GitHub Pages project path - which 404s on the custom
- * domain no matter how often the site is deployed.
+ * The public site is hosted at https://aquilaxk.github.io/easyproxy/ (project Pages under the
+ * /easyproxy base path). Links targeting the retired easyproxy.me custom domain or missing the
+ * /easyproxy prefix 404.
  *
  * Two layers guard this, because CI reaches the sources through different jobs:
  *
@@ -26,14 +25,14 @@ import { repoPath } from "../helpers/repo-root";
 type PageScan = { ids: ReadonlySet<string>; links: readonly string[] };
 type BrokenLink = { page: string; href: string; reason: string };
 type InternalLinks = {
-  internalTarget(value: string, base: string): { path: string; fragment: string } | null;
+  internalTarget(value: string, base: string): { path: string; fragment: string; missingBase?: true; retiredDomain?: true } | null;
   scanHtml(html: string): PageScan;
   checkInternalLinks(files: ReadonlySet<string>, pages: ReadonlyMap<string, PageScan>): { checked: number; broken: BrokenLink[] };
 };
 
 const CONTENT = repoPath("docs-site/src/content/docs");
 const PUBLIC = repoPath("docs-site/public");
-const URL_PATTERN = /https:\/\/(easyproxy\.me|AquilaXk\.github\.io\/easyproxy)(\/[^\s"'<>)\]\x60]*)?/g;
+const URL_PATTERN = /https:\/\/(aquilaxk\.github\.io\/easyproxy|easyproxy\.me)(\/[^\s"'<>)\]\x60]*)?/gi;
 const SKIPPED_URL = /\$\{|\.(?:xml|png|jpe?g|gif|svg|ico|txt|webp)$/;
 const SURFACE_DIRS = ["readme", "src", "gui/src", "skills", "docs-site/src/components", ".github/ISSUE_TEMPLATE"];
 const SURFACE_EXTENSIONS = /\.(?:md|mdx|ts|tsx|json|astro|mjs|ya?ml)$/;
@@ -81,11 +80,12 @@ function resolvesOnSite(sitePath: string): boolean {
   return LOCALES.includes(first) && ROUTES.has(rest.join("/"));
 }
 
-function sitePathOf(url: string): string {
+function sitePathOf(url: string): string | null {
   const parsed = new URL(url);
-  let path = parsed.pathname;
-  if (parsed.hostname === "aquilaxk.github.io") path = path.slice("/easyproxy".length) || "/";
-  return path;
+  if (parsed.hostname !== "aquilaxk.github.io") return null;
+  if (parsed.pathname === "/easyproxy") return "/";
+  if (parsed.pathname.startsWith("/easyproxy/")) return parsed.pathname.slice("/easyproxy".length);
+  return null;
 }
 
 function hardCodedUrls(): Array<{ where: string; url: string }> {
@@ -130,35 +130,44 @@ describe("docs link targets", () => {
     const urls = hardCodedUrls();
     // An extractor that silently matched nothing would pass the check below.
     expect(urls.length).toBeGreaterThan(20);
-    const broken = urls.filter(({ url }) => !resolvesOnSite(sitePathOf(url)));
+    const retired = urls.filter(({ url }) => new URL(url).hostname === "easyproxy.me");
+    expect(retired.map(({ where, url }) => where + " " + url)).toEqual([]);
+    const broken = urls.filter(({ url }) => {
+      const sitePath = sitePathOf(url);
+      return sitePath === null || !resolvesOnSite(sitePath);
+    });
     expect(broken.map(({ where, url }) => where + " " + url)).toEqual([]);
   });
 
-  test("locale URLs fall back to English pages, and the old project prefix does not resolve", () => {
+  test("locale URLs fall back to English pages, and missing project base or retired domain does not resolve", () => {
     expect(LOCALES).toEqual(expect.arrayContaining(["es", "fr", "ja", "ko", "ru", "tr", "zh-cn", "zh-tw"]));
-    expect(resolvesOnSite(sitePathOf("https://easyproxy.me/guides/macos-menu-bar/"))).toBe(true);
-    expect(resolvesOnSite(sitePathOf("https://easyproxy.me/ko/guides/desktop-app/"))).toBe(true);
-    expect(resolvesOnSite(sitePathOf("https://easyproxy.me/easyproxy/guides/macos-menu-bar/"))).toBe(false);
-    expect(resolvesOnSite(sitePathOf("https://easyproxy.me/Guides/Providers/"))).toBe(false);
-    expect(resolvesOnSite(sitePathOf("https://aquilaxk.github.io/easyproxy/guides/cursor-private-inference/"))).toBe(true);
+    expect(resolvesOnSite(sitePathOf("https://aquilaxk.github.io/easyproxy/guides/macos-menu-bar/")!)).toBe(true);
+    expect(resolvesOnSite(sitePathOf("https://aquilaxk.github.io/easyproxy/ko/guides/desktop-app/")!)).toBe(true);
+    expect(sitePathOf("https://aquilaxk.github.io/guides/macos-menu-bar/")).toBeNull();
+    expect(sitePathOf("https://easyproxy.me/guides/macos-menu-bar/")).toBeNull();
+    expect(resolvesOnSite(sitePathOf("https://aquilaxk.github.io/easyproxy/Guides/Providers/")!)).toBe(false);
+    expect(resolvesOnSite(sitePathOf("https://aquilaxk.github.io/easyproxy/guides/cursor-private-inference/")!)).toBe(true);
     expect(resolvesOnSite("/favicon.png")).toBe(true);
   });
 
   test("the build check resolves links the way the site serves them", async () => {
     const { internalTarget } = await loadIntegration();
-    const server = "https://easyproxy.me/reference/configuration/server/";
-    expect(internalTarget("/guides/macos-menu-bar/", server)).toEqual({ path: "/guides/macos-menu-bar/", fragment: "" });
+    const server = "https://aquilaxk.github.io/easyproxy/reference/configuration/server/";
+    expect(internalTarget("/easyproxy/guides/macos-menu-bar/", server)).toEqual({ path: "/guides/macos-menu-bar/", fragment: "" });
     expect(internalTarget("../../guides/codex-integration.md#steering", server)).toEqual({
       path: "/reference/guides/codex-integration.md",
       fragment: "steering",
     });
     expect(internalTarget("#remote-access", server)).toEqual({ path: "/reference/configuration/server/", fragment: "remote-access" });
     expect(internalTarget("https://aquilaxk.github.io/easyproxy/guides/pi/", server)).toEqual({ path: "/guides/pi/", fragment: "" });
+    expect(internalTarget("/guides/pi/", server)).toEqual({ path: "/guides/pi/", fragment: "", missingBase: true });
+    expect(internalTarget("https://easyproxy.me/guides/pi/", server)).toEqual({ path: "/guides/pi/", fragment: "", retiredDomain: true });
     expect(internalTarget("https://github.com/AquilaXk/easyproxy", server)).toBeNull();
     expect(internalTarget("mailto:someone@example.com", server)).toBeNull();
-    expect(internalTarget("/_astro/page.css", server)).toBeNull();
-    expect(internalTarget("&#47;guides/pi/", server)).toEqual({ path: "/guides/pi/", fragment: "" });
-    expect(internalTarget("/guides/pi/?a=1&amp;b=2#x", server)).toEqual({ path: "/guides/pi/", fragment: "x" });
+    expect(internalTarget("/easyproxy/_astro/page.css", server)).toBeNull();
+    expect(internalTarget("/_astro/page.css", server)).toEqual({ path: "/_astro/page.css", fragment: "", missingBase: true });
+    expect(internalTarget("&#47;easyproxy/guides/pi/", server)).toEqual({ path: "/guides/pi/", fragment: "" });
+    expect(internalTarget("/easyproxy/guides/pi/?a=1&amp;b=2#x", server)).toEqual({ path: "/guides/pi/", fragment: "x" });
   });
 
   test("the build check reads every attribute quoting form", async () => {
@@ -168,7 +177,7 @@ describe("docs link targets", () => {
     expect(scan.links).toEqual(["/a/", "/b/", "/c.png"]);
   });
 
-  test("the build check reports missing pages and fragments, exempting only the 404 page locale picker", async () => {
+  test("the build check reports missing pages, missing bases, retired domains, and fragments, exempting only the 404 page locale picker", async () => {
     const { checkInternalLinks } = await loadIntegration();
     const files = new Set(["/guides/macos-menu-bar/index.html", "/guides/desktop-app/index.html", "/404.html", "/favicon.png"]);
     const pages = new Map<string, PageScan>([
@@ -178,26 +187,28 @@ describe("docs link targets", () => {
         {
           ids: new Set(["install"]),
           links: [
-            "/guides/macos-menu-bar/",
-            "/guides/macos-menu-bar",
-            "/guides/macos-menu-bar/#widget",
-            "#install",
-            "/favicon.png",
             "/easyproxy/guides/macos-menu-bar/",
-            "/guides/macos-menu-bar/#missing",
+            "/easyproxy/guides/macos-menu-bar",
+            "/easyproxy/guides/macos-menu-bar/#widget",
+            "#install",
+            "/easyproxy/favicon.png",
+            "/guides/macos-menu-bar/",
+            "https://easyproxy.me/guides/macos-menu-bar/",
+            "/easyproxy/guides/macos-menu-bar/#missing",
             "#missing",
           ],
         },
       ],
-      ["/404.html", { ids: new Set(), links: ["/ko/404/", "/zh-cn/404/", "/guides/desktop-app/", "/guides/removed/"] }],
+      ["/404.html", { ids: new Set(), links: ["/easyproxy/ko/404/", "/easyproxy/zh-cn/404/", "/easyproxy/guides/desktop-app/", "/easyproxy/guides/removed/"] }],
     ]);
     const { checked, broken } = checkInternalLinks(files, pages);
-    expect(checked).toBe(10);
+    expect(checked).toBe(11);
     expect(broken).toEqual([
-      { page: "/guides/desktop-app/index.html", href: "/easyproxy/guides/macos-menu-bar/", reason: "missing-page" },
-      { page: "/guides/desktop-app/index.html", href: "/guides/macos-menu-bar/#missing", reason: "missing-fragment" },
+      { page: "/guides/desktop-app/index.html", href: "/guides/macos-menu-bar/", reason: "missing-base" },
+      { page: "/guides/desktop-app/index.html", href: "https://easyproxy.me/guides/macos-menu-bar/", reason: "retired-domain" },
+      { page: "/guides/desktop-app/index.html", href: "/easyproxy/guides/macos-menu-bar/#missing", reason: "missing-fragment" },
       { page: "/guides/desktop-app/index.html", href: "#missing", reason: "missing-fragment" },
-      { page: "/404.html", href: "/guides/removed/", reason: "missing-page" },
+      { page: "/404.html", href: "/easyproxy/guides/removed/", reason: "missing-page" },
     ]);
   });
 
@@ -213,7 +224,7 @@ describe("docs link targets", () => {
 
     const readme = readFileSync(repoPath("README.md"), "utf8");
     expect(readme).not.toContain("will not transfer any information to other networked systems");
-    expect(readme).toContain(expectedPrivacy + " See the [telemetry guide](https://easyproxy.me/guides/telemetry/).");
+    expect(readme).toContain(expectedPrivacy + " See the [telemetry guide](https://aquilaxk.github.io/easyproxy/guides/telemetry/).");
 
     const manifest = JSON.parse(readFileSync(repoPath("readme/i18n-manifest.json"), "utf8")) as {
       locales: Record<string, { file: string; docsPath: string }>;
@@ -222,7 +233,7 @@ describe("docs link targets", () => {
       const localeReadme = readFileSync(repoPath(entry.file), "utf8");
       expect(localeReadme, entry.file).not.toContain("will not transfer any information to other networked systems");
       expect(localeReadme, entry.file).toContain(
-        expectedPrivacy + " See the [telemetry guide](https://easyproxy.me/" + entry.docsPath + "/guides/telemetry/).",
+        expectedPrivacy + " See the [telemetry guide](https://aquilaxk.github.io/easyproxy/" + entry.docsPath + "/guides/telemetry/).",
       );
     }
 
@@ -252,7 +263,7 @@ describe("docs link targets", () => {
     expect(guide).toContain("2.7.9-preview.20260712.2");
     // D4 & D5: interactive TTY requirement and disclosure block
     expect(guide).toContain("tty_required");
-    expect(guide).toContain("easyproxy.me/dashboard");
+    expect(guide).toContain("aquilaxk.github.io/easyproxy/dashboard");
     // D6, D7, D8, D9
     expect(guide).toContain("for every caller");
     expect(guide).toContain("AbortSignal");

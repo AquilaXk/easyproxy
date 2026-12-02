@@ -136,14 +136,14 @@ describe("telemetry collector worker + D1", () => {
       const res1 = await handleCollectorFetch(
         postEventRequest(JSON.stringify(payload1), {
           ip: rawIp,
-          origin: "https://easyproxy.me",
+          origin: "https://aquilaxk.github.io",
         }),
         h.env,
         undefined,
         NOW,
       );
       expect(res1.status).toBe(200);
-      expect(res1.headers.get("access-control-allow-origin")).toBe("https://easyproxy.me");
+      expect(res1.headers.get("access-control-allow-origin")).toBe("https://aquilaxk.github.io");
       expect(await res1.json()).toEqual({ ok: true, deduplicated: false });
       // 1 daily_totals + 4 daily_models + 4 daily_provider_installs + 4 daily_family_installs
       // + 3 daily_errors + 1 daily_installs = 17 statements in one atomic batch.
@@ -460,23 +460,23 @@ describe("telemetry collector worker + D1", () => {
       const postStats = await worker.fetch(
         new Request("https://telemetry.easyproxy.me/v1/stats", {
           method: "POST",
-          headers: { origin: "https://easyproxy.me" },
+          headers: { origin: "https://aquilaxk.github.io" },
         }),
         h.env,
       );
       expect(postStats.status).toBe(405);
       expect(postStats.headers.get("allow")).toBe("GET, OPTIONS");
-      expect(postStats.headers.get("access-control-allow-origin")).toBe("https://easyproxy.me");
+      expect(postStats.headers.get("access-control-allow-origin")).toBe("https://aquilaxk.github.io");
 
       const notFound = await worker.fetch(
         new Request("https://telemetry.easyproxy.me/v1/unknown", {
           method: "GET",
-          headers: { origin: "https://easyproxy.me" },
+          headers: { origin: "https://aquilaxk.github.io" },
         }),
         h.env,
       );
       expect(notFound.status).toBe(404);
-      expect(notFound.headers.get("access-control-allow-origin")).toBe("https://easyproxy.me");
+      expect(notFound.headers.get("access-control-allow-origin")).toBe("https://aquilaxk.github.io");
     } finally {
       h.close();
     }
@@ -568,7 +568,7 @@ describe("telemetry collector worker + D1", () => {
         const res = await handleCollectorFetch(
           new Request(`https://telemetry.easyproxy.me/v1/stats?range=${range}`, {
             method: "GET",
-            headers: { origin: "https://easyproxy.me" },
+            headers: { origin: "https://aquilaxk.github.io" },
           }),
           h.env,
           undefined,
@@ -576,7 +576,7 @@ describe("telemetry collector worker + D1", () => {
         );
         expect(res.status).toBe(200);
         expect(res.headers.get("cache-control")).toBe("public, max-age=300");
-        expect(res.headers.get("access-control-allow-origin")).toBe("https://easyproxy.me");
+        expect(res.headers.get("access-control-allow-origin")).toBe("https://aquilaxk.github.io");
 
         const stats = (await res.json()) as TelemetryStatsV1;
         expect(stats.schemaVersion).toBe(1);
@@ -818,13 +818,13 @@ describe("telemetry collector worker + D1", () => {
       });
 
       const resEmpty = await handleCollectorFetch(
-        postEventRequest(JSON.stringify(payload), { origin: "https://easyproxy.me" }),
+        postEventRequest(JSON.stringify(payload), { origin: "https://aquilaxk.github.io" }),
         { DB: h.db, RATE_LIMIT_SALT: "   " },
         undefined,
         NOW,
       );
       expect(resEmpty.status).toBe(503);
-      expect(resEmpty.headers.get("access-control-allow-origin")).toBe("https://easyproxy.me");
+      expect(resEmpty.headers.get("access-control-allow-origin")).toBe("https://aquilaxk.github.io");
       expect(await resEmpty.json()).toEqual({
         ok: false,
         error: "collector rate-limit salt is not configured",
@@ -879,14 +879,14 @@ describe("telemetry collector worker + D1", () => {
       const failedRes = await handleCollectorFetch(
         postEventRequest(JSON.stringify(payload), {
           ip: "198.51.100.200",
-          origin: "https://easyproxy.me",
+          origin: "https://aquilaxk.github.io",
         }),
         h.env,
         undefined,
         NOW,
       );
       expect(failedRes.status).toBe(500);
-      expect(failedRes.headers.get("access-control-allow-origin")).toBe("https://easyproxy.me");
+      expect(failedRes.headers.get("access-control-allow-origin")).toBe("https://aquilaxk.github.io");
       const failedBody = await failedRes.text();
       expect(failedBody).not.toContain("secret_internal_d1_error_detail");
       expect(JSON.parse(failedBody)).toEqual({ ok: false, error: "internal error" });
@@ -902,7 +902,7 @@ describe("telemetry collector worker + D1", () => {
       const retryRes = await handleCollectorFetch(
         postEventRequest(JSON.stringify(payload), {
           ip: "198.51.100.200",
-          origin: "https://easyproxy.me",
+          origin: "https://aquilaxk.github.io",
         }),
         h.env,
         undefined,

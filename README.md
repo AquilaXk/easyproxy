@@ -13,7 +13,7 @@
   <br>
   Use the models you choose with Codex, Claude Code, Claude Desktop and Grok Build, or connect OpenCode, Pi, Qoder, WorkBuddy, Kilo, Cline, T3 Code and more through managed configs.
   <br>
-  <a href="#quick-start"><b>Install ↓</b></a> · <a href="https://easyproxy.me/reference/client-support/"><b>Supported tools →</b></a>
+  <a href="#quick-start"><b>Install ↓</b></a> · <a href="https://aquilaxk.github.io/easyproxy/reference/client-support/"><b>Supported tools →</b></a>
 </p>
 
 <p align="center">
@@ -35,7 +35,7 @@
 </p>
 
 <p align="center">
-  <a href="README.md">English</a> · <a href="readme/README.fr.md">Français</a> · <a href="readme/README.ko.md">한국어</a> · <a href="readme/README.zh-CN.md">简体中文</a> · <a href="readme/README.zh-TW.md">繁體中文</a> · <a href="readme/README.ru.md">Русский</a> · <a href="readme/README.ja.md">日本語</a> · <a href="readme/README.tr.md">Türkçe</a> · 📖 <a href="https://easyproxy.me/"><b>Full documentation →</b></a>
+  <a href="README.md">English</a> · <a href="readme/README.fr.md">Français</a> · <a href="readme/README.ko.md">한국어</a> · <a href="readme/README.zh-CN.md">简体中文</a> · <a href="readme/README.zh-TW.md">繁體中文</a> · <a href="readme/README.ru.md">Русский</a> · <a href="readme/README.ja.md">日本語</a> · <a href="readme/README.tr.md">Türkçe</a> · 📖 <a href="https://aquilaxk.github.io/easyproxy/"><b>Full documentation →</b></a>
 </p>
 
 ```bash
@@ -99,17 +99,17 @@ accepts the Responses, Chat Completions and Anthropic Messages APIs and translat
 whatever your provider speaks, carrying streaming, tool calls, reasoning and images where the client,
 model and provider support them. Use Claude, Gemini, Grok, GLM, DeepSeek, Kimi, Qwen, Ollama and other
 providers with Codex, Claude Code, Claude Desktop, Grok Build and the tools listed on the
-[client support page](https://easyproxy.me/reference/client-support/).
+[client support page](https://aquilaxk.github.io/easyproxy/reference/client-support/).
 
 ## Highlights
 
 - **Use any LLM with Codex, Claude Code, Claude Desktop, and Grok Build.** 40+ built-in providers,
   each keeping the tool's native UI.
 - **Combos.** Group providers behind one virtual model id with failover or weighted round-robin. See
-  the [combo guide](https://easyproxy.me/guides/combos/).
+  the [combo guide](https://aquilaxk.github.io/easyproxy/guides/combos/).
 - **Sub-agents on any model.** Expose routed models in Codex's sub-agent picker, with v1/v2 surface
   control and fallback chains. See the
-  [sub-agent guide](https://easyproxy.me/guides/sub-agent-surface/).
+  [sub-agent guide](https://aquilaxk.github.io/easyproxy/guides/sub-agent-surface/).
 - **Log in once or bring an API key.** OAuth for xAI, Anthropic, and Kimi; forwarded `codex login`;
   pasted API keys; or `${ENV_VAR}` references.
 - **Web search and vision sidecars.** Non-OpenAI models get real web search and image understanding
@@ -170,12 +170,12 @@ Connect the tool you already use:
 |---|---|
 | Codex | Turn on the Codex switch on the dashboard's **Route** page, then run `codex` as usual. On a local listener this points Codex's built-in provider at the proxy. From the terminal, run `epx init` before adding providers in the dashboard and accept its Codex prompt. |
 | Claude Code | With the `claude` CLI installed, run `epx claude`. It starts the proxy if needed and launches Claude Code through it. |
-| Claude Desktop | Run `epx claude desktop`. On a new install it sets up the gateway profile for the whole app; an existing first-party setup is kept, and `epx claude desktop apply --gateway` switches explicitly. See the [Claude Code guide](https://easyproxy.me/guides/claude-code/). Fully quit and reopen Claude Desktop after a switch. |
-| Grok Build | On a local listener with Grok integration enabled, `epx start` registers the models when `~/.grok` exists; pick an `epx-*` model in Grok Build. Remote setups: see the [Grok Build guide](https://easyproxy.me/guides/grok-build/). After adding providers, restart the proxy (or run `epx ensure` when Codex autostart is enabled) to refresh the list. |
+| Claude Desktop | Run `epx claude desktop`. On a new install it sets up the gateway profile for the whole app; an existing first-party setup is kept, and `epx claude desktop apply --gateway` switches explicitly. See the [Claude Code guide](https://aquilaxk.github.io/easyproxy/guides/claude-code/). Fully quit and reopen Claude Desktop after a switch. |
+| Grok Build | On a local listener with Grok integration enabled, `epx start` registers the models when `~/.grok` exists; pick an `epx-*` model in Grok Build. Remote setups: see the [Grok Build guide](https://aquilaxk.github.io/easyproxy/guides/grok-build/). After adding providers, restart the proxy (or run `epx ensure` when Codex autostart is enabled) to refresh the list. |
 | Tools with a managed integration | Use the dashboard **Route** page, or `epx integration client enable --client <id>`. |
 | Any other tool | Set a custom OpenAI-compatible base URL of `http://localhost:10100/v1`, or an Anthropic base URL of `http://localhost:10100`. |
 
-The [client support page](https://easyproxy.me/reference/client-support/) lists which path each tool has
+The [client support page](https://aquilaxk.github.io/easyproxy/reference/client-support/) lists which path each tool has
 and which protocol it speaks.
 
 <details>
@@ -190,7 +190,7 @@ platform from the [latest release](https://github.com/AquilaXk/easyproxy/release
 |---|---|---|
 | macOS 14+ (Apple Silicon) | `EasyProxy-<version>-macos-arm64.dmg` | Not signed or notarized yet (Apple Developer ID signing is planned). If macOS blocks the first launch, open **System Settings → Privacy & Security** and click **Open Anyway**; right-click → Open no longer works on macOS 15+. Alternative: `xattr -dr com.apple.quarantine /Applications/EasyProxy.app` |
 | macOS 14+ (Intel) | `EasyProxy-<version>-macos-x64.dmg` | Separate Intel x64 build; same first-launch steps while unsigned |
-| Windows (x64) | `EasyProxy-<version>-windows-x64.msi` | Code signing via SignPath Foundation is rolling out ([code signing policy](https://easyproxy.me/reference/code-signing/)); until a release is signed, SmartScreen asks once: choose **More info → Run anyway** |
+| Windows (x64) | `EasyProxy-<version>-windows-x64.msi` | Code signing via SignPath Foundation is rolling out ([code signing policy](https://aquilaxk.github.io/easyproxy/reference/code-signing/)); until a release is signed, SmartScreen asks once: choose **More info → Run anyway** |
 | Linux (x86_64) | `EasyProxy-<version>-linux-x86_64.AppImage` or `-linux-amd64.deb` | The tray needs an AppIndicator-capable desktop |
 
 Every file has a `.sha256` next to it on the release page, and unversioned installer filenames (`EasyProxy-macos-arm64.dmg`, `EasyProxy-macos-x64.dmg`, `EasyProxy-windows-x64.msi`, `EasyProxy-linux-x86_64.AppImage`, `EasyProxy-linux-amd64.deb`) point to the same verified builds on `/releases/latest`. On macOS 14+ the app also ships a
@@ -199,8 +199,8 @@ it renders lives in [`app/`](./app) (`MenuBarCore`). To build the app yourself, 
 `bun install && bun run build:gui` at the repository root, then in `desktop/` run
 `bun install && bun run prepare-sidecar && bun run prepare-widget && bun run build:local` on macOS,
 or `bun install && bun run prepare-sidecar && bun run build:local` on Windows and Linux (the widget
-step needs macOS). The [Desktop App guide](https://easyproxy.me/guides/desktop-app/) and the
-[macOS Menu Bar App guide](https://easyproxy.me/guides/macos-menu-bar/) cover first launch, and
+step needs macOS). The [Desktop App guide](https://aquilaxk.github.io/easyproxy/guides/desktop-app/) and the
+[macOS Menu Bar App guide](https://aquilaxk.github.io/easyproxy/guides/macos-menu-bar/) cover first launch, and
 [`CLI_CONSENT.md`](./CLI_CONSENT.md#where-things-are-installed) lists everything written to disk.
 
 </details>
@@ -214,7 +214,7 @@ step needs macOS). The [Desktop App guide](https://easyproxy.me/guides/desktop-a
 | Linux (x64 / arm64) | Fully supported | systemd (user unit) | x86_64 `.AppImage` / `.deb` |
 | Windows (x64) | Fully supported | Task Scheduler (hidden) / opt-in native service (`--native`, WinSW) | x64 `.msi` |
 
-The CLI install requires [Node](https://nodejs.org) 18+; the desktop app needs neither Node nor Bun. The Bun runtime is bundled on `npm install`, so no separate Bun install is needed and Windows needs no WSL. If npm blocked the bundled runtime's install scripts, see the [installation docs](https://easyproxy.me/getting-started/installation/).
+The CLI install requires [Node](https://nodejs.org) 18+; the desktop app needs neither Node nor Bun. The Bun runtime is bundled on `npm install`, so no separate Bun install is needed and Windows needs no WSL. If npm blocked the bundled runtime's install scripts, see the [installation docs](https://aquilaxk.github.io/easyproxy/getting-started/installation/).
 
 </details>
 
@@ -264,7 +264,7 @@ services:
 
 The token and mutable state stay in the `epx-state` named volume; no credential is placed in the
 image, Compose file, environment, or shell arguments. See the
-[Remote Hub deployment guide](https://easyproxy.me/guides/remote-hub/#docker-compose) for provider
+[Remote Hub deployment guide](https://aquilaxk.github.io/easyproxy/guides/remote-hub/#docker-compose) for provider
 setup, authenticated acceptance checks, remote management, and rollback.
 
 </details>
@@ -330,7 +330,7 @@ codex -m "ollama/llama3" "Refactor this function"
 
 Omit the `provider/` prefix to use the default provider or auto-match by model name pattern.
 Provider model ids containing `/` are exposed with inner slashes aliased to `-`; the raw
-full-slash form keeps working too. Details: [model routing docs](https://easyproxy.me/guides/model-routing/).
+full-slash form keeps working too. Details: [model routing docs](https://aquilaxk.github.io/easyproxy/guides/model-routing/).
 
 <details>
 <summary><b>JEV Auto routing (optional)</b></summary>
@@ -350,7 +350,7 @@ validate a live JEV account.
 A JEV Combo can instead ask a self-hosted decision model, such as Ollama's keyless `tev1`: add a
 `jev-decision` provider whose `baseUrl` is the full `/v1/systemone` endpoint and set the Combo's
 `decisionProvider` to it. TypeSafe credentials are never sent there. Details:
-[System One-compatible server](https://easyproxy.me/guides/combos/#system-one-compatible-server).
+[System One-compatible server](https://aquilaxk.github.io/easyproxy/guides/combos/#system-one-compatible-server).
 
 </details>
 
@@ -360,7 +360,7 @@ OpenAI (ChatGPT login or API key), Anthropic, Google Gemini, xAI, Kimi, Azure Op
 (local + Cloud), Cursor (experimental), and every OpenAI-compatible endpoint, plus DeepSeek,
 Groq, OpenRouter, OpenGateway, Together, Fireworks, Cerebras, Mistral, Hugging Face, NVIDIA NIM, MiniMax,
 Qwen Cloud, Qoder Global and CN (official PAT + CLI), SiliconFlow, and more. Full list: `epx init` or the
-[provider docs](https://easyproxy.me/guides/providers/).
+[provider docs](https://aquilaxk.github.io/easyproxy/guides/providers/).
 
 ## CLI
 
@@ -383,7 +383,7 @@ epx update [--tag preview]     # update easyproxy
 
 A start whose preferred port is busy stops and names the holder instead of moving to another port,
 so it can never leave a second proxy running beside the first. Free the port, or name a different
-one with `--port`. Full reference: [CLI docs](https://easyproxy.me/reference/cli/).
+one with `--port`. Full reference: [CLI docs](https://aquilaxk.github.io/easyproxy/reference/cli/).
 
 <details>
 <summary><b>Health and readiness</b></summary>
@@ -427,7 +427,7 @@ npm uninstall -g easyproxy
 By default easyproxy binds to `127.0.0.1` and needs no extra authentication. Binding beyond
 loopback (`"hostname": "0.0.0.0"`) **requires** a bearer token: the proxy refuses to start
 without `EASYPROXY_API_AUTH_TOKEN`, and every client request must carry it as
-`x-easyproxy-api-key`. Details: [configuration reference](https://easyproxy.me/reference/configuration/).
+`x-easyproxy-api-key`. Details: [configuration reference](https://aquilaxk.github.io/easyproxy/reference/configuration/).
 
 <details>
 <summary><b>ChatGPT account pool (advanced)</b></summary>
@@ -451,7 +451,7 @@ others are drained.
   > actions. EasyProxy does not endorse using additional accounts to circumvent provider limits or
   > sharing account credentials between people. You are responsible for complying with each
   > provider's current terms. See the
-  > [Codex Auth account-pool guidance](https://easyproxy.me/guides/web-dashboard/#codex-auth-and-account-pools)
+  > [Codex Auth account-pool guidance](https://aquilaxk.github.io/easyproxy/guides/web-dashboard/#codex-auth-and-account-pools)
   > and [OpenAI's current Terms of Use](https://openai.com/policies/terms-of-use/).
 
 </details>
@@ -471,18 +471,18 @@ bun run test
 
 ## Documentation
 
-The public docs are built from [`docs-site/`](./docs-site) and published to **[easyproxy.me](https://easyproxy.me/)**:
+The public docs are built from [`docs-site/`](./docs-site) and published to **[aquilaxk.github.io/easyproxy](https://aquilaxk.github.io/easyproxy/)**:
 
-- [Installation](https://easyproxy.me/getting-started/installation/)
-- [Providers](https://easyproxy.me/guides/providers/)
-- [Model routing](https://easyproxy.me/guides/model-routing/)
-- [Combos](https://easyproxy.me/guides/combos/)
-- [Sub-agent surface](https://easyproxy.me/guides/sub-agent-surface/)
-- [Web dashboard](https://easyproxy.me/guides/web-dashboard/)
-- [Desktop app](https://easyproxy.me/guides/desktop-app/)
-- [Remote Hub deployment](https://easyproxy.me/guides/remote-hub/)
-- [CLI reference](https://easyproxy.me/reference/cli/)
-- [Configuration reference](https://easyproxy.me/reference/configuration/)
+- [Installation](https://aquilaxk.github.io/easyproxy/getting-started/installation/)
+- [Providers](https://aquilaxk.github.io/easyproxy/guides/providers/)
+- [Model routing](https://aquilaxk.github.io/easyproxy/guides/model-routing/)
+- [Combos](https://aquilaxk.github.io/easyproxy/guides/combos/)
+- [Sub-agent surface](https://aquilaxk.github.io/easyproxy/guides/sub-agent-surface/)
+- [Web dashboard](https://aquilaxk.github.io/easyproxy/guides/web-dashboard/)
+- [Desktop app](https://aquilaxk.github.io/easyproxy/guides/desktop-app/)
+- [Remote Hub deployment](https://aquilaxk.github.io/easyproxy/guides/remote-hub/)
+- [CLI reference](https://aquilaxk.github.io/easyproxy/reference/cli/)
+- [Configuration reference](https://aquilaxk.github.io/easyproxy/reference/configuration/)
 
 Maintainer source-of-truth notes live under [`structure/`](./structure) and security reporting in [`SECURITY.md`](./SECURITY.md).
 Report undisclosed vulnerabilities privately through
@@ -494,7 +494,7 @@ Acknowledging a report is not the same as triaging it, and no first-response tar
 
 ## Feedback
 
-Found a bug or missing a feature? [Open an issue](https://github.com/AquilaXk/easyproxy/issues) or check the [documentation](https://easyproxy.me/). If EasyProxy saves you time, a star helps others find it.
+Found a bug or missing a feature? [Open an issue](https://github.com/AquilaXk/easyproxy/issues) or check the [documentation](https://aquilaxk.github.io/easyproxy/). If EasyProxy saves you time, a star helps others find it.
 
 ## Sponsor
 
@@ -506,13 +506,13 @@ Your name here — [become a sponsor](https://github.com/sponsors/AquilaXk).
 
 ## Code signing policy
 
-Windows binaries are moving to Authenticode signing. The [Windows Code Signing guide](https://easyproxy.me/reference/code-signing/) covers the rollout, how to verify a signature, and the full policy.
+Windows binaries are moving to Authenticode signing. The [Windows Code Signing guide](https://aquilaxk.github.io/easyproxy/reference/code-signing/) covers the rollout, how to verify a signature, and the full policy.
 
 Free code signing provided by [SignPath.io](https://about.signpath.io/), certificate by [SignPath Foundation](https://signpath.org/).
 
 - Committers and reviewers: [AquilaXk](https://github.com/AquilaXk)
 - Approvers: [AquilaXk](https://github.com/AquilaXk)
-- Privacy: easyproxy sends one anonymous daily usage summary (a per-day install hash that changes daily, version, release channel, platform, install channel, provider kind, coarse model family, active minutes and request, token and error counts; never prompts, model outputs, keys, accounts, hostnames or paths) to telemetry.easyproxy.me, and only after the person installing or operating it has seen the notice in the dashboard or an interactive CLI prompt and has not declined. It can be turned off in that notice, in the Windows installer ("Send anonymous usage statistics", checked by default), in Proxy details, or with epx telemetry disable, EPX_TELEMETRY=0 or DO_NOT_TRACK=1. Only project-wide aggregates of this anonymous data are public. A separate public leaderboard profile is off unless you connect one yourself (dashboard Home or epx telemetry profile connect); it shares only a chosen handle, display name and colour and your daily request, token and model-family totals, never your anonymous telemetry ID, and disconnecting deletes it. Everything else goes only to the providers and services you configure. See the [telemetry guide](https://easyproxy.me/guides/telemetry/).
+- Privacy: easyproxy sends one anonymous daily usage summary (a per-day install hash that changes daily, version, release channel, platform, install channel, provider kind, coarse model family, active minutes and request, token and error counts; never prompts, model outputs, keys, accounts, hostnames or paths) to telemetry.easyproxy.me, and only after the person installing or operating it has seen the notice in the dashboard or an interactive CLI prompt and has not declined. It can be turned off in that notice, in the Windows installer ("Send anonymous usage statistics", checked by default), in Proxy details, or with epx telemetry disable, EPX_TELEMETRY=0 or DO_NOT_TRACK=1. Only project-wide aggregates of this anonymous data are public. A separate public leaderboard profile is off unless you connect one yourself (dashboard Home or epx telemetry profile connect); it shares only a chosen handle, display name and colour and your daily request, token and model-family totals, never your anonymous telemetry ID, and disconnecting deletes it. Everything else goes only to the providers and services you configure. See the [telemetry guide](https://aquilaxk.github.io/easyproxy/guides/telemetry/).
 
 ## Disclaimer
 

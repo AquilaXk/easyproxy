@@ -25,7 +25,7 @@ test("the fallback guide URL matches the runtime constant", async () => {
   const runtime = await Bun.file(new URL("../../src/config/multi-agent-surface.ts", import.meta.url)).text();
 
   expect(runtime).toContain(`SUBAGENT_SURFACE_GUIDE_URL = "${SUBAGENT_SURFACE_GUIDE_URL}"`);
-  expect(SUBAGENT_SURFACE_GUIDE_URL).toStartWith("https://easyproxy.me/guides/");
+  expect(SUBAGENT_SURFACE_GUIDE_URL).toStartWith("https://aquilaxk.github.io/easyproxy/guides/");
 });
 
 test("every locale defines the dialog keys, and Korean uses the wording that was asked for", () => {

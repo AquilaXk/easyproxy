@@ -120,7 +120,7 @@ describe("brand favicons", () => {
     expect(guiHtml).not.toMatch(/recolou?rs itself/i);
     const astro = readFileSync(repoPath("docs-site/astro.config.mjs"), "utf8");
     expect(astro).toContain('favicon: "/favicon.ico"');
-    expect(astro).toContain('href: "/favicon.svg"');
+    expect(astro).toContain('href: `${BASE_PATH}/favicon.svg`');
     expect(astro).toContain('sizes: "192x192"');
     expect(astro).not.toMatch(/recolou?rs itself/i);
     expect(pngs.get("docs-site/public/favicon.png")).toBe(192);

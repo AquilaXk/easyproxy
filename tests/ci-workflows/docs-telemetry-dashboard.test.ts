@@ -1002,7 +1002,7 @@ describe("telemetry dashboard formatting and bucketing helpers", () => {
 
     try {
       (globalThis as Record<string, unknown>).window = {
-        location: { search: "", href: "https://easyproxy.me/dashboard/" },
+        location: { search: "", href: "https://aquilaxk.github.io/easyproxy/dashboard/" },
         history: { replaceState: () => {} },
         addEventListener: () => {},
       };

@@ -10,7 +10,7 @@ an agent is capable of answering and must not.
 
 For everything else about driving easyproxy from a scripted terminal —
 installation, `epx init`, headless flags, exit codes — see the
-[Agent Quickstart](https://easyproxy.me/getting-started/for-agents/). This file
+[Agent Quickstart](https://aquilaxk.github.io/easyproxy/getting-started/for-agents/). This file
 is only the consent boundary, kept in the installed package so it is readable
 offline and without leaving the terminal.
 

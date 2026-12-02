@@ -26,7 +26,7 @@ export function deferSupervisedRestart(result: ProxyRestartResult, notify: (supe
   return true;
 }
 
-export const INCOMPLETE_INSTALL_RECOVERY = "If the installer already exited or failed, run `epx status`, stop any running proxy through its owner (`epx stop`, or its service or desktop app), then reinstall with the same package manager and start it again (see https://easyproxy.me/troubleshooting/update-failed/).";
+export const INCOMPLETE_INSTALL_RECOVERY = "If the installer already exited or failed, run `epx status`, stop any running proxy through its owner (`epx stop`, or its service or desktop app), then reinstall with the same package manager and start it again (see https://aquilaxk.github.io/easyproxy/troubleshooting/update-failed/).";
 
 export function reportRestartFailure(result: Extract<ProxyRestartResult, { ok: false }>): void {
   if (result.phase === "identity") {

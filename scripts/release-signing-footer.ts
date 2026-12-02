@@ -37,7 +37,7 @@ export interface WindowsSigningOutcome {
 export const CODE_SIGNING_ATTRIBUTION = [
   "## Code signing",
   "",
-  "Windows binaries follow the [code signing policy](https://easyproxy.me/reference/code-signing/).",
+  "Windows binaries follow the [code signing policy](https://aquilaxk.github.io/easyproxy/reference/code-signing/).",
   "Free code signing provided by [SignPath.io](https://about.signpath.io/), certificate by [SignPath Foundation](https://signpath.org/).",
 ].join("\n");
 

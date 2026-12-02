@@ -204,7 +204,7 @@ export const proxyV2CopyJa = {
   "proxyV2.telemetryDetails": "レポートにはランダムなローカルインストールIDの日次ハッシュを使い、オフにするとそのIDは即座に削除されます。プロンプト、応答、APIキー、メールアドレス、カスタムURL、ファイルパスは一切収集されません。", "proxyV2.telemetryWhatIsSent": "JSONをプレビュー", "proxyV2.telemetryPreviewHint": "直近の完了したUTC日に基づいて生成された実際のJSONペイロード：",
   "proxyV2.telemetryPreviewIneligible": "この日は送信されません", "proxyV2.telemetryEnvOverride": "環境変数 {envVar} により無効化されています。ここで変更するにはプロキシ環境から解除してください。", "proxyV2.telemetryReadOnlyHint": "このリモートリンクの Home プロキシで管理されています。",
   "proxyV2.telemetryLoadFailed": "テレメトリの状態を読み込めませんでした。", "proxyV2.telemetrySaveFailed": "テレメトリ設定を保存できませんでした。", "proxyV2.telemetrySaveUnconfirmed": "テレメトリ設定をまだ確認できません。まもなく再確認します。",
-  "proxyV2.telemetrySaveNeedsHumanSession": "このセッションは記憶済みのデバイスから復元されたため、テレメトリの選択を保存できません。プロキシが動いているコンピューターでダッシュボードを開くか、ターミナルで epx telemetry enable または epx telemetry disable を実行してください。", "proxyV2.telemetryConsentTitle": "匿名の利用統計で easyproxy の改善に協力する", "proxyV2.telemetryConsentBody": "easyproxy は1日1回、匿名の集計を telemetry.easyproxy.me に送信できます。easyproxy.me/dashboard で公開されるのはプロジェクト全体の合計だけです。ここで、あとでプロキシ詳細で、epx telemetry disable で、またはプロキシの環境で EPX_TELEMETRY=0 か DO_NOT_TRACK=1 を設定してオフにできます。",
+  "proxyV2.telemetrySaveNeedsHumanSession": "このセッションは記憶済みのデバイスから復元されたため、テレメトリの選択を保存できません。プロキシが動いているコンピューターでダッシュボードを開くか、ターミナルで epx telemetry enable または epx telemetry disable を実行してください。", "proxyV2.telemetryConsentTitle": "匿名の利用統計で easyproxy の改善に協力する", "proxyV2.telemetryConsentBody": "easyproxy は1日1回、匿名の集計を telemetry.easyproxy.me に送信できます。aquilaxk.github.io/easyproxy/dashboard で公開されるのはプロジェクト全体の合計だけです。ここで、あとでプロキシ詳細で、epx telemetry disable で、またはプロキシの環境で EPX_TELEMETRY=0 か DO_NOT_TRACK=1 を設定してオフにできます。",
   "proxyV2.telemetrySentTitle": "送信されるもの", "proxyV2.telemetrySentItems": "毎日変わるインストールハッシュ、バージョン、リリースチャネル、OS/CPU、インストール経路、初回送信フラグ、アクティブ分数、プロバイダー種別、大まかなモデル系統、リクエスト結果、トークン合計、固定エラーコード。", "proxyV2.telemetryNeverTitle": "送信されないもの",
   "proxyV2.telemetryNeverItems": "プロンプト、モデル出力、リクエスト/レスポンス本文、APIキー、OAuthトークン、アカウントIDやメールアドレス、カスタムURL、ホスト名、ファイルパス、生のエラーメッセージ。", "proxyV2.telemetryPolicyLink": "プライバシーポリシー全文を読む", "proxyV2.telemetryConsentCheckbox": "匿名の1日ごとの利用統計を共有する",
   "proxyV2.telemetryConsentContinue": "続行", "proxyV2.advisorLede": "Worker の作業を確認して助言を返す、2 つ目のモデルです。", "proxyV2.advisorSettings": "アドバイザー設定",
@@ -216,7 +216,7 @@ export const proxyV2CopyJa = {
   "proxyV2.advTermStorage": "ストレージ · Log Guard", "proxyV2.advTermDesktop": "Desktop 互換性", "proxyV2.hubCount": "{count} 件を表示",
 } as const;
 export const telemetryProfileCopyJa = {
-  "telemetryProfile.title": "公開プロフィールと順位", "telemetryProfile.lede": "easyproxy.me のリーダーボードに参加して、利用量の順位を確認できます。接続するまではオフです。", "telemetryProfile.publicWhat": "公開されるもの: 選んだハンドル・名前・色、順位、日ごとのリクエスト・トークン・モデル系統の合計。",
+  "telemetryProfile.title": "公開プロフィールと順位", "telemetryProfile.lede": "aquilaxk.github.io/easyproxy のリーダーボードに参加して、利用量の順位を確認できます。接続するまではオフです。", "telemetryProfile.publicWhat": "公開されるもの: 選んだハンドル・名前・色、順位、日ごとのリクエスト・トークン・モデル系統の合計。",
   "telemetryProfile.neverWhat": "共有されないもの: プロンプト、応答、キー、アカウント、メール、デバイス、匿名テレメトリ ID。", "telemetryProfile.learnMore": "仕組み", "telemetryProfile.connect": "接続",
   "telemetryProfile.connecting": "接続中…", "telemetryProfile.cancel": "キャンセル", "telemetryProfile.handleLabel": "ハンドル",
   "telemetryProfile.handleHint": "小文字・数字・ハイフンで 3〜24 文字", "telemetryProfile.nameLabel": "表示名", "telemetryProfile.colourLabel": "色",

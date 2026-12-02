@@ -56,7 +56,7 @@ Casual-path consent guards require human interaction before transitioning an und
   preserves the persisted `telemetry` block unchanged.
 - Interactive prompts run from `src/cli/star-prompt.ts`, `src/service/cli.ts`, and `src/cli/init.ts`,
   printing the disclosure block (what is sent, what is never sent, public aggregates at
-  `easyproxy.me/dashboard`, `epx telemetry status --json`, and opt-out controls) before the `[Y/n]`
+  `aquilaxk.github.io/easyproxy/dashboard`, `epx telemetry status --json`, and opt-out controls) before the `[Y/n]`
   prompt; agent-driven, non-TTY, or service starts print a once-per-version notice and record
   neither `noticeShownAt` nor `decision`.
 - `src/telemetry/disclosure.ts` is the one source for the disclosure text: the CLI prompt prints

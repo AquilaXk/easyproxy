@@ -379,7 +379,7 @@ describe("CLI restart recovery guidance", () => {
         describeUpdateRestartFailure("update_restart_runtime_failed")];
       for (const text of lines) {
         expect(text).toContain("installer already exited or failed"); expect(text).toContain("stop any running proxy through its owner"); expect(text).toContain("reinstall with the same package manager");
-        expect(text).toContain("https://easyproxy.me/troubleshooting/update-failed");
+        expect(text).toContain("https://aquilaxk.github.io/easyproxy/troubleshooting/update-failed");
       }
     } finally { errors.mockRestore(); }
   });

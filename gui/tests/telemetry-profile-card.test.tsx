@@ -178,7 +178,7 @@ test("a connected profile shows ranks, totals, top families and a leaderboard li
   expect(text).toContain("Not ranked yet");
   expect(text).toContain("claude-opus, gpt-6");
   const link = [...host.querySelectorAll("a")].find(a => a.textContent === "View leaderboard")!;
-  expect(link.getAttribute("href")).toBe("https://easyproxy.me/dashboard/?profile=jun-dev#leaderboard");
+  expect(link.getAttribute("href")).toBe("https://aquilaxk.github.io/easyproxy/dashboard/?profile=jun-dev#leaderboard");
 });
 
 test("disconnect asks first, then deletes; an unreachable service shows the pending state", async () => {
@@ -233,7 +233,7 @@ test("an unreadable profile file offers Disconnect, which clears it", async () =
 });
 
 test("leaderboard links are built only for valid handles", () => {
-  expect(profileLeaderboardUrl("a-1-b2")).toBe("https://easyproxy.me/dashboard/?profile=a-1-b2#leaderboard");
+  expect(profileLeaderboardUrl("a-1-b2")).toBe("https://aquilaxk.github.io/easyproxy/dashboard/?profile=a-1-b2#leaderboard");
   expect(profileLeaderboardUrl("x\"><script>")).toBeNull();
 });
 

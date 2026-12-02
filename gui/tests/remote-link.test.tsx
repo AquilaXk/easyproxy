@@ -1041,7 +1041,7 @@ test("discovery loading, empty setup and rescan retain keyboard-accessible manua
   expect(sheet.textContent).toContain("macOS or Linux");
   expect(sheet.querySelector("pre code")?.textContent).toContain("Host devbox");
   const guide = sheet.querySelector("a")!;
-  expect(guide.getAttribute("href")).toBe("https://easyproxy.me/guides/remote-link/");
+  expect(guide.getAttribute("href")).toBe("https://aquilaxk.github.io/easyproxy/guides/remote-link/");
   const input = sheet.querySelector("input")!;
   expect(input.getAttribute("aria-describedby")).toBe("remote-link-alias-help");
   expect(sheetButton(sheet, "Test connection").disabled).toBe(true);

@@ -2,22 +2,29 @@
 import { defineConfig } from "astro/config";
 import starlight from "@astrojs/starlight";
 import internalLinks from "./src/integrations/internal-links.mjs";
+import rehypeBasePath from "./src/integrations/rehype-base-path.mjs";
 import { codeBlockLocale } from "./src/data/code-block-locale";
 
-// Canonical GitHub Pages custom domain. The site is served at the domain root,
-// so Starlight must not emit the former /easyproxy project-site prefix.
-const SITE_URL = "https://easyproxy.me";
+// Canonical GitHub Pages project URL. The site is served under /easyproxy, so
+// Starlight, raw head assets, and Markdown links all emit the /easyproxy prefix.
+const SITE_ORIGIN = "https://aquilaxk.github.io";
+const BASE_PATH = "/easyproxy";
+const SITE_URL = `${SITE_ORIGIN}${BASE_PATH}`;
 
 // NOTE: the WebSite / SoftwareApplication JSON-LD deliberately does NOT live here.
 // Google only reads site-name markup from the home page of a site, and a global
 // `head` entry would replay one `#website` entity (with the root `url`) on every
 // docs page and every locale. Duplicated, conflicting WebSite objects are exactly
-// what makes Google fall back to the domain ("easyproxy.me") for the site name.
+// what makes Google fall back to the host domain for the site name.
 // The markup is emitted once per locale home page from `src/components/SiteJsonLd.astro`.
 
 export default defineConfig({
-  site: SITE_URL,
+  site: SITE_ORIGIN,
+  base: BASE_PATH,
   trailingSlash: "ignore",
+  markdown: {
+    rehypePlugins: [[rehypeBasePath, BASE_PATH]],
+  },
   // lightningcss merges animation-timeline into the `animation` shorthand,
   // which Chrome cannot parse — the scroll-driven animations die silently.
   vite: { build: { cssMinify: "esbuild" } },
@@ -46,11 +53,11 @@ export default defineConfig({
       },
       head: [
         // Google favicon guidelines: PNG at a multiple of 48px, exposed via rel="icon".
-        { tag: "link", attrs: { rel: "icon", type: "image/png", sizes: "192x192", href: "/favicon.png" } },
+        { tag: "link", attrs: { rel: "icon", type: "image/png", sizes: "192x192", href: `${BASE_PATH}/favicon.png` } },
         // Full-colour chevron+prism vector mark on transparency; browsers that
         // understand SVG icons prefer it over the generated ICO/PNG (scripts/brand-favicons.ts).
-        { tag: "link", attrs: { rel: "icon", type: "image/svg+xml", href: "/favicon.svg" } },
-        { tag: "link", attrs: { rel: "apple-touch-icon", href: "/favicon.png" } },
+        { tag: "link", attrs: { rel: "icon", type: "image/svg+xml", href: `${BASE_PATH}/favicon.svg` } },
+        { tag: "link", attrs: { rel: "apple-touch-icon", href: `${BASE_PATH}/favicon.png` } },
         { tag: "meta", attrs: { property: "og:image", content: `${SITE_URL}/og.png` } },
         { tag: "meta", attrs: { property: "og:image:width", content: "1200" } },
         { tag: "meta", attrs: { property: "og:image:height", content: "630" } },

@@ -2,12 +2,10 @@
 /**
  * Build-time internal link check for the docs site.
  *
- * easyproxy.me shipped a guide link to /easyproxy/guides/macos-menu-bar/, a leftover of the
- * GitHub Pages project path, and the configuration reference split left dozens of
- * /reference/configuration/#… fragments pointing at headings that had moved to subpages. Nothing
- * failed, because nothing looked at the generated site. This integration reads the HTML Astro
- * just wrote and refuses the build when an internal href or src names a file the build did not
- * produce, or a fragment the target page does not carry.
+ * The site is served under the GitHub Pages project prefix (`/easyproxy`), so every generated
+ * internal href and src must include `/easyproxy` (or be a valid relative path), resolve to a
+ * generated file, and match an id on the target page when a fragment is present. Links targeting
+ * the retired `easyproxy.me` custom domain also fail the build.
  *
  * It runs wherever the site is built: the CI docs job on every pull request touching docs-site/,
  * and the Deploy Docs build before publishing. It checks what is in the generated HTML, so links
@@ -20,14 +18,13 @@ import { readdirSync, readFileSync } from "node:fs";
 import { join, relative, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 
-export const SITE_ORIGIN = "https://easyproxy.me";
-const CANONICAL_HOST = "easyproxy.me";
-// GitHub redirects the former project site to the custom domain with the prefix removed.
-const LEGACY_HOST = "aquilaxk.github.io";
-const LEGACY_PREFIX = "/easyproxy";
+export const SITE_ORIGIN = "https://aquilaxk.github.io";
+export const SITE_BASE = "/easyproxy";
+const CANONICAL_HOST = "aquilaxk.github.io";
+const RETIRED_HOST = "easyproxy.me";
 const UNCHECKED_PREFIXES = ["/_astro/", "/pagefind/"];
-// Starlight builds one root 404.html, but its language picker there links /<locale>/404/, which it
-// never builds. Only those links, and only on that page, are exempt; its other links are checked.
+// Starlight builds one root 404.html, but its language picker there links /easyproxy/<locale>/404/,
+// which it never builds. Only those links, and only on that page, are exempt; its other links are checked.
 const GENERATED_NOT_FOUND_PAGE = "/404.html";
 const LOCALE_NOT_FOUND_PATH = /^\/[a-z]{2}(?:-[a-z]{2})?\/404\/?$/;
 
@@ -56,14 +53,14 @@ const ATTRIBUTE = /\s(href|src|id)\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'=<>\x60]+
  * @param {string} page dist-relative path with a leading slash, e.g. /guides/x/index.html
  */
 export function pageUrl(page) {
-  return SITE_ORIGIN + page.replace(/index\.html$/, "");
+  return SITE_ORIGIN + SITE_BASE + page.replace(/index\.html$/, "");
 }
 
 /**
  * Reduce an href or src to a site path and fragment, or null when it is not this site's.
  * @param {string} value attribute value as written in the HTML
  * @param {string} base URL of the page containing it
- * @returns {{ path: string, fragment: string } | null}
+ * @returns {{ path: string, fragment: string, missingBase?: true, retiredDomain?: true } | null}
  */
 export function internalTarget(value, base) {
   const raw = decodeEntities(value).trim();
@@ -74,13 +71,6 @@ export function internalTarget(value, base) {
   } catch {
     return null;
   }
-  let path = url.pathname;
-  if (url.hostname === LEGACY_HOST && (path === LEGACY_PREFIX || path.startsWith(LEGACY_PREFIX + "/"))) {
-    path = path.slice(LEGACY_PREFIX.length) || "/";
-  } else if (url.hostname !== CANONICAL_HOST) {
-    return null;
-  }
-  if (UNCHECKED_PREFIXES.some((prefix) => path.startsWith(prefix))) return null;
   let fragment = "";
   if (url.hash.length > 1) {
     try {
@@ -89,12 +79,30 @@ export function internalTarget(value, base) {
       fragment = url.hash.slice(1);
     }
   }
-  try {
-    path = decodeURI(path);
-  } catch {
-    // keep the encoded form; it will simply not match a file
+  const decodePath = (pathname) => {
+    try {
+      return decodeURI(pathname);
+    } catch {
+      // keep the encoded form; it will simply not match a file
+      return pathname;
+    }
+  };
+  let path = url.pathname;
+  if (url.hostname === RETIRED_HOST) {
+    return { path: decodePath(path), fragment, retiredDomain: true };
   }
-  return { path, fragment };
+  if (url.hostname !== CANONICAL_HOST) {
+    return null;
+  }
+  if (path === SITE_BASE) {
+    path = "/";
+  } else if (path.startsWith(SITE_BASE + "/")) {
+    path = path.slice(SITE_BASE.length);
+  } else {
+    return { path: decodePath(path), fragment, missingBase: true };
+  }
+  if (UNCHECKED_PREFIXES.some((prefix) => path.startsWith(prefix))) return null;
+  return { path: decodePath(path), fragment };
 }
 
 /**
@@ -112,7 +120,7 @@ export function resolveFile(files, path) {
 
 /**
  * @typedef {{ ids: ReadonlySet<string>, links: readonly string[] }} PageScan
- * @typedef {{ page: string, href: string, reason: "missing-page" | "missing-fragment" }} BrokenLink
+ * @typedef {{ page: string, href: string, reason: "missing-page" | "missing-fragment" | "missing-base" | "retired-domain" }} BrokenLink
  */
 
 /**
@@ -144,6 +152,16 @@ export function checkInternalLinks(files, pages) {
     for (const href of scan.links) {
       const target = internalTarget(href, base);
       if (!target) continue;
+      if (target.retiredDomain) {
+        checked += 1;
+        broken.push({ page, href, reason: "retired-domain" });
+        continue;
+      }
+      if (target.missingBase) {
+        checked += 1;
+        broken.push({ page, href, reason: "missing-base" });
+        continue;
+      }
       const file = resolveFile(files, target.path);
       if (!file && page === GENERATED_NOT_FOUND_PAGE && LOCALE_NOT_FOUND_PATH.test(target.path)) continue;
       checked += 1;

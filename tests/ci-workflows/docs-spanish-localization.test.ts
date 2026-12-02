@@ -249,7 +249,7 @@ describe("Spanish documentation localization", () => {
     expect(codeBlockLocale({ path: "C:\\Work\\Docs Site\\src\\content\\docs\\es\\guides\\pi.md" })).toBe("es");
     expect(codeBlockLocale({ url: new URL("file:///C:/Work/Docs%20Site/src/content/docs/es/guides/pi.md") })).toBe("es");
     expect(codeBlockLocale({ path: "/workspace/docs-site/src/content/docs/zh-cn/guides/pi.md" })).toBe("zh-CN");
-    expect(codeBlockLocale({ url: new URL("https://easyproxy.me/es/guides/pi/") })).toBe("es");
+    expect(codeBlockLocale({ url: new URL("https://aquilaxk.github.io/easyproxy/es/guides/pi/") })).toBe("es");
     expect(codeBlockLocale({ path: "/workspace/docs-site/src/content/docs/guides/pi.md" })).toBe("en");
     expect(codeBlockLocale({})).toBe("en");
     expect(config).toContain("getBlockLocale");

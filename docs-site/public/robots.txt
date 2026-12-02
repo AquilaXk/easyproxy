@@ -1,4 +1,4 @@
 User-agent: *
 Allow: /
 
-Sitemap: https://easyproxy.me/sitemap-index.xml
+Sitemap: https://aquilaxk.github.io/easyproxy/sitemap-index.xml

@@ -1,5 +1,5 @@
 /**
- * Client for the leaderboard section of easyproxy.me/dashboard. Reads the collector's public profile
+ * Client for the leaderboard section of aquilaxk.github.io/easyproxy/dashboard. Reads the collector's public profile
  * endpoints and renders connected profiles only. Every user-supplied string (handle, display name)
  * is written with `textContent`; a handle is validated before it is ever put into a request URL.
  */

@@ -309,7 +309,7 @@ export default function SubagentDelegationSection({
             label={t("models.v2Label")}
             hint={<>
               {t("subagentsV2.surfaceShort")}{" "}
-              <a className="text-highlight hover:underline" href="https://easyproxy.me/guides/sub-agent-surface/" target="_blank" rel="noreferrer">
+              <a className="text-highlight hover:underline" href="https://aquilaxk.github.io/easyproxy/guides/sub-agent-surface/" target="_blank" rel="noreferrer">
                 {t("models.v2DocsLink")}
               </a>
               {ultraMode.plaintextAgentMessagesEnabled === true && (

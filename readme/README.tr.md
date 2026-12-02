@@ -13,7 +13,7 @@
   <br>
   Seçtiğiniz modelleri Codex, Claude Code, Claude Desktop ve Grok Build ile kullanın ya da OpenCode, Pi, Qoder, WorkBuddy, Kilo, Cline, T3 Code ve diğerlerini yönetilen yapılandırmalarla bağlayın.
   <br>
-  <a href="#quick-start"><b>Kurulum ↓</b></a> · <a href="https://easyproxy.me/tr/reference/client-support/"><b>Desteklenen araçlar →</b></a>
+  <a href="#quick-start"><b>Kurulum ↓</b></a> · <a href="https://aquilaxk.github.io/easyproxy/tr/reference/client-support/"><b>Desteklenen araçlar →</b></a>
 </p>
 
 <p align="center">
@@ -35,7 +35,7 @@
 </p>
 
 <p align="center">
-  <a href="../README.md">English</a> · <a href="README.fr.md">Français</a> · <a href="README.ko.md">한국어</a> · <a href="README.zh-CN.md">简体中文</a> · <a href="README.zh-TW.md">繁體中文</a> · <a href="README.ru.md">Русский</a> · <a href="README.ja.md">日本語</a> · <b>Türkçe</b> · 📖 <a href="https://easyproxy.me/tr/"><b>Tüm dokümantasyon →</b></a>
+  <a href="../README.md">English</a> · <a href="README.fr.md">Français</a> · <a href="README.ko.md">한국어</a> · <a href="README.zh-CN.md">简体中文</a> · <a href="README.zh-TW.md">繁體中文</a> · <a href="README.ru.md">Русский</a> · <a href="README.ja.md">日本語</a> · <b>Türkçe</b> · 📖 <a href="https://aquilaxk.github.io/easyproxy/tr/"><b>Tüm dokümantasyon →</b></a>
 </p>
 
 ```bash
@@ -94,13 +94,13 @@ Sol oturumu yürütüyor ve bir Kimi K3 alt ajanını çağırıyor.
 </tr>
 </table>
 
-easyproxy, kodlama araçlarınızla model sağlayıcılarınız arasında çalışan hafif bir yerel ağ geçididir. Responses, Chat Completions ve Anthropic Messages API isteklerini kabul edip sağlayıcınızın protokolüne çevirir; istemci, model ve sağlayıcı desteklediğinde akış, araç çağrıları, akıl yürütme ve görselleri aktarır. Claude, Gemini, Grok, GLM, DeepSeek, Kimi, Qwen, Ollama ve diğer sağlayıcıları Codex, Claude Code, Claude Desktop, Grok Build ve [istemci desteği sayfasındaki](https://easyproxy.me/tr/reference/client-support/) araçlarla kullanın.
+easyproxy, kodlama araçlarınızla model sağlayıcılarınız arasında çalışan hafif bir yerel ağ geçididir. Responses, Chat Completions ve Anthropic Messages API isteklerini kabul edip sağlayıcınızın protokolüne çevirir; istemci, model ve sağlayıcı desteklediğinde akış, araç çağrıları, akıl yürütme ve görselleri aktarır. Claude, Gemini, Grok, GLM, DeepSeek, Kimi, Qwen, Ollama ve diğer sağlayıcıları Codex, Claude Code, Claude Desktop, Grok Build ve [istemci desteği sayfasındaki](https://aquilaxk.github.io/easyproxy/tr/reference/client-support/) araçlarla kullanın.
 
 ## Öne çıkanlar
 
 - **Codex, Claude Code, Claude Desktop ve Grok Build ile istediğiniz LLM.** Kutudan çıktığı gibi 40'tan fazla sağlayıcı, her biri kendi yerel arayüzünü korur.
-- **Kombolar.** Sağlayıcılar arasında failover ya da ağırlıklı round-robin yapan tek bir sanal model kimliği. [Kombo rehberine](https://easyproxy.me/tr/guides/combos/) bakın.
-- **Her modelde alt ajanlar.** Yönlendirilmiş modelleri Codex'in alt ajan seçicisinde gösterin; v1/v2 yüzey denetimi ve yedek zincirleriyle birlikte çalışır. [Alt ajan rehberine](https://easyproxy.me/tr/guides/sub-agent-surface/) bakın.
+- **Kombolar.** Sağlayıcılar arasında failover ya da ağırlıklı round-robin yapan tek bir sanal model kimliği. [Kombo rehberine](https://aquilaxk.github.io/easyproxy/tr/guides/combos/) bakın.
+- **Her modelde alt ajanlar.** Yönlendirilmiş modelleri Codex'in alt ajan seçicisinde gösterin; v1/v2 yüzey denetimi ve yedek zincirleriyle birlikte çalışır. [Alt ajan rehberine](https://aquilaxk.github.io/easyproxy/tr/guides/sub-agent-surface/) bakın.
 - **Bir kez giriş yapın ya da API anahtarı getirin.** xAI, Anthropic ve Kimi için OAuth; `codex login` yönlendirmesi; anahtar yapıştırma veya `${ENV_VAR}` referansları.
 - **Web araması ve görü yardımcıları.** OpenAI dışı modeller, ChatGPT girişiniz üzerinden çalışan bir yardımcı süreç sayesinde gerçek web araması ve görsel anlama kazanır.
 - **Canlı panel ve günlükler.** Kontrol paneli sağlayıcıları, OAuth durumunu, model seçimini ve önbellek belirteç sayılarını içeren canlı bir istek günlüğünü gösterir.
@@ -157,12 +157,12 @@ Zaten kullandığınız aracı bağlayın:
 |---|---|
 | Codex | Panelin **Route** sayfasındaki Codex anahtarını açın, ardından `codex` komutunu her zamanki gibi çalıştırın. Yerel dinleyicide bu, Codex’in yerleşik sağlayıcısını proxy’ye yönlendirir. Terminalden, panelde sağlayıcı eklemeden önce `epx init` çalıştırın ve Codex istemini kabul edin. |
 | Claude Code | `claude` CLI kuruluysa `epx claude` çalıştırın. Gerekirse proxy’yi başlatır ve Claude Code’u onun üzerinden açar. |
-| Claude Desktop | `epx claude desktop` çalıştırın. Yeni kurulumda tüm uygulama için ağ geçidi profilini ayarlar; mevcut first-party yapılandırması korunur ve `epx claude desktop apply --gateway` açıkça geçiş yapar. [Claude Code kılavuzuna](https://easyproxy.me/tr/guides/claude-code/) bakın. Geçişten sonra Claude Desktop’tan tamamen çıkıp yeniden açın. |
-| Grok Build | Yerel bir dinleyicide Grok entegrasyonu etkinse ve `~/.grok` mevcutsa, `epx start` modelleri kaydeder; Grok Build içinde bir `epx-*` modeli seçin. Uzak kurulumlar için [Grok Build kılavuzuna](https://easyproxy.me/tr/guides/grok-build/) bakın. Sağlayıcı ekledikten sonra listeyi yenilemek için proxy’yi yeniden başlatın (veya Codex otomatik başlatma etkinse `epx ensure` çalıştırın). |
+| Claude Desktop | `epx claude desktop` çalıştırın. Yeni kurulumda tüm uygulama için ağ geçidi profilini ayarlar; mevcut first-party yapılandırması korunur ve `epx claude desktop apply --gateway` açıkça geçiş yapar. [Claude Code kılavuzuna](https://aquilaxk.github.io/easyproxy/tr/guides/claude-code/) bakın. Geçişten sonra Claude Desktop’tan tamamen çıkıp yeniden açın. |
+| Grok Build | Yerel bir dinleyicide Grok entegrasyonu etkinse ve `~/.grok` mevcutsa, `epx start` modelleri kaydeder; Grok Build içinde bir `epx-*` modeli seçin. Uzak kurulumlar için [Grok Build kılavuzuna](https://aquilaxk.github.io/easyproxy/tr/guides/grok-build/) bakın. Sağlayıcı ekledikten sonra listeyi yenilemek için proxy’yi yeniden başlatın (veya Codex otomatik başlatma etkinse `epx ensure` çalıştırın). |
 | Yönetilen entegrasyonu olan araçlar | Panelin **Route** sayfasını veya `epx integration client enable --client <id>` komutunu kullanın. |
 | Diğer tüm araçlar | Özel OpenAI uyumlu temel URL’yi `http://localhost:10100/v1` veya Anthropic temel URL’sini `http://localhost:10100` olarak ayarlayın. |
 
-[İstemci desteği sayfası](https://easyproxy.me/tr/reference/client-support/), her aracın bağlantı yolunu ve kullandığı protokolü listeler.
+[İstemci desteği sayfası](https://aquilaxk.github.io/easyproxy/tr/reference/client-support/), her aracın bağlantı yolunu ve kullandığı protokolü listeler.
 
 <details>
 <summary><b>Masaüstü uygulaması (beta)</b></summary>
@@ -177,7 +177,7 @@ başlatır; kontrol paneli proxy bağlantı noktasında kalır (başka bir tane 
 |---|---|---|
 | macOS 14+ (Apple Silicon) | `EasyProxy-<version>-macos-arm64.dmg` | Henüz imzalı veya noter onaylı değil (Apple Developer ID imzası sonradan eklenecek). macOS ilk açılışı engellerse **Sistem Ayarları → Gizlilik ve Güvenlik** bölümünü açıp **Yine de Aç** düğmesine tıklayın; macOS 15+ sürümünde Sağ tık → Aç artık işe yaramaz. Alternatif: `xattr -dr com.apple.quarantine /Applications/EasyProxy.app` |
 | macOS 14+ (Intel) | `EasyProxy-<version>-macos-x64.dmg` | Ayrı Intel x64 derlemesi; imzalanana kadar ilk açılış adımları aynıdır |
-| Windows (x64) | `EasyProxy-<version>-windows-x64.msi` | SignPath Foundation ile kod imzalama kullanıma alınıyor ([kod imzalama politikası](https://easyproxy.me/tr/reference/code-signing/)); bir sürüm imzalanana kadar SmartScreen bir kez sorar, **Diğer bilgiler → Yine de çalıştır** seçin |
+| Windows (x64) | `EasyProxy-<version>-windows-x64.msi` | SignPath Foundation ile kod imzalama kullanıma alınıyor ([kod imzalama politikası](https://aquilaxk.github.io/easyproxy/tr/reference/code-signing/)); bir sürüm imzalanana kadar SmartScreen bir kez sorar, **Diğer bilgiler → Yine de çalıştır** seçin |
 | Linux (x86_64) | `EasyProxy-<version>-linux-x86_64.AppImage` veya `-linux-amd64.deb` | Menü çubuğu simgesi AppIndicator destekli bir masaüstü gerektirir |
 
 Her dosyanın yanında sürüm sayfasında bir `.sha256` bulunur ve sürüm numarası içermeyen dosya adları (`EasyProxy-macos-arm64.dmg`, `EasyProxy-macos-x64.dmg`, `EasyProxy-windows-x64.msi`, `EasyProxy-linux-x86_64.AppImage`, `EasyProxy-linux-amd64.deb`) `/releases/latest` üzerinde aynı doğrulanmış derlemeleri gösterir. macOS 14 ve üzerinde uygulama ayrıca
@@ -186,8 +186,8 @@ görüntülediği anlık görüntü modeli [`app/`](../app) dizinindedir (`MenuB
 derlemek için depo kökünde `bun install && bun run build:gui`, ardından `desktop/` içinde macOS'ta
 `bun install && bun run prepare-sidecar && bun run prepare-widget && bun run build:local`,
 Windows ve Linux'ta ise `bun install && bun run prepare-sidecar && bun run build:local` çalıştırın (widget adımı yalnızca macOS'ta çalışır).
-[Masaüstü uygulaması kılavuzu](https://easyproxy.me/tr/guides/desktop-app/) ve
-[macOS menü çubuğu uygulaması kılavuzu](https://easyproxy.me/tr/guides/macos-menu-bar/) ilk açılışı
+[Masaüstü uygulaması kılavuzu](https://aquilaxk.github.io/easyproxy/tr/guides/desktop-app/) ve
+[macOS menü çubuğu uygulaması kılavuzu](https://aquilaxk.github.io/easyproxy/tr/guides/macos-menu-bar/) ilk açılışı
 anlatır; [`CLI_CONSENT.md`](../CLI_CONSENT.md#where-things-are-installed) diske yazılan her
 şeyi listeler.
 
@@ -202,7 +202,7 @@ anlatır; [`CLI_CONSENT.md`](../CLI_CONSENT.md#where-things-are-installed) diske
 | Linux (x64 / arm64) | Tam destekleniyor | systemd (kullanıcı birimi) | x86_64 `.AppImage` / `.deb` |
 | Windows (x64) | Tam destekleniyor | Görev Zamanlayıcı (gizli) / isteğe bağlı yerel servis (`--native`, WinSW) | x64 `.msi` |
 
-CLI kurulumu [Node](https://nodejs.org) 18 veya üzerini gerektirir; masaüstü uygulamasının ne Node'a ne de Bun'a ihtiyacı vardır. Bun çalışma zamanı `npm install` sırasında paketlendiğinden ayrıca Bun kurmanıza ve Windows'ta WSL kullanmanıza gerek yoktur. npm paketlenmiş çalışma zamanının kurulum betiklerini engellediyse [kurulum belgelerine](https://easyproxy.me/tr/getting-started/installation/) bakın.
+CLI kurulumu [Node](https://nodejs.org) 18 veya üzerini gerektirir; masaüstü uygulamasının ne Node'a ne de Bun'a ihtiyacı vardır. Bun çalışma zamanı `npm install` sırasında paketlendiğinden ayrıca Bun kurmanıza ve Windows'ta WSL kullanmanıza gerek yoktur. npm paketlenmiş çalışma zamanının kurulum betiklerini engellediyse [kurulum belgelerine](https://aquilaxk.github.io/easyproxy/tr/getting-started/installation/) bakın.
 
 </details>
 
@@ -254,7 +254,7 @@ services:
 Belirteç ve değişken durum `epx-state` adlı volume içinde kalır; imaja, Compose dosyasına, ortama ya da
 kabuk argümanlarına hiçbir kimlik bilgisi konmaz. Sağlayıcı kurulumu, kimlik doğrulamalı kabul kontrolleri,
 uzaktan yönetim ve geri alma için
-[Remote Hub dağıtım kılavuzuna](https://easyproxy.me/tr/guides/remote-hub/) bakın.
+[Remote Hub dağıtım kılavuzuna](https://aquilaxk.github.io/easyproxy/tr/guides/remote-hub/) bakın.
 
 </details>
 
@@ -321,7 +321,7 @@ codex -m "ollama/llama3" "Bu fonksiyonu yeniden düzenle"
 Varsayılan sağlayıcıyı kullanmak ya da model adı desenine göre otomatik eşleştirmek için `provider/`
 önekini atlayın. İçinde `/` bulunan sağlayıcı model kimlikleri, iç eğik çizgileri `-` ile
 değiştirilmiş biçimde sunulur; eğik çizgili tam biçim de çalışmaya devam eder. Ayrıntılar:
-[model yönlendirme belgeleri](https://easyproxy.me/tr/guides/model-routing/).
+[model yönlendirme belgeleri](https://aquilaxk.github.io/easyproxy/tr/guides/model-routing/).
 
 <details>
 <summary><b>JEV Auto yönlendirme (isteğe bağlı)</b></summary>
@@ -341,7 +341,7 @@ gerçek bir JEV hesabını doğrulamaz.
 Bir JEV Combo bunun yerine Ollama'nın anahtarsız `tev1` modeli gibi kendi barındırdığınız bir karar
 modeline de sorabilir: `baseUrl` değeri tam `/v1/systemone` uç noktası olan bir `jev-decision`
 sağlayıcısı ekleyin ve Combo'nun `decisionProvider` alanına yazın. TypeSafe kimlik bilgileri oraya asla
-gönderilmez. Ayrıntılar: [kendi barındırılan karar modeli](https://easyproxy.me/tr/guides/combos/).
+gönderilmez. Ayrıntılar: [kendi barındırılan karar modeli](https://aquilaxk.github.io/easyproxy/tr/guides/combos/).
 
 </details>
 
@@ -351,7 +351,7 @@ OpenAI (ChatGPT girişi ya da API anahtarı), Anthropic, Google Gemini, xAI, Kim
 (yerel + Cloud), Cursor (deneysel) ve her OpenAI uyumlu uç nokta; ayrıca DeepSeek, Groq, OpenRouter, OpenGateway,
 Together, Fireworks, Cerebras, Mistral, Hugging Face, NVIDIA NIM, MiniMax, Qwen Cloud, Qoder Global ve CN
 (resmî PAT + CLI), SiliconFlow ve daha fazlası. Tam liste: `epx init` ya da
-[sağlayıcı belgeleri](https://easyproxy.me/tr/guides/providers/).
+[sağlayıcı belgeleri](https://aquilaxk.github.io/easyproxy/tr/guides/providers/).
 
 ## CLI
 
@@ -375,7 +375,7 @@ epx update [--tag preview]     # easyproxy'i güncelle
 Tercih edilen bağlantı noktası meşgulse başlatma başka bir bağlantı noktasına geçmek yerine durur ve bağlantı
 noktasını hangi işlemin tuttuğunu bildirir; böylece ilkinin yanında ikinci bir proxy çalışır durumda kalamaz.
 Bağlantı noktasını boşaltın veya `--port` ile farklı bir tane belirtin. Tam başvuru:
-[CLI belgeleri](https://easyproxy.me/tr/reference/cli/).
+[CLI belgeleri](https://aquilaxk.github.io/easyproxy/tr/reference/cli/).
 
 <details>
 <summary><b>Sağlık ve hazırlık</b></summary>
@@ -422,7 +422,7 @@ easyproxy varsayılan olarak `127.0.0.1` adresine bağlanır ve ek bir kimlik do
 Geri döngünün dışına bağlanmak (`"hostname": "0.0.0.0"`) bir bearer belirteci **gerektirir**: proxy
 `EASYPROXY_API_AUTH_TOKEN` olmadan başlamayı reddeder ve her istemci isteği bu belirteci
 `x-easyproxy-api-key` olarak taşımalıdır. Ayrıntılar:
-[yapılandırma başvurusu](https://easyproxy.me/tr/reference/configuration/).
+[yapılandırma başvurusu](https://aquilaxk.github.io/easyproxy/tr/reference/configuration/).
 
 <details>
 <summary><b>ChatGPT hesap havuzu (gelişmiş)</b></summary>
@@ -447,7 +447,7 @@ sırası verin.
   > korunmayı garanti etmez. EasyProxy, sağlayıcı sınırlarını aşmak için ek hesap kullanılmasını ya da hesap
   > kimlik bilgilerinin kişiler arasında paylaşılmasını onaylamaz. Her sağlayıcının güncel koşullarına
   > uymak sizin sorumluluğunuzdadır. Bkz.
-  > [Codex Auth hesap havuzu rehberi](https://easyproxy.me/tr/guides/web-dashboard/)
+  > [Codex Auth hesap havuzu rehberi](https://aquilaxk.github.io/easyproxy/tr/guides/web-dashboard/)
   > ve [OpenAI'nin güncel Kullanım Koşulları](https://openai.com/policies/terms-of-use/).
 
 </details>
@@ -467,18 +467,18 @@ bun run test
 
 ## Belgeler
 
-Herkese açık belgeler [`docs-site/`](../docs-site) içinden derlenir ve **[easyproxy.me](https://easyproxy.me/tr/)** adresinde yayımlanır:
+Herkese açık belgeler [`docs-site/`](../docs-site) içinden derlenir ve **[aquilaxk.github.io/easyproxy](https://aquilaxk.github.io/easyproxy/tr/)** adresinde yayımlanır:
 
-- [Kurulum](https://easyproxy.me/tr/getting-started/installation/)
-- [Sağlayıcılar](https://easyproxy.me/tr/guides/providers/)
-- [Model yönlendirme](https://easyproxy.me/tr/guides/model-routing/)
-- [Kombolar](https://easyproxy.me/tr/guides/combos/)
-- [Alt ajan arayüzü](https://easyproxy.me/tr/guides/sub-agent-surface/)
-- [Web kontrol paneli](https://easyproxy.me/tr/guides/web-dashboard/)
-- [Masaüstü uygulaması](https://easyproxy.me/tr/guides/desktop-app/)
-- [Remote Hub dağıtımı](https://easyproxy.me/tr/guides/remote-hub/)
-- [CLI başvurusu](https://easyproxy.me/tr/reference/cli/)
-- [Yapılandırma başvurusu](https://easyproxy.me/tr/reference/configuration/)
+- [Kurulum](https://aquilaxk.github.io/easyproxy/tr/getting-started/installation/)
+- [Sağlayıcılar](https://aquilaxk.github.io/easyproxy/tr/guides/providers/)
+- [Model yönlendirme](https://aquilaxk.github.io/easyproxy/tr/guides/model-routing/)
+- [Kombolar](https://aquilaxk.github.io/easyproxy/tr/guides/combos/)
+- [Alt ajan arayüzü](https://aquilaxk.github.io/easyproxy/tr/guides/sub-agent-surface/)
+- [Web kontrol paneli](https://aquilaxk.github.io/easyproxy/tr/guides/web-dashboard/)
+- [Masaüstü uygulaması](https://aquilaxk.github.io/easyproxy/tr/guides/desktop-app/)
+- [Remote Hub dağıtımı](https://aquilaxk.github.io/easyproxy/tr/guides/remote-hub/)
+- [CLI başvurusu](https://aquilaxk.github.io/easyproxy/tr/reference/cli/)
+- [Yapılandırma başvurusu](https://aquilaxk.github.io/easyproxy/tr/reference/configuration/)
 
 Bakımcılar için doğruluk kaynağı notları [`structure/`](../structure) altında, güvenlik bildirimi ise
 [`SECURITY.md`](../SECURITY.md) içindedir. Açıklanmamış güvenlik açıklarını herkese açık bir issue
@@ -491,7 +491,7 @@ için bir süre taahhüt edilmez.
 
 ## Geri bildirim
 
-Bir hata mı buldunuz ya da eksik bir özellik mi var? [GitHub Issues](https://github.com/AquilaXk/easyproxy/issues) üzerinden bildirin ya da [belgelere](https://easyproxy.me/tr/) göz atın. EasyProxy zaman kazandırıyorsa yıldız vermeniz başkalarının da keşfetmesine yardımcı olur.
+Bir hata mı buldunuz ya da eksik bir özellik mi var? [GitHub Issues](https://github.com/AquilaXk/easyproxy/issues) üzerinden bildirin ya da [belgelere](https://aquilaxk.github.io/easyproxy/tr/) göz atın. EasyProxy zaman kazandırıyorsa yıldız vermeniz başkalarının da keşfetmesine yardımcı olur.
 
 ## Sponsorluk
 
@@ -503,13 +503,13 @@ Adınız burada yer alabilir: [sponsor olun](https://github.com/sponsors/AquilaX
 
 ## Kod imzalama politikası (Code signing policy)
 
-Windows ikili dosyaları Authenticode imzalamaya geçiyor. Geçiş durumu, imzanın nasıl doğrulanacağı ve politikanın tamamı [Windows kod imzalama kılavuzunda](https://easyproxy.me/tr/reference/code-signing/) anlatılıyor.
+Windows ikili dosyaları Authenticode imzalamaya geçiyor. Geçiş durumu, imzanın nasıl doğrulanacağı ve politikanın tamamı [Windows kod imzalama kılavuzunda](https://aquilaxk.github.io/easyproxy/tr/reference/code-signing/) anlatılıyor.
 
 Free code signing provided by [SignPath.io](https://about.signpath.io/), certificate by [SignPath Foundation](https://signpath.org/).
 
 - Committers and reviewers: [AquilaXk](https://github.com/AquilaXk)
 - Approvers: [AquilaXk](https://github.com/AquilaXk)
-- Privacy: easyproxy sends one anonymous daily usage summary (a per-day install hash that changes daily, version, release channel, platform, install channel, provider kind, coarse model family, active minutes and request, token and error counts; never prompts, model outputs, keys, accounts, hostnames or paths) to telemetry.easyproxy.me, and only after the person installing or operating it has seen the notice in the dashboard or an interactive CLI prompt and has not declined. It can be turned off in that notice, in the Windows installer ("Send anonymous usage statistics", checked by default), in Proxy details, or with epx telemetry disable, EPX_TELEMETRY=0 or DO_NOT_TRACK=1. Only project-wide aggregates of this anonymous data are public. A separate public leaderboard profile is off unless you connect one yourself (dashboard Home or epx telemetry profile connect); it shares only a chosen handle, display name and colour and your daily request, token and model-family totals, never your anonymous telemetry ID, and disconnecting deletes it. Everything else goes only to the providers and services you configure. See the [telemetry guide](https://easyproxy.me/tr/guides/telemetry/).
+- Privacy: easyproxy sends one anonymous daily usage summary (a per-day install hash that changes daily, version, release channel, platform, install channel, provider kind, coarse model family, active minutes and request, token and error counts; never prompts, model outputs, keys, accounts, hostnames or paths) to telemetry.easyproxy.me, and only after the person installing or operating it has seen the notice in the dashboard or an interactive CLI prompt and has not declined. It can be turned off in that notice, in the Windows installer ("Send anonymous usage statistics", checked by default), in Proxy details, or with epx telemetry disable, EPX_TELEMETRY=0 or DO_NOT_TRACK=1. Only project-wide aggregates of this anonymous data are public. A separate public leaderboard profile is off unless you connect one yourself (dashboard Home or epx telemetry profile connect); it shares only a chosen handle, display name and colour and your daily request, token and model-family totals, never your anonymous telemetry ID, and disconnecting deletes it. Everything else goes only to the providers and services you configure. See the [telemetry guide](https://aquilaxk.github.io/easyproxy/tr/guides/telemetry/).
 
 ## Sorumluluk reddi
 

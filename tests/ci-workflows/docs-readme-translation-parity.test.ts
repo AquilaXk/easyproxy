@@ -278,7 +278,7 @@ describe("README translation parity", () => {
       test("keeps every English link", () => {
         const missing = englishUrls.filter((url) => {
           if (url.includes("/assets/")) return false;
-          if (url.startsWith("https://easyproxy.me/")) {
+          if (url.startsWith("https://aquilaxk.github.io/easyproxy/")) {
             // Compare the page, never the fragment. Starlight derives a heading id
             // from the heading TEXT, and the localized pages translate their
             // headings, so #docker-compose exists only on the English page. Pinning
@@ -286,10 +286,10 @@ describe("README translation parity", () => {
             // that scrolls nowhere.
             const page = url.split("#")[0] ?? url;
             const localized = page.replace(
-              "https://easyproxy.me/",
-              `https://easyproxy.me/${entry.docsPath}/`,
+              "https://aquilaxk.github.io/easyproxy/",
+              `https://aquilaxk.github.io/easyproxy/${entry.docsPath}/`,
             );
-            // The localized form is required: an unprefixed easyproxy.me link
+            // The localized form is required: an unprefixed docs link
             // sends a reader of this file back to the English documentation, and
             // accepting it would also make the bare root URL vacuously present.
             return !source.includes(localized);
@@ -324,9 +324,9 @@ describe("README translation parity", () => {
             problems.push(`missing sibling link README.${other}.md`);
           }
         }
-        if (!nav.includes(`https://easyproxy.me/${entry.docsPath}/`)) {
+        if (!nav.includes(`https://aquilaxk.github.io/easyproxy/${entry.docsPath}/`)) {
           problems.push(
-            `documentation link does not point at https://easyproxy.me/${entry.docsPath}/`,
+            `documentation link does not point at https://aquilaxk.github.io/easyproxy/${entry.docsPath}/`,
           );
         }
         expect(problems).toEqual([]);

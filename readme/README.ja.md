@@ -13,7 +13,7 @@
   <br>
   Codex、Claude Code、Claude Desktop、Grok Build で好きなモデルを使い、管理対象の設定で OpenCode、Pi、Qoder、WorkBuddy、Kilo、Cline、T3 Code などを接続できます。
   <br>
-  <a href="#quick-start"><b>インストール ↓</b></a> · <a href="https://easyproxy.me/ja/reference/client-support/"><b>対応ツール一覧 →</b></a>
+  <a href="#quick-start"><b>インストール ↓</b></a> · <a href="https://aquilaxk.github.io/easyproxy/ja/reference/client-support/"><b>対応ツール一覧 →</b></a>
 </p>
 
 <p align="center">
@@ -35,7 +35,7 @@
 </p>
 
 <p align="center">
-  <a href="../README.md">English</a> · <a href="README.fr.md">Français</a> · <a href="README.ko.md">한국어</a> · <a href="README.zh-CN.md">简体中文</a> · <a href="README.zh-TW.md">繁體中文</a> · <a href="README.ru.md">Русский</a> · <b>日本語</b> · <a href="README.tr.md">Türkçe</a> · 📖 <a href="https://easyproxy.me/ja/"><b>完全なドキュメント →</b></a>
+  <a href="../README.md">English</a> · <a href="README.fr.md">Français</a> · <a href="README.ko.md">한국어</a> · <a href="README.zh-CN.md">简体中文</a> · <a href="README.zh-TW.md">繁體中文</a> · <a href="README.ru.md">Русский</a> · <b>日本語</b> · <a href="README.tr.md">Türkçe</a> · 📖 <a href="https://aquilaxk.github.io/easyproxy/ja/"><b>完全なドキュメント →</b></a>
 </p>
 
 ```bash
@@ -94,13 +94,13 @@ Sol がセッションを進め、Kimi K3 のサブエージェントを呼び�
 </tr>
 </table>
 
-easyproxy は、コーディングツールとモデルプロバイダーをつなぐ軽量なローカルゲートウェイです。Responses、Chat Completions、Anthropic Messages API のリクエストを受け取り、プロバイダーのプロトコルに変換します。クライアント、モデル、プロバイダーが対応する場合は、ストリーミング、ツール呼び出し、推論、画像を中継します。Claude、Gemini、Grok、GLM、DeepSeek、Kimi、Qwen、Ollama などのプロバイダーを、Codex、Claude Code、Claude Desktop、Grok Build や[クライアント対応ページ](https://easyproxy.me/ja/reference/client-support/)に記載のツールで使えます。
+easyproxy は、コーディングツールとモデルプロバイダーをつなぐ軽量なローカルゲートウェイです。Responses、Chat Completions、Anthropic Messages API のリクエストを受け取り、プロバイダーのプロトコルに変換します。クライアント、モデル、プロバイダーが対応する場合は、ストリーミング、ツール呼び出し、推論、画像を中継します。Claude、Gemini、Grok、GLM、DeepSeek、Kimi、Qwen、Ollama などのプロバイダーを、Codex、Claude Code、Claude Desktop、Grok Build や[クライアント対応ページ](https://aquilaxk.github.io/easyproxy/ja/reference/client-support/)に記載のツールで使えます。
 
 ## 主な特徴
 
 - **Codex、Claude Code、Claude Desktop、Grok Build でどの LLM でも利用可能。** 40 以上のプロバイダーが最初から使え、それぞれがネイティブの UI を保ちます。
-- **コンボ。** 1 つの仮想モデル ID で、複数プロバイダーにまたがる failover や重み付きラウンドロビンを組みます。[コンボガイド](https://easyproxy.me/ja/guides/combos/)を参照してください。
-- **どのモデルでもサブエージェントに。** ルーティングしたモデルを Codex のサブエージェントピッカーに出し、v1/v2 の表面制御とフォールバックチェーンを設定できます。[サブエージェントガイド](https://easyproxy.me/ja/guides/sub-agent-surface/)を参照してください。
+- **コンボ。** 1 つの仮想モデル ID で、複数プロバイダーにまたがる failover や重み付きラウンドロビンを組みます。[コンボガイド](https://aquilaxk.github.io/easyproxy/ja/guides/combos/)を参照してください。
+- **どのモデルでもサブエージェントに。** ルーティングしたモデルを Codex のサブエージェントピッカーに出し、v1/v2 の表面制御とフォールバックチェーンを設定できます。[サブエージェントガイド](https://aquilaxk.github.io/easyproxy/ja/guides/sub-agent-surface/)を参照してください。
 - **一度のログイン、または API キーで利用。** xAI、Anthropic、Kimi の OAuth、`codex login` の転送、API キーの貼り付け、`${ENV_VAR}` 参照に対応しています。
 - **Web 検索とビジョンのサイドカー。** OpenAI 以外のモデルも、ChatGPT ログインの上で動くサイドカーを通じて本物の Web 検索と画像理解を使えます。
 - **ライブダッシュボードとログ。** ダッシュボードでプロバイダー、OAuth の状態、モデルの選択、キャッシュトークン数付きのリアルタイムリクエストログを確認できます。
@@ -155,12 +155,12 @@ epx start                         # プロキシとダッシュボードが loca
 |---|---|
 | Codex | ダッシュボードの **Route** ページで Codex スイッチをオンにし、通常どおり `codex` を実行します。ローカルリスナーでは Codex の組み込みプロバイダーがプロキシを指すようになります。ターミナルからは、ダッシュボードでプロバイダーを追加する前に `epx init` を実行し、Codex の確認に同意します。 |
 | Claude Code | `claude` CLI をインストールした状態で `epx claude` を実行します。必要に応じてプロキシを起動し、そこを経由して Claude Code を起動します。 |
-| Claude Desktop | `epx claude desktop` を実行します。新規インストールではアプリ全体にゲートウェイプロファイルを設定します。既存の first-party 設定は維持され、`epx claude desktop apply --gateway` で明示的に切り替えられます。[Claude Code ガイド](https://easyproxy.me/ja/guides/claude-code/)を参照してください。切り替えた後は Claude Desktop を完全に終了してから開き直してください。 |
-| Grok Build | ローカルリスナーで Grok 連携が有効かつ `~/.grok` が存在する場合、`epx start` がモデルを登録します。Grok Build で `epx-*` モデルを選択してください。リモート設定は [Grok Build ガイド](https://easyproxy.me/ja/guides/grok-build/)を参照してください。プロバイダーを追加した後は、プロキシを再起動する（または Codex 自動起動が有効なら `epx ensure` を実行する）と一覧を更新できます。 |
+| Claude Desktop | `epx claude desktop` を実行します。新規インストールではアプリ全体にゲートウェイプロファイルを設定します。既存の first-party 設定は維持され、`epx claude desktop apply --gateway` で明示的に切り替えられます。[Claude Code ガイド](https://aquilaxk.github.io/easyproxy/ja/guides/claude-code/)を参照してください。切り替えた後は Claude Desktop を完全に終了してから開き直してください。 |
+| Grok Build | ローカルリスナーで Grok 連携が有効かつ `~/.grok` が存在する場合、`epx start` がモデルを登録します。Grok Build で `epx-*` モデルを選択してください。リモート設定は [Grok Build ガイド](https://aquilaxk.github.io/easyproxy/ja/guides/grok-build/)を参照してください。プロバイダーを追加した後は、プロキシを再起動する（または Codex 自動起動が有効なら `epx ensure` を実行する）と一覧を更新できます。 |
 | 管理対象の統合があるツール | ダッシュボードの **Route** ページか `epx integration client enable --client <id>` を使います。 |
 | その他のツール | カスタムの OpenAI 互換ベース URL に `http://localhost:10100/v1` を、または Anthropic ベース URL に `http://localhost:10100` を設定します。 |
 
-各ツールの接続方法と対応プロトコルは[クライアント対応ページ](https://easyproxy.me/ja/reference/client-support/)に記載しています。
+各ツールの接続方法と対応プロトコルは[クライアント対応ページ](https://aquilaxk.github.io/easyproxy/ja/reference/client-support/)に記載しています。
 
 <details>
 <summary><b>デスクトップアプリ（ベータ版）</b></summary>
@@ -174,7 +174,7 @@ epx start                         # プロキシとダッシュボードが loca
 |---|---|---|
 | macOS 14 以降（Apple Silicon） | `EasyProxy-<version>-macos-arm64.dmg` | 現在は署名・公証されていません（Apple Developer ID での署名は今後追加予定）。初回起動を macOS がブロックしたら、**システム設定 → プライバシーとセキュリティ** を開き、**このまま開く** を選択してください。macOS 15 以降では右クリック → 開くは使えません。代替手段: `xattr -dr com.apple.quarantine /Applications/EasyProxy.app` |
 | macOS 14 以降（Intel） | `EasyProxy-<version>-macos-x64.dmg` | Intel x64 向けビルドです。署名されるまで初回起動の手順は同じです |
-| Windows（x64） | `EasyProxy-<version>-windows-x64.msi` | SignPath Foundation によるコード署名を導入中（[コード署名ポリシー](https://easyproxy.me/ja/reference/code-signing/)）。署名前のリリースでは SmartScreen が一度だけ確認するので、**詳細情報 → 実行**を選択 |
+| Windows（x64） | `EasyProxy-<version>-windows-x64.msi` | SignPath Foundation によるコード署名を導入中（[コード署名ポリシー](https://aquilaxk.github.io/easyproxy/ja/reference/code-signing/)）。署名前のリリースでは SmartScreen が一度だけ確認するので、**詳細情報 → 実行**を選択 |
 | Linux（x86_64） | `EasyProxy-<version>-linux-x86_64.AppImage` または `-linux-amd64.deb` | トレイには AppIndicator 対応のデスクトップが必要 |
 
 リリースページでは各ファイルの横に `.sha256` があり、バージョン表記なしのインストーラー名（`EasyProxy-macos-arm64.dmg`、`EasyProxy-macos-x64.dmg`、`EasyProxy-windows-x64.msi`、`EasyProxy-linux-x86_64.AppImage`、`EasyProxy-linux-amd64.deb`）も `/releases/latest` で同じ検証済みビルドを指します。macOS 14 以降では、プロキシの状態、
@@ -182,8 +182,8 @@ epx start                         # プロキシとダッシュボードが loca
 スナップショットモデルは [`app/`](../app)（`MenuBarCore`）にあります。アプリを自分でビルドするには、
 リポジトリのルートで `bun install && bun run build:gui` を実行し、
 `desktop/` で macOS なら `bun install && bun run prepare-sidecar && bun run prepare-widget && bun run build:local`、Windows と Linux なら `bun install && bun run prepare-sidecar && bun run build:local` を実行します（ウィジェットの手順は macOS 専用です）。
-[デスクトップアプリガイド](https://easyproxy.me/ja/guides/desktop-app/)と
-[macOS メニューバーアプリガイド](https://easyproxy.me/ja/guides/macos-menu-bar/)で初回起動について説明しています。
+[デスクトップアプリガイド](https://aquilaxk.github.io/easyproxy/ja/guides/desktop-app/)と
+[macOS メニューバーアプリガイド](https://aquilaxk.github.io/easyproxy/ja/guides/macos-menu-bar/)で初回起動について説明しています。
 [`CLI_CONSENT.md`](../CLI_CONSENT.md#where-things-are-installed) にはディスクに書き込まれるすべてのものをまとめています。
 
 </details>
@@ -197,7 +197,7 @@ epx start                         # プロキシとダッシュボードが loca
 | Linux (x64 / arm64) | 完全対応 | systemd (user unit) | x86_64 `.AppImage` / `.deb` |
 | Windows (x64) | 完全対応 | タスクスケジューラ（非表示）/ 任意のネイティブサービス（`--native`、WinSW） | x64 `.msi` |
 
-CLI インストールには [Node](https://nodejs.org) 18 以上が必要です。デスクトップアプリには Node も Bun も不要です。Bun ランタイムは `npm install` で同梱されるので、Bun を別途入れる必要も、Windows で WSL を使う必要もありません。npm が同梱ランタイムのインストールスクリプトをブロックした場合は[インストールドキュメント](https://easyproxy.me/ja/getting-started/installation/)を参照してください。
+CLI インストールには [Node](https://nodejs.org) 18 以上が必要です。デスクトップアプリには Node も Bun も不要です。Bun ランタイムは `npm install` で同梱されるので、Bun を別途入れる必要も、Windows で WSL を使う必要もありません。npm が同梱ランタイムのインストールスクリプトをブロックした場合は[インストールドキュメント](https://aquilaxk.github.io/easyproxy/ja/getting-started/installation/)を参照してください。
 
 </details>
 
@@ -249,7 +249,7 @@ services:
 
 トークンと可変状態は `epx-state` という named volume に残り、イメージ、Compose ファイル、環境変数、
 シェル引数のどこにも認証情報は置かれません。プロバイダーの設定、認証付きの受け入れ確認、リモート管理、
-ロールバックは [Remote Hub デプロイガイド](https://easyproxy.me/ja/guides/remote-hub/)
+ロールバックは [Remote Hub デプロイガイド](https://aquilaxk.github.io/easyproxy/ja/guides/remote-hub/)
 を参照してください。
 
 </details>
@@ -316,7 +316,7 @@ codex -m "ollama/llama3" "この関数をリファクタリングして"
 `provider/` の接頭辞を省くと、既定のプロバイダーを使うか、モデル名のパターンで自動的に一致させます。
 `/` を含むプロバイダーのモデル ID は、内側のスラッシュを `-` に置き換えた別名で公開され、スラッシュ
 のままの完全形も引き続き使えます。詳細は
-[モデルルーティングのドキュメント](https://easyproxy.me/ja/guides/model-routing/)を参照してください。
+[モデルルーティングのドキュメント](https://aquilaxk.github.io/easyproxy/ja/guides/model-routing/)を参照してください。
 
 <details>
 <summary><b>JEV Auto ルーティング（任意）</b></summary>
@@ -335,7 +335,7 @@ JEV は `jev-auto` でのみ、論理的なモデル呼び出しごとに一度�
 JEV Combo は、キー不要の Ollama `tev1` のようなセルフホストの判断モデルを代わりに使うこともできます。
 `baseUrl` が完全な `/v1/systemone` エンドポイントである `jev-decision` プロバイダーを追加し、Combo の
 `decisionProvider` に指定します。TypeSafe の認証情報がそこへ送られることはありません。詳しくは
-[セルフホストの判断モデル](https://easyproxy.me/ja/guides/combos/)を参照してください。
+[セルフホストの判断モデル](https://aquilaxk.github.io/easyproxy/ja/guides/combos/)を参照してください。
 
 </details>
 
@@ -345,7 +345,7 @@ OpenAI（ChatGPT ログインまたは API キー）、Anthropic、Google Gemini
 （ローカル + Cloud）、Cursor（実験的）、そしてあらゆる OpenAI 互換エンドポイントに加え、DeepSeek、
 Groq、OpenRouter、OpenGateway、Together、Fireworks、Cerebras、Mistral、Hugging Face、NVIDIA NIM、MiniMax、
 Qwen Cloud、Qoder Global と CN（公式 PAT + CLI）、SiliconFlow などがあります。全一覧は `epx init` か
-[プロバイダーのドキュメント](https://easyproxy.me/ja/guides/providers/)で確認できます。
+[プロバイダーのドキュメント](https://aquilaxk.github.io/easyproxy/ja/guides/providers/)で確認できます。
 
 ## CLI
 
@@ -369,7 +369,7 @@ epx update [--tag preview]     # easyproxy の更新
 希望するポートが使用中の場合、起動は別のポートへ移らずに停止し、そのポートを保持しているプロセスを示します。
 そのため、既存のプロキシと並んで 2 つ目のプロキシが動き続けることはありません。ポートを空けるか、`--port` で
 別のポートを指定してください。全リファレンスは
-[CLI のドキュメント](https://easyproxy.me/ja/reference/cli/)にあります。
+[CLI のドキュメント](https://aquilaxk.github.io/easyproxy/ja/reference/cli/)にあります。
 
 <details>
 <summary><b>ヘルスと準備状態</b></summary>
@@ -414,7 +414,7 @@ easyproxy は既定で `127.0.0.1` にバインドし、追加の認証を必要
 バインドする場合（`"hostname": "0.0.0.0"`）は bearer トークンが**必須**です。
 `EASYPROXY_API_AUTH_TOKEN` がなければプロキシは起動を拒否し、すべてのクライアントリクエストは
 `x-easyproxy-api-key` としてトークンを乗せる必要があります。詳細は
-[設定リファレンス](https://easyproxy.me/ja/reference/configuration/)にあります。
+[設定リファレンス](https://aquilaxk.github.io/easyproxy/ja/reference/configuration/)にあります。
 
 <details>
 <summary><b>ChatGPT アカウントプール（高度）</b></summary>
@@ -437,7 +437,7 @@ failover、アカウントの除外、affinity の失効、401/403 や 429 か�
   > あり、プロバイダーのレート制限、措置、停止その他のアカウント処分から守るものではありません。
   > EasyProxy は、プロバイダーの制限を回避するために追加のアカウントを使うことや、アカウントの認証情報
   > を人と共有することを推奨しません。各プロバイダーの現行の規約を守る責任は利用者にあります。
-  > [Codex Auth とアカウントプールの案内](https://easyproxy.me/ja/guides/web-dashboard/)
+  > [Codex Auth とアカウントプールの案内](https://aquilaxk.github.io/easyproxy/ja/guides/web-dashboard/)
   > と [OpenAI の現行利用規約](https://openai.com/policies/terms-of-use/)をご覧ください。
 
 </details>
@@ -457,18 +457,18 @@ bun run test
 
 ## ドキュメント
 
-公開ドキュメントは [`docs-site/`](../docs-site) からビルドされ、**[easyproxy.me](https://easyproxy.me/ja/)** に公開されています:
+公開ドキュメントは [`docs-site/`](../docs-site) からビルドされ、**[aquilaxk.github.io/easyproxy](https://aquilaxk.github.io/easyproxy/ja/)** に公開されています:
 
-- [インストール](https://easyproxy.me/ja/getting-started/installation/)
-- [プロバイダー](https://easyproxy.me/ja/guides/providers/)
-- [モデルルーティング](https://easyproxy.me/ja/guides/model-routing/)
-- [コンボ](https://easyproxy.me/ja/guides/combos/)
-- [サブエージェントサーフェス](https://easyproxy.me/ja/guides/sub-agent-surface/)
-- [ウェブダッシュボード](https://easyproxy.me/ja/guides/web-dashboard/)
-- [デスクトップアプリ](https://easyproxy.me/ja/guides/desktop-app/)
-- [Remote Hub のデプロイ](https://easyproxy.me/ja/guides/remote-hub/)
-- [CLI リファレンス](https://easyproxy.me/ja/reference/cli/)
-- [設定リファレンス](https://easyproxy.me/ja/reference/configuration/)
+- [インストール](https://aquilaxk.github.io/easyproxy/ja/getting-started/installation/)
+- [プロバイダー](https://aquilaxk.github.io/easyproxy/ja/guides/providers/)
+- [モデルルーティング](https://aquilaxk.github.io/easyproxy/ja/guides/model-routing/)
+- [コンボ](https://aquilaxk.github.io/easyproxy/ja/guides/combos/)
+- [サブエージェントサーフェス](https://aquilaxk.github.io/easyproxy/ja/guides/sub-agent-surface/)
+- [ウェブダッシュボード](https://aquilaxk.github.io/easyproxy/ja/guides/web-dashboard/)
+- [デスクトップアプリ](https://aquilaxk.github.io/easyproxy/ja/guides/desktop-app/)
+- [Remote Hub のデプロイ](https://aquilaxk.github.io/easyproxy/ja/guides/remote-hub/)
+- [CLI リファレンス](https://aquilaxk.github.io/easyproxy/ja/reference/cli/)
+- [設定リファレンス](https://aquilaxk.github.io/easyproxy/ja/reference/configuration/)
 
 メンテナー向けの source-of-truth なノートは [`structure/`](../structure) に、セキュリティ報告は
 [`SECURITY.md`](../SECURITY.md) にあります。未公開の脆弱性は公開 issue ではなく
@@ -480,7 +480,7 @@ bun run test
 
 ## フィードバック
 
-不具合を見つけた場合や欲しい機能がある場合は、[GitHub Issues](https://github.com/AquilaXk/easyproxy/issues) に起票するか、[ドキュメント](https://easyproxy.me/ja/)を確認してください。EasyProxy が役に立ったら、スターを付けていただけると他の開発者も見つけやすくなります。
+不具合を見つけた場合や欲しい機能がある場合は、[GitHub Issues](https://github.com/AquilaXk/easyproxy/issues) に起票するか、[ドキュメント](https://aquilaxk.github.io/easyproxy/ja/)を確認してください。EasyProxy が役に立ったら、スターを付けていただけると他の開発者も見つけやすくなります。
 
 ## スポンサー
 
@@ -492,13 +492,13 @@ EasyProxy は無料でオープンソースです。スポンサー支援は開�
 
 ## コード署名ポリシー (Code signing policy)
 
-Windows バイナリは Authenticode 署名へ移行しています。移行状況、署名の検証方法、ポリシー全文は [Windows コード署名ガイド](https://easyproxy.me/ja/reference/code-signing/)で案内しています。
+Windows バイナリは Authenticode 署名へ移行しています。移行状況、署名の検証方法、ポリシー全文は [Windows コード署名ガイド](https://aquilaxk.github.io/easyproxy/ja/reference/code-signing/)で案内しています。
 
 Free code signing provided by [SignPath.io](https://about.signpath.io/), certificate by [SignPath Foundation](https://signpath.org/).
 
 - Committers and reviewers: [AquilaXk](https://github.com/AquilaXk)
 - Approvers: [AquilaXk](https://github.com/AquilaXk)
-- Privacy: easyproxy sends one anonymous daily usage summary (a per-day install hash that changes daily, version, release channel, platform, install channel, provider kind, coarse model family, active minutes and request, token and error counts; never prompts, model outputs, keys, accounts, hostnames or paths) to telemetry.easyproxy.me, and only after the person installing or operating it has seen the notice in the dashboard or an interactive CLI prompt and has not declined. It can be turned off in that notice, in the Windows installer ("Send anonymous usage statistics", checked by default), in Proxy details, or with epx telemetry disable, EPX_TELEMETRY=0 or DO_NOT_TRACK=1. Only project-wide aggregates of this anonymous data are public. A separate public leaderboard profile is off unless you connect one yourself (dashboard Home or epx telemetry profile connect); it shares only a chosen handle, display name and colour and your daily request, token and model-family totals, never your anonymous telemetry ID, and disconnecting deletes it. Everything else goes only to the providers and services you configure. See the [telemetry guide](https://easyproxy.me/ja/guides/telemetry/).
+- Privacy: easyproxy sends one anonymous daily usage summary (a per-day install hash that changes daily, version, release channel, platform, install channel, provider kind, coarse model family, active minutes and request, token and error counts; never prompts, model outputs, keys, accounts, hostnames or paths) to telemetry.easyproxy.me, and only after the person installing or operating it has seen the notice in the dashboard or an interactive CLI prompt and has not declined. It can be turned off in that notice, in the Windows installer ("Send anonymous usage statistics", checked by default), in Proxy details, or with epx telemetry disable, EPX_TELEMETRY=0 or DO_NOT_TRACK=1. Only project-wide aggregates of this anonymous data are public. A separate public leaderboard profile is off unless you connect one yourself (dashboard Home or epx telemetry profile connect); it shares only a chosen handle, display name and colour and your daily request, token and model-family totals, never your anonymous telemetry ID, and disconnecting deletes it. Everything else goes only to the providers and services you configure. See the [telemetry guide](https://aquilaxk.github.io/easyproxy/ja/guides/telemetry/).
 
 ## 免責事項
 

@@ -4,9 +4,9 @@
 
 ## Decision record
 
-- 목적과 의도: Serve the public documentation from the memorable first-party `easyproxy.me` domain.
-- 기존 구현 및 제약 조건: The project Pages site was built for `aquilaxk.github.io/easyproxy`, so Astro emitted a `/easyproxy` base path that returns 404 under a root custom domain.
-- 검토한 주요 대안: Keep the GitHub project URL as canonical; redirect the custom domain through Cloudflare; configure the custom domain directly on GitHub Pages and build for the domain root.
-- 선택한 방식: Keep GitHub Actions Pages hosting, configure `easyproxy.me` as the repository custom domain, publish root-relative assets and routes, and retain the default GitHub URL only as GitHub's automatic redirect.
-- 다른 대안 대신 이 방식을 선택한 이유: Direct Pages hosting preserves the existing deployment and HTTPS lifecycle without adding a second proxy or redirect service.
-- 장점, 단점 및 영향: Public links and canonical metadata become stable and branded. DNS and the Pages custom-domain setting are now deployment dependencies, and old hardcoded `/easyproxy` links must not be reintroduced.
+- 목적과 의도: Serve the public documentation reliably from the repository's default GitHub Pages project URL (`https://aquilaxk.github.io/easyproxy/`) without requiring custom-domain registration or external DNS.
+- 기존 구현 및 제약 조건: The repository previously targeted an unregistered `easyproxy.me` custom domain, leaving root-relative Markdown links, head favicons, and `deploy-docs.yml` (manual-only stable-tag dispatch) incompatible with `/easyproxy/` project hosting and unbuilt on `main`.
+- 검토한 주요 대안: Register `easyproxy.me` and configure external A/AAAA DNS records; proxy via Cloudflare; retire the custom domain and publish directly at `https://aquilaxk.github.io/easyproxy/` with Astro `base: "/easyproxy"`.
+- 선택한 방식: Keep GitHub Actions Pages hosting (`build_type: "workflow"`), retire `easyproxy.me` for docs, configure `site: "https://aquilaxk.github.io"` and `base: "/easyproxy"` in `docs-site/astro.config.mjs` with a build-time rehype base-path rewriter (`rehype-base-path.mjs`), enforce `/easyproxy/` prefix and retired-host rejection in `internal-links.mjs`, and deploy `main` on `push` (`docs-site/**`, `.github/workflows/deploy-docs.yml`) and `workflow_dispatch`.
+- 다른 대안 대신 이 방식을 선택한 이유: Direct GitHub project Pages hosting removes domain-registration and DNS dependencies while keeping HTTPS and deployment self-contained in GitHub Actions.
+- 장점, 단점 및 영향: Public links and assets resolve immediately under `/easyproxy/`, and `telemetry.easyproxy.me` (the separate Cloudflare Worker collector) remains unchanged aside from updating its browser CORS origin to `https://aquilaxk.github.io`. All non-telemetry docs links must retain the `/easyproxy/` prefix.

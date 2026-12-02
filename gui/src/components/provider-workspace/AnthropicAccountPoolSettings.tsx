@@ -28,7 +28,7 @@ import PoolSettingsDisclosure from "../PoolSettingsDisclosure";
 import { Select } from "../../ui";
 
 /** The public guide section that explains pool selection, failover and its limits. */
-const ANTHROPIC_POOL_GUIDE_URL = "https://easyproxy.me/guides/claude-code/#claude-oauth-account-pool-experimental";
+const ANTHROPIC_POOL_GUIDE_URL = "https://aquilaxk.github.io/easyproxy/guides/claude-code/#claude-oauth-account-pool-experimental";
 
 const QUOTA_WINDOW_LABEL_KEYS = {
   "five-hour": "accountPool.quotaWindowFiveHour",

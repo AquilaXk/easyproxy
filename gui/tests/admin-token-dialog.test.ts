@@ -216,7 +216,7 @@ test("the dialog explains the credential and links the setup guide", async () =>
 
   const link = dialog.querySelector<HTMLAnchorElement>('a[target="_blank"]')!;
   expect(link).not.toBeNull();
-  expect(link.href).toBe("https://easyproxy.me/guides/web-dashboard/#finding-the-admin-token");
+  expect(link.href).toBe("https://aquilaxk.github.io/easyproxy/guides/web-dashboard/#finding-the-admin-token");
   expect(link.rel).toBe("noreferrer");
   expect(link.textContent).toBe("How to find it");
 

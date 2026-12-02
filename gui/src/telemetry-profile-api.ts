@@ -6,8 +6,8 @@ export const PROFILE_AVATARS = [
 ] as const;
 export type ProfileAvatar = (typeof PROFILE_AVATARS)[number];
 export const PROFILE_HANDLE_RE = /^[a-z0-9][a-z0-9-]{1,22}[a-z0-9]$/;
-export const PROFILE_LEADERBOARD_URL = "https://easyproxy.me/dashboard/";
-export const PROFILE_GUIDE_URL = "https://easyproxy.me/guides/telemetry/#public-profile-and-rank-opt-in";
+export const PROFILE_LEADERBOARD_URL = "https://aquilaxk.github.io/easyproxy/dashboard/";
+export const PROFILE_GUIDE_URL = "https://aquilaxk.github.io/easyproxy/guides/telemetry/#public-profile-and-rank-opt-in";
 export const PROFILE_TIMEOUT_MS = 15_000;
 
 /** Mirrors the server's handle rule so the form can disable Connect before asking. */

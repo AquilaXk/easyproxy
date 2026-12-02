@@ -164,7 +164,7 @@ test("opens with pre-checked checkbox, shows preview JSON, and records nothing o
   expect(card).toBeTruthy();
   expect(card?.querySelector("h3")?.textContent).toBe("Help improve easyproxy with anonymous usage stats");
   expect(card?.querySelector(".modal-desc")?.textContent).toContain(
-    "telemetry.easyproxy.me; only project-wide totals are published at easyproxy.me/dashboard",
+    "telemetry.easyproxy.me; only project-wide totals are published at aquilaxk.github.io/easyproxy/dashboard",
   );
   expect(card?.querySelector(".modal-desc")?.textContent).toContain("EPX_TELEMETRY=0 or DO_NOT_TRACK=1");
   expect(card?.querySelector("summary")?.textContent).toBe("Preview the JSON");
