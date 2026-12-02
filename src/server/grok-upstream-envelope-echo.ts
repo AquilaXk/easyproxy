@@ -54,7 +54,7 @@ export function stripGrokUpstreamEnvelopeEchoFromResponsesJson(json: string): st
 }
 
 type TextState = {
-  filter: ToolEnvelopeEchoFilter;
+  filter: ToolEnvelopeEchoFilter | null;
   delivered: string;
   /** Raw upstream text already accepted for this output part, before echo stripping. */
   seen: string;
@@ -76,6 +76,12 @@ function novelUpstreamDelta(seen: string, delta: string): string {
 
 export type GrokUpstreamEnvelopeEchoOptions = {
   /**
+   * Strip upstream `[Tool Result]` / `[tool_result]` envelope echoes. Defaults to `true`
+   * when omitted; set to `false` on first turns that only need cumulative-delta collapsing
+   * so legitimate prose starting with a marker stays intact.
+   */
+  stripEnvelopeEcho?: boolean;
+  /**
    * Collapse repeated or cumulative `output_text.delta` snapshots to their unseen suffix.
    * Opt-in only for xAI's Grok CLI OAuth proxy (`cli-chat-proxy.grok.com`); public xAI
    * API hosts emit standard incremental deltas where repeated tokens must be preserved.
@@ -90,6 +96,7 @@ export function createGrokUpstreamEnvelopeEchoBlockRewrite(
   onCompletedResponse?: (response: Record<string, unknown>) => void,
   options?: GrokUpstreamEnvelopeEchoOptions,
 ): SseBlockRewrite {
+  const stripEnvelopeEcho = options?.stripEnvelopeEcho !== false;
   const collapseCumulativeDeltas = options?.collapseCumulativeDeltas === true;
   const translatorBudget = options?.translatorBudget;
   const states = new Map<string, TextState>();
@@ -119,6 +126,7 @@ export function createGrokUpstreamEnvelopeEchoBlockRewrite(
   };
   const flush = (state: TextState): string[] => {
     releaseSeen(state);
+    if (!state.filter) return [];
     const suffix = state.filter.finish();
     if (!suffix) return [];
     state.delivered += suffix;
@@ -135,11 +143,19 @@ export function createGrokUpstreamEnvelopeEchoBlockRewrite(
     if (event.type === "response.output_text.delta" && typeof event.delta === "string") {
       const id = key(event.output_index, event.content_index);
       let state = states.get(id);
+      if (!state && event.delta.length === 0) return [];
       if (!state) {
-        state = { filter: new ToolEnvelopeEchoFilter(), delivered: "", seen: "", seenBytes: 0, lastDeltaBlock: "", lastDeltaEvent: event };
+        state = {
+          filter: stripEnvelopeEcho ? new ToolEnvelopeEchoFilter() : null,
+          delivered: "",
+          seen: "",
+          seenBytes: 0,
+          lastDeltaBlock: "",
+          lastDeltaEvent: event,
+        };
         states.set(id, state);
       }
-      if (state.filter.matched) return [];
+      if (state.filter?.matched) return [];
       const novel = collapseCumulativeDeltas ? novelUpstreamDelta(state.seen, event.delta) : event.delta;
       if (collapseCumulativeDeltas) {
         if (novel.length === 0) return [];
@@ -148,13 +164,17 @@ export function createGrokUpstreamEnvelopeEchoBlockRewrite(
       state.lastDeltaBlock = block;
       state.lastDeltaEvent = event;
       let delta: string;
-      try {
-        delta = state.filter.feed(novel);
-      } catch (error) {
-        releaseSeen(state);
-        throw error;
+      if (state.filter) {
+        try {
+          delta = state.filter.feed(novel);
+        } catch (error) {
+          releaseSeen(state);
+          throw error;
+        }
+        if (state.filter.matched) releaseSeen(state);
+      } else {
+        delta = novel;
       }
-      if (state.filter.matched) releaseSeen(state);
       state.delivered += delta;
       if (!delta) return [];
       return [replaceSseDataPayload(block, JSON.stringify({ ...event, delta }))];
@@ -162,7 +182,7 @@ export function createGrokUpstreamEnvelopeEchoBlockRewrite(
     if (event.type === "response.output_text.done") {
       const state = states.get(key(event.output_index, event.content_index));
       if (!state) {
-        if (typeof event.text !== "string") return [block];
+        if (!stripEnvelopeEcho || typeof event.text !== "string") return [block];
         event.text = stripToolEnvelopeEcho(event.text);
         return [replaceSseDataPayload(block, JSON.stringify(event))];
       }
@@ -178,7 +198,7 @@ export function createGrokUpstreamEnvelopeEchoBlockRewrite(
           if (!record(part) || part.type !== "output_text" || typeof part.text !== "string") return;
           const state = states.get(key(index, content));
           if (state) { pending.push(...flush(state)); part.text = state.delivered; }
-          else part.text = stripToolEnvelopeEcho(part.text);
+          else if (stripEnvelopeEcho) part.text = stripToolEnvelopeEcho(part.text);
         });
       }
       return [...pending, replaceSseDataPayload(block, JSON.stringify(event))];
@@ -186,7 +206,7 @@ export function createGrokUpstreamEnvelopeEchoBlockRewrite(
     if (event.type === "response.completed" && record(event.response)) {
       const pending = [...states.values()].flatMap(flush);
       outputText(event.response, (index, content, text) =>
-        states.get(key(index, content))?.delivered ?? stripToolEnvelopeEcho(text));
+        states.get(key(index, content))?.delivered ?? (stripEnvelopeEcho ? stripToolEnvelopeEcho(text) : text));
       if (!errorCompletionSeen) onCompletedResponse?.(event.response);
       return [...pending, replaceSseDataPayload(block, JSON.stringify(event))];
     }

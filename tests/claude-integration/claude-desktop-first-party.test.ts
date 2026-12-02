@@ -4,6 +4,7 @@ import { tmpdir } from "node:os";
 import { isAbsolute, join, relative, sep } from "node:path";
 import * as userIdentity from "../../src/codex/user-identity";
 import { isolateClientLifecycleLock } from "../helpers/client-lifecycle-lock";
+import { ClientLifecycleError } from "../../src/client/lifecycle-lock";
 import {
   applyDesktopFirstParty,
   inspectDesktopFirstParty,
@@ -711,4 +712,52 @@ test("first-party apply and native enable refuse a changed configured port befor
     expect(result.body.configured).toBe(10300);
     expect(existsSync(join(claudeDir, "settings.json"))).toBe(false);
   }
+});
+
+test("native first-party transition maps thrown client_lifecycle_busy during gateway pivot to 409 config_busy and rolls back settings", async () => {
+  expectStatus(await dispatch("/api/claude-desktop/apply", { method: "POST", body: JSON.stringify({ mode: "gateway" }) }), 200);
+  const saved = JSON.parse(readFileSync(join(root, "config.json"), "utf8")) as EpxConfig;
+  const firstPartyTarget: EpxConfig = {
+    ...saved,
+    claudeCode: { ...saved.claudeCode, desktopMode: "first-party" },
+  };
+  writeFileSync(join(root, "config.json"), JSON.stringify(firstPartyTarget));
+  mkdirSync(claudeDir, { recursive: true });
+  const before = { theme: "dark", env: { FOO: "keep" } };
+  writeFileSync(join(claudeDir, "settings.json"), JSON.stringify(before));
+
+  const busy = await dispatch(
+    "/api/native-integrations/claude-desktop",
+    { method: "PUT", body: JSON.stringify({ enabled: true }) },
+    firstPartyTarget,
+    {
+      removeDesktop3pStandardPivot: () => { throw new ClientLifecycleError("client_lifecycle_busy"); },
+    },
+  );
+  expectStatus(busy, 409);
+  expect(busy.body).toMatchObject({
+    code: "native_integration_refused",
+    clientId: "claude-desktop",
+    reason: "config_busy",
+    desiredEnabled: true,
+  });
+  expect(settings()).toEqual(before);
+  expect(inspectDesktop3pConfigLibrary({ appliedFingerprint: saved.claudeCode!.desktopProfile!.appliedFingerprint }).kind).toBe("gateway_ours");
+
+  const nonBusy = await dispatch(
+    "/api/native-integrations/claude-desktop",
+    { method: "PUT", body: JSON.stringify({ enabled: true }) },
+    firstPartyTarget,
+    {
+      removeDesktop3pStandardPivot: () => { throw new Error("unexpected_pivot_failure"); },
+    },
+  );
+  expectStatus(nonBusy, 409);
+  expect(nonBusy.body).toMatchObject({
+    code: "native_integration_refused",
+    clientId: "claude-desktop",
+    reason: "write_failed",
+    desiredEnabled: true,
+  });
+  expect(settings()).toEqual(before);
 });

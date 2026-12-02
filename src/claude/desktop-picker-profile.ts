@@ -221,7 +221,11 @@ function applyDesktopPickerProfileLocked(options: { proxyPort: number } & Deskto
     return { ok: true, changed: true, path: profile };
   } catch (error) {
     const reason = error instanceof Error ? error.message : String(error);
-    return { ok: false, reason: reason === "picker_profile_state_unreadable" || reason === "duplicate_picker_entries" || reason === "unsafe_picker_id" || reason === "picker_profile_unreadable"
+    return { ok: false, reason: reason === "picker_profile_state_unreadable"
+      || reason === "duplicate_picker_entries"
+      || reason === "unsafe_picker_id"
+      || reason === "shared_picker_id"
+      || reason === "picker_profile_unreadable"
       ? "foreign_unreadable" : "write_failed" };
   }
 }

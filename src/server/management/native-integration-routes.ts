@@ -880,7 +880,11 @@ async function handleClaudeDesktopToggle(ctx: NativeDecisionContext): Promise<Re
           try { removed = await settleConfigRoot(configRoot(), () => (ctx.deps.removeDesktop3pStandardPivot ?? removeDesktop3pStandardPivot)({ appliedFingerprint: readConfigForAdmittedMutation().claudeCode?.desktopProfile?.appliedFingerprint ?? null, replaceWhileEnabled: true })); }
           catch (error) {
             removed = { ok: false, changed: false, kind: "write_failed", libraryPath: library.libraryPath,
-              reason: error instanceof WindowsSecretAclSettleTimeoutError ? "acl_settlement_timeout" : "desktop_mutation_failed" };
+              reason: error instanceof WindowsSecretAclSettleTimeoutError
+                ? "acl_settlement_timeout"
+                : isClientLifecycleBusyError(error)
+                  ? "client_lifecycle_busy"
+                  : "desktop_mutation_failed" };
           }
           if (!removed.ok && !removed.changed && applied.changed && !await rollbackDesktopFirstPartySettled(getConfigDir(), rollback).catch(() => false)) {
             return postCommitRefusal(500, "claude-desktop", "write_failed",

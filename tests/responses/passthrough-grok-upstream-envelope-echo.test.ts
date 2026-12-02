@@ -424,6 +424,125 @@ describe("xAI echo filter arming", () => {
     expect(publicEvents.find(event => event.type === "response.output_text.done")?.text).toBe("haha");
   });
 
+  test("native passthrough delivery collapses cumulative deltas on cli-chat-proxy.grok.com on first turns without stripping legitimate markers", async () => {
+    const text = "[Tool Result]\nKeep this legitimate documentation example.";
+    const sse = [
+      frame("response.output_text.delta", { output_index: 0, content_index: 0, delta: text.slice(0, 14) }),
+      frame("response.output_text.delta", { output_index: 0, content_index: 0, delta: text }),
+      frame("response.output_text.delta", { output_index: 0, content_index: 0, delta: text }),
+      frame("response.output_text.done", { output_index: 0, content_index: 0, text: text.repeat(2) }),
+      frame("response.output_item.done", {
+        output_index: 0,
+        item: { type: "message", role: "assistant", content: [{ type: "output_text", text: text.repeat(2) }] },
+      }),
+      frame("response.completed", { response: snapshot(text.repeat(2)) }),
+      "data: [DONE]\n\n",
+    ].join("");
+    const runFirstTurn = async (baseUrl: string) => {
+      const request = new Request("http://127.0.0.1/v1/responses", { method: "POST" });
+      const budget = createTestTranslatorBudget();
+      const remembered: unknown[] = [];
+      type Args = Parameters<typeof deliverPassthroughResponse>;
+      try {
+        const bytes = new TextEncoder().encode(sse);
+        const upstreamBody = new ReadableStream<Uint8Array>({ start(controller) { controller.enqueue(bytes); controller.close(); } });
+        const upstreamResponse = new Response(upstreamBody, { status: 200, headers: { "content-type": "text/event-stream" } });
+        const result = await deliverPassthroughResponse(
+          { req: request, config: { providers: {} }, logCtx: { model: "", provider: "" }, options: {} } as Args[0],
+          { authCtx: { kind: "none" } } as Args[1],
+          { parsed: { stream: true, modelId: "grok-4.6", _rawBody: { input: "Show an example of a tool result marker." } },
+            clientRequestedStream: true, translatorBudget: budget, route: {
+              provider: { adapter: "openai-responses", baseUrl },
+              providerName: "xai", modelId: "grok-4.6", staticPolicy: { model: {} },
+            } } as Args[2],
+          { requestBindings: new Map() } as Args[3], {},
+          { plaintextV2AgentMessageToolNames: new Set(), plaintextV2AgentMessageAliasedToolNames: new Set(),
+            routedMuseToolNameAliases: new Map(), routedNamespaceToolAliases: new Map(),
+            commitReasoningReplayServingRoute() {}, recordTerminalOutcomes: false,
+          } as Args[5],
+          { upstreamResponse, upstream: new AbortController(), request, connectMs: 0,
+            imageGenCallAliases: new Map(), selfNamedNamespaceScrubAuthorization: new Set(), authorizedBareNamespaceToolAliases: new Map(),
+            routedCustomToolNames: new Set(), routedCustomToolRepairNames: new Set(), declaredWireToolNames: new Set(),
+            routedToolSearchNames: new Set(), functionRepairSchemas: new Map(), declaredNamelessClientCallTypes: new Set(),
+            providerExecutedCallTypes: new Set(), declaredBareWireToolNames: new Set(), recoverableBareCustomWireToolNames: new Set(),
+            undeclaredToolGuardActive: false, rememberPassthroughResponse: true,
+            rememberPassthroughResponseChecked(value: unknown) { remembered.push(value); },
+            noteInspectedPayload() {}, normalizeFunctionCompletionJson: (value: string) => value, outboundRequestBody: "{}",
+          } as Args[6],
+        );
+        const body = await result.text();
+        expect(budget.snapshot().currentBytes).toBe(0);
+        const events = body.split(/\n\n/).filter(block => block.includes("data: {"))
+          .map(block => JSON.parse(block.split("\ndata: ")[1]!) as Record<string, unknown>);
+        return { events, remembered };
+      } finally { budget.dispose(); }
+    };
+
+    const cli = await runFirstTurn("https://cli-chat-proxy.grok.com/v1");
+    expect(cli.events.filter(event => event.type === "response.output_text.delta").map(event => event.delta).join(""))
+      .toBe(text);
+    expect(cli.events.find(event => event.type === "response.output_text.done")?.text).toBe(text);
+    const cliItem = cli.events.find(event => event.type === "response.output_item.done")?.item as { content: { text: string }[] };
+    expect(cliItem.content[0]?.text).toBe(text);
+    expect(cli.events.find(event => event.type === "response.completed")?.response).toMatchObject(snapshot(text));
+    expect(cli.remembered).toHaveLength(1);
+    expect(cli.remembered[0]).toMatchObject(snapshot(text));
+
+    // On public api.x.ai first turns, neither echo stripping nor cumulative collapsing runs.
+    const pub = await runFirstTurn("https://api.x.ai/v1");
+    expect(pub.events.filter(event => event.type === "response.output_text.delta").map(event => event.delta))
+      .toEqual([text.slice(0, 14), text, text]);
+    expect(pub.events.find(event => event.type === "response.output_text.done")?.text).toBe(text.repeat(2));
+  });
+
+  test("non-streaming JSON first turn on cli-chat-proxy.grok.com keeps legitimate tool-result markers intact", async () => {
+    const text = "[Tool Result]\nLegitimate JSON first-turn output.";
+    const request = new Request("http://127.0.0.1/v1/responses", { method: "POST" });
+    const budget = createTestTranslatorBudget();
+    const remembered: unknown[] = [];
+    type Args = Parameters<typeof deliverPassthroughResponse>;
+    try {
+      const result = await deliverPassthroughResponse(
+        { req: request, config: { providers: {} }, logCtx: { model: "", provider: "" }, options: {} } as Args[0],
+        { authCtx: { kind: "none" } } as Args[1],
+        { parsed: { stream: false, modelId: "grok-4.6", _rawBody: { input: "Show an example." } },
+          clientRequestedStream: false, translatorBudget: budget, route: {
+            provider: { adapter: "openai-responses", baseUrl: "https://cli-chat-proxy.grok.com/v1" },
+            providerName: "xai", modelId: "grok-4.6", staticPolicy: { model: {} },
+          } } as Args[2],
+        { requestBindings: new Map() } as Args[3], {},
+        { plaintextV2AgentMessageToolNames: new Set(), plaintextV2AgentMessageAliasedToolNames: new Set(),
+          routedMuseToolNameAliases: new Map(), routedNamespaceToolAliases: new Map(),
+          commitReasoningReplayServingRoute() {}, recordTerminalOutcomes: false,
+        } as Args[5],
+        { upstreamResponse: Response.json(snapshot(text)), upstream: new AbortController(), request, connectMs: 0,
+          imageGenCallAliases: new Map(), selfNamedNamespaceScrubAuthorization: new Set(), authorizedBareNamespaceToolAliases: new Map(),
+          routedCustomToolNames: new Set(), routedCustomToolRepairNames: new Set(), declaredWireToolNames: new Set(),
+          routedToolSearchNames: new Set(), functionRepairSchemas: new Map(), declaredNamelessClientCallTypes: new Set(),
+          providerExecutedCallTypes: new Set(), declaredBareWireToolNames: new Set(), recoverableBareCustomWireToolNames: new Set(),
+          undeclaredToolGuardActive: true, rememberPassthroughResponse: true,
+          rememberPassthroughResponseChecked(value: unknown) { remembered.push(value); },
+          noteInspectedPayload() {}, normalizeFunctionCompletionJson: (value: string) => value, outboundRequestBody: "{}",
+        } as Args[6],
+      );
+      expect(result.status).toBe(200);
+      expect(await result.json()).toEqual(snapshot(text));
+      expect(remembered).toEqual([snapshot(text)]);
+    } finally { budget.dispose(); }
+  });
+
+  test("collapse-only mode with empty delta preserves output_text.done text when no non-empty delta arrives", async () => {
+    const text = "[Tool Result]\nDirect done payload.";
+    const events = await relay([
+      frame("response.output_text.delta", { output_index: 0, content_index: 0, delta: "" }),
+      frame("response.output_text.done", { output_index: 0, content_index: 0, text }),
+      frame("response.completed", { response: snapshot(text) }),
+    ].join(""), undefined, { stripEnvelopeEcho: false, collapseCumulativeDeltas: true });
+    expect(events.filter(event => event.type === "response.output_text.delta")).toEqual([]);
+    expect(events.find(event => event.type === "response.output_text.done")?.text).toBe(text);
+    expect(events.find(event => event.type === "response.completed")?.response).toEqual(snapshot(text));
+  });
+
   test("cumulative snapshot collapsing is scoped strictly to the Grok CLI OAuth proxy host", () => {
     expect(isXaiGrokCliResponsesDestination({ baseUrl: "https://cli-chat-proxy.grok.com/v1" })).toBe(true);
     expect(isXaiGrokCliResponsesDestination({ baseUrl: "https://cli-chat-proxy.grok.com:443/v1" })).toBe(true);

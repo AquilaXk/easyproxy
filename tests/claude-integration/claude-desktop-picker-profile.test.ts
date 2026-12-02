@@ -267,6 +267,25 @@ describe("Claude Desktop picker profile", () => {
     expect(inspectDesktopPickerProfile({ env: env(), configDir })).toEqual({ kind: "unsafe", reason: "desktop_config_not_regular" });
     expect(applyDesktopPickerProfile({ proxyPort: 41234, env: env(), configDir })).toEqual({ ok: false, reason: "write_failed" });
   });
+
+  test("a foreign entry sharing the picker id refuses apply as foreign_unreadable without touching disk", () => {
+    const shared = "shared-id";
+    writeFileSync(join(library, `${shared}.json`), "{\"foreign\":true}\n");
+    writeMetadata({
+      appliedId: shared,
+      entries: [
+        { id: shared, name: "Personal" },
+        { id: shared, name: "easyproxy-picker" },
+      ],
+    });
+    const beforeMeta = readFileSync(join(library, "_meta.json"), "utf8");
+    expect(inspectDesktopPickerProfile({ env: env(), configDir })).toEqual({ kind: "unsafe", reason: "shared_picker_id" });
+    expect(applyDesktopPickerProfile({ proxyPort: 41234, env: env(), configDir })).toEqual({ ok: false, reason: "foreign_unreadable" });
+    expect(removeDesktopPickerProfile({ env: env(), configDir })).toEqual({ ok: false, reason: "shared_picker_id" });
+    expect(readFileSync(join(library, "_meta.json"), "utf8")).toBe(beforeMeta);
+    expect(readFileSync(join(library, `${shared}.json`), "utf8")).toBe("{\"foreign\":true}\n");
+    expect(existsSync(join(configDir, "claude-picker", "profile-state.json"))).toBe(false);
+  });
 });
 
 describe("picker boundary and recovery receipts", () => {

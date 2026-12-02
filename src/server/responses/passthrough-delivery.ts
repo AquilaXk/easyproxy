@@ -734,6 +734,8 @@ export async function deliverPassthroughResponse(
     // The bundled known-bad runtime remains on tee by default on both platforms.
     const grokUpstreamEchoEnabled = isXaiResponsesDestination(route.provider)
       && responsesRequestMayReplayToolOutput(parsed._rawBody);
+    const grokStreamRewriteEnabled = grokUpstreamEchoEnabled
+      || isXaiGrokCliResponsesDestination(route.provider);
     if (isEventStream && upstreamResponse.body) {
       // Streaming clients commit the serving route once the upstream accepted the turn; retaining
       // request state until their body ends would change the existing relay contract. The canonical
@@ -903,7 +905,7 @@ export async function deliverPassthroughResponse(
       // Only validated client blocks may publish plaintext continuation state.
       // Raw inspection precedes rewriting on eager relays, so it cannot own this write.
       const plaintextInspector = !canonicalBufferedJson
-        && !grokUpstreamEchoEnabled
+        && !grokStreamRewriteEnabled
         && responseEffects.plaintextV2AgentMessageToolNames.size > 0
         ? createSseInspector({ onCompletedResponse: rememberPassthroughResponseChecked })
         : undefined;
@@ -1008,13 +1010,17 @@ export async function deliverPassthroughResponse(
               onRefusal: message => rememberProxyErrorMessage(logCtx, message, { status: 502, type: "upstream_error", code: UNDECLARED_TOOL_CALL_ERROR_CODE }) },
           )
           : undefined,
-        grokUpstreamEchoEnabled
+        grokStreamRewriteEnabled
           ? createGrokUpstreamEnvelopeEchoBlockRewrite(
-            rememberPassthroughResponse ? (response) => {
+            !canonicalBufferedJson && rememberPassthroughResponse ? (response) => {
               if (requiredStreamGuard) requiredStreamGuard.rememberCompleted(response, rememberPassthroughResponseChecked);
               else rememberPassthroughResponseChecked(response);
             } : undefined,
-            { collapseCumulativeDeltas: isXaiGrokCliResponsesDestination(route.provider), translatorBudget },
+            {
+              stripEnvelopeEcho: grokUpstreamEchoEnabled,
+              collapseCumulativeDeltas: isXaiGrokCliResponsesDestination(route.provider),
+              translatorBudget,
+            },
           )
           : undefined,
         requiredStreamGuard?.blockRewrite,
@@ -1331,7 +1337,7 @@ export async function deliverPassthroughResponse(
         const inspector = (requiredStreamInspector?.inspectorFactory ?? createSseInspector)({
           onTerminal: reportNativeTerminal,
           logCtx,
-          onCompletedResponse: rememberPassthroughResponse && !grokUpstreamEchoEnabled && responseEffects.plaintextV2AgentMessageToolNames.size === 0 ? rememberPassthroughResponseChecked : undefined,
+          onCompletedResponse: rememberPassthroughResponse && !grokStreamRewriteEnabled && responseEffects.plaintextV2AgentMessageToolNames.size === 0 ? rememberPassthroughResponseChecked : undefined,
           onParsedPayload: noteInspectedPayload,
           onFirstOutput: options.onFirstOutput,
           pinCompletedResponseIdToFirstSeen: githubCopilotRepairEnabled,
@@ -1437,7 +1443,7 @@ export async function deliverPassthroughResponse(
             responseEffects.responseCompletionCancelled = true;
             options.onNativePassthroughCancel?.();
           },
-          rememberPassthroughResponse && !grokUpstreamEchoEnabled && responseEffects.plaintextV2AgentMessageToolNames.size === 0 ? rememberPassthroughResponseChecked : undefined,
+          rememberPassthroughResponse && !grokStreamRewriteEnabled && responseEffects.plaintextV2AgentMessageToolNames.size === 0 ? rememberPassthroughResponseChecked : undefined,
           options.onFirstOutput,
           inspectionConsumerOptions,
         );
@@ -1447,7 +1453,7 @@ export async function deliverPassthroughResponse(
           logCtx,
           turnAc.signal,
           () => unregisterTurn(turnAc),
-          rememberPassthroughResponse && !grokUpstreamEchoEnabled && responseEffects.plaintextV2AgentMessageToolNames.size === 0 ? rememberPassthroughResponseChecked : undefined,
+          rememberPassthroughResponse && !grokStreamRewriteEnabled && responseEffects.plaintextV2AgentMessageToolNames.size === 0 ? rememberPassthroughResponseChecked : undefined,
           options.onFirstOutput,
           inspectionConsumerOptions,
         );
