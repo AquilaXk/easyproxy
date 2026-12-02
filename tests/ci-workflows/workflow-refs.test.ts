@@ -875,4 +875,19 @@ describe("GitHub workflow and action reference integrity", () => {
     expect(symlinkRes.status).not.toBe(0);
     expect(symlinkRes.stderr).toContain("AppImage native helper differs from the prepared binary");
   });
+
+  test("publish-release grants contents write and pull-requests read permissions", () => {
+    const parsed = Bun.YAML.parse(readText(".github/workflows/release.yml")) as {
+      jobs?: {
+        "publish-release"?: {
+          permissions?: Record<string, string>;
+        };
+      };
+    };
+    const permissions = parsed.jobs?.["publish-release"]?.permissions;
+    expect(permissions).toEqual({
+      contents: "write",
+      "pull-requests": "read",
+    });
+  });
 });

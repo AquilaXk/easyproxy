@@ -878,5 +878,6 @@
   "mcp-protocol.test.ts": "lib",
   "rust-lint-policy.test.ts": "ci-workflows",
   "package-version-parity.test.ts": "ci-workflows",
-  "test-runner-zero-selection.test.ts": "ci-workflows"
+  "test-runner-zero-selection.test.ts": "ci-workflows",
+  "build-release-changelog.test.ts": "ci-workflows"
 }

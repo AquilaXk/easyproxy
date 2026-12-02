@@ -21,26 +21,24 @@ import {
 } from "./release-notes";
 import { codeSigningFooter, readPublishedWindowsDigests, readWindowsSigningOutcomes, type WindowsSigningOutcome } from "./release-signing-footer";
 
-// The reviewed one-time main -> dev transition (2.99.0 was tagged on the retired main line). The
-// publication-history collector owns and verifies this mapping; the changelog only reads it.
-const releaseHistory = require("../.github/scripts/release-history.cjs") as {
-  LEGACY_MAPPINGS: ReadonlyArray<{ version: string; legacySha: string }>;
-  LEGACY_BASELINE: string;
-};
+// WHY: EasyProxy starts at v0.1.0 with no retired-branch legacy tag mappings; keep an empty
+// table so non-ancestral tags stay refused without depending on an absent external .cjs file.
+const LEGACY_MAPPINGS: ReadonlyArray<{ version: string; legacySha: string }> = [];
+const LEGACY_BASELINE: string | null = null;
 
 /**
- * The dev commit a legacy release tag stands for, or null. A tag qualifies only when it is one of
- * the reviewed legacy mappings, it still points at that mapping's exact source, and the shared dev
- * baseline is an ancestor of the target. Every other non-ancestral tag stays refused.
+ * Resolve a reviewed legacy non-ancestral tag mapping, or null.
+ * Without reviewed mappings, every non-ancestral tag stays refused.
  */
 export function legacyChangelogRangeStart(
   tag: string,
   tagCommit: string | undefined,
   baselineIsAncestor: boolean,
 ): string | null {
-  const mapping = releaseHistory.LEGACY_MAPPINGS.find(entry => `v${entry.version}` === tag);
-  if (!mapping || tagCommit !== mapping.legacySha || !baselineIsAncestor) return null;
-  return releaseHistory.LEGACY_BASELINE;
+  if (!LEGACY_BASELINE || !baselineIsAncestor) return null;
+  const mapping = LEGACY_MAPPINGS.find(entry => `v${entry.version}` === tag);
+  if (!mapping || tagCommit !== mapping.legacySha) return null;
+  return LEGACY_BASELINE;
 }
 
 export type AssociatedPullRequest = {
@@ -570,16 +568,6 @@ function parseFlags(rest: string[]): Map<string, string> {
   return flags;
 }
 
-async function readPackageName(): Promise<string> {
-  const manifest = await Bun.file(new URL("../package.json", import.meta.url)).json() as {
-    name?: unknown;
-  };
-  if (typeof manifest.name !== "string" || manifest.name.trim().length === 0) {
-    throw new Error("package.json is missing a valid package name");
-  }
-  return manifest.name.trim();
-}
-
 async function main(argv: string[]): Promise<void> {
   const flags = parseFlags(argv);
   const version = flags.get("version");
@@ -612,16 +600,15 @@ async function main(argv: string[]): Promise<void> {
     const probe = await runCommand(["git", "merge-base", "--is-ancestor", tag, target]);
     ancestryCache.set(tag, probe.exitCode === 0);
   }
-  // 2.99.0 lives on the retired main line, so it is never an ancestor of a dev target. Without
-  // the reviewed mapping, selection fell back to the newest REACHABLE stable (v2.42.0): a
-  // 4,960-commit range that exhausted the GitHub API and exceeded the 125,000-character release body.
   const legacyRangeStarts = new Map<string, string>();
-  const baselineIsAncestor = (await runCommand(["git", "merge-base", "--is-ancestor", releaseHistory.LEGACY_BASELINE, target])).exitCode === 0;
-  for (const tag of tags) {
-    if (ancestryCache.get(tag) === true) continue;
-    const resolved = await runCommand(["git", "rev-parse", "--verify", "--quiet", `${tag}^{commit}`]);
-    const start = legacyChangelogRangeStart(tag, resolved.exitCode === 0 ? resolved.stdout.trim() : undefined, baselineIsAncestor);
-    if (start) legacyRangeStarts.set(tag, start);
+  if (LEGACY_BASELINE && LEGACY_MAPPINGS.length > 0) {
+    const baselineIsAncestor = (await runCommand(["git", "merge-base", "--is-ancestor", LEGACY_BASELINE, target])).exitCode === 0;
+    for (const tag of tags) {
+      if (ancestryCache.get(tag) === true) continue;
+      const resolved = await runCommand(["git", "rev-parse", "--verify", "--quiet", `${tag}^{commit}`]);
+      const start = legacyChangelogRangeStart(tag, resolved.exitCode === 0 ? resolved.stdout.trim() : undefined, baselineIsAncestor);
+      if (start) legacyRangeStarts.set(tag, start);
+    }
   }
   const baseline = selectReleaseBaseline(version, tags, tag => ancestryCache.get(tag) === true || legacyRangeStarts.has(tag));
   const rangeStart = baseline ? legacyRangeStarts.get(baseline) ?? baseline : null;
@@ -702,9 +689,8 @@ async function main(argv: string[]): Promise<void> {
     commits.push({ ...commit, pulls: parseAssociatedPulls(data) });
   }
 
-  const packageName = await readPackageName();
-  const npmMetadata =
-    `Published to npm as \`${packageName}@${version}\` with dist-tag \`${distTag}\`.`;
+  // EasyProxy publishes standalone and desktop release assets without npm publish.
+  const npmMetadata = "";
   // A legacy baseline makes the reviewed dev commit the range start, so the compare link and the
   // generated entries must follow it rather than the main-line tag.
   const legacyStart = baseline && rangeStart !== baseline ? rangeStart : null;
