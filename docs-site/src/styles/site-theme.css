@@ -875,7 +875,7 @@ main:has(.lp) .sl-container { max-width: none; }
   border-color: var(--cl-hair-strong);
   color: var(--cl-fg);
 }
-.lp-demo-pause[aria-pressed='true'] {
+.lp-demo-pause[data-paused] {
   border-color: var(--cl-ring);
   color: var(--cl-fg);
 }
@@ -1009,7 +1009,7 @@ footer.sl-flex { border-top: 1px dashed var(--cl-border); }
   }
   .lp-stage-in { animation: cl-stage-rise 1.1s cubic-bezier(0.22, 1, 0.36, 1) 0.36s both !important; }
 
-  /* scroll reveal: fade + 16px rise, staggered via --rd */
+  /* scroll reveal: fade + 16px rise (24px on bento cells), staggered via --rd */
   .cl-motion [data-reveal] {
     opacity: 0;
     translate: 0 16px;
@@ -1017,8 +1017,8 @@ footer.sl-flex { border-top: 1px dashed var(--cl-border); }
       opacity 0.8s cubic-bezier(0.22, 1, 0.36, 1) var(--rd, 0s),
       translate 0.8s cubic-bezier(0.22, 1, 0.36, 1) var(--rd, 0s);
   }
+  .cl-motion .lp-grid > [data-reveal]:not(.is-in) { translate: 0 24px; }
   .cl-motion [data-reveal].is-in { opacity: 1; translate: 0 0; }
-  .cl-motion .lp-grid > [data-reveal] { translate: 0 24px; }
   /* split headings: each word rises out of a blur */
   .cl-motion [data-reveal]:has(> .cl-word) { opacity: 1; translate: none; }
   .cl-word {
@@ -1041,6 +1041,14 @@ footer.sl-flex { border-top: 1px dashed var(--cl-border); }
   .lp-cell,
   .lp-dl-card {
     transition:
+      transform 0.5s cubic-bezier(0.22, 1, 0.36, 1),
+      box-shadow 0.5s cubic-bezier(0.22, 1, 0.36, 1);
+  }
+  .cl-motion .lp-cell[data-reveal],
+  .cl-motion .lp-dl-card[data-reveal] {
+    transition:
+      opacity 0.8s cubic-bezier(0.22, 1, 0.36, 1) var(--rd, 0s),
+      translate 0.8s cubic-bezier(0.22, 1, 0.36, 1) var(--rd, 0s),
       transform 0.5s cubic-bezier(0.22, 1, 0.36, 1),
       box-shadow 0.5s cubic-bezier(0.22, 1, 0.36, 1);
   }

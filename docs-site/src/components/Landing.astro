@@ -622,7 +622,6 @@ const docsMap = [
 					<button
 						type="button"
 						class="lp-demo-pause"
-						aria-pressed="false"
 						data-label-pause={pauseLabel}
 						data-label-play={playLabel}
 					>
@@ -735,6 +734,7 @@ const docsMap = [
 	const finePointer = matchMedia('(hover: hover) and (pointer: fine)').matches;
 	const lerp = (a: number, b: number, k: number) => a + (b - a) * k;
 
+	let revealIo: IntersectionObserver | undefined;
 	if (!reduceMotion) {
 		root.classList.add('cl-motion');
 
@@ -799,6 +799,7 @@ const docsMap = [
 			},
 			{ rootMargin: REVEAL_ROOT_MARGIN, threshold: 0 },
 		);
+		revealIo = io;
 		document.querySelectorAll('[data-reveal]').forEach((el) => io.observe(el));
 	}
 
@@ -822,6 +823,7 @@ const docsMap = [
 		cancelAnimationFrame(loopId);
 		loopId = 0;
 		ticks.clear();
+		revealIo?.disconnect();
 		root.classList.remove('cl-motion');
 		resetMotion.forEach((reset) => reset());
 	});
@@ -1276,7 +1278,7 @@ const docsMap = [
 			}
 			if (active && demoHeading && tab.textContent) demoHeading.textContent = tab.textContent.trim();
 			if (active) {
-				tab.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+				tab.scrollIntoView({ block: 'nearest', inline: 'nearest', container: 'nearest' } as ScrollIntoViewOptions);
 				if (focus) tab.focus();
 			}
 		});
@@ -1297,7 +1299,7 @@ const docsMap = [
 		const demoImages = Array.from(document.querySelectorAll<HTMLImageElement>('.lp-demo-panel img[data-gif]'));
 		let paused = demoMotion.matches;
 		const syncPaused = () => {
-			pauseBtn.setAttribute('aria-pressed', paused ? 'true' : 'false');
+			pauseBtn.toggleAttribute('data-paused', paused);
 			pauseBtn.textContent = paused
 				? (pauseBtn.dataset.labelPlay ?? 'Play animation')
 				: (pauseBtn.dataset.labelPause ?? 'Pause animation');

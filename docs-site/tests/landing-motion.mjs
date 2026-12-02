@@ -514,7 +514,9 @@ try {
     await uxPage.keyboard.press('Home');
     assert.equal(await uxPage.locator('.lp-demo-heading').textContent(), 'Claude Code', 'Home selects first tab');
     await uxPage.locator('.lp-demo-pause').click();
-    assert.equal(await uxPage.locator('.lp-demo-pause').getAttribute('aria-pressed'), 'true', 'Pause toggles aria-pressed');
+    assert.equal(await uxPage.locator('.lp-demo-pause').getAttribute('aria-pressed'), null, 'Pause/Play label-swap button omits aria-pressed');
+    assert.equal(await uxPage.locator('.lp-demo-pause').getAttribute('data-paused'), '', 'Pause sets data-paused');
+    assert.equal((await uxPage.locator('.lp-demo-pause').textContent())?.trim(), 'Play animation', 'Pause swaps label to Play animation');
     const pausedSrcs = await uxPage.evaluate(() =>
       Array.from(document.querySelectorAll('.lp-demo-panel img[data-poster]')).map(img => img.getAttribute('src'))
     );
@@ -555,12 +557,22 @@ try {
   }
 
   // Regression guard: scroll reveal observer must settle elements near the viewport
-  // bottom (.lp-dl-foot, split headings, lower bento cards, and .lp-disclaimer) to
-  // opacity: 1 even on compact desktop heights where negative rootMargin hid them.
-  for (const viewport of [{ width: 1440, height: 900 }, { width: 1280, height: 720 }]) {
+  // bottom (.lp-dl-foot, split headings, bento cells, expanded download cards, and
+  // .lp-disclaimer) to opacity: 1 and translate: 0 across desktop, short desktop,
+  // and mobile viewports, while preserving card hover transitions under cl-motion.
+  for (const viewport of [
+    { width: 1440, height: 900 },
+    { width: 1280, height: 720 },
+    { width: 1280, height: 600 },
+    { width: 390, height: 844 },
+  ]) {
     const revealPage = await browser.newPage({ viewport, reducedMotion: 'no-preference' });
-    await revealPage.route('https://api.github.com/**', route => {
+    let releaseResolve;
+    const releaseReady = new Promise((r) => { releaseResolve = r; });
+    await revealPage.route('https://api.github.com/**', async route => {
       if (route.request().url().endsWith('/releases/latest')) {
+        // Delay release hydration on the 1280x720 pass so we also cover late-arriving version copy.
+        if (viewport.height === 720) await releaseReady;
         return route.fulfill({
           status: 200,
           contentType: 'application/json',
@@ -570,44 +582,108 @@ try {
       return route.abort();
     });
     await open(revealPage);
-    await revealPage.waitForFunction(() => !document.querySelector('[data-lp-version-wrap]')?.hasAttribute('hidden'));
+    if (viewport.height !== 720) {
+      await revealPage.waitForFunction(() => !document.querySelector('[data-lp-version-wrap]')?.hasAttribute('hidden'));
+    }
     await revealPage.locator('#download').scrollIntoViewIfNeeded();
+    if (viewport.height === 720) {
+      releaseResolve();
+      await revealPage.waitForFunction(() => !document.querySelector('[data-lp-version-wrap]')?.hasAttribute('hidden'));
+    }
+    // On short desktop/mobile viewports where #download exceeds viewport height, scroll to the footer lines too.
+    if (viewport.height < 700 || viewport.width < 600) {
+      await revealPage.locator('#download .lp-dl-foot').last().scrollIntoViewIfNeeded();
+    }
     await revealPage.waitForFunction(() => {
+      const settled = (el) => {
+        const cs = getComputedStyle(el);
+        return el.classList.contains('is-in')
+          && Number(cs.opacity) === 1
+          && (cs.translate === 'none' || cs.translate === '0px' || cs.translate === '0px 0px');
+      };
       const foots = Array.from(document.querySelectorAll('#download .lp-dl-foot'));
+      const ver = document.querySelector('.lp-download-version');
       const words = Array.from(document.querySelectorAll('.lp-download-title .cl-word'));
       return foots.length >= 2
-        && foots.every(el => el.classList.contains('is-in') && Number(getComputedStyle(el).opacity) === 1)
+        && foots.every(settled)
+        && !!ver && settled(ver)
         && words.length >= 2
         && words.every(w => Number(getComputedStyle(w).opacity) === 1 && getComputedStyle(w).filter === 'none');
     }, null, { timeout: 3000 });
 
-    // Expanding "Other platforms" must also reveal the moved secondary download cards.
+    // Expanding "Other platforms" must reveal moved secondary download cards cleanly.
     if (await revealPage.locator('.lp-dl-more').isVisible()) {
       await revealPage.locator('.lp-dl-more > summary').click();
+      const movedCards = revealPage.locator('.lp-dl-more .lp-dl-card');
+      const movedCount = await movedCards.count();
+      assert.ok(movedCount > 0, `Other platforms contains secondary download cards (${viewport.width}x${viewport.height})`);
+      for (let i = 0; i < movedCount; i++) {
+        await movedCards.nth(i).scrollIntoViewIfNeeded();
+      }
       await revealPage.waitForFunction(() => {
-        const movedCards = Array.from(document.querySelectorAll('.lp-dl-more .lp-dl-card'));
-        return movedCards.length > 0
-          && movedCards.every(el => el.classList.contains('is-in') && Number(getComputedStyle(el).opacity) === 1);
+        const settled = (el) => {
+          const cs = getComputedStyle(el);
+          return el.classList.contains('is-in')
+            && Number(cs.opacity) === 1
+            && (cs.translate === 'none' || cs.translate === '0px' || cs.translate === '0px 0px');
+        };
+        const cards = Array.from(document.querySelectorAll('.lp-dl-more .lp-dl-card'));
+        return cards.length > 0 && cards.every(settled);
       }, null, { timeout: 3000 });
       await revealPage.locator('.lp-dl-more > summary').click();
     }
 
-    // Lower bento cards (including Search & vision sidecars beside the picker) settle to opacity: 1.
+    // Lower bento cards (including Search & vision sidecars beside the picker) must settle
+    // both opacity and translate (no stuck 24px vertical offset) and preserve hover transitions.
+    // On desktop viewports where the scrub scene expands to 480dvh once its checkpoint frames
+    // finish loading, let it settle before scrolling .lp-cell-picker into view so the viewport
+    // stays anchored on the bento grid.
     await revealPage.locator('.lp-cell-picker').scrollIntoViewIfNeeded();
-    await revealPage.waitForFunction(() => {
+    if (viewport.width >= 768) {
+      await revealPage.waitForFunction(
+        () => document.querySelector('.lp-scene-scrub')?.hasAttribute('data-scrub-active'),
+        null,
+        { timeout: 5000 },
+      );
+      await revealPage.locator('.lp-cell-picker').scrollIntoViewIfNeeded();
+    }
+    const minVisibleCells = viewport.width >= 1024 ? 2 : 1;
+    await revealPage.waitForFunction((minVisible) => {
+      const settled = (el) => {
+        const cs = getComputedStyle(el);
+        return el.classList.contains('is-in')
+          && Number(cs.opacity) === 1
+          && (cs.translate === 'none' || cs.translate === '0px' || cs.translate === '0px 0px');
+      };
       const visibleCells = Array.from(document.querySelectorAll('.lp-grid > .lp-cell')).filter(el => {
         const r = el.getBoundingClientRect();
         return r.bottom > 0 && r.top < innerHeight;
       });
-      return visibleCells.length >= 2
-        && visibleCells.every(el => el.classList.contains('is-in') && Number(getComputedStyle(el).opacity) === 1);
-    }, null, { timeout: 3000 });
+      return visibleCells.length >= minVisible && visibleCells.every(settled);
+    }, minVisibleCells, { timeout: 3000 });
 
-    // Page-bottom disclaimer must also reveal when scrolled to the bottom of the document.
+    const hoverTransitions = await revealPage.evaluate(() => ({
+      cell: getComputedStyle(document.querySelector('.lp-grid > .lp-cell')).transitionProperty,
+      dlCard: getComputedStyle(document.querySelector('.lp-dl-card')).transitionProperty,
+    }));
+    assert.ok(
+      hoverTransitions.cell.includes('transform') && hoverTransitions.cell.includes('box-shadow'),
+      `bento cell retains hover lift transition under cl-motion: ${hoverTransitions.cell}`,
+    );
+    assert.ok(
+      hoverTransitions.dlCard.includes('transform') && hoverTransitions.dlCard.includes('box-shadow'),
+      `download card retains hover lift transition under cl-motion: ${hoverTransitions.dlCard}`,
+    );
+
+    // Page-bottom disclaimer must also reveal and settle when scrolled to the bottom.
     await revealPage.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
     await revealPage.waitForFunction(() => {
       const disc = document.querySelector('.lp-disclaimer');
-      return !!disc && disc.classList.contains('is-in') && Number(getComputedStyle(disc).opacity) === 1;
+      if (!disc) return false;
+      const cs = getComputedStyle(disc);
+      return disc.classList.contains('is-in')
+        && Number(cs.opacity) === 1
+        && (cs.translate === 'none' || cs.translate === '0px' || cs.translate === '0px 0px');
     }, null, { timeout: 3000 });
     await revealPage.close();
   }
