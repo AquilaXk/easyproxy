@@ -2,7 +2,7 @@ import { expect, test } from "bun:test";
 import { chmodSync, cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
 import { spawnSync } from "node:child_process";
-import { join } from "node:path";
+import { isAbsolute, join } from "node:path";
 import { repoPath } from "../helpers/repo-root";
 import { assertNotRealHomeUnderTest } from "../../src/lib/test-home-guard";
 import { encodeOrchestratedExpect, issueOrchestratedResultCapability } from "../../src/update/orchestrated-session.mjs";
@@ -38,7 +38,7 @@ function resolveNodeExecutable(): string {
   const executable = Bun.which("node");
   if (!executable) throw new Error("Node required");
   const resolved = spawnSync(executable, ["-p", "process.execPath"], { encoding: "utf8" }).stdout.trim();
-  if (!resolved || !resolved.startsWith("/")) throw new Error("Node executable is not an absolute path");
+  if (!resolved || !isAbsolute(resolved)) throw new Error("Node executable is not an absolute path");
   return cachedNodeExecutable = resolved;
 }
 
@@ -53,6 +53,7 @@ async function spawnAsync(
     stdin: "ignore",
     stdout: "pipe",
     stderr: options.ignoreStderr ? "ignore" : "pipe",
+    windowsHide: true,
   });
   let timer: ReturnType<typeof setTimeout> | undefined;
   if (options.timeout) {

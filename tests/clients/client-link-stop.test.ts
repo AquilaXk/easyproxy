@@ -20,19 +20,19 @@ test.concurrent("Link signal drains Home-created Pi and OpenCode routes before l
     expect(report.fileAfter[client]).not.toContain("127.0.0.1");
   }
   expect(report.protectedUnchanged).toBe(true);
-}, 20_000);
+});
 
 test.concurrent("a fenced stop with proved file absence needs no file token mutation", async () => {
   const report = await runStop({ mode: "runtime", fileOnly: true, removeToken: true });
   expect(report.result).toEqual({ atListenerStop: true });
   expect(report.protectedUnchanged).toBe(false);
-}, 20_000);
+});
 
 test.concurrent("a missing token still refuses an owned file route and retains the listener", async () => {
   const report = await runStop({ mode: "runtime", fileOnly: true, fileClients: ["pi"], removeToken: true, observeFileRefusal: true, expectedFileRefusal: true });
   expect(report.result).toEqual({ refused: true, bound: true, stopping: true });
   expect(report.fileAfter).toEqual(report.fileOwnedBytes);
-}, 20_000);
+});
 
 test.concurrent("an already-started Home file sync cannot reapply a route after signal cleanup", async () => {
   const report = await runStop({ mode: "runtime", fileClients: ["pi"], fileOnly: true, lateFileSync: true });
@@ -40,13 +40,13 @@ test.concurrent("an already-started Home file sync cannot reapply a route after 
   expect(report.fileAfter.pi).not.toContain("127.0.0.1");
   expect(report.fileAfter.pi).not.toContain("fixture/late-home-model");
   expect(report.protectedUnchanged).toBe(true);
-}, 20_000);
+});
 
 test.concurrent("a Link stop keeps a file integration that was owned before connection", async () => {
   const report = await runStop({ mode: "runtime", fileClients: ["pi"], fileStandalone: true, fileOnly: true });
   expect(report.fileAfter).toEqual(report.fileOwnedBytes);
   expect(report.protectedUnchanged).toBe(true);
-}, 20_000);
+});
 
 test.concurrent("a conflicting file route keeps the stopping listener until repair and a second signal", async () => {
   const report = await runStop({ mode: "runtime", fileClients: ["pi"], fileConflict: true, repairFileRefusal: true, fileOnly: true });
@@ -56,7 +56,7 @@ test.concurrent("a conflicting file route keeps the stopping listener until repa
   expect(JSON.parse(report.fileAfter.pi)).toMatchObject({ fixtureUserSetting: "keep" });
   expect(report.result).toEqual({ atListenerStop: true });
   expect(report.protectedUnchanged).toBe(true);
-}, 20_000);
+});
 
 test.concurrent("the parent stop drains Home-created file routes while its verified listener stays bound", async () => {
   const report = await runStop({ mode: "file-preflight", fileClients: ["pi", "opencode"] });
@@ -65,7 +65,7 @@ test.concurrent("the parent stop drains Home-created file routes while its verif
   expect(report.fileAfter.opencode).not.toContain("127.0.0.1");
   expect(report.after).toBe(report.before);
   expect(report.protectedUnchanged).toBe(true);
-}, 20_000);
+});
 
 test.concurrent("a parent stop with no current file routes fences a later Home enable", async () => {
   const report = await runStop({ mode: "file-preflight", fileClients: ["pi"], deferFileApply: true });
@@ -74,26 +74,26 @@ test.concurrent("a parent stop with no current file routes fences a later Home e
   expect(report.fileAfter.pi).toBe(report.fileOwnedBytes.pi);
   expect(report.fileAfter.pi).not.toContain("127.0.0.1");
   expect(report.protectedUnchanged).toBe(true);
-}, 20_000);
+});
 
 test.concurrent("offline Link cleanup preserves the connection on Linux without a user manager or unit", async () => {
   const report = await runStop({ mode: "offline-stop", fileClients: ["pi"] });
   expect(report.result).toEqual({ exitCode: 0 });
   expect(report.fileAfter.pi).not.toContain("127.0.0.1");
   expect(report.protectedUnchanged).toBe(true);
-}, 20_000);
+});
 
 test.concurrent("offline Link cleanup refuses an installed Linux unit when its manager is unreadable", async () => {
   const report = await runStop({ mode: "offline-stop", fileClients: ["pi"], installedUnit: true, expectedUnsupportedStop: true });
   expect(report.result).toEqual({ exitCode: 1 });
   expect(report.fileAfter).toEqual(report.fileOwnedBytes);
-}, 20_000);
+});
 
 test.skipIf(process.platform === "win32").concurrent("offline Link cleanup refuses a dangling service record with an unreadable manager", async () => {
   const report = await runStop({ mode: "offline-stop", fileClients: ["pi"], danglingServiceRecord: true, expectedUnsupportedStop: true });
   expect(report.result).toEqual({ exitCode: 1 });
   expect(report.fileAfter).toEqual(report.fileOwnedBytes);
-}, 20_000);
+});
 
 test.concurrent("the parent preflight refuses a conflicting file route without releasing its listener", async () => {
   const report = await runStop({ mode: "file-preflight", fileClients: ["pi"], fileConflict: true, expectedFileRefusal: true });
@@ -101,7 +101,7 @@ test.concurrent("the parent preflight refuses a conflicting file route without r
   expect(JSON.parse(report.fileAfter.pi).providers.easyproxy.apiKey).toBe("operator-edited-placeholder");
   expect(report.after).toBe(report.before);
   expect(report.protectedUnchanged).toBe(true);
-}, 20_000);
+});
 
 test.concurrent("epx stop refuses a file conflict before any service stop, signal or kill fallback", async () => {
   const report = await runStop({ mode: "file-stop", fileClients: ["pi"], fileConflict: true, expectedFileRefusal: true });
@@ -109,13 +109,13 @@ test.concurrent("epx stop refuses a file conflict before any service stop, signa
   expect(JSON.parse(report.fileAfter.pi).providers.easyproxy.apiKey).toBe("operator-edited-placeholder");
   expect(report.after).toBe(report.before);
   expect(report.protectedUnchanged).toBe(true);
-}, 20_000);
+});
 
 test.concurrent("failure to finalize a retained parent fence does not replace the original stop refusal", async () => {
   const report = await runStop({ mode: "file-stop", fileClients: ["pi"], fileConflict: true, finalizeFailure: true, expectedFileRefusal: true });
   expect(report.result).toEqual({ exitCode: 1, calls: { service: 0, killed: 0 }, bound: true, stopping: true, activeStop: true });
   expect(JSON.parse(report.fileAfter.pi).providers.easyproxy.apiKey).toBe("operator-edited-placeholder");
-}, 20_000);
+});
 
 test.concurrent("epx stop refuses an attested older Link runtime before file, service or process changes", async () => {
   const report = await runStop({ mode: "file-stop", fileClients: ["pi"], oldStopCapability: true, expectedUnsupportedStop: true });
@@ -123,7 +123,7 @@ test.concurrent("epx stop refuses an attested older Link runtime before file, se
   expect(report.fileAfter).toEqual(report.fileOwnedBytes);
   expect(report.after).toBe(report.before);
   expect(report.protectedUnchanged).toBe(true);
-}, 20_000);
+});
 
 test.concurrent("file cleanup refuses a connection replaced across its asynchronous writer boundary", async () => {
   const report = await runStop({ mode: "file-preflight", fileClients: ["pi"], fileOwnerChange: true, expectedFileRefusal: true });
@@ -131,7 +131,7 @@ test.concurrent("file cleanup refuses a connection replaced across its asynchron
   expect(report.fileAfter).toEqual(report.fileOwnedBytes);
   expect(report.after).toBe(report.before);
   expect(report.protectedUnchanged).toBe(false);
-}, 20_000);
+});
 
 test.concurrent("repeated file cleanup retains the connection for a later explicit Home sync", async () => {
   const report = await runStop({ mode: "file-cycle", fileClients: ["pi", "opencode"] });
@@ -143,7 +143,7 @@ test.concurrent("repeated file cleanup retains the connection for a later explic
   }
   expect(report.result.reapplied.every((row: { outcome: string }) => row.outcome === "current")).toBe(true);
   expect(report.protectedUnchanged).toBe(true);
-}, 20_000);
+});
 
 for (const signal of process.platform === "win32" ? ["SIGINT", "SIGTERM"] : ["SIGINT", "SIGTERM", "SIGHUP"]) {
   test.concurrent(`native Link ${signal} restores its owned Codex routing before listener release`, async () => {
@@ -155,7 +155,7 @@ for (const signal of process.platform === "win32" ? ["SIGINT", "SIGTERM"] : ["SI
     expect(report.protectedUnchanged).toBe(true);
     expect(report.catalogAfter.models).toEqual([{ slug: "fixture-native", visibility: "list" }]);
     expect(report.grokAfter).toBe('theme = "fixture"\n');
-  }, 20_000);
+  });
 }
 
 test.skipIf(process.platform === "win32").concurrent("a real POSIX SIGTERM restores after catalog sync before listener release", async () => {
@@ -166,7 +166,7 @@ test.skipIf(process.platform === "win32").concurrent("a real POSIX SIGTERM resto
   expect(report.journalHomeBound).toBe(false);
   expect(report.catalogAfter.models).toEqual([{ slug: "fixture-native", visibility: "list" }]);
   expect(report.grokAfter).toBe('theme = "fixture"\n');
-}, 20_000);
+});
 
 test.concurrent("native Link signal restores after real catalog sync without weakening the full snapshot CAS", async () => {
   const report = await runStop({ mode: "runtime", syncBeforeStop: true });
@@ -180,7 +180,7 @@ test.concurrent("native Link signal restores after real catalog sync without wea
   expect(report.protectedUnchanged).toBe(true);
   expect(report.catalogAfter.models).toEqual([{ slug: "fixture-native", visibility: "list" }]);
   expect(report.grokAfter).toBe('theme = "fixture"\n');
-}, 20_000);
+});
 
 test.concurrent("native hub signal exit preserves the connection-owned route", async () => {
   const report = await runStop({ mode: "runtime", transport: "hub" });
@@ -188,7 +188,7 @@ test.concurrent("native hub signal exit preserves the connection-owned route", a
   expect(report.profileAfter).toBe(report.profileBefore);
   expect(report.journalRetained).toBe(true);
   expect(report.protectedUnchanged).toBe(true);
-}, 20_000);
+});
 
 test.concurrent("native Link signal refuses a connection swapped after runtime publication", async () => {
   const report = await runStop({ mode: "runtime", mutation: "connection", observeFileRefusal: true, expectedFileRefusal: true });
@@ -197,7 +197,7 @@ test.concurrent("native Link signal refuses a connection swapped after runtime p
   expect(report.profileAfter).toBe(report.profileBefore);
   expect(report.journalRetained).toBe(true);
   expect(report.protectedUnchanged).toBe(true);
-}, 20_000);
+});
 
 for (const mutation of ["journal", "process-journal", "unverified"]) {
   test.concurrent(`native Codex refusal retains the Link listener after file cleanup (${mutation})`, async () => {
@@ -211,7 +211,7 @@ for (const mutation of ["journal", "process-journal", "unverified"]) {
     expect(report.grokAfter).toBe(report.grokBefore);
     expect(report.fileAfter.pi).not.toContain("127.0.0.1");
     expect(JSON.parse(report.fileAfter.pi)).toMatchObject({ fixtureUserSetting: "keep" });
-  }, 20_000);
+  });
 }
 
 test.concurrent("owned Link full restore is idempotent and retains connection credentials", async () => {
@@ -281,7 +281,7 @@ test.concurrent("parent Link teardown retains the merged full restoration contra
   expect(report.catalogAfter.models).toEqual([{ slug: "fixture-native", visibility: "list" }]);
   expect(report.grokAfter).toBe('theme = "fixture"\n');
   expect(report.fileAfter.pi).not.toContain("127.0.0.1");
-}, 20_000);
+});
 
 test.concurrent("post-stop restore reports unowned Link file receipts despite disconnected saved state", async () => {
   const report = await runStop({ mode: "parent", fileClients: ["pi"], stopConnectionDrift: "disconnected",
@@ -326,7 +326,7 @@ for (const runtimeRecord of ["absent", "invalid", "foreign", "explicit-stop-unfe
     expect(report.catalogAfter).toEqual(JSON.parse(report.catalogBefore));
     expect(report.grokAfter).toBe(report.grokBefore);
     expect(report.protectedUnchanged).toBe(true);
-  }, 20_000);
+  });
 }
 
 for (const preserve of ["service", "desktop", "sibling"]) {
@@ -335,7 +335,7 @@ for (const preserve of ["service", "desktop", "sibling"]) {
     expect(report.after).toBe(report.before);
     expect(report.catalogAfter).toEqual(JSON.parse(report.catalogBefore));
     expect(report.grokAfter).toBe(report.grokBefore);
-  }, 20_000);
+  });
 }
 
 for (const { releaseFirst, hold } of [{ releaseFirst: false, hold: "catalog" }, { releaseFirst: false, hold: "home" }, { releaseFirst: true, hold: "catalog" }, { releaseFirst: false, hold: "lock" }] as const) {

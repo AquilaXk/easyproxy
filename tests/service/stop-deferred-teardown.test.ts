@@ -528,7 +528,7 @@ describe("parent CLI shared teardown completion", () => {
         expect(outcome.receiptExists).toBe(false);
         expect(JSON.parse(outcome.stdout)).toMatchObject({ ok: true, sharedTeardown: "skipped" });
         expect(outcome.exitCode, outcome.stderr).toBe(0);
-      }), 20_000);
+      }));
     }
   }
   test.concurrent("R6 pending connect after inspection preserves the obligation", () => withStopHome(async (home) => {
@@ -538,7 +538,7 @@ describe("parent CLI shared teardown completion", () => {
     expect(outcome.receiptExists).toBe(true);
     expect(JSON.parse(outcome.stdout)).toMatchObject({ ok: false, sharedTeardown: "refused" });
     expect(outcome.exitCode).toBe(1);
-  }), 20_000);
+  }));
   for (const mode of ["native-hub", "file-hub", "native-pending"] as const) {
     test.concurrent(`R6 real restore revalidates after waiting on writer (${mode})`, () => withStopHome(async (home) => {
       const codex = join(home, "codex"); mkdirSync(codex);
@@ -554,7 +554,7 @@ describe("parent CLI shared teardown completion", () => {
       expect(result.grokCalls).toBe(0);
       expect(result.result.boundary).toBe(mode === "native-pending" ? "unproven" : "hub-owned");
       expect(result.marker).toBe(mode === "native-pending");
-    }), 20_000);
+    }));
   }
   for (const transition of ["connectAfterExitInspection", "pendingAfterExitInspection"] as const) {
     test.concurrent(`R6 follow-up signal ${transition} protects shared writes`, () => withStopHome(async (home) => {
@@ -562,7 +562,7 @@ describe("parent CLI shared teardown completion", () => {
         [transition]: true, response: null, restore: restoreResult(true) }, home);
       expect(outcome.calls, outcome.stderr).toMatchObject({ native: 0, grok: 0, cleared: 0 });
       expect(outcome.exitCode, outcome.stderr).toBe(transition === "pendingAfterExitInspection" ? 1 : 0);
-    }), 20_000);
+    }));
   }
   for (const transition of ["pendingAfterGrok", "receiptClearBusy"] as const) {
     test.concurrent(`R6 follow-up receipt ${transition} keeps the obligation`, () => withStopHome(async (home) => {
@@ -572,7 +572,7 @@ describe("parent CLI shared teardown completion", () => {
       expect(outcome.receiptExists).toBe(true);
       expect(JSON.parse(outcome.stdout)).toMatchObject({ ok: false, sharedTeardown: "refused" });
       expect(outcome.exitCode).toBe(1);
-    }), 20_000);
+    }));
   }
   for (const mode of ["api-native-hub", "api-file-hub", "api-native-pending", "late-catalog-hub", "late-history-hub"] as const) {
     test.concurrent(`R6 follow-up real writes (${mode}) preserve new ownership`, () => withStopHome(async (home) => {
@@ -591,7 +591,7 @@ describe("parent CLI shared teardown completion", () => {
         success: mode !== "api-native-pending", sharedTeardown: mode === "api-native-pending" ? "refused" : "not-owned",
       });
       else expect(result.result.boundary).toBe("hub-owned");
-    }), 20_000);
+    }));
   }
   test.concurrent("R6 follow-up API pending ownership returns 409 and keeps serving", () => withStopHome(async (home) => {
     connectClient("link", undefined, home);
@@ -606,7 +606,7 @@ describe("parent CLI shared teardown completion", () => {
     expect(result).toMatchObject({ responseStatus: 409, refusedKeptServing: true, automaticRestarted: true, receiptState: "valid",
       body: { success: false, sharedTeardown: "refused" },
       calls: { apiNative: 0, apiGrok: 0, exitNative: 0, exitGrok: 0 } });
-  }), 20_000);
+  }));
   for (const mode of ["concurrent-refusals", "throws", "drain-refusal", "drain-throws", "deadline-refusal", "drain-deadline-refusal", "listener-deadline-refusal", "accepted-control", "signal-control"] as const) {
     test.concurrent(`${mode.endsWith("control") ? "stop intent control" : "R6 stop intent"} ${mode} retains the right restart authority`, () => withStopHome(async (home) => {
       const child = await spawnStopChild([fixturePath("stop-intent-runner.ts"), mode], {
@@ -629,7 +629,7 @@ describe("parent CLI shared teardown completion", () => {
         expect(result.drainBudgets).toEqual([60_000]);
         expect(result.healthWaits).toEqual([false]);
       }
-    }), 20_000);
+    }));
   }
   test.concurrent("a busy client lifecycle lock at the restore boundary keeps the obligation instead of restoring", () => withStopHome(async (home) => {
     const outcome = await runParentStop({ receipt: true, clientTransport: "link", lifecycleBusy: true, json: true,

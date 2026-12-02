@@ -56,6 +56,7 @@ export async function runCodexEval(
       stdin: "ignore",
       stdout: "pipe",
       stderr: "pipe",
+      windowsHide: true,
     });
     let timedOut = false;
     const timer = setTimeout(() => {
