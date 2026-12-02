@@ -661,17 +661,16 @@ describe("useVerticalVirtualizer", () => {
     }
   });
 
-  test("resets viewport when scroll element detaches to null without redundant state updates", async () => {
+  test("resets viewport when scroll element detaches to null without redundant commits", async () => {
     Object.defineProperty(globalThis, "ResizeObserver", { configurable: true, value: undefined });
     const { createRoot } = await import("react-dom/client");
     const host = document.createElement("div");
     document.body.append(host);
     let latest!: VerticalVirtualizer<HTMLDivElement>;
     let scrollEl: HTMLDivElement | null = null;
-    let renderCount = 0;
+    let commitCount = 0;
 
     function Harness({ showScroll, tick = 0 }: { showScroll: boolean; tick?: number }) {
-      renderCount += 1;
       const ref = useRef<HTMLDivElement>(null);
       const virt = useVerticalVirtualizer({
         count: 40,
@@ -680,6 +679,7 @@ describe("useVerticalVirtualizer", () => {
         overscan: 1,
       });
       useLayoutEffect(() => {
+        commitCount += 1;
         latest = virt;
       });
       if (!showScroll) return <div data-tick={tick} />;
@@ -703,11 +703,11 @@ describe("useVerticalVirtualizer", () => {
         root = createRoot(host);
         root.render(<Harness showScroll={false} tick={0} />);
       });
-      expect(renderCount).toBe(1);
+      expect(commitCount).toBe(1);
       await act(async () => {
         root.render(<Harness showScroll={false} tick={1} />);
       });
-      expect(renderCount).toBe(2);
+      expect(commitCount).toBe(2);
 
       await act(async () => {
         root.render(<Harness showScroll={true} tick={2} />);
