@@ -53,7 +53,7 @@ The picker is stock Claude Code. The model behind it is yours to choose.
 
 </td>
 <td width="50%">
-  <img src="assets/claude-code-models.gif" alt="Claude Code running a routed model through easyproxy, with k3 (kimi) active in the session header" width="100%">
+  <img src="assets/claude-code-models.gif" alt="Claude Code running a routed model through easyproxy, with gpt-5.6-luna-medium active in the status bar" width="100%">
 </td>
 </tr>
 <tr>

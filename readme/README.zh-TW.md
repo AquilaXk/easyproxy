@@ -53,7 +53,7 @@ epx start
 
 </td>
 <td width="50%">
-  <img src="../assets/claude-code-models.gif" alt="透過 easyproxy 執行路由模型的 Claude Code（工作階段標題列顯示 k3 (kimi) 為目前模型）" width="100%">
+  <img src="../assets/claude-code-models.gif" alt="透過 easyproxy 執行路由模型的 Claude Code（狀態列顯示 gpt-5.6-luna-medium 為目前模型）" width="100%">
 </td>
 </tr>
 <tr>

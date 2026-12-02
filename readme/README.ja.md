@@ -53,7 +53,7 @@ epx start
 
 </td>
 <td width="50%">
-  <img src="../assets/claude-code-models.gif" alt="easyproxy でルーティングされたモデルを動かす Claude Code（セッションヘッダーに k3 (kimi) がアクティブ表示）" width="100%">
+  <img src="../assets/claude-code-models.gif" alt="easyproxy でルーティングされたモデルを動かす Claude Code（ステータスバーに gpt-5.6-luna-medium がアクティブ表示）" width="100%">
 </td>
 </tr>
 <tr>

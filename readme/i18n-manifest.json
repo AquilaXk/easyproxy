@@ -6,43 +6,43 @@
       "file": "readme/README.fr.md",
       "label": "Français",
       "docsPath": "fr",
-      "sourceSha256": "9d77884f9f5df03550798202a88837f29505f1666b39b5163abe8b219e8e7db6"
+      "sourceSha256": "2954ffcf991d67098dd4ecae63a25f32375e79099bed1280aebf63ec6e515241"
     },
     "ko": {
       "file": "readme/README.ko.md",
       "label": "한국어",
       "docsPath": "ko",
-      "sourceSha256": "9d77884f9f5df03550798202a88837f29505f1666b39b5163abe8b219e8e7db6"
+      "sourceSha256": "2954ffcf991d67098dd4ecae63a25f32375e79099bed1280aebf63ec6e515241"
     },
     "zh-CN": {
       "file": "readme/README.zh-CN.md",
       "label": "简体中文",
       "docsPath": "zh-cn",
-      "sourceSha256": "9d77884f9f5df03550798202a88837f29505f1666b39b5163abe8b219e8e7db6"
+      "sourceSha256": "2954ffcf991d67098dd4ecae63a25f32375e79099bed1280aebf63ec6e515241"
     },
     "zh-TW": {
       "file": "readme/README.zh-TW.md",
       "label": "繁體中文",
       "docsPath": "zh-tw",
-      "sourceSha256": "9d77884f9f5df03550798202a88837f29505f1666b39b5163abe8b219e8e7db6"
+      "sourceSha256": "2954ffcf991d67098dd4ecae63a25f32375e79099bed1280aebf63ec6e515241"
     },
     "ru": {
       "file": "readme/README.ru.md",
       "label": "Русский",
       "docsPath": "ru",
-      "sourceSha256": "9d77884f9f5df03550798202a88837f29505f1666b39b5163abe8b219e8e7db6"
+      "sourceSha256": "2954ffcf991d67098dd4ecae63a25f32375e79099bed1280aebf63ec6e515241"
     },
     "ja": {
       "file": "readme/README.ja.md",
       "label": "日本語",
       "docsPath": "ja",
-      "sourceSha256": "9d77884f9f5df03550798202a88837f29505f1666b39b5163abe8b219e8e7db6"
+      "sourceSha256": "2954ffcf991d67098dd4ecae63a25f32375e79099bed1280aebf63ec6e515241"
     },
     "tr": {
       "file": "readme/README.tr.md",
       "label": "Türkçe",
       "docsPath": "tr",
-      "sourceSha256": "9d77884f9f5df03550798202a88837f29505f1666b39b5163abe8b219e8e7db6"
+      "sourceSha256": "2954ffcf991d67098dd4ecae63a25f32375e79099bed1280aebf63ec6e515241"
     }
   }
 }
