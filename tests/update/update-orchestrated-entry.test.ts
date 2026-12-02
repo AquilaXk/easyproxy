@@ -23,14 +23,62 @@ function expireFixtureFence(home: string) {
   writeFileSync(path, JSON.stringify(marker));
 }
 
-function expectSyncAdmission(pkg: string, cwd: string, env: Record<string, string | undefined>, admitted: boolean) {
-  const sync = spawnSync(process.execPath, [join(pkg, "src/cli/index.ts"), "sync", "--local-only", "--expect-link", "lnk_0000000000000000"],
-    { cwd, env, encoding: "utf8", timeout: 30000 });
+interface SpawnResult {
+  status: number | null;
+  stdout: string;
+  stderr: string;
+}
+
+const sharedNodeCompileCache = mkdtempSync(join(tmpdir(), "epx-orch-ncache-"));
+process.once("exit", () => { rmSync(sharedNodeCompileCache, { recursive: true, force: true }); });
+
+let cachedNodeExecutable: string | undefined;
+function resolveNodeExecutable(): string {
+  if (cachedNodeExecutable) return cachedNodeExecutable;
+  const executable = Bun.which("node");
+  if (!executable) throw new Error("Node required");
+  const resolved = spawnSync(executable, ["-p", "process.execPath"], { encoding: "utf8" }).stdout.trim();
+  if (!resolved || !resolved.startsWith("/")) throw new Error("Node executable is not an absolute path");
+  return cachedNodeExecutable = resolved;
+}
+
+async function spawnAsync(
+  command: string,
+  args: string[],
+  options: { cwd: string; env: Record<string, string | undefined>; timeout?: number; ignoreStderr?: boolean },
+): Promise<SpawnResult> {
+  const proc = Bun.spawn([command, ...args], {
+    cwd: options.cwd,
+    env: { NODE_COMPILE_CACHE: sharedNodeCompileCache, ...options.env },
+    stdin: "ignore",
+    stdout: "pipe",
+    stderr: options.ignoreStderr ? "ignore" : "pipe",
+  });
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  if (options.timeout) {
+    timer = setTimeout(() => { try { proc.kill(); } catch {} }, options.timeout);
+  }
+  try {
+    const [stdout, stderr, status] = await Promise.all([
+      new Response(proc.stdout).text(),
+      options.ignoreStderr ? Promise.resolve("") : new Response(proc.stderr!).text(),
+      proc.exited,
+    ]);
+    return { status, stdout, stderr };
+  } finally {
+    if (timer) clearTimeout(timer);
+  }
+}
+
+async function expectSyncAdmission(pkg: string, cwd: string, env: Record<string, string | undefined>, admitted: boolean) {
+  const sync = await spawnAsync(process.execPath, [join(pkg, "src/cli/index.ts"), "sync", "--local-only", "--expect-link", "lnk_0000000000000000"],
+    { cwd, env, timeout: 30000 });
   // A disconnected-link refusal is reached only after the update guard admits sync.
   expect({ status: sync.status, stderr: sync.stderr }).toMatchObject({ status: admitted ? 5 : 7 });
 }
 
-test.skipIf(process.platform === "win32").each(["child admission", "parent apply", "parent uncertainty"])("npm orchestration: %s", async scenario => {
+for (const scenario of ["child admission", "parent apply", "parent uncertainty"] as const) {
+test.skipIf(process.platform === "win32").concurrent(`npm orchestration: ${scenario}`, async () => {
   const root = realpathSync.native(mkdtempSync(join(tmpdir(), "epx-node-pin-")));
   const home = join(root, "home"), pkg = join(root, "lib/node_modules/easyproxy"), path = join(root, "path");
   const result = join(root, "result.json"), log = join(root, "npm.log"), cache = join(root, "cache");
@@ -72,9 +120,7 @@ if (process.env.EPX_FIXTURE_OVERRUN === '1' && process.argv.includes('--yes')) {
     writeFileSync(join(pkg, "package.json"), JSON.stringify(manifest));
     symlinkSync(repoPath("node_modules"), join(pkg, "node_modules"));
     writeFileSync(join(home, "config.json"), JSON.stringify({ port: 1 }));
-    const executable = Bun.which("node"); if (!executable) throw new Error("Node required");
-    const node = spawnSync(executable, ["-p", "process.execPath"], { encoding: "utf8" }).stdout.trim();
-    if (!node || !node.startsWith("/")) throw new Error("Node executable is not an absolute path");
+    const node = resolveNodeExecutable();
     writeFileSync(join(path, "npm"), `#!${node}\nconst fs=require('node:fs'), p=require('node:path'), a=process.argv.slice(2);\nfs.appendFileSync(process.env.EPX_FIXTURE_LOG,JSON.stringify({args:a,capability:process.env.EPX_UPDATE_RESULT_CAPABILITY??null,outcome:JSON.parse(fs.readFileSync(process.env.EPX_FIXTURE_RESULT))})+'\\n');\nif(a[0]==='config') console.log(process.env.EPX_FIXTURE_CACHE);\nelse if(a[0]==='view') console.log(a.includes('dist.integrity')?'sha512-YWJj':(process.env.EPX_FIXTURE_MOVED==='1' && a.some(x=>x.endsWith('@2.1.0'))?'2.2.0':'2.1.0'));\nelse if(a[0]==='install'){const s=a[a.indexOf('--prefix')+1],d=p.join(s,'lib/node_modules/easyproxy');fs.cpSync(process.env.EPX_FIXTURE_PKG,d,{recursive:true});const m=JSON.parse(fs.readFileSync(p.join(d,'package.json')));m.version='2.1.0';fs.writeFileSync(p.join(d,'package.json'),JSON.stringify(m));if(process.env.EPX_FIXTURE_ROLLBACK==='1'){const l=p.join(d,'bin/epx.mjs'),t=p.join(s,'temporary-launcher');fs.copyFileSync(l,t);fs.unlinkSync(l);fs.symlinkSync(p.relative(p.dirname(l),t),l);}}\nelse process.exit(90);\n`);
     chmodSync(join(path, "npm"), 0o755);
     const npmScript = join(path, "npm"), npmSource = readFileSync(npmScript, "utf8");
@@ -91,7 +137,7 @@ if (process.env.EPX_FIXTURE_OVERRUN === '1' && process.argv.includes('--yes')) {
     const update = tryAcquireUpdateSyncMutex(home, "update");
     if (update.kind !== "acquired") throw new Error("fixture update mutex unavailable");
     try {
-      const blockedSync = spawnSync(node, [launcher, "sync", "--local-only"], { cwd: root, env, encoding: "utf8", timeout: 30000 });
+      const blockedSync = await spawnAsync(node, [launcher, "sync", "--local-only"], { cwd: root, env, timeout: 30000 });
       expect({ status: blockedSync.status, stderr: blockedSync.stderr }).toMatchObject({ status: 7, stderr: expect.stringContaining("update-in-flight") });
       expect(existsSync(join(backup, "package.json"))).toBe(true);
       expect(JSON.parse(readFileSync(join(pkg, "package.json"), "utf8")).version).toBe("2.0.0");
@@ -107,52 +153,52 @@ if (process.env.EPX_FIXTURE_OVERRUN === '1' && process.argv.includes('--yes')) {
       if (deadline) args.push("--not-after", String(deadline));
       rmSync(result, { force: true });
       const { capability } = issueOrchestratedResultCapability(result);
-      return spawnSync(node, args, { cwd: root, env: { ...env, EPX_UPDATE_RESULT_CAPABILITY: capability, EPX_FIXTURE_ROLLBACK: rollback ? "1" : "0" }, encoding: "utf8", timeout: 30000 });
+      return spawnAsync(node, args, { cwd: root, env: { ...env, EPX_UPDATE_RESULT_CAPABILITY: capability, EPX_FIXTURE_ROLLBACK: rollback ? "1" : "0" }, timeout: 30000 });
     };
     const encoded = encodeOrchestratedExpect({ home, cliRoot: pkg, servingRoot: null, runtimePid: null, planToken: token });
     const descendant = join(root, "installer-descendant");
     const parentArgs = [join(pkg, "bin/epx.mjs"), "update", "--yes", "--json", "--tag", "preview"];
     const parentEnv = { ...env, EPX_UPDATE_ORCHESTRATED_CHILD: "0" };
-    const parent = (extraEnv = {}) => spawnSync(node, parentArgs, { cwd: root, env: { ...parentEnv, ...extraEnv }, encoding: "utf8", timeout: 30000 });
+    const parent = (extraEnv = {}) => spawnAsync(node, parentArgs, { cwd: root, env: { ...parentEnv, ...extraEnv }, timeout: 30000 });
     if (scenario === "child admission") {
       const { capability } = issueOrchestratedResultCapability(result);
-      const timeout = spawnSync(node, [launcher, "update", "--version", "2.1.0", "--orchestrated-expect", encoded, "--orchestrated-result", result], {
-        cwd: root, env: { ...env, EPX_UPDATE_RESULT_CAPABILITY: capability, EPX_FIXTURE_TIMEOUT: "1", EPX_FIXTURE_DESCENDANT: descendant }, encoding: "utf8", timeout: 30000,
+      const timeout = await spawnAsync(node, [launcher, "update", "--version", "2.1.0", "--orchestrated-expect", encoded, "--orchestrated-result", result], {
+        cwd: root, env: { ...env, EPX_UPDATE_RESULT_CAPABILITY: capability, EPX_FIXTURE_TIMEOUT: "1", EPX_FIXTURE_DESCENDANT: descendant }, timeout: 30000,
       });
       expect({ status: timeout.status, stderr: timeout.stderr }).toMatchObject({ status: 1 });
       expect(JSON.parse(readFileSync(result, "utf8"))).toMatchObject({ phase: "failed", terminationConfirmed: false });
       expect(() => process.kill(Number(readFileSync(descendant, "utf8")), 0)).toThrow();
       expect(isUpdateInFlight(home)).toBe(true);
-      expectSyncAdmission(pkg, root, env, false);
+      await expectSyncAdmission(pkg, root, env, false);
       expireFixtureFence(home);
       rmSync(result); rmSync(log);
-      const unauthorized = spawnSync(node, [join(pkg, "bin/epx.mjs"), "update", "--version", "2.1.0", "--orchestrated-expect", encoded, "--orchestrated-result", result], {
-        cwd: root, env: { ...env, EPX_UPDATE_ORCHESTRATED_CHILD: "0" }, encoding: "utf8", timeout: 30000,
+      const unauthorized = await spawnAsync(node, [join(pkg, "bin/epx.mjs"), "update", "--version", "2.1.0", "--orchestrated-expect", encoded, "--orchestrated-result", result], {
+        cwd: root, env: { ...env, EPX_UPDATE_ORCHESTRATED_CHILD: "0" }, timeout: 30000,
       });
       expect(unauthorized.status).toBe(64); expect(existsSync(result)).toBe(false); expect(existsSync(log)).toBe(false);
       const holder = tryAcquireUpdateSyncMutex(home, "sync");
       expect(holder.kind).toBe("acquired");
-      try { expect(run(token).status).toBe(10); expect(JSON.parse(readFileSync(result, "utf8"))).toMatchObject({ phase: "refused", error: "sync-in-progress" }); }
+      try { expect((await run(token)).status).toBe(10); expect(JSON.parse(readFileSync(result, "utf8"))).toMatchObject({ phase: "refused", error: "sync-in-progress" }); }
       finally { if (holder.kind === "acquired") holder.release(); }
-      const deadline = run(token, 1);
+      const deadline = await run(token, 1);
       expect({ status: deadline.status, stderr: deadline.stderr }).toMatchObject({ status: 10 });
       expect(JSON.parse(readFileSync(result, "utf8"))).toMatchObject({ phase: "refused", error: "deadline-passed" });
-      const changed = run("a".repeat(43));
+      const changed = await run("a".repeat(43));
       expect({ status: changed.status, stderr: changed.stderr }).toMatchObject({ status: 10 });
       expect(JSON.parse(readFileSync(result, "utf8"))).toMatchObject({ phase: "refused", error: "plan-changed" });
       expect(JSON.parse(readFileSync(join(pkg, "package.json"), "utf8")).version).toBe("2.0.0");
       expect(readFileSync(log, "utf8")).not.toContain('"install"');
-      const rolledBack = run(token, undefined, true);
+      const rolledBack = await run(token, undefined, true);
       expect({ status: rolledBack.status, stdout: rolledBack.stdout, stderr: rolledBack.stderr }).toMatchObject({ status: 1 });
       expect(JSON.parse(readFileSync(result, "utf8"))).toEqual({ phase: "failed", rollbackPerformed: true });
       expect(JSON.parse(readFileSync(join(pkg, "package.json"), "utf8")).version).toBe("2.0.0");
       expireFixtureFence(home);
-      const updated = run(token);
+      const updated = await run(token);
       expect({ status: updated.status, stdout: updated.stdout, stderr: updated.stderr }).toMatchObject({ status: 0 });
       expect(JSON.parse(readFileSync(result, "utf8"))).toEqual({ phase: "installed", activeRoot: pkg });
       expect(JSON.parse(readFileSync(join(home, "update-orchestrated.json"), "utf8")).fenceUntil).toBeUndefined();
       expect(isUpdateInFlight(home)).toBe(false);
-      expectSyncAdmission(pkg, root, env, true);
+      await expectSyncAdmission(pkg, root, env, true);
       expect(JSON.parse(readFileSync(join(pkg, "package.json"), "utf8")).version).toBe("2.1.0");
       expect(readFileSync(log, "utf8")).toContain("easyproxy@2.1.0");
       const calls = readFileSync(log, "utf8").trim().split("\n").map(line => JSON.parse(line));
@@ -164,26 +210,26 @@ if (process.env.EPX_FIXTURE_OVERRUN === '1' && process.argv.includes('--yes')) {
       expect(calls.find(call => call.args[0] === "install").args).toContain("easyproxy@2.1.0");
       const installs = calls.filter(call => call.args[0] === "install").length;
       expireFixtureFence(home);
-      const current = run(token);
+      const current = await run(token);
       expect({ status: current.status, stderr: current.stderr }).toMatchObject({ status: 0 });
       expect(JSON.parse(readFileSync(result, "utf8"))).toEqual({ phase: "preflight" });
       expect(readFileSync(log, "utf8").trim().split("\n").map(line => JSON.parse(line)).filter(call => call.args[0] === "install")).toHaveLength(installs);
     }
     if (scenario === "parent apply") {
-      const parentTimeout = parent({ EPX_FIXTURE_TIMEOUT: "1", EPX_FIXTURE_DESCENDANT: descendant });
+      const parentTimeout = await parent({ EPX_FIXTURE_TIMEOUT: "1", EPX_FIXTURE_DESCENDANT: descendant });
       expect({ status: parentTimeout.status, stderr: parentTimeout.stderr }).toMatchObject({ status: 12 });
       expect(JSON.parse(parentTimeout.stdout)).toMatchObject({ applied: false, error: "installer-termination-unconfirmed" });
       expect(isUpdateInFlight(home)).toBe(true);
       expireFixtureFence(home);
       const sync = tryAcquireUpdateSyncMutex(home, "sync");
       expect(sync.kind).toBe("acquired");
-      try { const blocked = parent(); expect(blocked.status).toBe(10); expect(JSON.parse(blocked.stdout).error).toBe("sync-in-progress"); }
+      try { const blocked = await parent(); expect(blocked.status).toBe(10); expect(JSON.parse(blocked.stdout).error).toBe("sync-in-progress"); }
       finally { if (sync.kind === "acquired") sync.release(); }
-      const parentRollback = parent({ EPX_FIXTURE_ROLLBACK: "1" });
+      const parentRollback = await parent({ EPX_FIXTURE_ROLLBACK: "1" });
       expect({ status: parentRollback.status, stderr: parentRollback.stderr }).toMatchObject({ status: 11 });
       expect(JSON.parse(parentRollback.stdout)).toMatchObject({ rolledBack: true, applied: false });
       expireFixtureFence(home);
-      const parentApplied = parent({ EPX_FIXTURE_MOVED: "1" });
+      const parentApplied = await parent({ EPX_FIXTURE_MOVED: "1" });
       expect({ status: parentApplied.status, stderr: parentApplied.stderr }).toMatchObject({ status: 0 });
       expect(JSON.parse(parentApplied.stdout)).toMatchObject({ applied: true, toVersion: "2.1.0" });
       expect(readFileSync(log, "utf8")).toContain("easyproxy@2.1.0");
@@ -197,8 +243,8 @@ if (process.env.EPX_FIXTURE_OVERRUN === '1' && process.argv.includes('--yes')) {
         writeFileSync(join(pkg, "package.json"), JSON.stringify(m));
       };
       resetVersion();
-      const overrun = spawnSync(node, parentArgs, { cwd: root, env: { ...parentEnv, EPX_FIXTURE_OVERRUN: "1" },
-        encoding: "utf8", timeout: 30000, stdio: ["ignore", "pipe", "ignore"] });
+      const overrun = await spawnAsync(node, parentArgs, { cwd: root, env: { ...parentEnv, EPX_FIXTURE_OVERRUN: "1" },
+        timeout: 30000, ignoreStderr: true });
       expect(overrun.status).toBe(12);
       expect(JSON.parse(overrun.stdout).error).toBe("overrun");
       const marker = JSON.parse(readFileSync(join(home, "update-orchestrated.json"), "utf8"));
@@ -218,19 +264,20 @@ if (process.env.EPX_FIXTURE_OVERRUN === '1' && process.argv.includes('--yes')) {
       });
       expireFixtureFence(home);
       resetVersion();
-      const missing = parent({ EPX_FIXTURE_EXIT_EFFECT: "missing" });
+      const missing = await parent({ EPX_FIXTURE_EXIT_EFFECT: "missing" });
       expect({ status: missing.status, stderr: missing.stderr }).toMatchObject({ status: 12 });
       expect(JSON.parse(missing.stdout).error).toBe("outcome-unverified");
       expireFixtureFence(home);
       resetVersion();
-      const damaged = parent({ EPX_FIXTURE_EXIT_EFFECT: "damage" });
+      const damaged = await parent({ EPX_FIXTURE_EXIT_EFFECT: "damage" });
       expect({ status: damaged.status, stderr: damaged.stderr }).toMatchObject({ status: 12 });
       expect(JSON.parse(damaged.stdout)).toMatchObject({ error: "install-unverified", applied: false });
     }
   } finally { rmSync(root, { recursive: true, force: true }); }
 }, 90000);
+}
 
-test.skipIf(process.platform === "win32")("identity probe is passive through both Node and Bun entrypoints", () => {
+test.skipIf(process.platform === "win32").concurrent("identity probe is passive through both Node and Bun entrypoints", async () => {
   const root = mkdtempSync(join(tmpdir(), "epx-identity-probe-"));
   const home = join(root, "home"), pkg = join(root, "node_modules/easyproxy");
   mkdirSync(home); mkdirSync(pkg, { recursive: true });
@@ -244,13 +291,15 @@ test.skipIf(process.platform === "win32")("identity probe is passive through bot
     mkdirSync(backup, { recursive: true }); writeFileSync(join(backup, "keep"), "backup");
     mkdirSync(join(root, ".easyproxy-desktop"));
     writeFileSync(join(root, ".easyproxy-desktop/cli.json"), "malformed desktop record");
-    const executable = Bun.which("node"); if (!executable) throw new Error("Node required");
-    const node = spawnSync(executable, ["-p", "process.execPath"], { encoding: "utf8" }).stdout.trim();
+    const node = resolveNodeExecutable();
     const env = { ...process.env, HOME: root, USERPROFILE: root, EASYPROXY_HOME: home, CODEX_HOME: join(root, "codex"),
       EPX_TEST_HOME_GUARD: "1", EPX_REAL_HOME: process.env.EPX_REAL_HOME ?? homedir(), EASYPROXY_BUN_PATH: process.execPath,
       EASYPROXY_CODEX_SHIM_AUTO_RESTORE: "1", PATH: root };
-    for (const [bin, entry] of [[node, join(pkg, "bin/epx.mjs")], [process.execPath, join(pkg, "src/cli/index.ts")]]) {
-      const result = spawnSync(bin!, [entry!, "__update-orchestrated-identity"], { cwd: root, env, encoding: "utf8", timeout: 15000 });
+    const probes = await Promise.all(
+      ([[node, join(pkg, "bin/epx.mjs")], [process.execPath, join(pkg, "src/cli/index.ts")]] as const)
+        .map(([bin, entry]) => spawnAsync(bin, [entry, "__update-orchestrated-identity"], { cwd: root, env, timeout: 15000 })),
+    );
+    for (const result of probes) {
       expect({ status: result.status, stderr: result.stderr }).toMatchObject({ status: 0 });
       expect(JSON.parse(result.stdout)).toMatchObject({ kind: "absent", cliRoot: realpathSync.native(pkg) });
     }
@@ -262,15 +311,15 @@ test.skipIf(process.platform === "win32")("identity probe is passive through bot
     writeFileSync(join(missing, "package.json"), JSON.stringify({ name: "easyproxy", version: "2.0.0" }));
     writeFileSync(join(missing, "node_modules/bun/package.json"), JSON.stringify({ name: "bun", version: "1.0.0" }));
     writeFileSync(join(missing, "node_modules/bun/install.js"), `require('node:fs').writeFileSync(${JSON.stringify(join(root, "bun-installed"))},'bad')`);
-    const noBun = spawnSync(node, [join(missing, "bin/epx.mjs"), "__update-orchestrated-identity"], {
-      cwd: root, env: { ...env, EASYPROXY_BUN_PATH: "" }, encoding: "utf8", timeout: 15000,
+    const noBun = await spawnAsync(node, [join(missing, "bin/epx.mjs"), "__update-orchestrated-identity"], {
+      cwd: root, env: { ...env, EASYPROXY_BUN_PATH: "" }, timeout: 15000,
     });
     expect(noBun.status).not.toBe(0);
     expect(existsSync(join(root, "bun-installed"))).toBe(false);
   } finally { rmSync(root, { recursive: true, force: true }); }
 }, 40000);
 
-test.skipIf(process.platform === "win32")("authorized npm launcher child writes a preflight outcome before package checks", () => {
+test.skipIf(process.platform === "win32").concurrent("authorized npm launcher child writes a preflight outcome before package checks", async () => {
   const root = realpathSync.native(mkdtempSync(join(tmpdir(), "epx-node-child-")));
   const home = join(root, "home"), pkg = join(root, "node_modules/easyproxy");
   const result = join(root, "result.json");
@@ -279,11 +328,11 @@ test.skipIf(process.platform === "win32")("authorized npm launcher child writes 
     cpSync(repoPath("bin/epx.mjs"), join(pkg, "bin/epx.mjs"));
     symlinkSync(repoPath("src"), join(pkg, "src"));
     writeFileSync(join(pkg, "package.json"), JSON.stringify({ name: "easyproxy", version: "2.0.0", type: "module" }));
-    const node = Bun.spawnSync(["node", "-p", "process.execPath"], { stdout: "pipe" }).stdout.toString().trim();
+    const node = resolveNodeExecutable();
     const expected = encodeOrchestratedExpect({ home, cliRoot: pkg, servingRoot: null, runtimePid: null, planToken: "a".repeat(43) });
     const { capability } = issueOrchestratedResultCapability(result);
-    const child = spawnSync(node, [join(pkg, "bin/epx.mjs"), "update", "--version", "2.1.0", "--orchestrated-expect", expected, "--orchestrated-result", result], {
-      cwd: root, encoding: "utf8", timeout: 30000,
+    const child = await spawnAsync(node, [join(pkg, "bin/epx.mjs"), "update", "--version", "2.1.0", "--orchestrated-expect", expected, "--orchestrated-result", result], {
+      cwd: root, timeout: 30000,
       env: { ...process.env, HOME: root, USERPROFILE: root, EASYPROXY_HOME: home, CODEX_HOME: join(root, "codex"),
         EPX_TEST_HOME_GUARD: "1", EPX_REAL_HOME: process.env.EPX_REAL_HOME ?? homedir(), EPX_UPDATE_ORCHESTRATED_CHILD: "1", EPX_UPDATE_RESULT_CAPABILITY: capability, PATH: root },
     });
@@ -292,7 +341,7 @@ test.skipIf(process.platform === "win32")("authorized npm launcher child writes 
   } finally { rmSync(root, { recursive: true, force: true }); }
 }, 35000);
 
-test("authorized child reaches Bun update preflight while internal flags without authorization are rejected", async () => {
+test.concurrent("authorized child reaches Bun update preflight while internal flags without authorization are rejected", async () => {
   const root = realpathSync.native(mkdtempSync(join(tmpdir(), "epx-child-entry-")));
   const home = join(root, "home"), codex = join(root, "codex"), result = join(root, "result.json");
   mkdirSync(home); mkdirSync(codex); assertNotRealHomeUnderTest(home);
@@ -300,12 +349,16 @@ test("authorized child reaches Bun update preflight while internal flags without
   const args = ["update", "--version", "99.0.0", "--orchestrated-expect", expectValue, "--orchestrated-result", result];
   const run = async (authorized: boolean, launcher: "bun" | "node" = "bun") => {
     const capability = authorized ? issueOrchestratedResultCapability(result).capability : undefined;
-    const entry = launcher === "bun" ? [process.execPath, repoPath("src/cli/index.ts")] : [Bun.which("node")!, repoPath("bin/epx.mjs")];
-    const proc = Bun.spawn([...entry, ...args], { cwd: root, stdout: "pipe", stderr: "pipe",
+    const [cmd, entry] = launcher === "bun"
+      ? [process.execPath, repoPath("src/cli/index.ts")]
+      : [resolveNodeExecutable(), repoPath("bin/epx.mjs")];
+    const r = await spawnAsync(cmd, [entry, ...args], {
+      cwd: root,
       env: { ...process.env, HOME: root, USERPROFILE: root, EASYPROXY_HOME: home, CODEX_HOME: codex,
         EPX_TEST_HOME_GUARD: "1", EPX_REAL_HOME: process.env.EPX_REAL_HOME ?? homedir(),
-        EPX_UPDATE_ORCHESTRATED_CHILD: authorized ? "1" : "0", EPX_UPDATE_RESULT_CAPABILITY: capability } });
-    return { stdout: await new Response(proc.stdout).text(), stderr: await new Response(proc.stderr).text(), code: await proc.exited };
+        EPX_UPDATE_ORCHESTRATED_CHILD: authorized ? "1" : "0", EPX_UPDATE_RESULT_CAPABILITY: capability },
+    });
+    return { stdout: r.stdout, stderr: r.stderr, code: r.status };
   };
   try {
     const rejected = await run(false);
@@ -321,7 +374,7 @@ test("authorized child reaches Bun update preflight while internal flags without
   } finally { rmSync(root, { recursive: true, force: true }); }
 }, 30000);
 
-test.skipIf(process.platform === "win32")("Bun-global apply runs the real child with the plan's exact target", async () => {
+test.skipIf(process.platform === "win32").concurrent("Bun-global apply runs the real child with the plan's exact target", async () => {
   const root = realpathSync.native(mkdtempSync(join(tmpdir(), "epx-bun-global-")));
   const home = join(root, "home"), epxHome = join(home, ".easyproxy"), path = join(root, "path");
   const pkg = join(home, ".bun/install/global/node_modules/easyproxy"), log = join(root, "commands");
@@ -337,7 +390,7 @@ test.skipIf(process.platform === "win32")("Bun-global apply runs the real child 
   writeFileSync(join(path, "bun"), `#!/bin/sh\nprintf '%s\\n' "$*" >> "$EPX_FIXTURE_LOG"\nprintf 'CAP=%s\\n' "\${EPX_UPDATE_RESULT_CAPABILITY:-none}" >> "$EPX_FIXTURE_LOG"\nexec '${process.execPath}' -e 'const fs=require("node:fs"),root=process.env.EPX_FIXTURE_PKG;fs.writeFileSync(root+"/installer-ready","");const end=Date.now()+10000;const t=setInterval(()=>{if(!fs.existsSync(root+"/installer-release") && Date.now()<end)return;clearInterval(t);const p=root+"/package.json",m=JSON.parse(fs.readFileSync(p,"utf8"));m.version="2.1.0";fs.writeFileSync(p,JSON.stringify(m));},10);'\n`);
   chmodSync(join(path, "bun"), 0o755);
   const proc = Bun.spawn([process.execPath, join(pkg, "src/cli/index.ts"), "update", "--yes", "--json", "--tag", "preview"], {
-    cwd: root, stdout: "pipe", stderr: "pipe", env: { ...process.env, HOME: home, USERPROFILE: home, EASYPROXY_HOME: epxHome,
+    cwd: root, stdout: "pipe", stderr: "pipe", env: { ...process.env, NODE_COMPILE_CACHE: sharedNodeCompileCache, HOME: home, USERPROFILE: home, EASYPROXY_HOME: epxHome,
       CODEX_HOME: join(home, ".codex"), CLAUDE_CONFIG_DIR: join(home, ".claude"), PATH: `${path}:/usr/bin:/bin`,
       EPX_TEST_HOME_GUARD: "1", EPX_REAL_HOME: process.env.EPX_REAL_HOME ?? homedir(), EPX_FIXTURE_LOG: log, EPX_FIXTURE_PKG: pkg },
   });
@@ -355,7 +408,7 @@ test.skipIf(process.platform === "win32")("Bun-global apply runs the real child 
     expect(JSON.parse(stdout)).toMatchObject({ schema: "epx.update.result/1", applied: true, healthy: true, toVersion: "2.1.0" });
     expect(JSON.parse(readFileSync(join(epxHome, "update-orchestrated.json"), "utf8")).fenceUntil).toBeUndefined();
     expect(isUpdateInFlight(epxHome)).toBe(false);
-    expectSyncAdmission(pkg, root, { ...process.env, HOME: home, USERPROFILE: home, EASYPROXY_HOME: epxHome,
+    await expectSyncAdmission(pkg, root, { ...process.env, HOME: home, USERPROFILE: home, EASYPROXY_HOME: epxHome,
       CODEX_HOME: join(home, ".codex"), CLAUDE_CONFIG_DIR: join(home, ".claude"), PATH: `${path}:/usr/bin:/bin`,
       EPX_TEST_HOME_GUARD: "1", EPX_REAL_HOME: process.env.EPX_REAL_HOME ?? homedir() }, true);
     expect(readFileSync(log, "utf8")).toContain("add -g easyproxy@2.1.0");
@@ -373,14 +426,13 @@ test.skipIf(process.platform === "win32")("Bun-global apply runs the real child 
     const point = '  if (r.status === 0) {\n    if (homePolicy.packageOnly)';
     if (!source.includes(point)) throw new Error("recovery injection point missing");
     writeFileSync(updateSource, source.replace(point, '  if (r.status === 0) {\n    throw new Error("fixture recovery failure");\n    if (homePolicy.packageOnly)'));
-    const failed = Bun.spawn([process.execPath, join(pkg, "src/cli/index.ts"), "update", "--yes", "--json"], {
-      cwd: root, stdout: "pipe", stderr: "pipe", env: { ...process.env, HOME: home, USERPROFILE: home, EASYPROXY_HOME: epxHome,
+    const failed = await spawnAsync(process.execPath, [join(pkg, "src/cli/index.ts"), "update", "--yes", "--json"], {
+      cwd: root, env: { ...process.env, HOME: home, USERPROFILE: home, EASYPROXY_HOME: epxHome,
         CODEX_HOME: join(home, ".codex"), CLAUDE_CONFIG_DIR: join(home, ".claude"), PATH: `${path}:/usr/bin:/bin`,
         EPX_TEST_HOME_GUARD: "1", EPX_REAL_HOME: process.env.EPX_REAL_HOME ?? homedir(), EPX_FIXTURE_LOG: log, EPX_FIXTURE_PKG: pkg },
     });
-    const [failedOut, failedErr, failedCode] = await Promise.all([new Response(failed.stdout).text(), new Response(failed.stderr).text(), failed.exited]);
-    expect({ code: failedCode, stderr: failedErr }).toMatchObject({ code: 12 });
-    expect(JSON.parse(failedOut)).toMatchObject({ applied: true, healthy: false, error: "runtime-unhealthy" });
+    expect({ code: failed.status, stderr: failed.stderr }).toMatchObject({ code: 12 });
+    expect(JSON.parse(failed.stdout)).toMatchObject({ applied: true, healthy: false, error: "runtime-unhealthy" });
     expect(JSON.parse(readFileSync(join(epxHome, "update-orchestrated.json"), "utf8")).phase).toBe("installed");
     expireFixtureFence(epxHome);
     writeFileSync(join(pkg, "package.json"), JSON.stringify(reset));
@@ -389,15 +441,14 @@ test.skipIf(process.platform === "win32")("Bun-global apply runs the real child 
       servingRoot: null, runtimeOwner: "none", runtime: null });
     const childExpect = encodeOrchestratedExpect({ home: childHome, cliRoot, servingRoot: null, runtimePid: null, planToken });
     const { capability } = issueOrchestratedResultCapability(childResult);
-    const worker = Bun.spawn([process.execPath, join(pkg, "src/cli/index.ts"), "update", "--version", "2.1.0",
+    const worker = await spawnAsync(process.execPath, [join(pkg, "src/cli/index.ts"), "update", "--version", "2.1.0",
       "--orchestrated-expect", childExpect, "--orchestrated-result", childResult], {
-      cwd: root, stdout: "pipe", stderr: "pipe", env: { ...process.env, HOME: home, USERPROFILE: home, EASYPROXY_HOME: epxHome,
+      cwd: root, env: { ...process.env, HOME: home, USERPROFILE: home, EASYPROXY_HOME: epxHome,
         CODEX_HOME: join(home, ".codex"), CLAUDE_CONFIG_DIR: join(home, ".claude"), PATH: `${path}:/usr/bin:/bin`,
         EPX_UPDATE_ORCHESTRATED_CHILD: "1", EPX_UPDATE_RESULT_CAPABILITY: capability, EPX_TEST_HOME_GUARD: "1", EPX_REAL_HOME: process.env.EPX_REAL_HOME ?? homedir(),
         EPX_FIXTURE_LOG: log, EPX_FIXTURE_PKG: pkg },
     });
-    const [, workerError, workerCode] = await Promise.all([new Response(worker.stdout).text(), new Response(worker.stderr).text(), worker.exited]);
-    expect({ code: workerCode, stderr: workerError }).toMatchObject({ code: 1 });
+    expect({ code: worker.status, stderr: worker.stderr }).toMatchObject({ code: 1 });
     expect(JSON.parse(readFileSync(childResult, "utf8"))).toMatchObject({ phase: "installed", activeRoot: cliRoot, recoveryFailed: true, error: "runtime-unhealthy" });
     noCapability();
   } finally {
@@ -410,35 +461,27 @@ test.skipIf(process.platform === "win32")("Bun-global apply runs the real child 
   }
 }, 60000);
 
-test("a source checkout update plan emits one JSON refusal in a temporary home", async () => {
+test.concurrent("a source checkout update plan emits one JSON refusal in a temporary home", async () => {
   const root = mkdtempSync(join(tmpdir(), "epx-update-entry-"));
   const home = join(root, "epx"), codex = join(root, "codex");
   mkdirSync(home); mkdirSync(codex); assertNotRealHomeUnderTest(home);
   writeFileSync(join(home, "config.json"), JSON.stringify({ port: 1 }));
-  const proc = Bun.spawn([process.execPath, repoPath("src/cli/index.ts"), "update", "--plan", "--json"], {
-    cwd: root, stdout: "pipe", stderr: "pipe",
-    env: { ...process.env, HOME: root, USERPROFILE: root, EASYPROXY_HOME: home, CODEX_HOME: codex,
-      CODEX_SQLITE_HOME: codex, CLAUDE_CONFIG_DIR: join(root, "claude"), EPX_REAL_HOME: process.env.EPX_REAL_HOME ?? homedir(), EPX_TEST_HOME_GUARD: "1" },
-  });
+  const env = { ...process.env, HOME: root, USERPROFILE: root, EASYPROXY_HOME: home, CODEX_HOME: codex,
+    CODEX_SQLITE_HOME: codex, CLAUDE_CONFIG_DIR: join(root, "claude"), EPX_REAL_HOME: process.env.EPX_REAL_HOME ?? homedir(), EPX_TEST_HOME_GUARD: "1" };
   try {
-    const [stdout, stderr, code] = await Promise.all([new Response(proc.stdout).text(), new Response(proc.stderr).text(), proc.exited]);
-    expect(code).toBe(0);
-    expect(JSON.parse(stdout)).toMatchObject({ schema: "epx.update.plan/1", installer: "source", canApply: false, reason: "source-checkout", updateInFlight: false });
-    expect(stderr).not.toContain("shim repair");
+    const first = await spawnAsync(process.execPath, [repoPath("src/cli/index.ts"), "update", "--plan", "--json"], { cwd: root, env });
+    expect(first.status).toBe(0);
+    expect(JSON.parse(first.stdout)).toMatchObject({ schema: "epx.update.plan/1", installer: "source", canApply: false, reason: "source-checkout", updateInFlight: false });
+    expect(first.stderr).not.toContain("shim repair");
     writeFileSync(join(home, "update-orchestrated.json"), JSON.stringify({ pid: process.pid, phase: "mutating", startedAt: Date.now() }));
-    const active = Bun.spawn([process.execPath, repoPath("src/cli/index.ts"), "update", "--plan", "--json"], {
-      cwd: root, stdout: "pipe", stderr: "pipe",
-      env: { ...process.env, HOME: root, USERPROFILE: root, EASYPROXY_HOME: home, CODEX_HOME: codex,
-        CODEX_SQLITE_HOME: codex, CLAUDE_CONFIG_DIR: join(root, "claude"), EPX_REAL_HOME: process.env.EPX_REAL_HOME ?? homedir(), EPX_TEST_HOME_GUARD: "1" },
-    });
-    const [activeOutput, activeError, activeCode] = await Promise.all([new Response(active.stdout).text(), new Response(active.stderr).text(), active.exited]);
-    expect(activeCode).toBe(0);
-    expect(activeError).not.toContain("shim repair");
-    expect(JSON.parse(activeOutput).updateInFlight).toBe(true);
+    const active = await spawnAsync(process.execPath, [repoPath("src/cli/index.ts"), "update", "--plan", "--json"], { cwd: root, env });
+    expect(active.status).toBe(0);
+    expect(active.stderr).not.toContain("shim repair");
+    expect(JSON.parse(active.stdout).updateInFlight).toBe(true);
   } finally { rmSync(root, { recursive: true, force: true }); }
 }, 30000);
 
-test.skipIf(process.platform === "win32")("npm-shaped launcher plans without repair or Desktop handoff, including missing Bun", async () => {
+test.skipIf(process.platform === "win32").concurrent("npm-shaped launcher plans without repair or Desktop handoff, including missing Bun", async () => {
   const root = mkdtempSync(join(tmpdir(), "epx-plan-launcher-"));
   const home = join(root, "home"), epxHome = join(home, ".easyproxy"), path = join(root, "path");
   const pkg = join(root, "lib", "node_modules", "@aquilaxk", "easyproxy");
@@ -460,28 +503,34 @@ test.skipIf(process.platform === "win32")("npm-shaped launcher plans without rep
   }
   symlinkSync(repoPath("node_modules", "bun"), join(pkg, "node_modules", "bun"));
   writeFileSync(join(path, "npm"), `#!/bin/sh\nprintf '%s\\n' "$*" >> '${npmLog}'\nprintf '%s|%s|%s|%s|%s|%s\\n' "$npm_config_cache" "$npm_config_logs_dir" "$npm_config_logs_max" "$npm_config_update_notifier" "$pnpm_config_cache_dir" "$BUN_INSTALL_CACHE_DIR" >> '${envLog}'\n/bin/mkdir -p "$npm_config_cache"\n: > "$npm_config_cache/probe-write"\n[ "$1" = view ] || exit 1\nprintf '99.0.0\\n'\n`); chmodSync(join(path, "npm"), 0o755);
-  const nodeCommand = Bun.which("node"); if (!nodeCommand) throw Error("Node required");
-  const node = spawnSync(nodeCommand, ["-p", "process.execPath"], { encoding: "utf8" }).stdout.trim();
-  if (!node) throw Error("Node executable could not be resolved");
+  const node = resolveNodeExecutable();
   const env = { ...process.env, HOME: home, USERPROFILE: home, EASYPROXY_HOME: epxHome, CODEX_HOME: join(home, ".codex"),
     CLAUDE_CONFIG_DIR: join(home, ".claude"), PATH: path, npm_config_cache: join(home, "user-cache"), EASYPROXY_BUN_PATH: "", EPX_TEST_HOME_GUARD: "1", EPX_REAL_HOME: process.env.EPX_REAL_HOME ?? homedir(), EASYPROXY_CODEX_SHIM_AUTO_RESTORE: "1" };
   const launch = async (args = ["--plan", "--json", "--version", "99.0.0"]) => {
-    const child = Bun.spawn([node, join(pkg, "bin", "epx.mjs"), "update", ...args], { cwd: root, env, stdout: "pipe", stderr: "pipe" });
-    return { stdout: await new Response(child.stdout).text(), stderr: await new Response(child.stderr).text(), code: await child.exited };
+    const r = await spawnAsync(node, [join(pkg, "bin", "epx.mjs"), "update", ...args], { cwd: root, env });
+    return { stdout: r.stdout, stderr: r.stderr, code: r.status };
   };
   try {
-    for (const [executable, entry] of [[node, join(pkg, "bin/epx.mjs")], [process.execPath, join(pkg, "src/cli/index.ts")]]) {
+    const usageCases: Array<[string, string, string[]]> = [];
+    for (const [executable, entry] of [[node, join(pkg, "bin/epx.mjs")], [process.execPath, join(pkg, "src/cli/index.ts")]] as const) {
       for (const args of [["--plan=true"], ["--plan=true", "--json=true"], ["--yes=1", "--json"], ["--json=false"]]) {
-        const child = Bun.spawn([executable!, entry!, "update", ...args], { cwd: root, env, stdout: "pipe", stderr: "pipe" });
-        const [stdout, code] = await Promise.all([new Response(child.stdout).text(), child.exited]);
-        expect({ args, code }).toEqual({ args, code: 64 });
-        expect(JSON.parse(stdout)).toEqual({ error: "usage" });
-        expect(existsSync(npmLog)).toBe(false);
-        expect(readFileSync(join(backup, "keep"), "utf8")).toBe("backup");
-        expect(existsSync(join(epxHome, "update-orchestrated.json"))).toBe(false);
-        expect(existsSync(join(epxHome, "codex-shim.json"))).toBe(true);
+        usageCases.push([executable, entry, args]);
       }
     }
+    const usageResults = await Promise.all(
+      usageCases.map(async ([executable, entry, args]) => ({
+        args,
+        result: await spawnAsync(executable, [entry, "update", ...args], { cwd: root, env }),
+      })),
+    );
+    for (const { args, result } of usageResults) {
+      expect({ args, code: result.status }).toEqual({ args, code: 64 });
+      expect(JSON.parse(result.stdout)).toEqual({ error: "usage" });
+    }
+    expect(existsSync(npmLog)).toBe(false);
+    expect(readFileSync(join(backup, "keep"), "utf8")).toBe("backup");
+    expect(existsSync(join(epxHome, "update-orchestrated.json"))).toBe(false);
+    expect(existsSync(join(epxHome, "codex-shim.json"))).toBe(true);
     const first = await launch();
     const [cache, logs, logsMax, notifier, pnpmCache, bunCache] = readFileSync(envLog, "utf8").trim().split("|");
     expect(cache).toBeTruthy(); expect(cache!.startsWith(home)).toBe(false);
@@ -520,13 +569,13 @@ test.skipIf(process.platform === "win32")("npm-shaped launcher plans without rep
     const bunDir = join(pkg, "node_modules", "bun"), installed = join(root, "unexpected-bun-install");
     mkdirSync(bunDir); writeFileSync(join(bunDir, "package.json"), JSON.stringify({ name: "bun", version: "1.4.4" }));
     writeFileSync(join(bunDir, "install.js"), `require('node:fs').writeFileSync(${JSON.stringify(installed)},'unexpected')`);
-    const sync = spawnSync(node, [join(pkg, "bin/epx.mjs"), "sync", "--local-only"], { cwd: root, env: { ...env, EPX_NO_DESKTOP_HANDOFF: "1" }, encoding: "utf8", timeout: 30000 });
+    const sync = await spawnAsync(node, [join(pkg, "bin/epx.mjs"), "sync", "--local-only"], { cwd: root, env: { ...env, EPX_NO_DESKTOP_HANDOFF: "1" }, timeout: 30000 });
     expect({ status: sync.status, stderr: sync.stderr }).toMatchObject({ status: 1, stderr: expect.stringContaining("Bun is unavailable") });
     expect(existsSync(installed)).toBe(false);
     expect(readFileSync(join(backup, "keep"), "utf8")).toBe("backup");
     expect(missing.stderr).not.toContain("auto-restore");
   } finally { rmSync(root, { recursive: true, force: true }); }
-}, 30000);
+}, 60000);
 
 test("the Node launcher classifies orchestration before package-manager update and boot recovery", () => {
   const source = readFileSync(repoPath("bin/epx.mjs"), "utf8");
@@ -536,26 +585,28 @@ test("the Node launcher classifies orchestration before package-manager update a
   expect(classification).toBeLessThan(source.indexOf('const probe = bootRestoreProbe('));
 });
 
-test("malformed and unsupported internal orchestration is rejected before legacy update", async () => {
+test.concurrent("malformed and unsupported internal orchestration is rejected before legacy update", async () => {
   const root = mkdtempSync(join(tmpdir(), "epx-update-help-"));
   const home = join(root, "epx"), codex = join(root, "codex");
   mkdirSync(home); mkdirSync(codex); assertNotRealHomeUnderTest(home);
-  const node = Bun.which("node");
-  if (!node) throw new Error("Node is required to test the published launcher");
+  const node = resolveNodeExecutable();
+  const env = { ...process.env, HOME: root, USERPROFILE: root, EASYPROXY_HOME: home, CODEX_HOME: codex,
+    EPX_REAL_HOME: process.env.EPX_REAL_HOME ?? homedir(), EPX_TEST_HOME_GUARD: "1" };
   try {
-    for (const [executable, entry] of [[node, repoPath("bin/epx.mjs")], [process.execPath, repoPath("src/cli/index.ts")]]) {
-    for (const args of [["--plan", "--json", "--help"], ["--version", "99.0.0", "--orchestrated-result", join(root, "result.json")]]) {
-    const proc = Bun.spawn([executable!, entry!, "update", ...args], {
-      cwd: root, stdout: "pipe", stderr: "pipe",
-      env: { ...process.env, HOME: root, USERPROFILE: root, EASYPROXY_HOME: home, CODEX_HOME: codex,
-        EPX_REAL_HOME: process.env.EPX_REAL_HOME ?? homedir(), EPX_TEST_HOME_GUARD: "1" },
-    });
-    const [stdout, stderr, code] = await Promise.all([new Response(proc.stdout).text(), new Response(proc.stderr).text(), proc.exited]);
-    expect(code).toBe(64);
-    expect(JSON.parse(stdout)).toEqual({ error: "usage" });
-    expect(stderr).toContain("Usage:");
+    const cases: Array<[string, string, string[]]> = [];
+    for (const [executable, entry] of [[node, repoPath("bin/epx.mjs")], [process.execPath, repoPath("src/cli/index.ts")]] as const) {
+      for (const args of [["--plan", "--json", "--help"], ["--version", "99.0.0", "--orchestrated-result", join(root, "result.json")]]) {
+        cases.push([executable, entry, args]);
+      }
+    }
+    const results = await Promise.all(
+      cases.map(([executable, entry, args]) => spawnAsync(executable, [entry, "update", ...args], { cwd: root, env })),
+    );
+    for (const r of results) {
+      expect(r.status).toBe(64);
+      expect(JSON.parse(r.stdout)).toEqual({ error: "usage" });
+      expect(r.stderr).toContain("Usage:");
+    }
     expect(existsSync(join(root, "result.json"))).toBe(false);
-    }
-    }
   } finally { rmSync(root, { recursive: true, force: true }); }
 }, 30000);

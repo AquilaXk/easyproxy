@@ -5,7 +5,25 @@ import { dirname, join } from "node:path";
 import { fixturePath, repoPath } from "./repo-root";
 import { removeTreeWithRetry } from "./remove-tree";
 
+const MAX_CONCURRENT_LINK_STOP_PROCS = 6;
+let activeLinkStopProcs = 0;
+const linkStopWaiters: Array<() => void> = [];
+
+export async function withClientLinkStopSlot<T>(fn: () => Promise<T>): Promise<T> {
+  if (activeLinkStopProcs >= MAX_CONCURRENT_LINK_STOP_PROCS) {
+    await new Promise<void>((resolve) => linkStopWaiters.push(resolve));
+  }
+  activeLinkStopProcs += 1;
+  try {
+    return await fn();
+  } finally {
+    activeLinkStopProcs -= 1;
+    linkStopWaiters.shift()?.();
+  }
+}
+
 export async function runStop(options: Record<string, unknown>) {
+  return withClientLinkStopSlot(async () => {
   const root = mkdtempSync(join(tmpdir(), "epx-link-stop-"));
   const home = join(root, "epx");
   const env = { ...process.env, HOME: root, USERPROFILE: root, EASYPROXY_HOME: home,
@@ -93,4 +111,5 @@ export async function runStop(options: Record<string, unknown>) {
     await Promise.all([child?.exited, owner?.exited]);
     removeTreeWithRetry(root);
   }
+  });
 }

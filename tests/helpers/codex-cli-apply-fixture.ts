@@ -1,9 +1,11 @@
 import { spawnSync } from "node:child_process";
-import { chmodSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, symlinkSync, writeFileSync } from "node:fs";
+import { chmodSync, copyFileSync, cpSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, symlinkSync, writeFileSync } from "node:fs";
 import { basename, dirname, isAbsolute, join } from "node:path";
 import { createNpmConfigIsolation, isolatedNpmTarget } from "../../src/codex/cli-update-plan";
 import { fixtureArtifact, fixtureArtifactSet } from "./codex-cli-apply-artifact";
 import type { CodexCliApplyResult } from "../../src/codex/cli-update-apply";
+import { createCodexCliTestRoot } from "./codex-cli-fixture-root";
+import { removeTreeWithRetry } from "./remove-tree";
 import { helperPath } from "./repo-root";
 
 let fixtureNode: string | undefined;
@@ -62,8 +64,9 @@ export function privateNpm(root: string, args: string[]) {
     : isolation.env;
   // npm config and package caches stay fresh per command; only compiled Node
   // code is reused inside this owned fixture, as it is by the launcher below.
+  const compileCache = sharedNodeCompileCache ?? join(root, "node-compile-cache");
   const result = spawnSync(bin, target.args, { ...target.options, encoding: "utf8", timeout: 60_000,
-    env: { ...env, HOME: root, TMPDIR: root, NODE_COMPILE_CACHE: join(root, "node-compile-cache") } });
+    env: { ...env, HOME: root, TMPDIR: root, NODE_COMPILE_CACHE: compileCache } });
   if (result.error || result.status !== 0) throw new Error(`private npm failed: ${result.status} ${result.error?.message ?? ""}\n${result.stderr}`);
   return result;
 }
@@ -85,6 +88,107 @@ export function writeFixtureNpmWrapper(fakeBin: string, npm: string,
   ].join("\n") + "\n";
   writeFileSync(join(fakeBin, "npm"), wrapper); chmodSync(join(fakeBin, "npm"), 0o755);
 }
+interface PackedFixtureVersion {
+  readonly artifacts: ReturnType<typeof fixtureArtifactSet>["artifacts"];
+  readonly mainFilename: string;
+  readonly mainSourcePath: string;
+  readonly mainBytes: Buffer;
+  readonly backingFilename: string;
+  readonly backingSourcePath: string;
+  readonly backingBytes: Buffer;
+  readonly mainManifest: ReturnType<typeof fixtureArtifactSet>["mainManifest"];
+}
+
+let sharedTemplateRoot: string | undefined;
+let sharedNodeCompileCache: string | undefined;
+const packedVersionCache = new Map<string, PackedFixtureVersion>();
+const installedPrefixCache = new Map<string, string>();
+
+function ensureSharedTemplateRoot(): { root: string; nodeCompileCache: string } {
+  if (!sharedTemplateRoot) {
+    sharedTemplateRoot = realpathSync.native(createCodexCliTestRoot("epx-apply-tpl-"));
+    sharedNodeCompileCache = join(sharedTemplateRoot, "node-compile-cache");
+    mkdirSync(sharedNodeCompileCache, { recursive: true });
+    process.once("exit", () => {
+      if (sharedTemplateRoot) removeTreeWithRetry(sharedTemplateRoot);
+    });
+  }
+  return { root: sharedTemplateRoot, nodeCompileCache: sharedNodeCompileCache! };
+}
+
+function packFixtureVersion(
+  platform: NodeJS.Platform,
+  arch: string,
+  version: "1.0.0" | "1.1.0",
+  targetNativeSource?: string,
+): PackedFixtureVersion {
+  const key = `${platform}:${arch}:${version}:${version === "1.1.0" ? (targetNativeSource ?? "") : ""}`;
+  const cached = packedVersionCache.get(key);
+  if (cached) return cached;
+
+  const { root: tplRoot } = ensureSharedTemplateRoot();
+  const workDir = mkdtempSync(join(tplRoot, `pack-${version}-`));
+  const fixture = fixtureArtifactSet(platform, arch, version);
+  if (version === "1.1.0" && targetNativeSource !== undefined) {
+    fixture.backingFiles[Object.keys(fixture.backingFiles).find(path => path.endsWith("/bin/codex"))!] = targetNativeSource;
+  }
+  // An auxiliary native member makes partial readback independently observable.
+  fixture.backingFiles["vendor/auxiliary.txt"] = `synthetic auxiliary ${version}\n`;
+  const mainSource = join(workDir, `main-${version}`), backingSource = join(workDir, `backing-${version}`);
+  for (const [source, files] of [[mainSource, fixture.mainFiles], [backingSource, fixture.backingFiles]] as const) {
+    for (const [name, bytes] of Object.entries(files)) {
+      mkdirSync(dirname(join(source, name)), { recursive: true });
+      writeFileSync(join(source, name), bytes);
+      if (name !== "package.json") chmodSync(join(source, name), 0o755);
+    }
+  }
+  // Pack both real local packages in one process, with a fresh npm cache
+  // for each version. The archives still come from npm, not synthetic tar.
+  const packed = JSON.parse(privateNpm(workDir, ["pack", mainSource, backingSource,
+    "--json", "--pack-destination", workDir]).stdout);
+  if (!Array.isArray(packed) || packed.length !== 2) throw new Error("fixture npm pack did not return both packages");
+  const mainFilename = packed[0].filename as string;
+  const backingFilename = packed[1].filename as string;
+  const mainSourcePath = join(workDir, mainFilename);
+  const backingSourcePath = join(workDir, backingFilename);
+  const mainBytes = readFileSync(mainSourcePath);
+  const backingBytes = readFileSync(backingSourcePath);
+  const artifacts = {
+    ...fixture.artifacts,
+    main: fixtureArtifact(mainBytes, version),
+    backing: fixtureArtifact(backingBytes, fixture.artifacts.backing.version, fixture.artifacts.backing.installName),
+  };
+  const entry: PackedFixtureVersion = {
+    artifacts,
+    mainFilename,
+    mainSourcePath,
+    mainBytes,
+    backingFilename,
+    backingSourcePath,
+    backingBytes,
+    mainManifest: fixture.mainManifest,
+  };
+  packedVersionCache.set(key, entry);
+  return entry;
+}
+
+function installedPrefixTemplate(platform: NodeJS.Platform, arch: string, old: PackedFixtureVersion): string {
+  const key = `${platform}:${arch}`;
+  const cached = installedPrefixCache.get(key);
+  if (cached) return cached;
+  const { root: tplRoot } = ensureSharedTemplateRoot();
+  const workDir = mkdtempSync(join(tplRoot, "prefix-tpl-"));
+  const prefix = join(workDir, "prefix");
+  mkdirSync(prefix, { recursive: true });
+  privateNpm(workDir, [
+    "install", "-g", "--prefix", prefix, "--package-lock=false",
+    `${old.artifacts.main.installName}@file:${old.mainSourcePath}`,
+    `${old.artifacts.backing.installName}@file:${old.backingSourcePath}`,
+  ]);
+  installedPrefixCache.set(key, prefix);
+  return prefix;
+}
+
 /** Tiny synthetic packages are packed by real npm; metadata and pack bytes are
  * substituted by an owned npm wrapper, while install delegates to real npm.
  * This exercises published Node -> Bun CLI -> resolver/provenance -> plan/apply.
@@ -92,40 +196,25 @@ export function writeFixtureNpmWrapper(fakeBin: string, npm: string,
 export function createCodexCliApplyFixture(root: string, platform: NodeJS.Platform = process.platform, arch = process.arch, targetNativeSource?: string) {
   root = realpathSync.native(root);
   const prefix = join(root, "prefix"), home = join(root, "home"), temporaryRoot = join(root, "tmp"), fakeBin = join(root, "bin");
-  for (const dir of [prefix, home, temporaryRoot, fakeBin]) mkdirSync(dir, { recursive: true });
-  const versions = ["1.0.0", "1.1.0"].map(version => {
-    const fixture = fixtureArtifactSet(platform, arch, version);
-    if (version === "1.1.0" && targetNativeSource !== undefined) {
-      fixture.backingFiles[Object.keys(fixture.backingFiles).find(path => path.endsWith("/bin/codex"))!] = targetNativeSource;
-    }
-    // An auxiliary native member makes partial readback independently observable.
-    fixture.backingFiles["vendor/auxiliary.txt"] = `synthetic auxiliary ${version}\n`;
-    const mainSource = join(root, `main-${version}`), backingSource = join(root, `backing-${version}`);
-    for (const [source, files] of [[mainSource, fixture.mainFiles], [backingSource, fixture.backingFiles]] as const) {
-      for (const [name, bytes] of Object.entries(files)) {
-        mkdirSync(dirname(join(source, name)), { recursive: true });
-        writeFileSync(join(source, name), bytes);
-        if (name !== "package.json") chmodSync(join(source, name), 0o755);
-      }
-    }
-    // Pack both real local packages in one process, with a fresh npm cache
-    // for each version. The archives still come from npm, not synthetic tar.
-    const packed = JSON.parse(privateNpm(root, ["pack", mainSource, backingSource,
-      "--json", "--pack-destination", root]).stdout);
-    if (!Array.isArray(packed) || packed.length !== 2) throw new Error("fixture npm pack did not return both packages");
-    const archive = (index: number) => {
-      const path = join(root, packed[index].filename);
-      return { path, bytes: readFileSync(path) };
+  for (const dir of [home, temporaryRoot, fakeBin]) mkdirSync(dir, { recursive: true });
+  const oldPacked = packFixtureVersion(platform, arch, "1.0.0");
+  const targetPacked = packFixtureVersion(platform, arch, "1.1.0", targetNativeSource);
+  const materialize = (packed: PackedFixtureVersion) => {
+    const mainPath = join(root, packed.mainFilename);
+    const backingPath = join(root, packed.backingFilename);
+    copyFileSync(packed.mainSourcePath, mainPath);
+    copyFileSync(packed.backingSourcePath, backingPath);
+    return {
+      artifacts: packed.artifacts,
+      main: { path: mainPath, bytes: packed.mainBytes },
+      backing: { path: backingPath, bytes: packed.backingBytes },
+      mainManifest: packed.mainManifest,
     };
-    const main = archive(0), backing = archive(1);
-    const artifacts = { ...fixture.artifacts, main: fixtureArtifact(main.bytes, version),
-      backing: fixtureArtifact(backing.bytes, fixture.artifacts.backing.version, fixture.artifacts.backing.installName) };
-    return { artifacts, main, backing, mainManifest: fixture.mainManifest };
-  });
-  const old = versions[0]!, target = versions[1]!;
-  const installArgs = (v: typeof old) => ["install", "-g", "--prefix", prefix, "--package-lock=false",
-    `${v.artifacts.main.installName}@file:${v.main.path}`, `${v.artifacts.backing.installName}@file:${v.backing.path}`];
-  privateNpm(root, installArgs(old));
+  };
+  const old = materialize(oldPacked), target = materialize(targetPacked);
+  const templatePrefix = installedPrefixTemplate(platform, arch, oldPacked);
+  cpSync(templatePrefix, prefix, { recursive: true, verbatimSymlinks: true });
+  const { nodeCompileCache } = ensureSharedTemplateRoot();
   const trace = join(root, "install-trace.jsonl");
   writeFileSync(trace, "");
   const node = resolveCodexCliFixtureNode();
@@ -155,7 +244,7 @@ export function createCodexCliApplyFixture(root: string, platform: NodeJS.Platfo
     TMPDIR: temporaryRoot, TMP: temporaryRoot, TEMP: temporaryRoot, PATH: path,
     CODEX_CLI_PATH: launcher, EPX_NO_DESKTOP_HANDOFF: "1", EASYPROXY_BUN_PATH: process.execPath,
     EPX_TEST_HOME_GUARD: process.env.EPX_TEST_HOME_GUARD, EPX_REAL_HOME: process.env.EPX_REAL_HOME,
-    NODE_COMPILE_CACHE: join(root, "node-compile-cache"),
+    NODE_COMPILE_CACHE: nodeCompileCache,
   };
   return { root, prefix, home, temporaryRoot, launcher, node, env, trace, old, target, privateNpm: (args: string[]) => privateNpm(root, args) };
 }

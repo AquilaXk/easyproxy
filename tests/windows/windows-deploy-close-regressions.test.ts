@@ -82,10 +82,11 @@ describe("systemd detection tolerates a no-DBUS SSH session (F9)", () => {
     const commands: string[] = [];
     const paths: string[] = [];
     const env = { XDG_RUNTIME_DIR: "", DBUS_SESSION_BUS_ADDRESS: "" };
-    const isSystemd = new Function("process", "existsSync", "execSync", `${code}\nreturn isSystemd;`)(
+    const isSystemd = new Function("process", "existsSync", "execFileSync", `${code}\nreturn isSystemd;`)(
       { env, getuid: () => 12345 },
       (path: string) => { paths.push(path); return false; },
-      (command: string) => {
+      (file: string, args: string[]) => {
+        const command = `${file} ${args.join(" ")}`;
         commands.push(command);
         if (command === "systemctl --version") return "systemd 255";
         throw new Error("No user bus");

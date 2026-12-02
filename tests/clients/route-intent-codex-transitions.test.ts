@@ -1,5 +1,4 @@
 import { expect, test } from "bun:test";
-import { spawnSync } from "node:child_process";
 import { mkdirSync, mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -7,12 +6,31 @@ import { repoRoot } from "../helpers/repo-root";
 import { removeTreeWithRetry } from "../helpers/remove-tree";
 import { SPAWN_BUDGET_MS } from "../helpers/test-budget";
 
-// Fresh modules bind every Codex path to this disposable home, including journal restoration.
-function scenario(body: string, initialCodex?: boolean | "absent") {
-  const home = mkdtempSync(join(tmpdir(), "epx-route-codex-transition-"));
-  mkdirSync(join(home, ".codex"));
+const MAX_CONCURRENT_SCENARIOS = 4;
+let activeScenarios = 0;
+const scenarioWaiters: Array<() => void> = [];
+
+async function withScenarioSlot<T>(fn: () => Promise<T>): Promise<T> {
+  if (activeScenarios >= MAX_CONCURRENT_SCENARIOS) {
+    await new Promise<void>((resolve) => scenarioWaiters.push(resolve));
+  }
+  activeScenarios += 1;
   try {
-    const child = spawnSync(process.execPath, ["--eval", `
+    return await fn();
+  } finally {
+    activeScenarios -= 1;
+    scenarioWaiters.shift()?.();
+  }
+}
+
+// Fresh modules bind every Codex path to this disposable home, including journal restoration.
+async function scenario(body: string, initialCodex?: boolean | "absent") {
+  return withScenarioSlot(async () => {
+    const home = mkdtempSync(join(tmpdir(), "epx-route-codex-transition-"));
+    mkdirSync(join(home, ".codex"));
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    try {
+      const proc = Bun.spawn([process.execPath, "--eval", `
       import './tests/helpers/windows-acl-process-stubs';
       import { mkdirSync, writeFileSync, readFileSync, existsSync, unlinkSync } from 'node:fs';
       import { join } from 'node:path';
@@ -60,21 +78,31 @@ function scenario(body: string, initialCodex?: boolean | "absent") {
         credential:{kind:'link',apiKeyId:'fixture-key',key:'epx_data_'+'a'.repeat(40)},selectedClients:['codex','claude']},deps);
       ${body}
     `], {
-      cwd: repoRoot(), encoding: "utf8", timeout: SPAWN_BUDGET_MS - 5_000,
-      env: { ...process.env, HOME: home, USERPROFILE: home, CODEX_HOME: join(home, ".codex"),
-        CODEX_SQLITE_HOME: join(home, ".codex"), EASYPROXY_HOME: join(home, ".easyproxy"),
-        CLAUDE_CONFIG_DIR: join(home, ".claude"), GROK_HOME: join(home, ".grok"),
-        XDG_CONFIG_HOME: join(home, ".config"), EASYPROXY_CLAUDE_DESKTOP_CONFIG_DIR: join(home, "desktop"),
-        EPX_TEST_HOME_GUARD: "1" },
-    });
-    expect({ status: child.status, stderr: child.stderr, error: child.error?.message }).toMatchObject({ status: 0 });
-    expect(child.stderr).not.toContain("local route intent needs reconciliation");
-    return JSON.parse(child.stdout.trim().split("\n").at(-1)!);
-  } finally { removeTreeWithRetry(home); }
+        cwd: repoRoot(), stdin: "ignore", stdout: "pipe", stderr: "pipe",
+        env: { ...process.env, HOME: home, USERPROFILE: home, CODEX_HOME: join(home, ".codex"),
+          CODEX_SQLITE_HOME: join(home, ".codex"), EASYPROXY_HOME: join(home, ".easyproxy"),
+          CLAUDE_CONFIG_DIR: join(home, ".claude"), GROK_HOME: join(home, ".grok"),
+          XDG_CONFIG_HOME: join(home, ".config"), EASYPROXY_CLAUDE_DESKTOP_CONFIG_DIR: join(home, "desktop"),
+          EPX_TEST_HOME_GUARD: "1" },
+      });
+      timer = setTimeout(() => { try { proc.kill(); } catch {} }, SPAWN_BUDGET_MS - 5_000);
+      const [stdout, stderr, status] = await Promise.all([
+        new Response(proc.stdout).text(),
+        new Response(proc.stderr).text(),
+        proc.exited,
+      ]);
+      expect({ status, stderr }).toMatchObject({ status: 0 });
+      expect(stderr).not.toContain("local route intent needs reconciliation");
+      return JSON.parse(stdout.trim().split("\n").at(-1)!);
+    } finally {
+      if (timer) clearTimeout(timer);
+      removeTreeWithRetry(home);
+    }
+  });
 }
 
-test("external Codex provider withdraws the same-digest apply record while other routes sync", () => {
-  const result = scenario(`
+test.concurrent("external Codex provider withdraws the same-digest apply record while other routes sync", async () => {
+  const result = await scenario(`
     settingsAvailable=true;
     const first=await syncConnectedClient({},deps);
     const prior=readHomeCodexSettingsRecord(connection.link.linkId);
@@ -104,8 +132,8 @@ test("external Codex provider withdraws the same-digest apply record while other
 }, SPAWN_BUDGET_MS);
 
 for (const initial of ["absent", false, true] as const) {
-  test(`disconnect restores native Codex intent after repeated Home sync (initial: ${String(initial)})`, () => {
-    const result = scenario(`
+  test.concurrent(`disconnect restores native Codex intent after repeated Home sync (initial: ${String(initial)})`, async () => {
+    const result = await scenario(`
       codexEnabled=false; await syncConnectedClient({},deps);
       codexEnabled=true; await syncConnectedClient({},deps);
       let error; try { await disconnectClient({},deps); } catch(e) { error=e.message; }
@@ -121,8 +149,8 @@ for (const initial of ["absent", false, true] as const) {
 }
 
 // A value the route-intent writer did not publish is the person's own edit: disconnect keeps it.
-test("disconnect retains the user's edit to native Codex intent after Home sync", () => {
-  const result = scenario(`
+test.concurrent("disconnect retains the user's edit to native Codex intent after Home sync", async () => {
+  const result = await scenario(`
     codexEnabled=false; await syncConnectedClient({},deps);
     const edited=loadConfig(); edited.clientIntegrations={...edited.clientIntegrations,codex:true}; saveConfig(edited);
     let error; try { await disconnectClient({},deps); } catch(e) { error=e.message; }
@@ -134,8 +162,8 @@ test("disconnect retains the user's edit to native Codex intent after Home sync"
   expect(result.value).toBe(true);
 }, SPAWN_BUDGET_MS);
 
-test("disconnect restores native Claude, Desktop, Grok and Messages field presence", () => {
-  const result = scenario(`
+test.concurrent("disconnect restores native Claude, Desktop, Grok and Messages field presence", async () => {
+  const result = await scenario(`
     await syncConnectedClient({},deps);
     let error; try { await disconnectClient({},deps); } catch(e) { error=e.message; }
     const after=JSON.parse(readFileSync(join(process.env.EASYPROXY_HOME,'config.json'),'utf8'));
@@ -154,8 +182,8 @@ test("disconnect restores native Claude, Desktop, Grok and Messages field presen
 }, SPAWN_BUDGET_MS);
 
 for (const damage of ["malformed", "invalid_owner", "missing"] as const) {
-  test(`unknown Codex cleanup evidence retains credentials after failed off: ${damage}`, () => {
-    const result = scenario(`
+  test.concurrent(`unknown Codex cleanup evidence retains credentials after failed off: ${damage}`, async () => {
+    const result = await scenario(`
       const injected=readFileSync(configPath,'utf8');
       const lock=await acquireConfigWriteLock(configPath,{timeoutMs:0});
       if(!lock.ok)throw new Error('fixture lock acquisition failed');
@@ -176,8 +204,8 @@ for (const damage of ["malformed", "invalid_owner", "missing"] as const) {
   }, SPAWN_BUDGET_MS);
 }
 
-test("Home Codex off then on reenables durable intent before injection and refreshes sibling clients", () => {
-  const result = scenario(`
+test.concurrent("Home Codex off then on reenables durable intent before injection and refreshes sibling clients", async () => {
+  const result = await scenario(`
     codexEnabled=false;
     const off=await syncConnectedClient({},deps);
     const disabled=loadConfig().clientIntegrations.codex;
@@ -203,8 +231,8 @@ test("Home Codex off then on reenables durable intent before injection and refre
   expect(result.outcomes.map((row: { outcome: string }) => row.outcome)).toEqual(["current", "current"]);
 }, SPAWN_BUDGET_MS);
 
-test("local Codex off remains disabled when Home turns Codex on", () => {
-  const result = scenario(`
+test.concurrent("local Codex off remains disabled when Home turns Codex on", async () => {
+  const result = await scenario(`
     codexEnabled=false;await syncConnectedClient({},deps);
     setLocalRouteIntentOff('codex',true);
     codexEnabled=true;modelId='fixture/local-off';
@@ -222,8 +250,8 @@ test("local Codex off remains disabled when Home turns Codex on", () => {
 }, SPAWN_BUDGET_MS);
 
 for (const foreign of [false, true]) {
-  test(`failed Codex off retains cleanup ownership on disconnect (foreign journal: ${foreign})`, () => {
-    const result = scenario(`
+  test.concurrent(`failed Codex off retains cleanup ownership on disconnect (foreign journal: ${foreign})`, async () => {
+    const result = await scenario(`
       const injected=readFileSync(configPath,'utf8');
       const lock=await acquireConfigWriteLock(configPath,{timeoutMs:0});
       if(!lock.ok)throw new Error('fixture lock acquisition failed');

@@ -1,5 +1,5 @@
 import { samePath } from "../helpers/same-path";
-import { afterEach, beforeEach, describe, expect, spyOn, test } from "bun:test";
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, spyOn, test } from "bun:test";
 import * as nodeFs from "node:fs";
 import {
   existsSync,
@@ -141,6 +141,20 @@ function tempHome(): string {
   return dir;
 }
 
+async function withTempHome<T>(fn: (home: string) => Promise<T>): Promise<T> {
+  const dir = join(tmpdir(), `epx-cl07-${process.pid}-${Math.random().toString(16).slice(2)}`);
+  mkdirSync(dir, { recursive: true, mode: 0o700 });
+  try {
+    return await fn(dir);
+  } finally {
+    try {
+      removeTreeWithRetry(dir);
+    } catch {
+      /* ignore */
+    }
+  }
+}
+
 function repoImport(subpath: string): string {
   return join(REPO_ROOT, subpath).replace(/\\/g, "/");
 }
@@ -253,7 +267,7 @@ const patch: SyntheticPatchV1 = {
 
 export async function execute(input: FabricPatchExecutorInput): Promise<SyntheticPatchV1> {
   process.stdout.write(JSON.stringify({ type: "error", code: "harness_failure", message: "executor reported failure", attribution: "harness" }) + "\\n");
-  const deadline = Date.now() + ${FAST_FABRIC_ISOLATION.totalTimeoutMs + 500};
+  const deadline = Date.now() + Math.min(1_000, ${FAST_FABRIC_ISOLATION.totalTimeoutMs + 500});
   while (Date.now() < deadline) {
     input.reportActivity();
     await Bun.sleep(100);
@@ -436,12 +450,28 @@ function linkDirectory(target: string, linkPath: string): boolean {
 
 const RESTRICTED_LINK_ERROR = /symbolic link|reparse-point substitution/i;
 
+beforeAll(() => {
+  setFabricProducerIsolationLimitsForTests(FAST_FABRIC_ISOLATION);
+});
+
+afterAll(() => {
+  setFabricProducerIsolationLimitsForTests();
+  for (const dir of HOMES.splice(0)) {
+    try {
+      removeTreeWithRetry(dir);
+    } catch {
+      /* ignore */
+    }
+  }
+  if (previousHome === undefined) delete process.env.EASYPROXY_HOME;
+  else process.env.EASYPROXY_HOME = previousHome;
+});
+
 beforeEach(() => {
   setFabricProducerIsolationLimitsForTests(FAST_FABRIC_ISOLATION);
 });
 
 afterEach(() => {
-  setFabricProducerIsolationLimitsForTests();
   for (const dir of HOMES.splice(0)) {
     try {
       removeTreeWithRetry(dir);
@@ -740,189 +770,195 @@ export async function execute() {
     }
   });
 
-  test("oversized patch fails safely", async () => {
-    const home = tempHome();
-    process.env.EASYPROXY_HOME = home;
-    const huge = "x".repeat(FABRIC_LIMITS.maxAggregateIoBytes + 8);
-    const result = await runFabricSyntheticPatchTaskForRoute({
-      routeContext: fabricMockRoute(),
-      destination: await fabricDestination(home),
-      patchExecutor: fabricOversizedPatchExecutor(home, huge),
-      configDir: home,
+  test.concurrent("oversized patch fails safely", async () => {
+    await withTempHome(async (home) => {
+      const huge = "x".repeat(FABRIC_LIMITS.maxAggregateIoBytes + 8);
+      const result = await runFabricSyntheticPatchTaskForRoute({
+        routeContext: fabricMockRoute(),
+        destination: await fabricDestination(home),
+        patchExecutor: fabricOversizedPatchExecutor(home, huge),
+        configDir: home,
+      });
+      expect(result.outcome.outcome).not.toBe("pass");
+      expect(result.outcome.failure?.code).toBe("budget_exhausted");
     });
-    expect(result.outcome.outcome).not.toBe("pass");
-    expect(result.outcome.failure?.code).toBe("budget_exhausted");
-  });
-
-  test("never_resolve harness terminates on inactivity timeout", async () => {
-    const home = tempHome();
-    const result = await runFabricSyntheticPatchTaskHarness({
-      routeSubject: routeSubject(),
-      harnessKind: "never_resolve",
-      configDir: home,
-    });
-    expect(["blocked", "inconclusive"]).toContain(result.outcome.outcome);
-    expect(result.outcome.failure?.code).toBe("inactivity_timeout");
   }, 20_000);
 
-  test("infinite_sync harness terminates on total timeout", async () => {
-    const home = tempHome();
-    const result = await runFabricSyntheticPatchTaskHarness({
-      routeSubject: routeSubject(),
-      harnessKind: "infinite_sync",
-      configDir: home,
+  test.concurrent("never_resolve harness terminates on inactivity timeout", async () => {
+    await withTempHome(async (home) => {
+      const result = await runFabricSyntheticPatchTaskHarness({
+        routeSubject: routeSubject(),
+        harnessKind: "never_resolve",
+        configDir: home,
+      });
+      expect(["blocked", "inconclusive"]).toContain(result.outcome.outcome);
+      expect(result.outcome.failure?.code).toBe("inactivity_timeout");
     });
-    expect(["blocked", "inconclusive"]).toContain(result.outcome.outcome);
-    expect(result.outcome.failure?.code).toBe("timeout");
+  }, 20_000);
+
+  test.concurrent("infinite_sync harness terminates on total timeout", async () => {
+    await withTempHome(async (home) => {
+      const result = await runFabricSyntheticPatchTaskHarness({
+        routeSubject: routeSubject(),
+        harnessKind: "infinite_sync",
+        configDir: home,
+      });
+      expect(["blocked", "inconclusive"]).toContain(result.outcome.outcome);
+      expect(result.outcome.failure?.code).toBe("timeout");
+    });
   }, 40_000);
 
-  test("periodic_activity harness survives inactivity within total budget", async () => {
-    const home = tempHome();
-    const result = await runFabricSyntheticPatchTaskHarness({
-      routeSubject: routeSubject(),
-      harnessKind: "periodic_activity",
-      configDir: home,
+  test.concurrent("periodic_activity harness survives inactivity within total budget", async () => {
+    await withTempHome(async (home) => {
+      const result = await runFabricSyntheticPatchTaskHarness({
+        routeSubject: routeSubject(),
+        harnessKind: "periodic_activity",
+        configDir: home,
+      });
+      expect(result.outcome.outcome).toBe("pass");
     });
-    expect(result.outcome.outcome).toBe("pass");
   }, 20_000);
 
-  test("activity_until_total harness terminates on total timeout", async () => {
-    const home = tempHome();
-    const result = await runFabricSyntheticPatchTaskHarness({
-      routeSubject: routeSubject(),
-      harnessKind: "activity_until_total",
-      configDir: home,
+  test.concurrent("activity_until_total harness terminates on total timeout", async () => {
+    await withTempHome(async (home) => {
+      const result = await runFabricSyntheticPatchTaskHarness({
+        routeSubject: routeSubject(),
+        harnessKind: "activity_until_total",
+        configDir: home,
+      });
+      expect(["blocked", "inconclusive"]).toContain(result.outcome.outcome);
+      expect(result.outcome.failure?.code).toBe("timeout");
     });
-    expect(["blocked", "inconclusive"]).toContain(result.outcome.outcome);
-    expect(result.outcome.failure?.code).toBe("timeout");
   }, 40_000);
 
-  test("flood_stdout harness terminates on protocol byte limit", async () => {
-    const home = tempHome();
-    const result = await runFabricSyntheticPatchTaskHarness({
-      routeSubject: routeSubject(),
-      harnessKind: "flood_stdout",
-      configDir: home,
+  test.concurrent("flood_stdout harness terminates on protocol byte limit", async () => {
+    await withTempHome(async (home) => {
+      const result = await runFabricSyntheticPatchTaskHarness({
+        routeSubject: routeSubject(),
+        harnessKind: "flood_stdout",
+        configDir: home,
+      });
+      expect(["blocked", "inconclusive"]).toContain(result.outcome.outcome);
+      expect(result.outcome.failure?.code).toBe("budget_exhausted");
     });
-    expect(["blocked", "inconclusive"]).toContain(result.outcome.outcome);
-    expect(result.outcome.failure?.code).toBe("budget_exhausted");
   }, 20_000);
 
-  test("mutate_after_delay harness kills producer and cleans scratch", async () => {
-    const home = tempHome();
-    process.env.EASYPROXY_HOME = home;
-    const result = await runFabricSyntheticPatchTaskHarness({
-      routeSubject: routeSubject(),
-      harnessKind: "mutate_after_delay",
-      configDir: home,
-    });
-    expect(["blocked", "inconclusive"]).toContain(result.outcome.outcome);
-    expect(["timeout", "inactivity_timeout", "harness_failure"]).toContain(result.outcome.failure?.code ?? "");
-    const scratchBase = join(home, "lab", "scratch");
-    await Bun.sleep(FAST_FABRIC_ISOLATION.totalTimeoutMs + FAST_FABRIC_ISOLATION.inactivityTimeoutMs + 250);
-    if (existsSync(scratchBase)) {
-      expect(readdirSync(scratchBase).some((name) => name.startsWith("fabric-"))).toBe(false);
-    }
-    for (const name of existsSync(scratchBase) ? readdirSync(scratchBase) : []) {
-      if (!name.startsWith("fabric-")) continue;
-      const latePath = join(scratchBase, name, SYNTHETIC_VALUE_PATH);
-      if (existsSync(latePath)) {
-        expect(readFileSync(latePath, "utf8")).not.toBe("late\n");
+  test.concurrent("mutate_after_delay harness kills producer and cleans scratch", async () => {
+    await withTempHome(async (home) => {
+      const startedAt = Date.now();
+      const result = await runFabricSyntheticPatchTaskHarness({
+        routeSubject: routeSubject(),
+        harnessKind: "mutate_after_delay",
+        configDir: home,
+      });
+      expect(["blocked", "inconclusive"]).toContain(result.outcome.outcome);
+      expect(["timeout", "inactivity_timeout", "harness_failure"]).toContain(result.outcome.failure?.code ?? "");
+      const scratchBase = join(home, "lab", "scratch");
+      const remainingMs = FAST_FABRIC_ISOLATION.totalTimeoutMs + FAST_FABRIC_ISOLATION.inactivityTimeoutMs + 250 - (Date.now() - startedAt);
+      await Bun.sleep(Math.max(500, remainingMs));
+      if (existsSync(scratchBase)) {
+        expect(readdirSync(scratchBase).some((name) => name.startsWith("fabric-"))).toBe(false);
       }
-    }
+      for (const name of existsSync(scratchBase) ? readdirSync(scratchBase) : []) {
+        if (!name.startsWith("fabric-")) continue;
+        const latePath = join(scratchBase, name, SYNTHETIC_VALUE_PATH);
+        if (existsSync(latePath)) {
+          expect(readFileSync(latePath, "utf8")).not.toBe("late\n");
+        }
+      }
+    });
   }, 45_000);
 
-  test("inactivity timeout is bounded for trusted route executors", async () => {
-    const home = tempHome();
-    process.env.EASYPROXY_HOME = home;
-    const result = await runFabricSyntheticPatchTaskForRoute({
-      routeContext: fabricMockRoute(),
-      destination: await fabricDestination(home),
-      patchExecutor: fabricInactivePatchExecutor(home),
-      configDir: home,
+  test.concurrent("inactivity timeout is bounded for trusted route executors", async () => {
+    await withTempHome(async (home) => {
+      const result = await runFabricSyntheticPatchTaskForRoute({
+        routeContext: fabricMockRoute(),
+        destination: await fabricDestination(home),
+        patchExecutor: fabricInactivePatchExecutor(home),
+        configDir: home,
+      });
+      expect(["blocked", "inconclusive"]).toContain(result.outcome.outcome);
+      expect(result.outcome.failure?.code).toBe("inactivity_timeout");
     });
-    expect(["blocked", "inconclusive"]).toContain(result.outcome.outcome);
-    expect(result.outcome.failure?.code).toBe("inactivity_timeout");
   }, 20_000);
 
-  test("producer result remains supervised until the child exits", async () => {
-    const home = tempHome();
-    process.env.EASYPROXY_HOME = home;
-    const { executor, marker } = fabricEarlyResultPatchExecutor(home);
-    const startedAt = Date.now();
-    const result = await runFabricSyntheticPatchTaskForRoute({
-      routeContext: fabricMockRoute(),
-      destination: await fabricDestination(home),
-      patchExecutor: executor,
-      configDir: home,
+  test.concurrent("producer result remains supervised until the child exits", async () => {
+    await withTempHome(async (home) => {
+      const { executor, marker } = fabricEarlyResultPatchExecutor(home);
+      const startedAt = Date.now();
+      const result = await runFabricSyntheticPatchTaskForRoute({
+        routeContext: fabricMockRoute(),
+        destination: await fabricDestination(home),
+        patchExecutor: executor,
+        configDir: home,
+      });
+      expect(result.outcome.outcome).not.toBe("pass");
+      expect(result.outcome.failure?.code).toBe("timeout");
+      // The fixture's late write lands totalTimeoutMs + 500 after the child starts.
+      // The task settles near that deadline, so only the remainder must elapse —
+      // a fixed totalTimeoutMs sleep would overflow the test timeout under CI scaling.
+      await Bun.sleep(Math.max(1_000, FAST_FABRIC_ISOLATION.totalTimeoutMs + 750 - (Date.now() - startedAt)));
+      expect(existsSync(marker)).toBe(false);
     });
-    expect(result.outcome.outcome).not.toBe("pass");
-    expect(result.outcome.failure?.code).toBe("timeout");
-    // The fixture's late write lands totalTimeoutMs + 500 after the child starts.
-    // The task settles near that deadline, so only the remainder must elapse —
-    // a fixed totalTimeoutMs sleep would overflow the test timeout under CI scaling.
-    await Bun.sleep(Math.max(1_000, FAST_FABRIC_ISOLATION.totalTimeoutMs + 750 - (Date.now() - startedAt)));
-    expect(existsSync(marker)).toBe(false);
   }, 45_000);
 
-  test("producer error remains supervised until the child exits", async () => {
-    const home = tempHome();
-    process.env.EASYPROXY_HOME = home;
-    const { executor, marker } = fabricEarlyErrorPatchExecutor(home);
-    const startedAt = Date.now();
-    const result = await runFabricSyntheticPatchTaskForRoute({
-      routeContext: fabricMockRoute(),
-      destination: await fabricDestination(home),
-      patchExecutor: executor,
-      configDir: home,
+  test.concurrent("producer error remains supervised until the child exits", async () => {
+    await withTempHome(async (home) => {
+      const { executor, marker } = fabricEarlyErrorPatchExecutor(home);
+      const startedAt = Date.now();
+      const result = await runFabricSyntheticPatchTaskForRoute({
+        routeContext: fabricMockRoute(),
+        destination: await fabricDestination(home),
+        patchExecutor: executor,
+        configDir: home,
+      });
+      expect(result.outcome.outcome).not.toBe("pass");
+      expect(result.outcome.failure?.code).toBe("harness_failure");
+      const markerDeadlineMs = Math.min(1_000, FAST_FABRIC_ISOLATION.totalTimeoutMs + 500);
+      await Bun.sleep(Math.max(500, markerDeadlineMs + 250 - (Date.now() - startedAt)));
+      expect(existsSync(marker)).toBe(false);
     });
-    expect(result.outcome.outcome).not.toBe("pass");
-    expect(result.outcome.failure?.code).toBe("harness_failure");
-    // Same bounded wait as above: the child settles fast, so the marker deadline
-    // is still roughly a full budget away under CI-scaled isolation limits.
-    await Bun.sleep(Math.max(1_000, FAST_FABRIC_ISOLATION.totalTimeoutMs + 750 - (Date.now() - startedAt)));
-    expect(existsSync(marker)).toBe(false);
   }, 45_000);
 
-  test("producer result is rejected when the child exits nonzero", async () => {
-    const home = tempHome();
-    process.env.EASYPROXY_HOME = home;
-    const result = await runFabricSyntheticPatchTaskForRoute({
-      routeContext: fabricMockRoute(),
-      destination: await fabricDestination(home),
-      patchExecutor: fabricResultThenExitPatchExecutor(home),
-      configDir: home,
+  test.concurrent("producer result is rejected when the child exits nonzero", async () => {
+    await withTempHome(async (home) => {
+      const result = await runFabricSyntheticPatchTaskForRoute({
+        routeContext: fabricMockRoute(),
+        destination: await fabricDestination(home),
+        patchExecutor: fabricResultThenExitPatchExecutor(home),
+        configDir: home,
+      });
+      expect(result.outcome.outcome).not.toBe("pass");
+      expect(result.outcome.failure?.code).toBe("harness_failure");
     });
-    expect(result.outcome.outcome).not.toBe("pass");
-    expect(result.outcome.failure?.code).toBe("harness_failure");
   }, 20_000);
 
-  test("producer result is rejected when a descendant holds the pipes", async () => {
-    const home = tempHome();
-    process.env.EASYPROXY_HOME = home;
-    const result = await runFabricSyntheticPatchTaskForRoute({
-      routeContext: fabricMockRoute(),
-      destination: await fabricDestination(home),
-      patchExecutor: fabricOrphanedPipePatchExecutor(home),
-      configDir: home,
+  test.concurrent("producer result is rejected when a descendant holds the pipes", async () => {
+    await withTempHome(async (home) => {
+      const result = await runFabricSyntheticPatchTaskForRoute({
+        routeContext: fabricMockRoute(),
+        destination: await fabricDestination(home),
+        patchExecutor: fabricOrphanedPipePatchExecutor(home),
+        configDir: home,
+      });
+      // `close` never follows `exit` while a descendant holds the pipes — the
+      // process tree may have escaped supervision, so the result is rejected as
+      // an inconclusive harness failure rather than trusted.
+      expect(result.outcome.outcome).not.toBe("pass");
+      expect(result.outcome.failure?.code).toBe("harness_failure");
     });
-    // `close` never follows `exit` while a descendant holds the pipes — the
-    // process tree may have escaped supervision, so the result is rejected as
-    // an inconclusive harness failure rather than trusted.
-    expect(result.outcome.outcome).not.toBe("pass");
-    expect(result.outcome.failure?.code).toBe("harness_failure");
   }, 20_000);
 
-  test("activity resets inactivity deadline within total budget", async () => {
-    const home = tempHome();
-    process.env.EASYPROXY_HOME = home;
-    const result = await runFabricSyntheticPatchTaskForRoute({
-      routeContext: fabricMockRoute(),
-      destination: await fabricDestination(home),
-      patchExecutor: fabricActivityPatchExecutor(home),
-      configDir: home,
+  test.concurrent("activity resets inactivity deadline within total budget", async () => {
+    await withTempHome(async (home) => {
+      const result = await runFabricSyntheticPatchTaskForRoute({
+        routeContext: fabricMockRoute(),
+        destination: await fabricDestination(home),
+        patchExecutor: fabricActivityPatchExecutor(home),
+        configDir: home,
+      });
+      expect(result.outcome.outcome).toBe("pass");
     });
-    expect(result.outcome.outcome).toBe("pass");
   }, 30_000);
 
   test("inactiveMs on success is meaningful with controlled clock", async () => {

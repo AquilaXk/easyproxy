@@ -1,15 +1,38 @@
-import { describe, expect, test } from "bun:test";
+import { describe, expect, setDefaultTimeout, test } from "bun:test";
 import { existsSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { queueMcpWaitReply } from "../../src/messaging/mcp-reply-wait";
 import { QUEUE_MCP_TARGET, REPLY_MCP_CLIENT, queueMcpFixture } from "../helpers/messaging-mcp-queue";
+
+setDefaultTimeout(45_000);
+
+const MAX_CONCURRENT_WAIT_TESTS = 4;
+let activeWaitTests = 0;
+const waitTestQueue: Array<() => void> = [];
+
+async function withWaitSlot<T>(fn: () => Promise<T>): Promise<T> {
+  if (activeWaitTests >= MAX_CONCURRENT_WAIT_TESTS) {
+    await new Promise<void>((resolve) => waitTestQueue.push(resolve));
+  }
+  activeWaitTests += 1;
+  try {
+    return await fn();
+  } finally {
+    activeWaitTests -= 1;
+    waitTestQueue.shift()?.();
+  }
+}
+
+function waitTest(name: string, fn: () => Promise<void>, timeoutMs = 45_000) {
+  test.concurrent(name, () => withWaitSlot(fn), Math.max(timeoutMs, 45_000));
+}
 
 const input = { threadId: QUEUE_MCP_TARGET, clientMessageId: REPLY_MCP_CLIENT };
 const payload = (value: unknown) => value as Record<string, any>;
 const methods = (f: ReturnType<typeof queueMcpFixture>) => f.calls().filter(c => !["initialize", "initialized"].includes(c.frame.method));
 
 describe.skipIf(process.platform === "win32")("bounded stored reply waiting", () => {
-  test("disabled, invalid budgets and invalid cursors start no helper", async () => {
+  waitTest("disabled, invalid budgets and invalid cursors start no helper", async () => {
     const f = queueMcpFixture("reply-success");
     try {
       expect((await queueMcpWaitReply(f.options,input)).available).toBe(false);
@@ -19,7 +42,7 @@ describe.skipIf(process.platform === "win32")("bounded stored reply waiting", ()
     } finally { await f.close(); }
   });
 
-  test("existing final text returns immediately without requiring a new reply", async () => {
+  waitTest("existing final text returns immediately without requiring a new reply", async () => {
     const f = queueMcpFixture("reply-success");
     try {
       const r=payload(await queueMcpWaitReply({...f.options,allowReplyRead:true},input));
@@ -29,7 +52,7 @@ describe.skipIf(process.platform === "win32")("bounded stored reply waiting", ()
     } finally { await f.close(); }
   });
 
-  test("observation age includes time spent reading later metadata", async () => {
+  waitTest("observation age includes time spent reading later metadata", async () => {
     const f = queueMcpFixture("reply-slow-metadata");
     try {
       const result = payload(await queueMcpWaitReply({ ...f.options, allowReplyRead: true }, input));
@@ -38,7 +61,7 @@ describe.skipIf(process.platform === "win32")("bounded stored reply waiting", ()
     } finally { await f.close(); }
   }, 10_000);
 
-  for (const mode of ["reply-refresh","reply-wait-terminal"]) test(`${mode}: stored terminal status does not hide a late final item`,async()=>{
+  for (const mode of ["reply-refresh","reply-wait-terminal"]) waitTest(`${mode}: stored terminal status does not hide a late final item`,async()=>{
     const f=queueMcpFixture(mode);
     try {
       const r=payload(await queueMcpWaitReply({...f.options,allowReplyRead:true},input));
@@ -50,13 +73,13 @@ describe.skipIf(process.platform === "win32")("bounded stored reply waiting", ()
     } finally {await f.close();}
   },15_000);
 
-  test("a not-yet-stored input is searched again within the bounded wait",async()=>{
+  waitTest("a not-yet-stored input is searched again within the bounded wait",async()=>{
     const f=queueMcpFixture("reply-wait-late-input");
     try {expect(await queueMcpWaitReply({...f.options,allowReplyRead:true},input)).toMatchObject({available:true,waitOutcome:"reply_observed",attempts:2});}
     finally {await f.close();}
   },15_000);
 
-  for(const mode of ["reply-search-pages","reply-paged"]) test(`${mode}: returns the next page instead of silently scanning or waiting`,async()=>{
+  for(const mode of ["reply-search-pages","reply-paged"]) waitTest(`${mode}: returns the next page instead of silently scanning or waiting`,async()=>{
     const f=queueMcpFixture(mode);
     try {
       const r=payload(await queueMcpWaitReply({...f.options,allowReplyRead:true},input));
@@ -64,7 +87,7 @@ describe.skipIf(process.platform === "win32")("bounded stored reply waiting", ()
     } finally {await f.close();}
   });
 
-  test("three snapshots exhaust the attempt limit even when the time budget remains",async()=>{
+  waitTest("three snapshots exhaust the attempt limit even when the time budget remains",async()=>{
     const f=queueMcpFixture("reply-wait-empty");
     try {
       const r=payload(await queueMcpWaitReply({...f.options,allowReplyRead:true},input));
@@ -73,7 +96,7 @@ describe.skipIf(process.platform === "win32")("bounded stored reply waiting", ()
     } finally {await f.close();}
   },15_000);
 
-  test("deadline during the pause returns the aged last observation without another helper",async()=>{
+  waitTest("deadline during the pause returns the aged last observation without another helper",async()=>{
     const f=queueMcpFixture("reply-wait-empty");
     try {
       const r=payload(await queueMcpWaitReply({...f.options,allowReplyRead:true},{...input,waitMs:1_500}));
@@ -83,7 +106,7 @@ describe.skipIf(process.platform === "win32")("bounded stored reply waiting", ()
     } finally {await f.close();}
   });
 
-  test("timeout before any snapshot is unavailable and reaps its helper",async()=>{
+  waitTest("timeout before any snapshot is unavailable and reaps its helper",async()=>{
     const f=queueMcpFixture("hang");
     try {
       expect(await queueMcpWaitReply({...f.options,allowReplyRead:true},{...input,waitMs:700})).toEqual({available:false,error:{code:"reply_wait_timeout"}});
@@ -91,7 +114,7 @@ describe.skipIf(process.platform === "win32")("bounded stored reply waiting", ()
     } finally {await f.close();}
   });
 
-  test("a read rejection after a successful snapshot remains unavailable",async()=>{
+  waitTest("a read rejection after a successful snapshot remains unavailable",async()=>{
     const f=queueMcpFixture("reply-wait-failure");
     try {
       const r=await queueMcpWaitReply({...f.options,allowReplyRead:true},input);
@@ -99,7 +122,7 @@ describe.skipIf(process.platform === "win32")("bounded stored reply waiting", ()
     } finally {await f.close();}
   },15_000);
 
-  test("a read rejection observed before the deadline survives delayed helper shutdown", async () => {
+  waitTest("a read rejection observed before the deadline survives delayed helper shutdown", async () => {
     const f = queueMcpFixture("reply-reject-delayed-close");
     try {
       const waitMs = 6_000;
@@ -110,7 +133,7 @@ describe.skipIf(process.platform === "win32")("bounded stored reply waiting", ()
     } finally { await f.close(); }
   }, 15_000);
 
-  for (const mode of ["reply-wait-timely-close", "reply-wait-timely-close-later"]) test(`${mode}: a timely complete snapshot survives cleanup after the deadline`, async () => {
+  for (const mode of ["reply-wait-timely-close", "reply-wait-timely-close-later"]) waitTest(`${mode}: a timely complete snapshot survives cleanup after the deadline`, async () => {
     const f = queueMcpFixture(mode);
     try {
       const waitMs = 6_000;
@@ -122,7 +145,7 @@ describe.skipIf(process.platform === "win32")("bounded stored reply waiting", ()
     } finally { await f.close(); }
   }, 20_000);
 
-  test("a first snapshot completed after the deadline never authorizes success", async () => {
+  waitTest("a first snapshot completed after the deadline never authorizes success", async () => {
     const f = queueMcpFixture("reply-wait-late-frame");
     try {
       const waitMs = 4_000;
@@ -132,7 +155,7 @@ describe.skipIf(process.platform === "win32")("bounded stored reply waiting", ()
     } finally { await f.close(); }
   }, 20_000);
 
-  test("a stale timely snapshot does not authorize a later snapshot completed after the deadline", async () => {
+  waitTest("a stale timely snapshot does not authorize a later snapshot completed after the deadline", async () => {
     const f = queueMcpFixture("reply-wait-late-frame-later");
     try {
       const waitMs = 6_000;
@@ -144,7 +167,7 @@ describe.skipIf(process.platform === "win32")("bounded stored reply waiting", ()
     } finally { await f.close(); }
   }, 20_000);
 
-  test("a malformed later snapshot stays unavailable when helper shutdown crosses the deadline", async () => {
+  waitTest("a malformed later snapshot stays unavailable when helper shutdown crosses the deadline", async () => {
     const f = queueMcpFixture("reply-wait-malformed-delayed");
     try {
       const waitMs = 8_000;
@@ -155,7 +178,7 @@ describe.skipIf(process.platform === "win32")("bounded stored reply waiting", ()
     } finally { await f.close(); }
   }, 15_000);
 
-  test("parent cancellation wins after a read rejection during helper shutdown", async () => {
+  waitTest("parent cancellation wins after a read rejection during helper shutdown", async () => {
     const f = queueMcpFixture("reply-reject-delayed-close"), abort = new AbortController();
     try {
       const waitMs = 6_000, marker = join(f.root, "outcome-sent");
@@ -169,7 +192,7 @@ describe.skipIf(process.platform === "win32")("bounded stored reply waiting", ()
     } finally { abort.abort(); await f.close(); }
   }, 15_000);
 
-  test("a later hanging snapshot inherits the original deadline and preserves the aged observation",async()=>{
+  waitTest("a later hanging snapshot inherits the original deadline and preserves the aged observation",async()=>{
     const f=queueMcpFixture("reply-wait-hang-second");
     try {
       const started=performance.now();
@@ -180,13 +203,13 @@ describe.skipIf(process.platform === "win32")("bounded stored reply waiting", ()
     } finally {await f.close();}
   },10_000);
 
-  test("ambiguous matches return immediately with no final text",async()=>{
+  waitTest("ambiguous matches return immediately with no final text",async()=>{
     const f=queueMcpFixture("reply-ambiguous");
     try {expect(await queueMcpWaitReply({...f.options,allowReplyRead:true},input)).toMatchObject({available:true,waitOutcome:"ambiguous",attempts:1,replies:[]});expect(methods(f)).toHaveLength(1);}
     finally {await f.close();}
   });
 
-  test("parent cancellation during the pause prevents later helpers",async()=>{
+  waitTest("parent cancellation during the pause prevents later helpers",async()=>{
     const f=queueMcpFixture("reply-wait-empty"), abort=new AbortController();
     try {
       const result=queueMcpWaitReply({...f.options,allowReplyRead:true},input,abort.signal);

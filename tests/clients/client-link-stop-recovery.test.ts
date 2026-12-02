@@ -1,12 +1,16 @@
-import { expect, test } from "bun:test";
+import { expect, setDefaultTimeout, test } from "bun:test";
+
 import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fixturePath, repoPath } from "../helpers/repo-root";
 import { removeTreeWithRetry } from "../helpers/remove-tree";
-import { runStop } from "../helpers/client-link-stop";
+import { runStop, withClientLinkStopSlot } from "../helpers/client-link-stop";
+
+setDefaultTimeout(45_000);
 
 async function runRecovery(mode: string, scheduled = false, env = process.env) {
+  return withClientLinkStopSlot(async () => {
   const root = mkdtempSync(join(tmpdir(), "epx-link-stop-recovery-"));
   const child = Bun.spawn([process.execPath, fixturePath("client-link-stop-recovery-runner.ts")], {
     cwd: repoPath(), stdin: new Blob([JSON.stringify({ mode, scheduled })]), stdout: "pipe", stderr: "pipe",
@@ -26,10 +30,11 @@ async function runRecovery(mode: string, scheduled = false, env = process.env) {
     if (child.exitCode === null) { child.kill("SIGKILL"); await child.exited; }
     removeTreeWithRetry(root);
   }
+  });
 }
 
 for (const mode of ["parent", "signal"]) for (const scheduled of [false, true]) {
-  test(`a refused ${mode} stop permits completed disconnect recovery through ${scheduled ? "scheduled recycle" : "bound restart"}`, async () => {
+  test.concurrent(`a refused ${mode} stop permits completed disconnect recovery through ${scheduled ? "scheduled recycle" : "bound restart"}`, async () => {
     const result = await runRecovery(mode, scheduled);
     expect(result).toMatchObject({ beforeRecoveryAdmission: 409, role: "standalone", spawned: 1,
       file: { userSetting: "keep" }, state: "disconnected", token: "absent", phase: "complete", runtimePresent: false });
@@ -39,7 +44,7 @@ for (const mode of ["parent", "signal"]) for (const scheduled of [false, true]) 
 }
 
 for (const mode of ["parent-active", "parent-unverified", "parent-malformed", "parent-malformed-start", "signal-active", "pending", "foreign-owner", "wrong-token", "corrupt-receipt", "missing-config", "new-connection", "pending-connect"]) {
-  test(`retained stop refuses disconnect recycle while ${mode}`, async () => {
+  test.concurrent(`retained stop refuses disconnect recycle while ${mode}`, async () => {
     const result = await runRecovery(mode);
     expect(result).toMatchObject({ beforeRecoveryAdmission: 409, recoveryAdmission: 409, role: "client", spawned: 0,
       file: { userSetting: "keep" }, token: "absent", runtimePresent: true });
@@ -47,28 +52,28 @@ for (const mode of ["parent-active", "parent-unverified", "parent-malformed", "p
   }, 20_000);
 }
 
-test("recovery treats a foreground fixture as foreground even under a service-owned test runner", async () => {
+test.concurrent("recovery treats a foreground fixture as foreground even under a service-owned test runner", async () => {
   const result = await runRecovery("parent", false, { ...process.env, EPX_SERVICE: "1" });
   expect(result).toMatchObject({ role: "standalone", spawned: 1, recoveryAdmission: 202 });
 }, 20_000);
 
-test("a parent stop admitted before a recovery timer fires prevents the scheduled replacement", async () => {
+test.concurrent("a parent stop admitted before a recovery timer fires prevents the scheduled replacement", async () => {
   const result = await runRecovery("timer-parent-active");
   expect(result).toMatchObject({ role: "client", spawned: 0, state: "disconnected", phase: "complete", marker: true, runtimePresent: true });
 }, 20_000);
 
-test("a stale stop owner cannot block completed disconnect recovery", async () => {
+test.concurrent("a stale stop owner cannot block completed disconnect recovery", async () => {
   const result = await runRecovery("parent-stale-owner");
   expect(result).toMatchObject({ recoveryAdmission: 202, role: "standalone", spawned: 1, phase: "complete" });
 }, 20_000);
 
-test("a refused signal stop can reschedule a canceled recycle after disconnect recovery", async () => {
+test.concurrent("a refused signal stop can reschedule a canceled recycle after disconnect recovery", async () => {
   const result = await runRecovery("signal-pending-recycle");
   expect(result).toMatchObject({ firstRecycleTimers: 1, beforeRecoveryAdmission: 409, recoveryRecycleTimers: 1,
     role: "standalone", spawned: 1, file: { userSetting: "keep" }, state: "disconnected", phase: "complete", runtimePresent: false });
 }, 20_000);
 
-test("a parent stop remains fenced through an already-admitted restart rollback", async () => {
+test.concurrent("a parent stop remains fenced through an already-admitted restart rollback", async () => {
   const report = await runStop({ mode: "file-restart-overlap", preserve: "restart-rollback", fileClients: ["pi"] });
   expect(report.result).toEqual({ preflight: null, rolledBack: true, bound: true, stopping: true, explicitStop: true,
     sync: "client_runtime_stopping", admission: { kind: "stopping" } });
@@ -77,47 +82,47 @@ test("a parent stop remains fenced through an already-admitted restart rollback"
 }, 20_000);
 
 for (const failedRollback of ["before-rebind", "during-rebind"]) {
-  for (const unverifiedStopOwner of [false, true]) test(`failed rollback (${failedRollback}) cannot recycle over an ${unverifiedStopOwner ? "unverified" : "active"} parent stop`, async () => {
+  for (const unverifiedStopOwner of [false, true]) test.concurrent(`failed rollback (${failedRollback}) cannot recycle over an ${unverifiedStopOwner ? "unverified" : "active"} parent stop`, async () => {
     const report = await runStop({ mode: "file-restart-overlap", preserve: "restart-rollback", fileClients: ["pi"], failedRollback, unverifiedStopOwner });
     expect(report.result).toEqual({ preflight: null, replacementAttempts: 1, runtimePresent: true, explicitStop: true });
     expect(report.fileAfter.pi).not.toContain("127.0.0.1");
   }, 20_000);
 }
 
-test.skipIf(process.platform === "win32")("Link stop requires its recovery receipt before attempting any stop action", async () => {
+test.skipIf(process.platform === "win32").concurrent("Link stop requires its recovery receipt before attempting any stop action", async () => {
   const report = await runStop({ mode: "file-stop", fileClients: ["pi"], receiptWriteFails: true });
   expect(report.result).toEqual({ exitCode: 1, calls: { service: 0, killed: 0 }, bound: true, stopping: true });
   expect(report.after).toBe(report.before);
   expect(report.protectedUnchanged).toBe(true);
 }, 20_000);
 
-test("parent preflight retries a busy config lock before fencing the exact runtime", async () => {
+test.concurrent("parent preflight retries a busy config lock before fencing the exact runtime", async () => {
   const report = await runStop({ mode: "file-preflight", fileClients: ["pi"], busyStopFence: true });
   expect(report.result).toEqual({ outcome: null, bound: true, stopping: true });
   expect(report.fileAfter.pi).not.toContain("127.0.0.1");
 }, 20_000);
 
-test("restart rollback closes its unpublished listener in the binding turn when the config lock is busy", async () => {
+test.concurrent("restart rollback closes its unpublished listener in the binding turn when the config lock is busy", async () => {
   const report = await runStop({ mode: "file-restart-overlap", preserve: "restart-rollback", fileClients: ["pi"], busyRollbackPublication: true });
   expect(report.result).toEqual({ preflight: null, closedBeforeYield: true, published: false, replacementAttempts: 1 });
   expect(report.fileAfter.pi).not.toContain("127.0.0.1");
 }, 20_000);
 
-test("ordinary restart rollback keeps file routes and admits fresh sync", async () => {
+test.concurrent("ordinary restart rollback keeps file routes and admits fresh sync", async () => {
   const report = await runStop({ mode: "file-restart-control", preserve: "restart-rollback", fileClients: ["pi"] });
   expect(report.result).toEqual({ rolledBack: true, bound: true, stopping: false, explicitStop: false, sync: "accepted" });
   expect(report.fileAfter).toEqual(report.fileOwnedBytes);
   expect(report.protectedUnchanged).toBe(true);
 }, 20_000);
 
-test("a finished parent stop preserves the retained sync fence through restart rollback", async () => {
+test.concurrent("a finished parent stop preserves the retained sync fence through restart rollback", async () => {
   const report = await runStop({ mode: "file-restart-overlap", preserve: "restart-rollback", fileClients: ["pi"], finishStopBeforeRollback: true });
   expect(report.result).toEqual({ preflight: null, rolledBack: true, bound: true, stopping: true, explicitStop: false, retainedStop: true,
     sync: "client_runtime_stopping", admission: { kind: "stopping" } });
   expect(report.fileAfter.pi).not.toContain("127.0.0.1");
 }, 20_000);
 
-test("a pending restart admission cannot leave routing behind on signal shutdown", async () => {
+test.concurrent("a pending restart admission cannot leave routing behind on signal shutdown", async () => {
   const report = await runStop({ mode: "runtime", preserve: "restart" });
   expect(report.after).toBe('model = "native"\n');
   expect(report.journalRetained).toBe(false);
@@ -125,7 +130,7 @@ test("a pending restart admission cannot leave routing behind on signal shutdown
   expect(report.grokAfter).toBe('theme = "fixture"\n');
 }, 20_000);
 
-test.each(["restart-rollback", "restart-rollback-recycle"])("signal shutdown joins %s before restoring", async preserve => {
+test.concurrent.each(["restart-rollback", "restart-rollback-recycle"])("signal shutdown joins %s before restoring", async preserve => {
   const report = await runStop({ mode: "runtime", preserve });
   expect(report.after).toBe('model = "native"\n');
   expect(report.journalRetained).toBe(false);
@@ -133,7 +138,7 @@ test.each(["restart-rollback", "restart-rollback-recycle"])("signal shutdown joi
   expect(report.grokAfter).toBe('theme = "fixture"\n');
 }, 20_000);
 
-test("a scheduled recycle cannot skip restoration or spawn after signal shutdown", async () => {
+test.concurrent("a scheduled recycle cannot skip restoration or spawn after signal shutdown", async () => {
   const report = await runStop({ mode: "runtime", preserve: "recycle-pending" });
   expect(report.after).toBe('model = "native"\n');
   expect(report.journalRetained).toBe(false);

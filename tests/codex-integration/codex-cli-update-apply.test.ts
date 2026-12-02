@@ -41,12 +41,33 @@ async function approved(f: ReturnType<typeof fixture>, deps = depsFor(f)) {
   expect(plan.applicable, JSON.stringify(plan)).toBe(true); expect(plan.planId).toMatch(/^[0-9a-f]{32}$/);
   return plan.planId!;
 }
-function cli(f: ReturnType<typeof fixture>, args: string[]) {
-  const result = spawnSync(f.node, [repoPath("bin", "epx.mjs"), "system", "codex-cli-update", ...args, "--json"], {
-    cwd: f.root, encoding: "utf8", env: f.env, timeout: 60_000,
+async function cliAsync(f: ReturnType<typeof fixture>, args: string[]) {
+  const proc = Bun.spawn([f.node, repoPath("bin", "epx.mjs"), "system", "codex-cli-update", ...args, "--json"], {
+    cwd: f.root, env: f.env as Record<string, string | undefined>, stdout: "pipe", stderr: "pipe",
   });
-  expect(result.error).toBeUndefined(); expect(result.status).toBe(0);
-  return JSON.parse(result.stdout);
+  let timedOut = false;
+  const timer = setTimeout(() => { timedOut = true; try { proc.kill(); } catch {} }, 60_000);
+  try {
+    const [stdout, stderr, status] = await Promise.all([
+      new Response(proc.stdout).text(),
+      new Response(proc.stderr).text(),
+      proc.exited,
+    ]);
+    expect(timedOut, stderr).toBe(false);
+    expect(status, stderr).toBe(0);
+    return JSON.parse(stdout);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+async function withIsolatedFixture<T>(fn: (f: ReturnType<typeof createCodexCliApplyFixture>) => Promise<T>, targetNativeSource?: string): Promise<T> {
+  const root = createCodexCliTestRoot("epx-apply-private-");
+  try {
+    return await fn(createCodexCliApplyFixture(root, process.platform, process.arch, targetNativeSource));
+  } finally {
+    removeTreeWithRetry(root);
+  }
 }
 
 function managementTestEnv(f: ReturnType<typeof fixture>) {
@@ -324,26 +345,27 @@ describe.skipIf(!posix)("Codex CLI private-prefix POSIX apply", () => {
     expect(existsSync(join(root, ".epx-codex-cli-apply.lock"))).toBe(false);
   });
 
-  test("published Node launcher -> real resolver/provenance -> plan/apply -> verified new files", () => {
-    const f = fixture();
-    const plan = cli(f, ["plan"]);
-    expect(plan.applicable).toBe(true); expect(plan.managed).toBe(true);
-    expect(plan.targetArtifacts.backing.name).toBe("@openai/codex");
-    const result = cli(f, ["apply", "--plan-id", plan.planId, "--yes"]);
-    expect(result).toMatchObject({ status: "applied", outcome: "applied", childState: "terminal",
-      leaseState: "not_acquired_or_released", lifetimeUncertain: false });
-    const after = cli(f, ["check"]); expect(after.managed).toBe(true); expect(after.packageVersion).toBe("1.1.0");
-    const calls = readFileSync(f.trace, "utf8").trim().split("\n").map(line => JSON.parse(line) as string[]);
-    expect(calls).toHaveLength(1);
-    expect(calls[0]).toContain("--offline"); expect(calls[0]).toContain("--ignore-scripts");
-    expect(calls[0]![calls[0]!.indexOf("--prefix") + 1]).toBe(f.prefix);
-    expect(calls[0]!.filter(arg => arg.includes("@file:"))).toHaveLength(2);
-    expect(calls[0]!.join(" ")).not.toContain("@latest");
-    expect(existsSync(join(f.prefix, ".epx-codex-cli-apply.lock"))).toBe(false);
+  test.concurrent("published Node launcher -> real resolver/provenance -> plan/apply -> verified new files", async () => {
+    await withIsolatedFixture(async f => {
+      const plan = await cliAsync(f, ["plan"]);
+      expect(plan.applicable).toBe(true); expect(plan.managed).toBe(true);
+      expect(plan.targetArtifacts.backing.name).toBe("@openai/codex");
+      const result = await cliAsync(f, ["apply", "--plan-id", plan.planId, "--yes"]);
+      expect(result).toMatchObject({ status: "applied", outcome: "applied", childState: "terminal",
+        leaseState: "not_acquired_or_released", lifetimeUncertain: false });
+      const after = await cliAsync(f, ["check"]); expect(after.managed).toBe(true); expect(after.packageVersion).toBe("1.1.0");
+      const calls = readFileSync(f.trace, "utf8").trim().split("\n").map(line => JSON.parse(line) as string[]);
+      expect(calls).toHaveLength(1);
+      expect(calls[0]).toContain("--offline"); expect(calls[0]).toContain("--ignore-scripts");
+      expect(calls[0]![calls[0]!.indexOf("--prefix") + 1]).toBe(f.prefix);
+      expect(calls[0]!.filter(arg => arg.includes("@file:"))).toHaveLength(2);
+      expect(calls[0]!.join(" ")).not.toContain("@latest");
+      expect(existsSync(join(f.prefix, ".epx-codex-cli-apply.lock"))).toBe(false);
+    });
   }, 120_000);
 
-  test("published Node launcher -> isolated management plan, lost-response apply retry, and CLI status", async () => {
-    const f = fixture();
+  test.concurrent("published Node launcher -> isolated management plan, lost-response apply retry, and CLI status", async () => {
+    await withIsolatedFixture(async f => {
     const gate = join(f.root, "release-npm-install");
     gateFixtureNpmInstall(f);
     const port = await reserveLoopbackPort();
@@ -518,25 +540,28 @@ describe.skipIf(!posix)("Codex CLI private-prefix POSIX apply", () => {
       }
       await stopFixtureManagementServer(server);
     }
+    });
   }, 120_000);
 
-  test("published CLI packs and applies through a symlinked TMPDIR using canonical staging", () => {
-    const f = fixture(); const alias = join(f.root, "tmp-alias");
-    symlinkSync(f.temporaryRoot, alias, "dir");
-    Object.assign(f.env, { TMPDIR: alias, NODE_COMPILE_CACHE: join(f.root, "node-compile-cache") });
-    const plan = cli(f, ["plan"]); expect(plan.applicable).toBe(true);
-    const result = cli(f, ["apply", "--plan-id", plan.planId, "--yes"]);
-    expect(result).toMatchObject({ status: "applied", outcome: "applied", childState: "terminal",
-      leaseState: "not_acquired_or_released", lifetimeUncertain: false });
-    const after = cli(f, ["check"]);
-    expect(after.managed).toBe(true); expect(after.packageVersion).toBe("1.1.0");
-    const calls = readFileSync(f.trace, "utf8").trim().split("\n").map(line => JSON.parse(line) as string[]);
-    expect(calls).toHaveLength(1);
-    const archives = calls[0]!.filter(arg => arg.includes("@file:")).map(arg => arg.split("@file:")[1]!);
-    expect(archives).toHaveLength(2);
-    for (const archive of archives) { expect(archive.startsWith(f.temporaryRoot + "/")).toBe(true); expect(archive.startsWith(alias + "/")).toBe(false); }
-    expect(existsSync(join(f.prefix, ".epx-codex-cli-apply.lock"))).toBe(false);
-    expect(readdirSync(f.temporaryRoot)).toEqual([]);
+  test.concurrent("published CLI packs and applies through a symlinked TMPDIR using canonical staging", async () => {
+    await withIsolatedFixture(async f => {
+      const alias = join(f.root, "tmp-alias");
+      symlinkSync(f.temporaryRoot, alias, "dir");
+      Object.assign(f.env, { TMPDIR: alias, NODE_COMPILE_CACHE: join(f.root, "node-compile-cache") });
+      const plan = await cliAsync(f, ["plan"]); expect(plan.applicable).toBe(true);
+      const result = await cliAsync(f, ["apply", "--plan-id", plan.planId, "--yes"]);
+      expect(result).toMatchObject({ status: "applied", outcome: "applied", childState: "terminal",
+        leaseState: "not_acquired_or_released", lifetimeUncertain: false });
+      const after = await cliAsync(f, ["check"]);
+      expect(after.managed).toBe(true); expect(after.packageVersion).toBe("1.1.0");
+      const calls = readFileSync(f.trace, "utf8").trim().split("\n").map(line => JSON.parse(line) as string[]);
+      expect(calls).toHaveLength(1);
+      const archives = calls[0]!.filter(arg => arg.includes("@file:")).map(arg => arg.split("@file:")[1]!);
+      expect(archives).toHaveLength(2);
+      for (const archive of archives) { expect(archive.startsWith(f.temporaryRoot + "/")).toBe(true); expect(archive.startsWith(alias + "/")).toBe(false); }
+      expect(existsSync(join(f.prefix, ".epx-codex-cli-apply.lock"))).toBe(false);
+      expect(readdirSync(f.temporaryRoot)).toEqual([]);
+    });
   }, 120_000);
 
   test.each(["stale-content", "same-version-integrity", "active", "unknown", "archive-tamper", "missing-backing"] as const)(

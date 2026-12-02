@@ -1,18 +1,21 @@
-import { expect, test } from "bun:test";
+import { expect, setDefaultTimeout, test } from "bun:test";
+
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fixturePath, repoPath } from "../helpers/repo-root";
 import { removeTreeWithRetry } from "../helpers/remove-tree";
-import { runStop } from "../helpers/client-link-stop";
+import { runStop, withClientLinkStopSlot } from "../helpers/client-link-stop";
+
+setDefaultTimeout(45_000);
 import { isClientStopArgv, isClientStopCommandLine, observeClientStopOwner, readClientStopProcessStart } from "../../src/client/stop-teardown-owner";
 
-test("Linux Link forced stop refuses an unavailable pidfd without sending a numeric signal", async () => {
+test.concurrent("Linux Link forced stop refuses an unavailable pidfd without sending a numeric signal", async () => {
   const report = await runStop({ mode: "termination", terminationPlatform: "linux" });
   expect(report.result).toMatchObject({ signals: [], message: expect.stringContaining("pidfd") });
 }, 20_000);
 
-test.each(["stopping", "different-generation"] as const)("Linux Link sibling escalation after TERM with %s", async siblingEscalation => {
+test.concurrent.each(["stopping", "different-generation"] as const)("Linux Link sibling escalation after TERM with %s", async siblingEscalation => {
   const { result } = await runStop({ mode: "runtime", preserve: "sibling", siblingEscalation });
   expect(result).toEqual({
     signals: siblingEscalation === "stopping" ? [[73, 15], [73, 9]] : [[73, 15]],
@@ -21,13 +24,13 @@ test.each(["stopping", "different-generation"] as const)("Linux Link sibling esc
   });
 }, 20_000);
 
-test("macOS Link stop sends only an orderly signal when the attested Child remains live", async () => {
+test.concurrent("macOS Link stop sends only an orderly signal when the attested Child remains live", async () => {
   const report = await runStop({ mode: "termination", terminationPlatform: "darwin" });
   expect(report.result).toMatchObject({ signals: ["SIGTERM"], message: expect.stringContaining("foreground terminal") });
 }, 20_000);
 
 for (const stopConnectionDrift of ["invalid", "mismatched", "disconnected", "other-link", "hub"]) {
-  test(`epx stop refuses a live Link Child with ${stopConnectionDrift} saved ownership`, async () => {
+  test.concurrent(`epx stop refuses a live Link Child with ${stopConnectionDrift} saved ownership`, async () => {
     const report = await runStop({ mode: "file-stop", fileClients: ["pi"], stopConnectionDrift, expectedUnsupportedStop: true });
     expect(report.result).toEqual({ exitCode: 1, calls: { service: 0, killed: 0 }, bound: true, stopping: false });
     expect(report.fileAfter).toEqual(report.fileOwnedBytes);
@@ -35,7 +38,7 @@ for (const stopConnectionDrift of ["invalid", "mismatched", "disconnected", "oth
 }
 
 for (const missingStopRecord of ["absent", "invalid"]) {
-  test(`epx stop retains a live tracked Child with a disconnected saved state and ${missingStopRecord} runtime record`, async () => {
+  test.concurrent(`epx stop retains a live tracked Child with a disconnected saved state and ${missingStopRecord} runtime record`, async () => {
     const report = await runStop({ mode: "file-stop", fileClients: ["pi"], stopConnectionDrift: "disconnected",
       missingStopRecord, expectedUnsupportedStop: true });
     expect(report.result).toEqual({ exitCode: 1, calls: { service: 0, killed: 0 }, bound: true, stopping: false });
@@ -43,32 +46,32 @@ for (const missingStopRecord of ["absent", "invalid"]) {
   }, 20_000);
 }
 
-test("epx stop refuses a new process incarnation after an unanswered Link stop", async () => {
+test.concurrent("epx stop refuses a new process incarnation after an unanswered Link stop", async () => {
   const report = await runStop({ mode: "file-stop", fileClients: ["pi"], startIdentityChanges: "request", expectedUnsupportedStop: true });
   expect(report.result).toEqual({ exitCode: 1, calls: { service: 1, killed: 0 }, bound: true, stopping: true });
   expect(report.fileAfter.pi).not.toContain("127.0.0.1");
 }, 20_000);
 
-test.skipIf(process.platform === "win32")("epx stop refuses escalation when the Child incarnation changes after SIGTERM", async () => {
+test.skipIf(process.platform === "win32").concurrent("epx stop refuses escalation when the Child incarnation changes after SIGTERM", async () => {
   const report = await runStop({ mode: "file-stop", fileClients: ["pi"], startIdentityChanges: "escalation", expectedUnsupportedStop: true });
   expect(report.result).toEqual({ exitCode: 1, calls: { service: 1, killed: 1 }, bound: true, stopping: true });
   expect(report.fileAfter.pi).not.toContain("127.0.0.1");
 }, 20_000);
 
-test("epx stop rechecks Link ownership before forced fallback after an unanswered stop", async () => {
+test.concurrent("epx stop rechecks Link ownership before forced fallback after an unanswered stop", async () => {
   const report = await runStop({ mode: "file-stop", fileClients: ["pi"], driftDuringFallback: true, expectedUnsupportedStop: true });
   expect(report.result).toEqual({ exitCode: 1, calls: { service: 1, killed: 0 }, bound: true, stopping: true });
   expect(report.fileAfter.pi).not.toContain("127.0.0.1");
 }, 20_000);
 
-test("the legacy Link refusal gives a connection-preserving recovery in execution order", async () => {
+test.concurrent("the legacy Link refusal gives a connection-preserving recovery in execution order", async () => {
   const report = await runStop({ mode: "file-stop", fileClients: ["pi"], oldStopCapability: true,
     legacyOwnerRecord: true, expectedUnsupportedStop: true, expectLegacyRecovery: true });
   expect(report.result).toEqual({ exitCode: 1, calls: { service: 0, killed: 0 }, bound: true, stopping: false });
   expect(report.fileAfter).toEqual(report.fileOwnedBytes);
 }, 20_000);
 
-test("an older native Child cannot be treated as Hub-owned from saved config alone", async () => {
+test.concurrent("an older native Child cannot be treated as Hub-owned from saved config alone", async () => {
   const report = await runStop({ mode: "file-stop", fileClients: ["pi"], oldStopCapability: true,
     legacyOwnerRecord: true, stopConnectionDrift: "hub", expectedUnsupportedStop: true });
   expect(report.result).toEqual({ exitCode: 1, calls: { service: 0, killed: 0 }, bound: true, stopping: false });
@@ -76,7 +79,7 @@ test("an older native Child cannot be treated as Hub-owned from saved config alo
 }, 20_000);
 
 for (const preserve of ["service", "desktop", "sibling"]) {
-  test(`native Link signal preserves ${preserve} restoration ownership`, async () => {
+  test.concurrent(`native Link signal preserves ${preserve} restoration ownership`, async () => {
     const report = await runStop({ mode: "runtime", preserve, fileClients: ["pi"] });
     expect(report.after).toBe(report.before);
     expect(report.profileAfter).toBe(report.profileBefore);
@@ -89,7 +92,7 @@ for (const preserve of ["service", "desktop", "sibling"]) {
 }
 
 for (const receiptState of ["live", "abandoned", "quarantined", "invalid", "parent-invalid", "parent-start", "parent-status", "parent-unfenced", "parent-finished", "parent-port", "parent-host", "parent-guessed", "parent-oversized", "parent-nonregular", "parent-reused", "parent-wrong-nonce", ...(process.platform === "win32" ? [] : ["parent-symlink"])]) {
-  test(`an unverified native teardown (${receiptState}) cleans files but retains its listener`, async () => {
+  test.concurrent(`an unverified native teardown (${receiptState}) cleans files but retains its listener`, async () => {
     const report = await runStop({ mode: "runtime", preserve: "receipt", receiptState, fileClients: ["pi"],
       observeNativeRefusal: true, expectedRefusal: true });
     expect(report.result).toEqual({ refused: true, bound: true, stopping: true });
@@ -106,7 +109,7 @@ for (const receiptState of ["live", "abandoned", "quarantined", "invalid", "pare
 }
 
 for (const receiptState of ["invalid", "abandoned-guessed", "abandoned-other", "abandoned-unknown"]) {
-  test(`epx stop refuses inherited native teardown (${receiptState}) before service or process termination`, async () => {
+  test.concurrent(`epx stop refuses inherited native teardown (${receiptState}) before service or process termination`, async () => {
     const report = await runStop({ mode: "file-stop", preserve: "receipt", receiptState, fileClients: ["pi"], expectedNativePreflightRefusal: true });
     expect(report.result).toEqual({ exitCode: 1, calls: { service: 0, killed: 0 }, bound: true, stopping: false });
     expect(report.fileAfter).toEqual(report.fileOwnedBytes);
@@ -119,7 +122,7 @@ for (const receiptState of ["invalid", "abandoned-guessed", "abandoned-other", "
 }
 
 for (const receiptState of ["abandoned", "abandoned-dead-other", "quarantined"]) {
-  test(`native recovery preflight keeps the supported ${receiptState} parent stop`, async () => {
+  test.concurrent(`native recovery preflight keeps the supported ${receiptState} parent stop`, async () => {
     const report = await runStop({ mode: "file-preflight", preserve: "receipt", receiptState, fileClients: ["pi"] });
     expect(report.result).toEqual({ outcome: null, bound: true, stopping: true });
     expect(report.fileAfter.pi).not.toContain("127.0.0.1");
@@ -130,14 +133,14 @@ for (const receiptState of ["abandoned", "abandoned-dead-other", "quarantined"])
   }, 20_000);
 }
 
-test("epx stop refuses a native Link sibling whose published owner differs from the saved Link", async () => {
+test.concurrent("epx stop refuses a native Link sibling whose published owner differs from the saved Link", async () => {
   const report = await runStop({ mode: "file-stop", preserve: "sibling", fileClients: ["pi"],
     stopConnectionDrift: "other-link", expectedUnsupportedStop: true });
   expect(report.result).toEqual({ exitCode: 1, calls: { service: 0, killed: 0 }, bound: true, stopping: false });
   expect(report.fileAfter).toEqual(report.fileOwnedBytes);
 }, 20_000);
 
-test.skipIf(process.platform === "win32")("epx stop stops an attested native Link sibling without touching shared routing", async () => {
+test.skipIf(process.platform === "win32").concurrent("epx stop stops an attested native Link sibling without touching shared routing", () => withClientLinkStopSlot(async () => {
   const root = realpathSync(mkdtempSync(join(tmpdir(), "epx-link-sibling-stop-")));
   const home = join(root, "epx");
   const env = { ...process.env, HOME: root, USERPROFILE: root, EASYPROXY_HOME: home, CODEX_HOME: join(root, "codex"),
@@ -196,11 +199,11 @@ test.skipIf(process.platform === "win32")("epx stop stops an attested native Lin
     await child.exited;
     removeTreeWithRetry(root);
   }
-}, 20_000);
+}), 30_000);
 
-for (const changedReceipt of [false, true]) test.skipIf(process.platform !== "darwin")(
+for (const changedReceipt of [false, true]) test.skipIf(process.platform !== "darwin").concurrent(
   changedReceipt ? "foreground CLI stop retains the listener if the older endpoint receipt changes after preflight"
-    : "foreground CLI stop completes native handoff with a verified older endpoint receipt", async () => {
+    : "foreground CLI stop completes native handoff with a verified older endpoint receipt", () => withClientLinkStopSlot(async () => {
   const root = realpathSync(mkdtempSync(join(tmpdir(), "epx-link-stop-handoff-")));
   const home = join(root, "epx"), codex = join(root, "codex");
   const env = { ...process.env, HOME: root, USERPROFILE: root, EASYPROXY_HOME: home, CODEX_HOME: codex,
@@ -260,10 +263,10 @@ for (const changedReceipt of [false, true]) test.skipIf(process.platform !== "da
     await child.exited;
     removeTreeWithRetry(root);
   }
-}, 20_000);
+}), 30_000);
 
 for (const receiptState of ["parent", "parent-stale", "parent-spaced"]) {
-  test(`an active native stop (${receiptState}) defers only native restoration after file cleanup`, async () => {
+  test.concurrent(`an active native stop (${receiptState}) defers only native restoration after file cleanup`, async () => {
     const report = await runStop({ mode: "runtime", preserve: "receipt", receiptState, fileClients: ["pi"] });
     expect(report.result).toEqual({ atListenerStop: true });
     expect(report.fileAfter.pi).not.toContain("127.0.0.1");
@@ -278,7 +281,7 @@ for (const receiptState of ["parent", "parent-stale", "parent-spaced"]) {
   }, 20_000);
 }
 
-test("native teardown recognizes only supported stop invocations, including an updater's stop child", () => {
+test.concurrent("native teardown recognizes only supported stop invocations, including an updater's stop child", () => {
   expect(isClientStopArgv(["/opt/Program Files/epx", "stop", "--json", "--expect-pid", "12", "--expect-port", "10100",
     "--expect-hostname", "127.0.0.1", "--expect-config-home", "/home/person with spaces/.easyproxy", "--expect-cli-version", "1.0.0",
     "--expect-compatibility-token", "a".repeat(64)])).toBe(true);
@@ -294,7 +297,7 @@ test("native teardown recognizes only supported stop invocations, including an u
   }
 });
 
-test("stop owner with malformed creation identity or unrecognized invocation remains unverified", async () => {
+test.concurrent("stop owner with malformed creation identity or unrecognized invocation remains unverified", async () => {
   const child = Bun.spawn([process.execPath, "-e", 'console.log("ready"); setInterval(() => {}, 1000)'], { stdout: "pipe" });
   try {
     const reader = child.stdout.getReader();
@@ -314,7 +317,7 @@ test("stop owner with malformed creation identity or unrecognized invocation rem
   }
 }, 20_000);
 
-test("an abandoned native teardown receipt cannot release a conflicting Link file route", async () => {
+test.concurrent("an abandoned native teardown receipt cannot release a conflicting Link file route", async () => {
   const report = await runStop({ mode: "runtime", preserve: "receipt", receiptState: "abandoned",
     fileClients: ["pi"], fileConflict: true, observeFileRefusal: true, expectedFileRefusal: true });
   expect(report.result).toEqual({ refused: true, bound: true, stopping: true });
@@ -325,7 +328,7 @@ test("an abandoned native teardown receipt cannot release a conflicting Link fil
   expect(report.journalRetained).toBe(true);
 }, 20_000);
 
-test("a native teardown receipt cannot skip the Link signal sync fence", async () => {
+test.concurrent("a native teardown receipt cannot skip the Link signal sync fence", async () => {
   const report = await runStop({ mode: "runtime", preserve: "receipt", runtimeRecord: "absent",
     observeFileRefusal: true, expectedFileRefusal: true });
   expect(report.result).toEqual({ refused: true, bound: true, stopping: false });

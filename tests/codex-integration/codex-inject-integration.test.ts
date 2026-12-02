@@ -1,19 +1,14 @@
-import { describe, expect, test, beforeEach, afterEach, setDefaultTimeout } from "bun:test";
-import { existsSync, mkdirSync, mkdtempSync, writeFileSync, readFileSync, realpathSync } from "node:fs";
-import { spawnSync } from "node:child_process";
-import { tmpdir } from "node:os";
-import { dirname, join } from "node:path";
-import { fileURLToPath } from "node:url";
+import { describe, expect, test, setDefaultTimeout } from "bun:test";
+import { existsSync, mkdirSync, writeFileSync, readFileSync } from "node:fs";
+import { join } from "node:path";
 import { Database } from "bun:sqlite";
 import {
   MANAGED_AGENTS_TABLE_MARKER,
   MANAGED_SUBAGENT_DEFAULT_MARKER,
 } from "../../src/codex/subagent-defaults";
 import { EPX_ROUTING_MARKER_LINE } from "../../src/codex/injected-marker";
+import { runCodexEval, runInject, runRestore, withCodexHomes } from "../helpers/codex-inject-subprocess";
 import { SPAWN_BUDGET_MS } from "../helpers/test-budget";
-import { removeTreeWithRetry } from "../helpers/remove-tree";
-
-const repoRoot = dirname(fileURLToPath(new URL("../../package.json", import.meta.url)));
 
 setDefaultTimeout(SPAWN_BUDGET_MS);
 console.error('epx-startup-diagnostic:{"file":"codex-inject-integration","phase":"file_imported"}');
@@ -33,46 +28,6 @@ test("catalog readback requires a root string rather than a nested namesake", ()
   expect(readRootTomlString(`[[profiles]]\n${key} = ${JSON.stringify(catalog)}\n`, key)).toBeUndefined();
 });
 
-// Full injectCodexConfig runs in a subprocess with isolated CODEX_HOME/EASYPROXY_HOME so
-// module-level path constants bind to the temp dirs (same pattern as codex-journal.test.ts).
-function runInject(
-  codexHome: string,
-  epxHome: string,
-  configJson = "{}",
-): { stdout: string; stderr: string; status: number } {
-  const script = `
-    const { injectCodexConfig } = require("./src/codex/inject");
-    injectCodexConfig(10100, JSON.parse(process.env.TEST_EPX_CONFIG)).then(r => {
-      console.log(JSON.stringify(r));
-    });
-  `;
-  const result = spawnSync(process.execPath, ["--eval", script], {
-    cwd: repoRoot,
-    env: { ...process.env, CODEX_HOME: codexHome, EASYPROXY_HOME: epxHome, TEST_EPX_CONFIG: configJson },
-    encoding: "utf8",
-    timeout: SPAWN_BUDGET_MS - 5_000,
-  });
-  return {
-    stdout: result.stdout?.trim() ?? "",
-    stderr: result.stderr?.trim() ?? "",
-    status: result.status ?? 1,
-  };
-}
-
-function runRestore(codexHome: string, epxHome: string, asyncRestore = false): { stdout: string; status: number } {
-  const script = `
-    const { restoreNativeCodex, restoreNativeCodexAsync } = require("./src/codex/inject");
-    console.log(JSON.stringify(${asyncRestore ? "await restoreNativeCodexAsync()" : "restoreNativeCodex()"}));
-  `;
-  const result = spawnSync(process.execPath, ["--eval", script], {
-    cwd: repoRoot,
-    env: { ...process.env, CODEX_HOME: codexHome, EASYPROXY_HOME: epxHome },
-    encoding: "utf8",
-    timeout: SPAWN_BUDGET_MS - 5_000,
-  });
-  return { stdout: result.stdout?.trim() ?? "", status: result.status ?? 1 };
-}
-
 describe("injectCodexConfig integration (Design B)", () => {
   const DESIGN_B_BLOCK = [
     EPX_ROUTING_MARKER_LINE,
@@ -80,22 +35,7 @@ describe("injectCodexConfig integration (Design B)", () => {
     EPX_ROUTING_MARKER_LINE,
     'experimental_realtime_ws_base_url = "http://127.0.0.1:10100/v1"',
   ].join("\n");
-  let codexHome: string;
-  let epxHome: string;
-
-  beforeEach(() => {
-    console.error('epx-startup-diagnostic:{"file":"codex-inject-integration","phase":"before_each_entered"}');
-    codexHome = realpathSync.native(mkdtempSync(join(tmpdir(), "epx-inject-codex-")));
-    epxHome = realpathSync.native(mkdtempSync(join(tmpdir(), "epx-inject-home-")));
-    console.error('epx-startup-diagnostic:{"file":"codex-inject-integration","phase":"before_each_ready"}');
-  });
-
-  afterEach(() => {
-    removeTreeWithRetry(codexHome);
-    removeTreeWithRetry(epxHome);
-  });
-
-  test.each(["sync", "async"])("paginated manifest-owned rows stand down while routing is restored (%s)", (kind) => {
+  test.concurrent.each(["sync", "async"])("paginated manifest-owned rows stand down while routing is restored (%s)", (kind) => withCodexHomes(async (codexHome, epxHome) => {
     writeFileSync(join(codexHome, "config.toml"), 'model="test"\n');
     const script = `
       const fs = require("node:fs");
@@ -138,10 +78,7 @@ describe("injectCodexConfig integration (Design B)", () => {
       const config = fs.readFileSync(join(process.env.CODEX_HOME,"config.toml"),"utf8");
       console.log(JSON.stringify({entries,defaultEntries,result,provider,config,historyPreserved:historyPaths.every((p,i)=>fs.readFileSync(p,"utf8")===beforeHistory[i])}));
     `;
-    const child = spawnSync(process.execPath, ["--eval", script], {
-      cwd: repoRoot, env: { ...process.env, CODEX_HOME: codexHome, CODEX_SQLITE_HOME: "", EASYPROXY_HOME: epxHome },
-      encoding: "utf8", timeout: SPAWN_BUDGET_MS - 5_000,
-    });
+    const child = await runCodexEval(codexHome, epxHome, script, { CODEX_SQLITE_HOME: "" });
     expect(child.status, child.stderr).toBe(0);
     const result = JSON.parse(child.stdout);
     expect(result.entries).toBe(1);
@@ -160,7 +97,7 @@ describe("injectCodexConfig integration (Design B)", () => {
     expect(result.config).not.toContain('model_provider = "easyproxy"');
     expect(result.config).toContain("[model_providers.easyproxy]");
     expect(result.historyPreserved).toBe(true);
-  });
+  }));
 
   // The denial has to be a real filesystem permission. `inject-coordination.ts`
   // binds `readFileSync` as an ESM named import, so `spyOn(fs, "readFileSync")`
@@ -170,8 +107,8 @@ describe("injectCodexConfig integration (Design B)", () => {
   // Root reads a mode-0 file regardless, and Windows chmod only toggles the
   // read-only bit, so neither can express the permission this test needs.
   const unreadablePreimages =
-    process.platform === "win32" || process.getuid?.() === 0 ? test.skip : test;
-  unreadablePreimages.each(["same", "absent", "different"] as const)("unreadable preimages abort capture and remain visible as compensation failures (journal preimage=%s)", (journalPreimage) => {
+    process.platform === "win32" || process.getuid?.() === 0 ? test.skip : test.concurrent;
+  unreadablePreimages.each(["same", "absent", "different"] as const)("unreadable preimages abort capture and remain visible as compensation failures (journal preimage=%s)", (journalPreimage) => withCodexHomes(async (codexHome, epxHome) => {
     console.error('epx-startup-diagnostic:{"file":"codex-inject-integration","phase":"unreadable_preimages_entered"}');
     const script = `
       const fs = require("node:fs");
@@ -212,10 +149,7 @@ describe("injectCodexConfig integration (Design B)", () => {
       phase: "unreadable_preimages_child_started",
       deadlineMs: SPAWN_BUDGET_MS - 5_000,
     })}`);
-    const child = spawnSync(process.execPath, ["--eval", script], {
-      cwd: repoRoot, env: { ...process.env, CODEX_HOME: codexHome, EASYPROXY_HOME: epxHome },
-      encoding: "utf8", timeout: SPAWN_BUDGET_MS - 5_000,
-    });
+    const child = await runCodexEval(codexHome, epxHome, script);
     const elapsedMs = Math.min(600_000, Math.max(0, Math.round(performance.now() - childStartedAt)));
     const status = typeof child.status === "number"
       && Number.isSafeInteger(child.status)
@@ -246,16 +180,16 @@ describe("injectCodexConfig integration (Design B)", () => {
     expect(JSON.parse(child.stdout)).toEqual({
       unreadable: true, captureCode: "EACCES", restored: { complete: false, unrestored: ["profile", "journal"] }, outcomes: [true, true, true], unchangedAfterEach: [true, true, true], preserved: true,
     });
-  });
+  }));
 
-  test.each([
+  test.concurrent.each([
     ["before-preflight", false, false],
     ["after-preflight", false, false],
     ["after-config", false, false],
     ["after-artifacts", false, false],
     ["after-config", true, false],
     ["after-config", false, true],
-  ] as const)("late pagination preserves an existing provider (%s, coordinated=%s, authless=%s)", (stage, coordinated, authless) => {
+  ] as const)("late pagination preserves an existing provider (%s, coordinated=%s, authless=%s)", (stage, coordinated, authless) => withCodexHomes(async (codexHome, epxHome) => {
     const original = 'model_provider="easyproxy"\n[model_providers.easyproxy]\nname="EasyProxy"\nbase_url="http://127.0.0.1:10100/v1"\nwire_api="responses"\nrequires_openai_auth=true\n';
     const configPath = join(codexHome, "config.toml");
     const profilePath = join(codexHome, "easyproxy.config.toml");
@@ -263,7 +197,7 @@ describe("injectCodexConfig integration (Design B)", () => {
     if (!coordinated) writeFileSync(profilePath, "# original profile\n");
     if (coordinated) {
       writeFileSync(configPath, 'model="test"\n');
-      const seed = runInject(codexHome, epxHome, JSON.stringify({ codexClientCompaction: true }));
+      const seed = await runInject(codexHome, epxHome, JSON.stringify({ codexClientCompaction: true }));
       expect(seed.status).toBe(0);
       expect(JSON.parse(seed.stdout).success).toBe(true);
     }
@@ -287,7 +221,7 @@ describe("injectCodexConfig integration (Design B)", () => {
       const result=await injectCodexConfig(10100,{codexDesktopAuthless:${authless}});
       console.log(JSON.stringify({kind,result,before,after:readState()}));
     `;
-    const child=spawnSync(process.execPath,["--eval",script],{cwd:repoRoot,env:{...process.env,CODEX_HOME:codexHome,EASYPROXY_HOME:epxHome},encoding:"utf8",timeout:SPAWN_BUDGET_MS-5000});
+    const child=await runCodexEval(codexHome, epxHome, script);
     expect(child.status, child.stderr).toBe(0);
     const value = JSON.parse(child.stdout);
     expect(value.kind, child.stdout).toBe(coordinated ? "coordinated" : "legacy-uncoordinated");
@@ -301,13 +235,13 @@ describe("injectCodexConfig integration (Design B)", () => {
     try {
       expect(db.query("SELECT model_provider FROM threads").get()).toEqual({model_provider:"easyproxy"});
     } finally { db.close(); }
-  });
+  }));
 
-  test.each([false, true])("pagination after artifact commit keeps the existing provider (coordinated=%s)", coordinated => {
+  test.concurrent.each([false, true])("pagination after artifact commit keeps the existing provider (coordinated=%s)", coordinated => withCodexHomes(async (codexHome, epxHome) => {
     const configPath = join(codexHome, "config.toml");
     writeFileSync(configPath, coordinated ? 'model="test"\n' : DESIGN_B_BLOCK + "\n");
     if (coordinated) {
-      const seed = runInject(codexHome, epxHome, JSON.stringify({ codexClientCompaction: true }));
+      const seed = await runInject(codexHome, epxHome, JSON.stringify({ codexClientCompaction: true }));
       expect(seed.status, seed.stderr).toBe(0);
       expect(JSON.parse(seed.stdout).success).toBe(true);
     } else {
@@ -329,10 +263,7 @@ describe("injectCodexConfig integration (Design B)", () => {
       const result=await injectCodexConfig(10100,{});
       console.log(JSON.stringify({migrated,result}));
     `;
-    const child = spawnSync(process.execPath, ["--eval", script], {
-      cwd: repoRoot, env: { ...process.env, CODEX_HOME: codexHome, EASYPROXY_HOME: epxHome },
-      encoding: "utf8", timeout: SPAWN_BUDGET_MS - 5_000,
-    });
+    const child = await runCodexEval(codexHome, epxHome, script);
     expect(child.status, child.stderr).toBe(0);
     const value = JSON.parse(child.stdout);
     expect(value.migrated).toBe(true);
@@ -342,10 +273,10 @@ describe("injectCodexConfig integration (Design B)", () => {
     const db = new Database(join(codexHome, "state_5.sqlite"), { readonly: true });
     try { expect(db.query("SELECT model_provider FROM threads").get()).toEqual({ model_provider: "easyproxy" }); }
     finally { db.close(); }
-  });
+  }));
 
   for (const stage of ["before-preflight", "after-preflight", "after-config", "after-artifacts"]) {
-  test.each([false,true])(`a store that migrates mid-transaction retires the relabel unit and keeps the config (${stage}, legacy=%s)`,(legacy)=>{
+  test.concurrent.each([false,true])(`a store that migrates mid-transaction retires the relabel unit and keeps the config (${stage}, legacy=%s)`,(legacy)=>withCodexHomes(async (codexHome, epxHome) => {
     const original=legacy ? DESIGN_B_BLOCK+"\n" : 'model="test"\n';
     writeFileSync(join(codexHome,"config.toml"),original);
     if(legacy) writeFileSync(join(codexHome,"easyproxy.config.toml"),"[invalid profile\n");
@@ -368,7 +299,7 @@ describe("injectCodexConfig integration (Design B)", () => {
       const result=await injectCodexConfig(10100,{});
       console.log(JSON.stringify({kind,result}));
     `;
-    const child=spawnSync(process.execPath,["--eval",script],{cwd:repoRoot,env:{...process.env,CODEX_HOME:codexHome,EASYPROXY_HOME:epxHome},encoding:"utf8",timeout:SPAWN_BUDGET_MS-5000});
+    const child=await runCodexEval(codexHome, epxHome, script);
     expect(child.status).toBe(0);
     const value=JSON.parse(child.stdout);
     expect(value.kind).toBe(legacy?"legacy-uncoordinated":"coordinated");
@@ -383,10 +314,10 @@ describe("injectCodexConfig integration (Design B)", () => {
     expect(profileAfter).not.toBe("[invalid profile\n");
     expect(profileAfter.length).toBeGreaterThan(0);
     expect(readFileSync(join(codexHome,"config.toml"),"utf8")).toContain("127.0.0.1:10100");
-  });
+  }));
   }
 
-  test.each(["sync", "legacy-uncoordinated", "coordinated"])("config restore failure aborts every later artifact (%s)", (kind) => {
+  test.concurrent.each(["sync", "legacy-uncoordinated", "coordinated"])("config restore failure aborts every later artifact (%s)", (kind) => withCodexHomes(async (codexHome, epxHome) => {
     const original = kind === "coordinated" ? 'model="test"\n' : DESIGN_B_BLOCK + "\n";
     writeFileSync(join(codexHome, "config.toml"), original);
     if (kind !== "coordinated") writeFileSync(join(codexHome, "easyproxy.config.toml"), "[invalid profile\n");
@@ -412,7 +343,7 @@ describe("injectCodexConfig integration (Design B)", () => {
       const result=${kind === "sync" ? "restoreNativeCodex()" : "await restoreNativeCodexAsync()"};
       console.log(JSON.stringify({observed,result,before,after:readState()}));
     `;
-    const child=spawnSync(process.execPath,["--eval",script],{cwd:repoRoot,env:{...process.env,CODEX_HOME:codexHome,EASYPROXY_HOME:epxHome},encoding:"utf8",timeout:SPAWN_BUDGET_MS-5000});
+    const child=await runCodexEval(codexHome, epxHome, script);
     expect(child.status).toBe(0);
     const value=JSON.parse(child.stdout);
     expect(value.observed).toBe(kind);
@@ -431,13 +362,13 @@ describe("injectCodexConfig integration (Design B)", () => {
     expect(existsSync(join(codexHome,"easyproxy-journal.json"))).toBe(false);
     if(kind!=="coordinated") expect(readFileSync(join(codexHome,"easyproxy.config.toml"),"utf8")).toBe("[invalid profile\n");
     else expect(existsSync(join(codexHome,"easyproxy.config.toml"))).toBe(false);
-  });
+  }));
 
   for (const path of ["journal", "fallback"]) {
-    test.each([
+    test.concurrent.each([
       ["sync", "schema"], ["legacy-uncoordinated", "schema"], ["coordinated", "schema"],
       ["sync", "ordinal"], ["coordinated", "none"],
-    ])(`history format at successful ${path} restore commit (%s, %s)`, (kind, migration) => {
+    ])(`history format at successful ${path} restore commit (%s, %s)`, (kind, migration) => withCodexHomes(async (codexHome, epxHome) => {
       const script = `
         const fs = require("node:fs");
         const { join } = require("node:path");
@@ -514,10 +445,7 @@ describe("injectCodexConfig integration (Design B)", () => {
         historyDb.close();
         console.log(JSON.stringify({observed, migrations, reachedSuccessfulWrite, result, before, after, beforeState, afterState, provider}));
       `;
-      const child = spawnSync(process.execPath, ["--eval", script], {
-        cwd: repoRoot, env: { ...process.env, CODEX_HOME: codexHome, EASYPROXY_HOME: epxHome },
-        encoding: "utf8", timeout: SPAWN_BUDGET_MS - 5_000,
-      });
+      const child = await runCodexEval(codexHome, epxHome, script);
       expect(child.status, child.stderr).toBe(0);
       const value = JSON.parse(child.stdout);
       expect(value.observed).toBe(kind);
@@ -553,10 +481,10 @@ describe("injectCodexConfig integration (Design B)", () => {
       expect(value.after[0]).toContain("[model_providers.easyproxy]");
       expect(value.after[5]).toBe(value.before[5]);
       expect(value.after[6]).toBe(value.before[6]);
-    });
+    }));
   }
 
-  test.each([false, true])("a paginated home still gets its config written, and keeps the provider table its rows need (authless=%s)", (authless) => {
+  test.concurrent.each([false, true])("a paginated home still gets its config written, and keeps the provider table its rows need (authless=%s)", (authless) => withCodexHomes(async (codexHome, epxHome) => {
     const original = 'model_provider = "easyproxy"\n[model_providers.easyproxy]\nname="EasyProxy"\nbase_url="http://127.0.0.1:10100/v1"\nwire_api="responses"\n';
     const configPath = join(codexHome, "config.toml");
     const profilePath = join(codexHome, "easyproxy.config.toml");
@@ -571,7 +499,7 @@ describe("injectCodexConfig integration (Design B)", () => {
     db.close();
     // Apply: the config transitions and the relabel unit stands down by name. The rollout is
     // the thing that must not move, because its ordinals belong to Codex's own writer.
-    const result = runInject(codexHome, epxHome, JSON.stringify({codexDesktopAuthless:authless}));
+    const result = await runInject(codexHome, epxHome, JSON.stringify({codexDesktopAuthless:authless}));
     expect(result.status).toBe(0);
     expect(JSON.parse(result.stdout)).toMatchObject({
       success: true,
@@ -594,10 +522,7 @@ describe("injectCodexConfig integration (Design B)", () => {
       const results = [restoreNativeCodex(), await restoreNativeCodexAsync(), removeCodexConfig({ historyDisposition: "stand-down-retain" })];
       console.log(JSON.stringify(results));
     `;
-    const restored = spawnSync(process.execPath, ["--eval", restoreScript], {
-      cwd: repoRoot, env: { ...process.env, CODEX_HOME: codexHome, EASYPROXY_HOME: epxHome },
-      encoding: "utf8", timeout: SPAWN_BUDGET_MS - 5_000,
-    });
+    const restored = await runCodexEval(codexHome, epxHome, restoreScript);
     expect(restored.status).toBe(0);
     const outcomes = JSON.parse(restored.stdout);
     for (const outcome of outcomes) expect(outcome.success).toBe(true);
@@ -614,14 +539,14 @@ describe("injectCodexConfig integration (Design B)", () => {
     expect(restoredConfig).not.toContain('model_provider = "easyproxy"');
     expect(restoredConfig).toContain("[model_providers.easyproxy]");
     expect(readFileSync(rollout,"utf8")).toBe(bytes);
-  });
+  }));
 
-  test.each([
+  test.concurrent.each([
     ["sync", false],
     ["async", false],
     ["sync", true],
     ["async", true],
-  ] as const)("paginated %s restore removes every root route and honors removeProviderTable=%s", (kind, removeProviderTable) => {
+  ] as const)("paginated %s restore removes every root route and honors removeProviderTable=%s", (kind, removeProviderTable) => withCodexHomes(async (codexHome, epxHome) => {
     const configPath = join(codexHome, "config.toml");
     const profilePath = join(codexHome, "easyproxy.config.toml");
     const catalogPath = join(codexHome, "easyproxy-catalog.json");
@@ -678,12 +603,7 @@ describe("injectCodexConfig integration (Design B)", () => {
       const result = ${kind === "sync" ? "restoreNativeCodex(options)" : "await restoreNativeCodexAsync(options)"};
       console.log(JSON.stringify(result));
     `;
-    const child = spawnSync(process.execPath, ["--eval", script], {
-      cwd: repoRoot,
-      env: { ...process.env, CODEX_HOME: codexHome, EASYPROXY_HOME: epxHome },
-      encoding: "utf8",
-      timeout: SPAWN_BUDGET_MS - 5_000,
-    });
+    const child = await runCodexEval(codexHome, epxHome, script);
     expect(child.status, child.stderr).toBe(0);
     const result = JSON.parse(child.stdout);
     const restored = readFileSync(configPath, "utf8");
@@ -723,9 +643,9 @@ describe("injectCodexConfig integration (Design B)", () => {
       expect(result.retainedCodexProviderTable.followUp).toContain("epx restore --remove-codex-provider-table");
       expect(restored).toContain(providerBlock.join("\n"));
     }
-  });
+  }));
 
-  test("restore, stop teardown, and uninstall restore are idempotent on a paginated home", () => {
+  test.concurrent("restore, stop teardown, and uninstall restore are idempotent on a paginated home", () => withCodexHomes(async (codexHome, epxHome) => {
     const configPath = join(codexHome, "config.toml");
     const rolloutPath = join(codexHome, "paginated-idempotent.jsonl");
     const dbPath = join(codexHome, "state_5.sqlite");
@@ -764,12 +684,7 @@ describe("injectCodexConfig integration (Design B)", () => {
       const uninstalled = await restoreNativeCodexAsync();
       console.log(JSON.stringify({ restored, stopped, uninstalled }));
     `;
-    const child = spawnSync(process.execPath, ["--eval", script], {
-      cwd: repoRoot,
-      env: { ...process.env, CODEX_HOME: codexHome, EASYPROXY_HOME: epxHome },
-      encoding: "utf8",
-      timeout: SPAWN_BUDGET_MS - 5_000,
-    });
+    const child = await runCodexEval(codexHome, epxHome, script);
     expect(child.status, child.stderr).toBe(0);
     const outcomes = JSON.parse(child.stdout);
     const finalConfig = readFileSync(configPath, "utf8");
@@ -785,9 +700,9 @@ describe("injectCodexConfig integration (Design B)", () => {
     expect(finalConfig).toContain("[model_providers.easyproxy]");
     expect(readFileSync(rolloutPath, "utf8")).toBe(rolloutBytes);
     expect(restoredRowBytes).toBe(rowBytes);
-  });
+  }));
 
-  test("a provider-table transition keeps a paginated openai thread on the proxy instead of refusing", () => {
+  test.concurrent("a provider-table transition keeps a paginated openai thread on the proxy instead of refusing", () => withCodexHomes(async (codexHome, epxHome) => {
     // #5321. The transition used to be refused outright, so nothing was written and the
     // integration stayed disabled. It now completes by keeping the marker-owned root override
     // beside the table: the row is never relabeled, and it still resolves to this proxy.
@@ -804,7 +719,7 @@ describe("injectCodexConfig integration (Design B)", () => {
     db.run("INSERT INTO threads VALUES ('fixture', ?, 'openai', 'paginated')", rollout);
     db.close();
 
-    const result = runInject(codexHome, epxHome, JSON.stringify({ codexDesktopAuthless: true }));
+    const result = await runInject(codexHome, epxHome, JSON.stringify({ codexDesktopAuthless: true }));
     expect(result.status, result.stderr).toBe(0);
     expect(JSON.parse(result.stdout)).toMatchObject({
       success: true,
@@ -823,15 +738,15 @@ describe("injectCodexConfig integration (Design B)", () => {
 
     // The other half of the trap (#4812): unblocking the transition is worth nothing if the
     // retained override then cannot come back out. Restore journals it as ours, so it does.
-    const restored = JSON.parse(runRestore(codexHome, epxHome).stdout);
+    const restored = JSON.parse((await runRestore(codexHome, epxHome)).stdout);
     expect(restored.success).toBe(true);
     const native = readFileSync(configPath, "utf8");
     expect(native).not.toContain("openai_base_url");
     expect(native).not.toContain('model_provider = "easyproxy"');
     expect(readFileSync(rollout, "utf8")).toBe(bytes);
-  });
+  }));
 
-  test("a paginated home still receives the model catalog path the picker reads", () => {
+  test.concurrent("a paginated home still receives the model catalog path the picker reads", () => withCodexHomes(async (codexHome, epxHome) => {
     // The user-visible regression this pins. A paginated rollout made the injector refuse
     // the whole write, so `model_catalog_json` never reached config.toml: the Codex app and
     // CLI both fell back to their native model list while `epx sync` still said synchronized.
@@ -847,7 +762,7 @@ describe("injectCodexConfig integration (Design B)", () => {
     db.run("INSERT INTO threads VALUES ('paginated', ?, 'easyproxy', 'paginated')", rollout);
     db.close();
 
-    const result = runInject(codexHome, epxHome);
+    const result = await runInject(codexHome, epxHome);
     expect(result.status).toBe(0);
     expect(JSON.parse(result.stdout)).toMatchObject({
       success: true,
@@ -860,9 +775,9 @@ describe("injectCodexConfig integration (Design B)", () => {
     // compared an unescaped path against escaped bytes and failed on Windows only.
     expect(readRootTomlString(written, "model_catalog_json")).toBe("easyproxy-catalog.json");
     expect(readFileSync(rollout, "utf8")).toBe(bytes);
-  });
+  }));
 
-  test("remote target validate-only writes nothing; commit journals client ownership and restores exact preimage", () => {
+  test.concurrent("remote target validate-only writes nothing; commit journals client ownership and restores exact preimage", () => withCodexHomes(async (codexHome, epxHome) => {
     const original = '# remote baseline\nmodel_provider = "openai"\n';
     writeFileSync(join(codexHome, "config.toml"), original, "utf8");
     const script = `
@@ -891,12 +806,7 @@ describe("injectCodexConfig integration (Design B)", () => {
         console.log(JSON.stringify({ preflight, committed, before, afterPreflight, journalAfterPreflight, injected, owner, restored, final: fs.readFileSync(configPath, "utf8") }));
       })();
     `;
-    const result = spawnSync(process.execPath, ["--eval", script], {
-      cwd: repoRoot,
-      env: { ...process.env, CODEX_HOME: codexHome, EASYPROXY_HOME: epxHome },
-      encoding: "utf8",
-      timeout: SPAWN_BUDGET_MS - 5_000,
-    });
+    const result = await runCodexEval(codexHome, epxHome, script);
     expect(result.status).toBe(0);
     const value = JSON.parse(result.stdout.trim());
     expect(value.preflight.success).toBe(true);
@@ -911,9 +821,9 @@ describe("injectCodexConfig integration (Design B)", () => {
     expect(value.owner).toEqual({ kind: "client", apiKeyId: "client-key-1" });
     expect(value.restored.complete).toBe(true);
     expect(value.final).toBe(original);
-  });
+  }));
 
-  test("upgrade path: a legacy-injected config converts to the Design B form in one inject", () => {
+  test.concurrent("upgrade path: a legacy-injected config converts to the Design B form in one inject", () => withCodexHomes(async (codexHome, epxHome) => {
     writeFileSync(join(codexHome, "config.toml"), [
       'model_provider = "easyproxy"',
       'model = "gpt-5.5"',
@@ -930,7 +840,7 @@ describe("injectCodexConfig integration (Design B)", () => {
       "",
     ].join("\n"), "utf8");
 
-    const r = runInject(codexHome, epxHome);
+    const r = await runInject(codexHome, epxHome);
     expect(r.status).toBe(0);
     expect(JSON.parse(r.stdout).success).toBe(true);
 
@@ -943,9 +853,9 @@ describe("injectCodexConfig integration (Design B)", () => {
     // Routing, realtime sideband and the retained compatibility provider each have one marker.
     expect(config.match(/Auto-injected by easyproxy/g)?.length).toBe(3);
     expect(config).toContain(DESIGN_B_BLOCK);
-  });
+  }));
 
-  test("upgrade path: a non-loopback legacy env_http_headers config converts to env_key (#2073)", () => {
+  test.concurrent("upgrade path: a non-loopback legacy env_http_headers config converts to env_key (#2073)", () => withCodexHomes(async (codexHome, epxHome) => {
     writeFileSync(join(codexHome, "config.toml"), [
       'model_provider = "easyproxy"',
       "",
@@ -959,7 +869,7 @@ describe("injectCodexConfig integration (Design B)", () => {
       "",
     ].join("\n"), "utf8");
 
-    const r = runInject(codexHome, epxHome, JSON.stringify({ hostname: "192.168.1.50" }));
+    const r = await runInject(codexHome, epxHome, JSON.stringify({ hostname: "192.168.1.50" }));
     expect(r.status).toBe(0);
     expect(JSON.parse(r.stdout).success).toBe(true);
 
@@ -968,16 +878,16 @@ describe("injectCodexConfig integration (Design B)", () => {
     expect(config).not.toContain("env_http_headers");
     // Still exactly one provider block, no duplicate accumulation.
     expect(config.match(/\[model_providers\.easyproxy]/g)?.length).toBe(1);
-  });
+  }));
 
-  test("re-inject over a Design B config is idempotent", () => {
+  test.concurrent("re-inject over a Design B config is idempotent", () => withCodexHomes(async (codexHome, epxHome) => {
     writeFileSync(join(codexHome, "config.toml"), 'model = "gpt-5.5"\n', "utf8");
 
-    const firstResult = runInject(codexHome, epxHome);
+    const firstResult = await runInject(codexHome, epxHome);
     expect(firstResult.status, firstResult.stderr).toBe(0);
     expect(JSON.parse(firstResult.stdout)).toMatchObject({ success: true, configChanged: true });
     const first = readFileSync(join(codexHome, "config.toml"), "utf8");
-    const secondResult = runInject(codexHome, epxHome);
+    const secondResult = await runInject(codexHome, epxHome);
     expect(secondResult.status, secondResult.stderr).toBe(0);
     expect(JSON.parse(secondResult.stdout)).toMatchObject({ success: true, configChanged: false });
     const second = readFileSync(join(codexHome, "config.toml"), "utf8");
@@ -988,35 +898,35 @@ describe("injectCodexConfig integration (Design B)", () => {
     // Voice sideband override rides along with the routing override (#35830 regression).
     expect(second.match(/experimental_realtime_ws_base_url/g)?.length).toBe(1);
     expect(second).toContain('experimental_realtime_ws_base_url = "http://127.0.0.1:10100/v1"');
-  });
+  }));
 
   describe("realtime sideband override (openai/codex #35830 regression)", () => {
     const proxyUrl = "http://127.0.0.1:10100/v1";
 
-    test("inject writes it under the marker block, journals it, and restore removes both keys", () => {
+    test.concurrent("inject writes it under the marker block, journals it, and restore removes both keys", () => withCodexHomes(async (codexHome, epxHome) => {
       writeFileSync(join(codexHome, "config.toml"), 'model = "gpt-5.5"\n', "utf8");
-      expect(runInject(codexHome, epxHome).status).toBe(0);
+      expect((await runInject(codexHome, epxHome)).status).toBe(0);
       const config = readFileSync(join(codexHome, "config.toml"), "utf8");
       expect(config).toContain(DESIGN_B_BLOCK);
       const journal = JSON.parse(readFileSync(join(codexHome, "easyproxy-journal.json"), "utf8"));
       expect(journal.injectedOpenaiBaseUrl).toBe(proxyUrl);
       expect(journal.injectedRealtimeWsBaseUrl).toBe(proxyUrl);
 
-      expect(runRestore(codexHome, epxHome).status).toBe(0);
+      expect((await runRestore(codexHome, epxHome)).status).toBe(0);
       const restored = readFileSync(join(codexHome, "config.toml"), "utf8");
       expect(restored).not.toContain("openai_base_url");
       expect(restored).not.toContain("experimental_realtime_ws_base_url");
       expect(restored).toContain('model = "gpt-5.5"');
-    });
+    }));
 
-    test("a user-owned override survives injection and restore, even when it equals the proxy URL", () => {
+    test.concurrent("a user-owned override survives injection and restore, even when it equals the proxy URL", () => withCodexHomes(async (codexHome, epxHome) => {
       const original = [
         `experimental_realtime_ws_base_url = "${proxyUrl}"`,
         'model = "gpt-5.5"',
         "",
       ].join("\n");
       writeFileSync(join(codexHome, "config.toml"), original, "utf8");
-      expect(runInject(codexHome, epxHome).status).toBe(0);
+      expect((await runInject(codexHome, epxHome)).status).toBe(0);
       const config = readFileSync(join(codexHome, "config.toml"), "utf8");
       expect(config).toContain(`openai_base_url = "${proxyUrl}"`);
       expect(config.match(/experimental_realtime_ws_base_url/g)?.length).toBe(1);
@@ -1030,72 +940,72 @@ describe("injectCodexConfig integration (Design B)", () => {
       const rewritten = readFileSync(join(codexHome, "config.toml"), "utf8")
         .split("\n").filter(line => !line.startsWith("#")).join("\n");
       writeFileSync(join(codexHome, "config.toml"), rewritten, "utf8");
-      expect(runRestore(codexHome, epxHome).status).toBe(0);
+      expect((await runRestore(codexHome, epxHome)).status).toBe(0);
       const restored = readFileSync(join(codexHome, "config.toml"), "utf8");
       expect(restored).not.toContain("openai_base_url");
       expect(restored).toContain(`experimental_realtime_ws_base_url = "${proxyUrl}"`);
-    });
+    }));
 
-    test("an app-reserialized routed config is not mistaken for the user's native baseline on re-inject", () => {
+    test.concurrent("an app-reserialized routed config is not mistaken for the user's native baseline on re-inject", () => withCodexHomes(async (codexHome, epxHome) => {
       writeFileSync(join(codexHome, "config.toml"), 'model = "gpt-5.5"\n', "utf8");
-      expect(runInject(codexHome, epxHome).status).toBe(0);
+      expect((await runInject(codexHome, epxHome)).status).toBe(0);
       const journalPath = join(codexHome, "easyproxy-journal.json");
       const firstSnapshot = JSON.parse(readFileSync(journalPath, "utf8")).originalConfig;
 
       const rewritten = readFileSync(join(codexHome, "config.toml"), "utf8")
         .split("\n").filter(line => !line.startsWith("#")).join("\n");
       writeFileSync(join(codexHome, "config.toml"), rewritten, "utf8");
-      expect(runInject(codexHome, epxHome).status).toBe(0);
+      expect((await runInject(codexHome, epxHome)).status).toBe(0);
       expect(JSON.parse(readFileSync(journalPath, "utf8")).originalConfig).toBe(firstSnapshot);
       const config = readFileSync(join(codexHome, "config.toml"), "utf8");
       expect(config.match(/openai_base_url/g)?.length).toBe(1);
       expect(config.match(/experimental_realtime_ws_base_url/g)?.length).toBe(1);
 
-      expect(runRestore(codexHome, epxHome).status).toBe(0);
+      expect((await runRestore(codexHome, epxHome)).status).toBe(0);
       expect(readFileSync(join(codexHome, "config.toml"), "utf8")).toBe('model = "gpt-5.5"\n');
-    });
+    }));
 
-    test("a user-owned openai_base_url means no realtime override is injected either", () => {
+    test.concurrent("a user-owned openai_base_url means no realtime override is injected either", () => withCodexHomes(async (codexHome, epxHome) => {
       const original = 'openai_base_url = "https://my-own-gateway.example/v1"\nmodel = "gpt-5.5"\n';
       writeFileSync(join(codexHome, "config.toml"), original, "utf8");
-      expect(runInject(codexHome, epxHome).status).toBe(0);
+      expect((await runInject(codexHome, epxHome)).status).toBe(0);
       expect(readFileSync(join(codexHome, "config.toml"), "utf8")).not.toContain("experimental_realtime_ws_base_url");
-    });
+    }));
 
-    test("provider-table forms (non-loopback admission, authless Desktop) do not write it", () => {
+    test.concurrent("provider-table forms (non-loopback admission, authless Desktop) do not write it", () => withCodexHomes(async (codexHome, epxHome) => {
       writeFileSync(join(codexHome, "config.toml"), 'model = "gpt-5.5"\n', "utf8");
-      expect(runInject(codexHome, epxHome, JSON.stringify({ hostname: "192.168.1.20" })).status).toBe(0);
+      expect((await runInject(codexHome, epxHome, JSON.stringify({ hostname: "192.168.1.20" }))).status).toBe(0);
       expect(readFileSync(join(codexHome, "config.toml"), "utf8")).not.toContain("experimental_realtime_ws_base_url");
-      expect(runRestore(codexHome, epxHome).status).toBe(0);
+      expect((await runRestore(codexHome, epxHome)).status).toBe(0);
 
       writeFileSync(join(codexHome, "config.toml"), 'model = "gpt-5.5"\n', "utf8");
-      expect(runInject(codexHome, epxHome, JSON.stringify({ codexDesktopAuthless: true })).status).toBe(0);
+      expect((await runInject(codexHome, epxHome, JSON.stringify({ codexDesktopAuthless: true }))).status).toBe(0);
       expect(readFileSync(join(codexHome, "config.toml"), "utf8")).not.toContain("experimental_realtime_ws_base_url");
-    });
+    }));
 
-    test("an app-reserialized Design B config switching to a provider-table form drops our root URLs", () => {
+    test.concurrent("an app-reserialized Design B config switching to a provider-table form drops our root URLs", () => withCodexHomes(async (codexHome, epxHome) => {
       // Comment-dropping rewrite, then the operator turns on authless Desktop (provider-table
       // form). Our old root URLs must not survive as if the user had written them.
       writeFileSync(join(codexHome, "config.toml"), 'model = "gpt-5.5"\n', "utf8");
-      expect(runInject(codexHome, epxHome).status).toBe(0);
+      expect((await runInject(codexHome, epxHome)).status).toBe(0);
       const rewritten = readFileSync(join(codexHome, "config.toml"), "utf8")
         .split("\n").filter(line => !line.startsWith("#")).join("\n");
       writeFileSync(join(codexHome, "config.toml"), rewritten, "utf8");
 
-      expect(runInject(codexHome, epxHome, JSON.stringify({ codexDesktopAuthless: true })).status).toBe(0);
+      expect((await runInject(codexHome, epxHome, JSON.stringify({ codexDesktopAuthless: true }))).status).toBe(0);
       const table = readFileSync(join(codexHome, "config.toml"), "utf8");
       expect(table).toContain("requires_openai_auth = false");
       expect(table).not.toContain("openai_base_url");
       expect(table).not.toContain("experimental_realtime_ws_base_url");
 
-      expect(runRestore(codexHome, epxHome).status).toBe(0);
+      expect((await runRestore(codexHome, epxHome)).status).toBe(0);
       expect(readFileSync(join(codexHome, "config.toml"), "utf8")).toBe('model = "gpt-5.5"\n');
-    });
+    }));
 
-    test("CRLF config: re-inject keeps both keys single and CRLF-pure; restore removes both", () => {
+    test.concurrent("CRLF config: re-inject keeps both keys single and CRLF-pure; restore removes both", () => withCodexHomes(async (codexHome, epxHome) => {
       writeFileSync(join(codexHome, "config.toml"), 'model = "gpt-5.5"\r\n\r\n[features]\r\nfast_mode = true\r\n', "utf8");
-      expect(runInject(codexHome, epxHome).status).toBe(0);
-      expect(runInject(codexHome, epxHome).status).toBe(0);
+      expect((await runInject(codexHome, epxHome)).status).toBe(0);
+      expect((await runInject(codexHome, epxHome)).status).toBe(0);
       const config = readFileSync(join(codexHome, "config.toml"), "utf8");
       expect(config).not.toContain("\n\n\n");
       expect(config.match(/openai_base_url/g)?.length).toBe(1);
@@ -1106,20 +1016,20 @@ describe("injectCodexConfig integration (Design B)", () => {
       expect(config.includes("\r\n")).toBe(true);
       expect(config.replace(/\r\n/g, "").includes("\n")).toBe(false);
 
-      expect(runRestore(codexHome, epxHome).status).toBe(0);
+      expect((await runRestore(codexHome, epxHome)).status).toBe(0);
       const restored = readFileSync(join(codexHome, "config.toml"), "utf8");
       expect(restored).not.toContain("openai_base_url");
       expect(restored).not.toContain("experimental_realtime_ws_base_url");
       expect(restored).toContain("fast_mode = true");
-    });
+    }));
   });
 
-  test.each([
+  test.concurrent.each([
     'model_catalog_json = "custom-catalog.json" # user catalog',
     '"model_catalog_json" = "custom-catalog.json" # user catalog',
   ])(
     "preserves a commented user catalog assignment without duplicating it: %s",
-    (assignment) => {
+    (assignment) => withCodexHomes(async (codexHome, epxHome) => {
       writeFileSync(join(codexHome, "config.toml"), [
         assignment,
         "",
@@ -1128,7 +1038,7 @@ describe("injectCodexConfig integration (Design B)", () => {
         "",
       ].join("\n"), "utf8");
 
-      const result = runInject(codexHome, epxHome);
+      const result = await runInject(codexHome, epxHome);
       expect(result.status).toBe(0);
       expect(JSON.parse(result.stdout).success).toBe(true);
 
@@ -1141,10 +1051,10 @@ describe("injectCodexConfig integration (Design B)", () => {
 
       const profile = readFileSync(join(codexHome, "easyproxy.config.toml"), "utf8");
       expect(profile).toContain('model_catalog_json = "custom-catalog.json"');
-    },
+    }),
   );
 
-  test("repairs an owned duplicate without replacing a commented user catalog", () => {
+  test.concurrent("repairs an owned duplicate without replacing a commented user catalog", () => withCodexHomes(async (codexHome, epxHome) => {
     const userAssignment = 'model_catalog_json = "custom-catalog.json" # user catalog';
     writeFileSync(join(codexHome, "config.toml"), [
       userAssignment,
@@ -1155,7 +1065,7 @@ describe("injectCodexConfig integration (Design B)", () => {
       "",
     ].join("\n"), "utf8");
 
-    const result = runInject(codexHome, epxHome);
+    const result = await runInject(codexHome, epxHome);
     expect(result.status).toBe(0);
     expect(JSON.parse(result.stdout).success).toBe(true);
 
@@ -1167,9 +1077,9 @@ describe("injectCodexConfig integration (Design B)", () => {
 
     const profile = readFileSync(join(codexHome, "easyproxy.config.toml"), "utf8");
     expect(profile).toContain('model_catalog_json = "custom-catalog.json"');
-  });
+  }));
 
-  test.each(["unbound", "legacy absolute"])("uses a portable sibling catalog and reinjects idempotently from %s", (binding) => {
+  test.concurrent.each(["unbound", "legacy absolute"])("uses a portable sibling catalog and reinjects idempotently from %s", (binding) => withCodexHomes(async (codexHome, epxHome) => {
     const configPath = join(codexHome, "config.toml");
     const profilePath = join(codexHome, "easyproxy.config.toml");
     const catalogPath = join(codexHome, "easyproxy-catalog.json");
@@ -1179,37 +1089,37 @@ describe("injectCodexConfig integration (Design B)", () => {
     writeFileSync(configPath, original);
     writeFileSync(catalogPath, '{"models":[]}\n');
 
-    expect(JSON.parse(runInject(codexHome, epxHome).stdout).success).toBe(true);
+    expect(JSON.parse((await runInject(codexHome, epxHome)).stdout).success).toBe(true);
     const config = readFileSync(configPath, "utf8");
     const profile = readFileSync(profilePath, "utf8");
     expect(readRootTomlString(config, "model_catalog_json")).toBe("easyproxy-catalog.json");
     expect(readRootTomlString(profile, "model_catalog_json")).toBe("easyproxy-catalog.json");
 
-    expect(JSON.parse(runInject(codexHome, epxHome).stdout).success).toBe(true);
+    expect(JSON.parse((await runInject(codexHome, epxHome)).stdout).success).toBe(true);
     expect(readFileSync(configPath, "utf8")).toBe(config);
     expect(readFileSync(profilePath, "utf8")).toBe(profile);
 
-    expect(JSON.parse(runRestore(codexHome, epxHome).stdout).success).toBe(true);
+    expect(JSON.parse((await runRestore(codexHome, epxHome)).stdout).success).toBe(true);
     expect(readFileSync(configPath, "utf8")).toBe(original);
-  });
+  }));
 
-  test("removes a stale EasyProxy catalog assignment with a trailing comment", () => {
+  test.concurrent("removes a stale EasyProxy catalog assignment with a trailing comment", () => withCodexHomes(async (codexHome, epxHome) => {
     writeFileSync(
       join(codexHome, "config.toml"),
       'model_catalog_json = "easyproxy-catalog.json" # stale catalog\n',
       "utf8",
     );
 
-    const result = runInject(codexHome, epxHome);
+    const result = await runInject(codexHome, epxHome);
     expect(result.status).toBe(0);
     expect(JSON.parse(result.stdout).success).toBe(true);
 
     const config = readFileSync(join(codexHome, "config.toml"), "utf8");
     expect(config).not.toContain("model_catalog_json");
     expect(() => Bun.TOML.parse(config)).not.toThrow();
-  });
+  }));
 
-  test("does not strip a catalog-shaped assignment from a user table", () => {
+  test.concurrent("does not strip a catalog-shaped assignment from a user table", () => withCodexHomes(async (codexHome, epxHome) => {
     const nestedAssignment = '"model_catalog_json" = "easyproxy-catalog.json" # user table value';
     writeFileSync(join(codexHome, "config.toml"), [
       "[user_metadata]",
@@ -1217,19 +1127,19 @@ describe("injectCodexConfig integration (Design B)", () => {
       "",
     ].join("\n"), "utf8");
 
-    const result = runInject(codexHome, epxHome);
+    const result = await runInject(codexHome, epxHome);
     expect(result.status).toBe(0);
     expect(JSON.parse(result.stdout).success).toBe(true);
 
     const config = readFileSync(join(codexHome, "config.toml"), "utf8");
     expect(config).toContain(nestedAssignment);
     expect(() => Bun.TOML.parse(config)).not.toThrow();
-  });
+  }));
 
-  test("fastMode=false forces fast_mode=false in both config and profile", () => {
+  test.concurrent("fastMode=false forces fast_mode=false in both config and profile", () => withCodexHomes(async (codexHome, epxHome) => {
     writeFileSync(join(codexHome, "config.toml"), 'model = "gpt-5.5"\n', "utf8");
 
-    const r = runInject(codexHome, epxHome, JSON.stringify({ fastMode: false }));
+    const r = await runInject(codexHome, epxHome, JSON.stringify({ fastMode: false }));
     expect(r.status).toBe(0);
     expect(JSON.parse(r.stdout).success).toBe(true);
 
@@ -1241,12 +1151,12 @@ describe("injectCodexConfig integration (Design B)", () => {
     const profile = readFileSync(join(codexHome, "easyproxy.config.toml"), "utf8");
     expect(profile).toContain("fast_mode = false");
     expect(profile).not.toContain("fast_mode = true");
-  });
+  }));
 
-  test("fastMode=true adds fast_mode=true to a config without a [features] table", () => {
+  test.concurrent("fastMode=true adds fast_mode=true to a config without a [features] table", () => withCodexHomes(async (codexHome, epxHome) => {
     writeFileSync(join(codexHome, "config.toml"), 'model = "gpt-5.5"\n', "utf8");
 
-    const r = runInject(codexHome, epxHome, JSON.stringify({ fastMode: true }));
+    const r = await runInject(codexHome, epxHome, JSON.stringify({ fastMode: true }));
     expect(r.status).toBe(0);
     expect(JSON.parse(r.stdout).success).toBe(true);
 
@@ -1256,12 +1166,12 @@ describe("injectCodexConfig integration (Design B)", () => {
 
     const profile = readFileSync(join(codexHome, "easyproxy.config.toml"), "utf8");
     expect(profile).toContain("fast_mode = true");
-  });
+  }));
 
-  test("fastMode unset preserves the user's existing fast_mode setting", () => {
+  test.concurrent("fastMode unset preserves the user's existing fast_mode setting", () => withCodexHomes(async (codexHome, epxHome) => {
     writeFileSync(join(codexHome, "config.toml"), 'model = "gpt-5.5"\n\n[features]\nfast_mode = false\n', "utf8");
 
-    const r = runInject(codexHome, epxHome);
+    const r = await runInject(codexHome, epxHome);
     expect(r.status).toBe(0);
     expect(JSON.parse(r.stdout).success).toBe(true);
 
@@ -1271,12 +1181,12 @@ describe("injectCodexConfig integration (Design B)", () => {
 
     const profile = readFileSync(join(codexHome, "easyproxy.config.toml"), "utf8");
     expect(profile).not.toContain("fast_mode");
-  });
+  }));
 
-  test("fastMode unset does not add a [features] table to a config that lacks one", () => {
+  test.concurrent("fastMode unset does not add a [features] table to a config that lacks one", () => withCodexHomes(async (codexHome, epxHome) => {
     writeFileSync(join(codexHome, "config.toml"), 'model = "gpt-5.5"\n', "utf8");
 
-    const r = runInject(codexHome, epxHome);
+    const r = await runInject(codexHome, epxHome);
     expect(r.status).toBe(0);
     expect(JSON.parse(r.stdout).success).toBe(true);
 
@@ -1286,9 +1196,9 @@ describe("injectCodexConfig integration (Design B)", () => {
 
     const profile = readFileSync(join(codexHome, "easyproxy.config.toml"), "utf8");
     expect(profile).not.toContain("fast_mode");
-  });
+  }));
 
-  test("fastMode=false updates a commented [features] header without duplicating the table", () => {
+  test.concurrent("fastMode=false updates a commented [features] header without duplicating the table", () => withCodexHomes(async (codexHome, epxHome) => {
     writeFileSync(join(codexHome, "config.toml"), [
       'model = "gpt-5.5"',
       "",
@@ -1297,7 +1207,7 @@ describe("injectCodexConfig integration (Design B)", () => {
       "",
     ].join("\n"), "utf8");
 
-    const r = runInject(codexHome, epxHome, JSON.stringify({ fastMode: false }));
+    const r = await runInject(codexHome, epxHome, JSON.stringify({ fastMode: false }));
     expect(r.status).toBe(0);
 
     const config = readFileSync(join(codexHome, "config.toml"), "utf8");
@@ -1305,9 +1215,9 @@ describe("injectCodexConfig integration (Design B)", () => {
     expect(config).not.toContain("fast_mode = true");
     expect(() => Bun.TOML.parse(config)).not.toThrow();
     expect(Bun.TOML.parse(config).features.fast_mode).toBe(false);
-  });
+  }));
 
-  test("fastMode=false updates a quoted [\"features\"] header without duplicating the table", () => {
+  test.concurrent("fastMode=false updates a quoted [\"features\"] header without duplicating the table", () => withCodexHomes(async (codexHome, epxHome) => {
     writeFileSync(join(codexHome, "config.toml"), [
       'model = "gpt-5.5"',
       "",
@@ -1316,7 +1226,7 @@ describe("injectCodexConfig integration (Design B)", () => {
       "",
     ].join("\n"), "utf8");
 
-    const r = runInject(codexHome, epxHome, JSON.stringify({ fastMode: false }));
+    const r = await runInject(codexHome, epxHome, JSON.stringify({ fastMode: false }));
     expect(r.status).toBe(0);
 
     const config = readFileSync(join(codexHome, "config.toml"), "utf8");
@@ -1324,9 +1234,9 @@ describe("injectCodexConfig integration (Design B)", () => {
     expect(config).not.toContain("fast_mode = true");
     expect(() => Bun.TOML.parse(config)).not.toThrow();
     expect(Bun.TOML.parse(config).features.fast_mode).toBe(false);
-  });
+  }));
 
-  test("fastMode=false updates a quoted \"fast_mode\" key", () => {
+  test.concurrent("fastMode=false updates a quoted \"fast_mode\" key", () => withCodexHomes(async (codexHome, epxHome) => {
     writeFileSync(join(codexHome, "config.toml"), [
       'model = "gpt-5.5"',
       "",
@@ -1335,7 +1245,7 @@ describe("injectCodexConfig integration (Design B)", () => {
       "",
     ].join("\n"), "utf8");
 
-    const r = runInject(codexHome, epxHome, JSON.stringify({ fastMode: false }));
+    const r = await runInject(codexHome, epxHome, JSON.stringify({ fastMode: false }));
     expect(r.status).toBe(0);
 
     const config = readFileSync(join(codexHome, "config.toml"), "utf8");
@@ -1343,9 +1253,9 @@ describe("injectCodexConfig integration (Design B)", () => {
     expect(config).not.toContain("fast_mode = true");
     expect(() => Bun.TOML.parse(config)).not.toThrow();
     expect(Bun.TOML.parse(config).features.fast_mode).toBe(false);
-  });
+  }));
 
-  test("opt-in injects native subagent defaults, removes them when disabled, and restores the native config", () => {
+  test.concurrent("opt-in injects native subagent defaults, removes them when disabled, and restores the native config", () => withCodexHomes(async (codexHome, epxHome) => {
     const original = [
       'model = "gpt-5.5"',
       "",
@@ -1360,7 +1270,7 @@ describe("injectCodexConfig integration (Design B)", () => {
       injectionEffort: "high",
     });
 
-    expect(runInject(codexHome, epxHome, enabled).status).toBe(0);
+    expect((await runInject(codexHome, epxHome, enabled)).status).toBe(0);
     const injected = readFileSync(join(codexHome, "config.toml"), "utf8");
     const profile = readFileSync(join(codexHome, "easyproxy.config.toml"), "utf8");
     expect(injected).toContain(MANAGED_SUBAGENT_DEFAULT_MARKER);
@@ -1370,19 +1280,19 @@ describe("injectCodexConfig integration (Design B)", () => {
     expect(profile).not.toContain(MANAGED_SUBAGENT_DEFAULT_MARKER);
     expect(profile).not.toContain("default_subagent_model");
 
-    expect(runInject(codexHome, epxHome, "{}").status).toBe(0);
+    expect((await runInject(codexHome, epxHome, "{}")).status).toBe(0);
     const disabled = readFileSync(join(codexHome, "config.toml"), "utf8");
     expect(disabled).not.toContain(MANAGED_SUBAGENT_DEFAULT_MARKER);
     expect(disabled).not.toContain("default_subagent_model");
     expect(disabled).not.toContain("default_subagent_reasoning_effort");
     expect(disabled).toContain("[notice]\nhide = true");
 
-    expect(runInject(codexHome, epxHome, enabled).status).toBe(0);
-    expect(runRestore(codexHome, epxHome).status).toBe(0);
+    expect((await runInject(codexHome, epxHome, enabled)).status).toBe(0);
+    expect((await runRestore(codexHome, epxHome)).status).toBe(0);
     expect(readFileSync(join(codexHome, "config.toml"), "utf8")).toBe(original);
-  });
+  }));
 
-  test("opt-in preserves a user-owned native default pair and reports the conflict", () => {
+  test.concurrent("opt-in preserves a user-owned native default pair and reports the conflict", () => withCodexHomes(async (codexHome, epxHome) => {
     const original = [
       'model = "gpt-5.5"',
       "",
@@ -1394,7 +1304,7 @@ describe("injectCodexConfig integration (Design B)", () => {
     ].join("\n");
     writeFileSync(join(codexHome, "config.toml"), original, "utf8");
 
-    const result = runInject(codexHome, epxHome, JSON.stringify({
+    const result = await runInject(codexHome, epxHome, JSON.stringify({
       syncCodexSubagentDefaults: true,
       injectionModel: "gpt-5.6-sol",
       injectionEffort: "high",
@@ -1407,9 +1317,9 @@ describe("injectCodexConfig integration (Design B)", () => {
     expect(injected).toContain('default_subagent_reasoning_effort = "medium"');
     expect(injected).not.toContain(MANAGED_SUBAGENT_DEFAULT_MARKER);
     expect(injected).not.toContain('default_subagent_model = "gpt-5.6-sol"');
-  });
+  }));
 
-  test("sync-disabled injection cleans managed-default residue before journaling and restore", () => {
+  test.concurrent("sync-disabled injection cleans managed-default residue before journaling and restore", () => withCodexHomes(async (codexHome, epxHome) => {
     const residue = [
       MANAGED_AGENTS_TABLE_MARKER,
       "[agents]",
@@ -1424,7 +1334,7 @@ describe("injectCodexConfig integration (Design B)", () => {
     ].join("\n");
     writeFileSync(join(codexHome, "config.toml"), residue, "utf8");
 
-    const injectedResult = runInject(codexHome, epxHome, "{}");
+    const injectedResult = await runInject(codexHome, epxHome, "{}");
     expect(injectedResult.status).toBe(0);
     expect(JSON.parse(injectedResult.stdout).success).toBe(true);
     const injected = readFileSync(join(codexHome, "config.toml"), "utf8");
@@ -1432,7 +1342,7 @@ describe("injectCodexConfig integration (Design B)", () => {
     expect(injected).not.toContain("default_subagent_model");
     expect(() => Bun.TOML.parse(injected)).not.toThrow();
 
-    const restoredResult = runRestore(codexHome, epxHome);
+    const restoredResult = await runRestore(codexHome, epxHome);
     expect(restoredResult.status).toBe(0);
     expect(JSON.parse(restoredResult.stdout).success).toBe(true);
     const restored = readFileSync(join(codexHome, "config.toml"), "utf8");
@@ -1440,9 +1350,9 @@ describe("injectCodexConfig integration (Design B)", () => {
     expect(restored).not.toContain(MANAGED_SUBAGENT_DEFAULT_MARKER);
     expect(restored).not.toContain("default_subagent_model");
     expect(restored).toContain("[features]\nfast_mode = true");
-  });
+  }));
 
-  test("ambiguous managed-default residue refuses injection without changing files", () => {
+  test.concurrent("ambiguous managed-default residue refuses injection without changing files", () => withCodexHomes(async (codexHome, epxHome) => {
     const ambiguous = [
       "[agents]",
       MANAGED_SUBAGENT_DEFAULT_MARKER,
@@ -1452,7 +1362,7 @@ describe("injectCodexConfig integration (Design B)", () => {
     ].join("\n");
     writeFileSync(join(codexHome, "config.toml"), ambiguous, "utf8");
 
-    const result = runInject(codexHome, epxHome, "{}");
+    const result = await runInject(codexHome, epxHome, "{}");
     expect(result.status).toBe(0);
     const payload = JSON.parse(result.stdout);
     expect(payload.success).toBe(false);
@@ -1461,16 +1371,16 @@ describe("injectCodexConfig integration (Design B)", () => {
     expect(readFileSync(join(codexHome, "config.toml"), "utf8")).toBe(ambiguous);
     expect(existsSync(join(codexHome, "easyproxy.config.toml"))).toBe(false);
     expect(existsSync(join(codexHome, "easyproxy-journal.json"))).toBe(false);
-  });
+  }));
 
-  test("kept-user-base-url: reports routing NOT injected and leaves the user's override alone", () => {
+  test.concurrent("kept-user-base-url: reports routing NOT injected and leaves the user's override alone", () => withCodexHomes(async (codexHome, epxHome) => {
     writeFileSync(join(codexHome, "config.toml"), [
       'openai_base_url = "https://my-own-gateway.example/v1"',
       'model = "gpt-5.5"',
       "",
     ].join("\n"), "utf8");
 
-    const r = runInject(codexHome, epxHome, JSON.stringify({
+    const r = await runInject(codexHome, epxHome, JSON.stringify({
       syncCodexSubagentDefaults: true,
       injectionModel: "gpt-5.6-sol",
       injectionEffort: "high",
@@ -1488,9 +1398,9 @@ describe("injectCodexConfig integration (Design B)", () => {
     expect(config).not.toContain("# Auto-injected by easyproxy\nopenai_base_url");
     expect(config).not.toContain(MANAGED_SUBAGENT_DEFAULT_MARKER);
     expect(config).not.toContain("default_subagent_model");
-  });
+  }));
 
-  test("external model provider stays byte-for-byte unchanged so its session history remains visible", () => {
+  test.concurrent("external model provider stays byte-for-byte unchanged so its session history remains visible", () => withCodexHomes(async (codexHome, epxHome) => {
     const original = [
       'model_provider = "custom"',
       'model = "third-party-model"',
@@ -1533,7 +1443,7 @@ describe("injectCodexConfig integration (Design B)", () => {
       timestamp: new Date().toISOString(),
     }), "utf8");
 
-    const r = runInject(codexHome, epxHome, JSON.stringify({
+    const r = await runInject(codexHome, epxHome, JSON.stringify({
       syncCodexSubagentDefaults: true,
       injectionModel: "gpt-5.6-sol",
       injectionEffort: "high",
@@ -1554,13 +1464,13 @@ describe("injectCodexConfig integration (Design B)", () => {
    expect(readFileSync(dbPath).equals(dbBefore)).toBe(true);
    expect(readFileSync(rolloutPath, "utf8")).toBe(rollout);
    expect(existsSync(journalPath)).toBe(false);
- });
+ }));
 
   // Regression for #1090: the reporter's Windows shape — CRLF line endings, an external
   // root model_provider, a coexisting [model_providers.easyproxy] table, and a [windows]
   // section — must survive injectCodexConfig byte-for-byte. The external-provider guard
   // runs on raw (pre-EOL-normalized) content, so CRLF parsing is part of what this proves.
-  test("#1090: CRLF Windows config with external deepseek provider and easyproxy table stays byte-for-byte unchanged", () => {
+  test.concurrent("#1090: CRLF Windows config with external deepseek provider and easyproxy table stays byte-for-byte unchanged", () => withCodexHomes(async (codexHome, epxHome) => {
     const original = [
       'model = "deepseek-v4-flash"',
       'model_provider = "deepseek"',
@@ -1577,7 +1487,7 @@ describe("injectCodexConfig integration (Design B)", () => {
     ].join("\r\n");
     writeFileSync(join(codexHome, "config.toml"), original, "utf8");
 
-    const r = runInject(codexHome, epxHome);
+    const r = await runInject(codexHome, epxHome);
     expect(r.status).toBe(0);
     const result = JSON.parse(r.stdout);
     expect(result.success).toBe(true);
@@ -1585,9 +1495,9 @@ describe("injectCodexConfig integration (Design B)", () => {
     expect(result.message).toContain('external model_provider "deepseek"');
 
     expect(readFileSync(join(codexHome, "config.toml"), "utf8")).toBe(original);
-  });
+  }));
 
-  test.each([false,true])("restore removes a stale journal without changing external provider state (async=%s)", (asyncRestore) => {
+  test.concurrent.each([false,true])("restore removes a stale journal without changing external provider state (async=%s)", (asyncRestore) => withCodexHomes(async (codexHome, epxHome) => {
     const configPath = join(codexHome, "config.toml");
     const config = 'model_provider = "custom"\nmodel = "third-party-model"\n';
     writeFileSync(configPath, config, "utf8");
@@ -1624,7 +1534,7 @@ describe("injectCodexConfig integration (Design B)", () => {
       timestamp: new Date().toISOString(),
     }), "utf8");
 
-      const r = runRestore(codexHome, epxHome, asyncRestore);
+      const r = await runRestore(codexHome, epxHome, asyncRestore);
     expect(r.status).toBe(0);
     const result = JSON.parse(r.stdout);
     expect(result.success).toBe(true);
@@ -1634,9 +1544,9 @@ describe("injectCodexConfig integration (Design B)", () => {
     expect(readFileSync(dbPath).equals(dbBefore)).toBe(true);
     expect(readFileSync(rolloutPath, "utf8")).toBe(rollout);
     expect(existsSync(journalPath)).toBe(false);
-  });
+  }));
 
-  test("provider selected through a legacy root profile is also preserved", () => {
+  test.concurrent("provider selected through a legacy root profile is also preserved", () => withCodexHomes(async (codexHome, epxHome) => {
     const original = [
       'profile = "work"',
       'model_provider = "openai"',
@@ -1647,28 +1557,28 @@ describe("injectCodexConfig integration (Design B)", () => {
     ].join("\n");
     writeFileSync(join(codexHome, "config.toml"), original, "utf8");
 
-    const r = runInject(codexHome, epxHome);
+    const r = await runInject(codexHome, epxHome);
     expect(r.status).toBe(0);
     expect(JSON.parse(r.stdout).message).toContain('external model_provider "custom"');
     expect(readFileSync(join(codexHome, "config.toml"), "utf8")).toBe(original);
-  });
+  }));
 
-  test("external provider guidance includes the admission header for non-loopback binds", () => {
+  test.concurrent("external provider guidance includes the admission header for non-loopback binds", () => withCodexHomes(async (codexHome, epxHome) => {
     const original = 'model_provider = "custom"\n';
     writeFileSync(join(codexHome, "config.toml"), original, "utf8");
 
-    const r = runInject(codexHome, epxHome, JSON.stringify({ hostname: "192.168.1.20" }));
+    const r = await runInject(codexHome, epxHome, JSON.stringify({ hostname: "192.168.1.20" }));
     expect(r.status).toBe(0);
     const message = JSON.parse(r.stdout).message;
     expect(message).toContain("http://192.168.1.20:10100/v1");
     expect(message).toContain("x-easyproxy-api-key from EASYPROXY_API_AUTH_TOKEN");
     expect(readFileSync(join(codexHome, "config.toml"), "utf8")).toBe(original);
-  });
+  }));
 
-  test("authless Desktop opt-in (#1107): loopback injects the table with requires_openai_auth = false, idempotently", () => {
+  test.concurrent("authless Desktop opt-in (#1107): loopback injects the table with requires_openai_auth = false, idempotently", () => withCodexHomes(async (codexHome, epxHome) => {
     writeFileSync(join(codexHome, "config.toml"), 'model = "gpt-5.5"\n', "utf8");
 
-    const r = runInject(codexHome, epxHome, JSON.stringify({ codexDesktopAuthless: true }));
+    const r = await runInject(codexHome, epxHome, JSON.stringify({ codexDesktopAuthless: true }));
     expect(r.status).toBe(0);
     const payload = JSON.parse(r.stdout);
     expect(payload.success).toBe(true);
@@ -1682,18 +1592,18 @@ describe("injectCodexConfig integration (Design B)", () => {
     expect(first).not.toContain("env_key");
     expect(first).not.toContain("openai_base_url");
 
-    expect(runInject(codexHome, epxHome, JSON.stringify({ codexDesktopAuthless: true })).status).toBe(0);
+    expect((await runInject(codexHome, epxHome, JSON.stringify({ codexDesktopAuthless: true }))).status).toBe(0);
     expect(readFileSync(join(codexHome, "config.toml"), "utf8")).toBe(first);
     expect(readFileSync(join(codexHome, "easyproxy.config.toml"), "utf8")).toContain("requires_openai_auth = false");
-  });
+  }));
 
-  test("authless Desktop opt-in: turning it off restores Design B on the next inject, and restore strips it", () => {
+  test.concurrent("authless Desktop opt-in: turning it off restores Design B on the next inject, and restore strips it", () => withCodexHomes(async (codexHome, epxHome) => {
     writeFileSync(join(codexHome, "config.toml"), 'model = "gpt-5.5"\n', "utf8");
 
-    expect(runInject(codexHome, epxHome, JSON.stringify({ codexDesktopAuthless: true })).status).toBe(0);
+    expect((await runInject(codexHome, epxHome, JSON.stringify({ codexDesktopAuthless: true }))).status).toBe(0);
     expect(readFileSync(join(codexHome, "config.toml"), "utf8")).toContain("requires_openai_auth = false");
 
-    expect(runInject(codexHome, epxHome).status).toBe(0);
+    expect((await runInject(codexHome, epxHome)).status).toBe(0);
     const back = readFileSync(join(codexHome, "config.toml"), "utf8");
     expect(back).toContain('openai_base_url = "http://127.0.0.1:10100/v1"');
     expect(back).toContain("[model_providers.easyproxy]");
@@ -1702,17 +1612,17 @@ describe("injectCodexConfig integration (Design B)", () => {
     expect(back.match(/Auto-injected by easyproxy/g)?.length).toBe(3);
     expect(back).toContain(DESIGN_B_BLOCK);
 
-    expect(runInject(codexHome, epxHome, JSON.stringify({ codexDesktopAuthless: true })).status).toBe(0);
-    expect(runRestore(codexHome, epxHome).status).toBe(0);
+    expect((await runInject(codexHome, epxHome, JSON.stringify({ codexDesktopAuthless: true }))).status).toBe(0);
+    expect((await runRestore(codexHome, epxHome)).status).toBe(0);
     const restored = readFileSync(join(codexHome, "config.toml"), "utf8");
     expect(restored).not.toContain("easyproxy");
     expect(restored).toContain('model = "gpt-5.5"');
-  });
+  }));
 
-  test("client compaction opt-in (#3978): writes an authenticated provider table and returns to Design B", () => {
+  test.concurrent("client compaction opt-in (#3978): writes an authenticated provider table and returns to Design B", () => withCodexHomes(async (codexHome, epxHome) => {
     writeFileSync(join(codexHome, "config.toml"), 'model = "gpt-5.5"\n', "utf8");
 
-    const enabled = runInject(codexHome, epxHome, JSON.stringify({ codexClientCompaction: true }));
+    const enabled = await runInject(codexHome, epxHome, JSON.stringify({ codexClientCompaction: true }));
     expect(enabled.status).toBe(0);
     expect(JSON.parse(enabled.stdout).message).toContain("Codex remote history:");
     expect(JSON.parse(enabled.stdout).message).toContain("modelProviders: []");
@@ -1726,16 +1636,16 @@ describe("injectCodexConfig integration (Design B)", () => {
     // `openai` resolving to this proxy instead of to api.openai.com.
     expect(providerTable).toContain('openai_base_url = "http://127.0.0.1:10100/v1"');
 
-    expect(runInject(codexHome, epxHome).status).toBe(0);
+    expect((await runInject(codexHome, epxHome)).status).toBe(0);
     const designB = readFileSync(join(codexHome, "config.toml"), "utf8");
     expect(designB).toContain(DESIGN_B_BLOCK);
     expect(designB).toContain("[model_providers.easyproxy]");
     expect(designB).not.toContain('model_provider = "easyproxy"');
     // Disabling leaves exactly one root override, not the table form's copy plus a new one.
     expect(designB.match(/openai_base_url/g)?.length).toBe(1);
-  });
+  }));
 
-  test("client compaction never replaces a user-owned root override", () => {
+  test.concurrent("client compaction never replaces a user-owned root override", () => withCodexHomes(async (codexHome, epxHome) => {
     // The retention is marker-owned like every other injected root line. When the user owns
     // that line, nothing is injected and their destination stands. The guarantee that an
     // `openai`-tagged thread reaches this proxy therefore holds for the managed override only;
@@ -1743,7 +1653,7 @@ describe("injectCodexConfig integration (Design B)", () => {
     const userOwned = 'openai_base_url = "https://user.example/v1"\nmodel = "gpt-5.5"\n';
     writeFileSync(join(codexHome, "config.toml"), userOwned, "utf8");
 
-    const enabled = runInject(codexHome, epxHome, JSON.stringify({ codexClientCompaction: true }));
+    const enabled = await runInject(codexHome, epxHome, JSON.stringify({ codexClientCompaction: true }));
     expect(enabled.status).toBe(0);
 
     const config = readFileSync(join(codexHome, "config.toml"), "utf8");
@@ -1770,14 +1680,14 @@ describe("injectCodexConfig integration (Design B)", () => {
     expect(message).toContain("follow your configured root openai_base_url");
     expect(message).not.toContain("not the proxy");
     expect(message).not.toContain("Remove that line");
-  });
+  }));
 
-  test("client compaction does not mistake a user-owned proxy URL for a foreign destination (#4110)", () => {
+  test.concurrent("client compaction does not mistake a user-owned proxy URL for a foreign destination (#4110)", () => withCodexHomes(async (codexHome, epxHome) => {
     // The URL equals the target but lacks our marker: keep ownership separate from destination.
     const rootLine = 'openai_base_url = "http://127.0.0.1:10100/v1"';
     writeFileSync(join(codexHome, "config.toml"), `${rootLine}\nmodel = "gpt-5.5"\n`, "utf8");
 
-    const enabled = runInject(codexHome, epxHome, JSON.stringify({ codexClientCompaction: true }));
+    const enabled = await runInject(codexHome, epxHome, JSON.stringify({ codexClientCompaction: true }));
     expect(enabled.status).toBe(0);
     const config = readFileSync(join(codexHome, "config.toml"), "utf8");
     expect(config).toContain(rootLine);
@@ -1794,14 +1704,14 @@ describe("injectCodexConfig integration (Design B)", () => {
     expect(message).not.toContain("not the proxy");
     expect(message).not.toContain("Remove that line");
     expect(message).not.toContain("Codex routing NOT injected");
-  });
+  }));
 
-  test("the managed override keeps reporting proxy routing for existing threads", () => {
+  test.concurrent("the managed override keeps reporting proxy routing for existing threads", () => withCodexHomes(async (codexHome, epxHome) => {
     // Control for the case above: with no user-owned line, easyproxy writes the root override
     // itself, so the proxy claim is accurate and the root-only warning must not appear.
     writeFileSync(join(codexHome, "config.toml"), 'model = "gpt-5.5"\n', "utf8");
 
-    const enabled = runInject(codexHome, epxHome, JSON.stringify({ codexClientCompaction: true }));
+    const enabled = await runInject(codexHome, epxHome, JSON.stringify({ codexClientCompaction: true }));
     expect(enabled.status).toBe(0);
 
     const config = readFileSync(join(codexHome, "config.toml"), "utf8");
@@ -1811,11 +1721,11 @@ describe("injectCodexConfig integration (Design B)", () => {
     expect(message).toContain("keep reaching the proxy through the retained openai_base_url override");
     expect(message).not.toContain("Codex routing NOT injected");
     expect(message).not.toContain("not the proxy");
-  });
+  }));
 
-  test("the retained root override is journaled so a comment-dropping rewrite can still restore", () => {
+  test.concurrent("the retained root override is journaled so a comment-dropping rewrite can still restore", () => withCodexHomes(async (codexHome, epxHome) => {
     writeFileSync(join(codexHome, "config.toml"), 'model = "gpt-5.5"\n', "utf8");
-    expect(runInject(codexHome, epxHome, JSON.stringify({ codexClientCompaction: true })).status).toBe(0);
+    expect((await runInject(codexHome, epxHome, JSON.stringify({ codexClientCompaction: true }))).status).toBe(0);
 
     // The marker comment is not durable: the app can reserialize config.toml and drop comments,
     // after which only the journaled value distinguishes our line from a user's (#1798).
@@ -1825,13 +1735,13 @@ describe("injectCodexConfig integration (Design B)", () => {
     const rewritten = readFileSync(join(codexHome, "config.toml"), "utf8")
       .split("\n").filter(line => !line.startsWith("#")).join("\n");
     writeFileSync(join(codexHome, "config.toml"), rewritten, "utf8");
-    expect(runRestore(codexHome, epxHome).status).toBe(0);
+    expect((await runRestore(codexHome, epxHome)).status).toBe(0);
     const restored = readFileSync(join(codexHome, "config.toml"), "utf8");
     expect(restored).not.toContain("openai_base_url");
     expect(restored).not.toContain("[model_providers.easyproxy]");
-  });
+  }));
 
-  test("authless together with client compaction keeps the authless form, root key and all", () => {
+  test.concurrent("authless together with client compaction keeps the authless form, root key and all", () => withCodexHomes(async (codexHome, epxHome) => {
     writeFileSync(join(codexHome, "config.toml"), 'model = "gpt-5.5"\n', "utf8");
     const sessionsDir = join(codexHome, "sessions");
     mkdirSync(sessionsDir, { recursive: true });
@@ -1848,7 +1758,7 @@ describe("injectCodexConfig integration (Design B)", () => {
     db.run("INSERT INTO threads VALUES ('thread-authless', ?, 'openai', 'cli', 'hello', 1)", rolloutPath);
     db.close();
 
-    const enabled = runInject(codexHome, epxHome, JSON.stringify({
+    const enabled = await runInject(codexHome, epxHome, JSON.stringify({
       codexClientCompaction: true,
       codexDesktopAuthless: true,
     }));
@@ -1863,8 +1773,8 @@ describe("injectCodexConfig integration (Design B)", () => {
     expect(verifier.query("SELECT model_provider FROM threads WHERE id = 'thread-authless'").get())
       .toEqual({ model_provider: "easyproxy" });
     verifier.close();
-  });
-  test("client compaction opt-in leaves pre-existing epx1 resume history byte-for-byte unchanged", () => {
+  }));
+  test.concurrent("client compaction opt-in leaves pre-existing epx1 resume history byte-for-byte unchanged", () => withCodexHomes(async (codexHome, epxHome) => {
     writeFileSync(join(codexHome, "config.toml"), 'model = "gpt-5.5"\n', "utf8");
     const sessionsDir = join(codexHome, "sessions");
     mkdirSync(sessionsDir, { recursive: true });
@@ -1887,7 +1797,7 @@ describe("injectCodexConfig integration (Design B)", () => {
     db.run("INSERT INTO threads VALUES ('thread-epx1', ?, 'easyproxy', 'cli', 'hello', 1)", rolloutPath);
     db.close();
 
-    const enabled = runInject(codexHome, epxHome, JSON.stringify({ codexClientCompaction: true }));
+    const enabled = await runInject(codexHome, epxHome, JSON.stringify({ codexClientCompaction: true }));
     expect(enabled.status).toBe(0);
     expect(String(JSON.parse(enabled.stdout).message)).toContain("left unchanged");
     expect(readFileSync(rolloutPath, "utf8")).toBe(rollout);
@@ -1895,9 +1805,9 @@ describe("injectCodexConfig integration (Design B)", () => {
     expect(verifier.query("SELECT model_provider FROM threads WHERE id = 'thread-epx1'").get())
       .toEqual({ model_provider: "easyproxy" });
     verifier.close();
-  });
+  }));
 
-  test("client compaction opt-in keeps existing Design B threads routed without touching history", () => {
+  test.concurrent("client compaction opt-in keeps existing Design B threads routed without touching history", () => withCodexHomes(async (codexHome, epxHome) => {
     writeFileSync(join(codexHome, "config.toml"), 'model = "gpt-5.5"\n', "utf8");
     const sessionsDir = join(codexHome, "sessions");
     mkdirSync(sessionsDir, { recursive: true });
@@ -1915,7 +1825,7 @@ describe("injectCodexConfig integration (Design B)", () => {
     db.run("INSERT INTO threads VALUES ('thread-designb', ?, 'openai', 'cli', 'hello', 1)", rolloutPath);
     db.close();
 
-    const enabled = runInject(codexHome, epxHome, JSON.stringify({ codexClientCompaction: true }));
+    const enabled = await runInject(codexHome, epxHome, JSON.stringify({ codexClientCompaction: true }));
     expect(enabled.status).toBe(0);
 
     // The thread stays tagged `openai` and its rollout is untouched. It keeps reaching the proxy
@@ -1937,23 +1847,23 @@ describe("injectCodexConfig integration (Design B)", () => {
       .get(readRootTomlString(config, "model_provider"))).toEqual({ count: 0 });
     expect(verifier.query("SELECT COUNT(*) AS count FROM threads").get()).toEqual({ count: 1 });
     verifier.close();
-  });
+  }));
 
-  test("authless Desktop opt-in never weakens non-loopback admission", () => {
+  test.concurrent("authless Desktop opt-in never weakens non-loopback admission", () => withCodexHomes(async (codexHome, epxHome) => {
     writeFileSync(join(codexHome, "config.toml"), 'model = "gpt-5.5"\n', "utf8");
 
-    const r = runInject(codexHome, epxHome, JSON.stringify({ hostname: "192.168.1.20", codexDesktopAuthless: true }));
+    const r = await runInject(codexHome, epxHome, JSON.stringify({ hostname: "192.168.1.20", codexDesktopAuthless: true }));
     expect(r.status).toBe(0);
     const config = readFileSync(join(codexHome, "config.toml"), "utf8");
     expect(config).toContain("requires_openai_auth = true");
     expect(config).toContain('env_key = "EASYPROXY_API_AUTH_TOKEN"');
     expect(config).not.toContain("requires_openai_auth = false");
-  });
+  }));
 
-  test("non-loopback hostname still uses the legacy provider-table injection", () => {
+  test.concurrent("non-loopback hostname still uses the legacy provider-table injection", () => withCodexHomes(async (codexHome, epxHome) => {
     writeFileSync(join(codexHome, "config.toml"), 'model = "gpt-5.5"\n', "utf8");
 
-    const r = runInject(codexHome, epxHome, JSON.stringify({ hostname: "192.168.1.20" }));
+    const r = await runInject(codexHome, epxHome, JSON.stringify({ hostname: "192.168.1.20" }));
     expect(r.status).toBe(0);
     expect(JSON.parse(r.stdout).success).toBe(true);
 
@@ -1962,12 +1872,12 @@ describe("injectCodexConfig integration (Design B)", () => {
     expect(config).toContain("[model_providers.easyproxy]");
     expect(config).toContain('base_url = "http://192.168.1.20:10100/v1"');
     expect(config).not.toContain("openai_base_url");
-  });
+  }));
 
-  test("CRLF config (Windows-edited) stays uniformly CRLF after injection", () => {
+  test.concurrent("CRLF config (Windows-edited) stays uniformly CRLF after injection", () => withCodexHomes(async (codexHome, epxHome) => {
     writeFileSync(join(codexHome, "config.toml"), 'model = "gpt-5.5"\r\n\r\n[features]\r\nfast_mode = true\r\n', "utf8");
 
-    expect(runInject(codexHome, epxHome).status).toBe(0);
+    expect((await runInject(codexHome, epxHome)).status).toBe(0);
     const config = readFileSync(join(codexHome, "config.toml"), "utf8");
 
     expect(config).toContain('openai_base_url = "http://127.0.0.1:10100/v1"');
@@ -1976,18 +1886,18 @@ describe("injectCodexConfig integration (Design B)", () => {
     expect(config).toContain("\r\n");
 
     // Idempotent re-inject keeps the CRLF form stable.
-    expect(runInject(codexHome, epxHome).status).toBe(0);
+    expect((await runInject(codexHome, epxHome)).status).toBe(0);
     expect(readFileSync(join(codexHome, "config.toml"), "utf8")).toBe(config);
-  });
+  }));
 
-  test("LF config gains no carriage returns from injection", () => {
+  test.concurrent("LF config gains no carriage returns from injection", () => withCodexHomes(async (codexHome, epxHome) => {
     writeFileSync(join(codexHome, "config.toml"), 'model = "gpt-5.5"\n', "utf8");
 
-    expect(runInject(codexHome, epxHome).status).toBe(0);
+    expect((await runInject(codexHome, epxHome)).status).toBe(0);
     const config = readFileSync(join(codexHome, "config.toml"), "utf8");
 
     expect(config).toContain("openai_base_url");
     expect(config).not.toContain("\r");
-  });
+  }));
 
 });

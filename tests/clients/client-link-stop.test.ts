@@ -1,13 +1,16 @@
-import { expect, test } from "bun:test";
+import { expect, setDefaultTimeout, test } from "bun:test";
+
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fixturePath, repoPath } from "../helpers/repo-root";
 import { removeTreeWithRetry } from "../helpers/remove-tree";
 import { hostedWindowsQuarantine } from "../helpers/windows-ci-quarantine";
-import { runStop } from "../helpers/client-link-stop";
+import { runStop, withClientLinkStopSlot } from "../helpers/client-link-stop";
 
-test("Link signal drains Home-created Pi and OpenCode routes before listener release", async () => {
+setDefaultTimeout(45_000);
+
+test.concurrent("Link signal drains Home-created Pi and OpenCode routes before listener release", async () => {
   const report = await runStop({ mode: "runtime", fileClients: ["pi", "opencode"], fileOnly: true, osSignal: process.platform !== "win32" });
   expect(report.result).toEqual({ atListenerStop: true });
   for (const client of ["pi", "opencode"]) {
@@ -19,19 +22,19 @@ test("Link signal drains Home-created Pi and OpenCode routes before listener rel
   expect(report.protectedUnchanged).toBe(true);
 }, 20_000);
 
-test("a fenced stop with proved file absence needs no file token mutation", async () => {
+test.concurrent("a fenced stop with proved file absence needs no file token mutation", async () => {
   const report = await runStop({ mode: "runtime", fileOnly: true, removeToken: true });
   expect(report.result).toEqual({ atListenerStop: true });
   expect(report.protectedUnchanged).toBe(false);
 }, 20_000);
 
-test("a missing token still refuses an owned file route and retains the listener", async () => {
+test.concurrent("a missing token still refuses an owned file route and retains the listener", async () => {
   const report = await runStop({ mode: "runtime", fileOnly: true, fileClients: ["pi"], removeToken: true, observeFileRefusal: true, expectedFileRefusal: true });
   expect(report.result).toEqual({ refused: true, bound: true, stopping: true });
   expect(report.fileAfter).toEqual(report.fileOwnedBytes);
 }, 20_000);
 
-test("an already-started Home file sync cannot reapply a route after signal cleanup", async () => {
+test.concurrent("an already-started Home file sync cannot reapply a route after signal cleanup", async () => {
   const report = await runStop({ mode: "runtime", fileClients: ["pi"], fileOnly: true, lateFileSync: true });
   expect(report.fileLateResult).toContain("client_runtime_stopping");
   expect(report.fileAfter.pi).not.toContain("127.0.0.1");
@@ -39,13 +42,13 @@ test("an already-started Home file sync cannot reapply a route after signal clea
   expect(report.protectedUnchanged).toBe(true);
 }, 20_000);
 
-test("a Link stop keeps a file integration that was owned before connection", async () => {
+test.concurrent("a Link stop keeps a file integration that was owned before connection", async () => {
   const report = await runStop({ mode: "runtime", fileClients: ["pi"], fileStandalone: true, fileOnly: true });
   expect(report.fileAfter).toEqual(report.fileOwnedBytes);
   expect(report.protectedUnchanged).toBe(true);
 }, 20_000);
 
-test("a conflicting file route keeps the stopping listener until repair and a second signal", async () => {
+test.concurrent("a conflicting file route keeps the stopping listener until repair and a second signal", async () => {
   const report = await runStop({ mode: "runtime", fileClients: ["pi"], fileConflict: true, repairFileRefusal: true, fileOnly: true });
   expect(report.fileRefusal).toMatchObject({ bound: true, stopping: true });
   expect(JSON.parse(report.fileRefusal.before.pi).providers.easyproxy.apiKey).toBe("operator-edited-placeholder");
@@ -55,7 +58,7 @@ test("a conflicting file route keeps the stopping listener until repair and a se
   expect(report.protectedUnchanged).toBe(true);
 }, 20_000);
 
-test("the parent stop drains Home-created file routes while its verified listener stays bound", async () => {
+test.concurrent("the parent stop drains Home-created file routes while its verified listener stays bound", async () => {
   const report = await runStop({ mode: "file-preflight", fileClients: ["pi", "opencode"] });
   expect(report.result).toEqual({ outcome: null, bound: true, stopping: true });
   expect(report.fileAfter.pi).not.toContain("127.0.0.1");
@@ -64,7 +67,7 @@ test("the parent stop drains Home-created file routes while its verified listene
   expect(report.protectedUnchanged).toBe(true);
 }, 20_000);
 
-test("a parent stop with no current file routes fences a later Home enable", async () => {
+test.concurrent("a parent stop with no current file routes fences a later Home enable", async () => {
   const report = await runStop({ mode: "file-preflight", fileClients: ["pi"], deferFileApply: true });
   expect(report.result).toEqual({ outcome: null, bound: true, stopping: true });
   expect(report.fileLateResult).toBe("client_runtime_stopping");
@@ -73,26 +76,26 @@ test("a parent stop with no current file routes fences a later Home enable", asy
   expect(report.protectedUnchanged).toBe(true);
 }, 20_000);
 
-test("offline Link cleanup preserves the connection on Linux without a user manager or unit", async () => {
+test.concurrent("offline Link cleanup preserves the connection on Linux without a user manager or unit", async () => {
   const report = await runStop({ mode: "offline-stop", fileClients: ["pi"] });
   expect(report.result).toEqual({ exitCode: 0 });
   expect(report.fileAfter.pi).not.toContain("127.0.0.1");
   expect(report.protectedUnchanged).toBe(true);
 }, 20_000);
 
-test("offline Link cleanup refuses an installed Linux unit when its manager is unreadable", async () => {
+test.concurrent("offline Link cleanup refuses an installed Linux unit when its manager is unreadable", async () => {
   const report = await runStop({ mode: "offline-stop", fileClients: ["pi"], installedUnit: true, expectedUnsupportedStop: true });
   expect(report.result).toEqual({ exitCode: 1 });
   expect(report.fileAfter).toEqual(report.fileOwnedBytes);
 }, 20_000);
 
-test.skipIf(process.platform === "win32")("offline Link cleanup refuses a dangling service record with an unreadable manager", async () => {
+test.skipIf(process.platform === "win32").concurrent("offline Link cleanup refuses a dangling service record with an unreadable manager", async () => {
   const report = await runStop({ mode: "offline-stop", fileClients: ["pi"], danglingServiceRecord: true, expectedUnsupportedStop: true });
   expect(report.result).toEqual({ exitCode: 1 });
   expect(report.fileAfter).toEqual(report.fileOwnedBytes);
 }, 20_000);
 
-test("the parent preflight refuses a conflicting file route without releasing its listener", async () => {
+test.concurrent("the parent preflight refuses a conflicting file route without releasing its listener", async () => {
   const report = await runStop({ mode: "file-preflight", fileClients: ["pi"], fileConflict: true, expectedFileRefusal: true });
   expect(report.result).toMatchObject({ outcome: { ok: false, summary: { runtimeDown: false, proxy: "ownership-refused" } }, bound: true, stopping: true });
   expect(JSON.parse(report.fileAfter.pi).providers.easyproxy.apiKey).toBe("operator-edited-placeholder");
@@ -100,7 +103,7 @@ test("the parent preflight refuses a conflicting file route without releasing it
   expect(report.protectedUnchanged).toBe(true);
 }, 20_000);
 
-test("epx stop refuses a file conflict before any service stop, signal or kill fallback", async () => {
+test.concurrent("epx stop refuses a file conflict before any service stop, signal or kill fallback", async () => {
   const report = await runStop({ mode: "file-stop", fileClients: ["pi"], fileConflict: true, expectedFileRefusal: true });
   expect(report.result).toEqual({ exitCode: 1, calls: { service: 0, killed: 0 }, bound: true, stopping: true });
   expect(JSON.parse(report.fileAfter.pi).providers.easyproxy.apiKey).toBe("operator-edited-placeholder");
@@ -108,13 +111,13 @@ test("epx stop refuses a file conflict before any service stop, signal or kill f
   expect(report.protectedUnchanged).toBe(true);
 }, 20_000);
 
-test("failure to finalize a retained parent fence does not replace the original stop refusal", async () => {
+test.concurrent("failure to finalize a retained parent fence does not replace the original stop refusal", async () => {
   const report = await runStop({ mode: "file-stop", fileClients: ["pi"], fileConflict: true, finalizeFailure: true, expectedFileRefusal: true });
   expect(report.result).toEqual({ exitCode: 1, calls: { service: 0, killed: 0 }, bound: true, stopping: true, activeStop: true });
   expect(JSON.parse(report.fileAfter.pi).providers.easyproxy.apiKey).toBe("operator-edited-placeholder");
 }, 20_000);
 
-test("epx stop refuses an attested older Link runtime before file, service or process changes", async () => {
+test.concurrent("epx stop refuses an attested older Link runtime before file, service or process changes", async () => {
   const report = await runStop({ mode: "file-stop", fileClients: ["pi"], oldStopCapability: true, expectedUnsupportedStop: true });
   expect(report.result).toEqual({ exitCode: 1, calls: { service: 0, killed: 0 }, bound: true, stopping: false });
   expect(report.fileAfter).toEqual(report.fileOwnedBytes);
@@ -122,7 +125,7 @@ test("epx stop refuses an attested older Link runtime before file, service or pr
   expect(report.protectedUnchanged).toBe(true);
 }, 20_000);
 
-test("file cleanup refuses a connection replaced across its asynchronous writer boundary", async () => {
+test.concurrent("file cleanup refuses a connection replaced across its asynchronous writer boundary", async () => {
   const report = await runStop({ mode: "file-preflight", fileClients: ["pi"], fileOwnerChange: true, expectedFileRefusal: true });
   expect(report.result).toMatchObject({ outcome: { ok: false }, bound: true, stopping: true });
   expect(report.fileAfter).toEqual(report.fileOwnedBytes);
@@ -130,7 +133,7 @@ test("file cleanup refuses a connection replaced across its asynchronous writer 
   expect(report.protectedUnchanged).toBe(false);
 }, 20_000);
 
-test("repeated file cleanup retains the connection for a later explicit Home sync", async () => {
+test.concurrent("repeated file cleanup retains the connection for a later explicit Home sync", async () => {
   const report = await runStop({ mode: "file-cycle", fileClients: ["pi", "opencode"] });
   expect(report.result).toMatchObject({ first: true, second: true });
   for (const client of ["pi", "opencode"]) {
@@ -143,7 +146,7 @@ test("repeated file cleanup retains the connection for a later explicit Home syn
 }, 20_000);
 
 for (const signal of process.platform === "win32" ? ["SIGINT", "SIGTERM"] : ["SIGINT", "SIGTERM", "SIGHUP"]) {
-  test(`native Link ${signal} restores its owned Codex routing before listener release`, async () => {
+  test.concurrent(`native Link ${signal} restores its owned Codex routing before listener release`, async () => {
     const report = await runStop({ mode: "runtime", signal });
     expect(report.result).toEqual({ atListenerStop: true });
     expect(report.after).toBe('model = "native"\n');
@@ -155,7 +158,7 @@ for (const signal of process.platform === "win32" ? ["SIGINT", "SIGTERM"] : ["SI
   }, 20_000);
 }
 
-test.skipIf(process.platform === "win32")("a real POSIX SIGTERM restores after catalog sync before listener release", async () => {
+test.skipIf(process.platform === "win32").concurrent("a real POSIX SIGTERM restores after catalog sync before listener release", async () => {
   const report = await runStop({ mode: "runtime", osSignal: true, syncBeforeStop: true });
   expect(report.syncEvidence).toEqual({ changedFields: ["catalogFingerprint", "catalogSyncedAt"], fullCasRefused: true, catalogWritten: true, injected: true, journalHomeBound: true });
   expect(report.after).toBe('model = "native"\n');
@@ -165,7 +168,7 @@ test.skipIf(process.platform === "win32")("a real POSIX SIGTERM restores after c
   expect(report.grokAfter).toBe('theme = "fixture"\n');
 }, 20_000);
 
-test("native Link signal restores after real catalog sync without weakening the full snapshot CAS", async () => {
+test.concurrent("native Link signal restores after real catalog sync without weakening the full snapshot CAS", async () => {
   const report = await runStop({ mode: "runtime", syncBeforeStop: true });
   expect(report.syncEvidence).toEqual({ changedFields: ["catalogFingerprint", "catalogSyncedAt"], fullCasRefused: true, catalogWritten: true, injected: true, journalHomeBound: true });
   expect(report.after).toBe('model = "native"\n');
@@ -179,7 +182,7 @@ test("native Link signal restores after real catalog sync without weakening the 
   expect(report.grokAfter).toBe('theme = "fixture"\n');
 }, 20_000);
 
-test("native hub signal exit preserves the connection-owned route", async () => {
+test.concurrent("native hub signal exit preserves the connection-owned route", async () => {
   const report = await runStop({ mode: "runtime", transport: "hub" });
   expect(report.after).toBe(report.before);
   expect(report.profileAfter).toBe(report.profileBefore);
@@ -187,7 +190,7 @@ test("native hub signal exit preserves the connection-owned route", async () => 
   expect(report.protectedUnchanged).toBe(true);
 }, 20_000);
 
-test("native Link signal refuses a connection swapped after runtime publication", async () => {
+test.concurrent("native Link signal refuses a connection swapped after runtime publication", async () => {
   const report = await runStop({ mode: "runtime", mutation: "connection", observeFileRefusal: true, expectedFileRefusal: true });
   expect(report.result).toEqual({ refused: true, bound: true, stopping: true });
   expect(report.after).toBe(report.before);
@@ -197,7 +200,7 @@ test("native Link signal refuses a connection swapped after runtime publication"
 }, 20_000);
 
 for (const mutation of ["journal", "process-journal", "unverified"]) {
-  test(`native Codex refusal retains the Link listener after file cleanup (${mutation})`, async () => {
+  test.concurrent(`native Codex refusal retains the Link listener after file cleanup (${mutation})`, async () => {
     const report = await runStop({ mode: "runtime", mutation, fileClients: ["pi"], observeNativeRefusal: true, expectedRefusal: true });
     expect(report.result).toEqual({ refused: true, bound: true, stopping: true });
     expect(report.after).toBe(report.before);
@@ -211,7 +214,7 @@ for (const mutation of ["journal", "process-journal", "unverified"]) {
   }, 20_000);
 }
 
-test("owned Link full restore is idempotent and retains connection credentials", async () => {
+test.concurrent("owned Link full restore is idempotent and retains connection credentials", async () => {
   const report = await runStop({ mode: "helper", repeat: true });
   expect(report.result.first).toMatchObject({ success: true, restored: true });
   expect(report.result.repeated).toMatchObject({ success: true, restored: false });
@@ -224,7 +227,7 @@ test("owned Link full restore is idempotent and retains connection credentials",
 });
 
 for (const mutation of ["connection", "selection", "journal", "process-journal", "unverified", "rotation", "hub"]) {
-  test(`Link restore refuses ${mutation} evidence without touching its files`, async () => {
+  test.concurrent(`Link restore refuses ${mutation} evidence without touching its files`, async () => {
     const report = await runStop({ mode: "helper", mutation });
     expect(report.result).toMatchObject({ success: false, restored: false });
     expect(report.after).toBe(report.before);
@@ -237,7 +240,7 @@ for (const mutation of ["connection", "selection", "journal", "process-journal",
 }
 
 for (const mutation of ["config", "profile"]) {
-  test(`Link full restore preserves user edits in ${mutation} while removing owned routing`, async () => {
+  test.concurrent(`Link full restore preserves user edits in ${mutation} while removing owned routing`, async () => {
     const report = await runStop({ mode: "helper", mutation });
     expect(report.result.success).toBe(true);
     if (mutation === "config") expect(report.after).toContain('approval_policy = "on-request"');
@@ -250,7 +253,7 @@ for (const mutation of ["config", "profile"]) {
 }
 
 for (const mutation of ["oversized", "nonregular"]) {
-  test(`missing Link journal cannot make an ${mutation} config a successful no-op`, async () => {
+  test.concurrent(`missing Link journal cannot make an ${mutation} config a successful no-op`, async () => {
     const report = await runStop({ mode: "helper", mutation });
     expect(report.result).toMatchObject({ success: false, restored: false });
     expect(report.after).toBe(report.before);
@@ -259,7 +262,7 @@ for (const mutation of ["oversized", "nonregular"]) {
   });
 }
 
-test("Link API teardown preserves the merged parent deferral contract", async () => {
+test.concurrent("Link API teardown preserves the merged parent deferral contract", async () => {
   const report = await runStop({ mode: "api" });
   expect(report.result).toMatchObject({ success: true, sharedTeardown: "deferred" });
   expect(report.after).toBe(report.before);
@@ -269,7 +272,7 @@ test("Link API teardown preserves the merged parent deferral contract", async ()
 });
 
 // Real Windows restore writes use NTFS ACLs within the fixture's 15 s watchdog.
-test("parent Link teardown retains the merged full restoration contract", async () => {
+test.concurrent("parent Link teardown retains the merged full restoration contract", async () => {
   const report = await runStop({ mode: "parent", fileClients: ["pi"] });
   expect(report.result).toEqual({ historyOnly: false, historyDeferred: false, other: false });
   expect(report.after).toBe('model = "native"\n');
@@ -280,7 +283,7 @@ test("parent Link teardown retains the merged full restoration contract", async 
   expect(report.fileAfter.pi).not.toContain("127.0.0.1");
 }, 20_000);
 
-test("post-stop restore reports unowned Link file receipts despite disconnected saved state", async () => {
+test.concurrent("post-stop restore reports unowned Link file receipts despite disconnected saved state", async () => {
   const report = await runStop({ mode: "parent", fileClients: ["pi"], stopConnectionDrift: "disconnected",
     expectedUnownedFileRecovery: true });
   expect(report.result.other).toBe(true);
@@ -288,7 +291,7 @@ test("post-stop restore reports unowned Link file receipts despite disconnected 
 });
 
 for (const mutation of ["connection", "selection", "rotation", "hub", "prior-catalog", "api-key", "token", "management", "link-id"]) {
-  test(`served-connection guard rechecks ${mutation} at each write and freezes its snapshot`, async () => {
+  test.concurrent(`served-connection guard rechecks ${mutation} at each write and freezes its snapshot`, async () => {
     const report = await runStop({ mode: "guard", mutation });
     expect(report.result).toEqual({ writes: ["before-change"], refused: true, boundary: mutation === "hub" ? "hub-owned" : "unproven" });
     expect(report.after).toBe(report.before);
@@ -298,13 +301,13 @@ for (const mutation of ["connection", "selection", "rotation", "hub", "prior-cat
   });
 }
 
-test("served-connection guard permits catalog sync metadata at a later write", async () => {
+test.concurrent("served-connection guard permits catalog sync metadata at a later write", async () => {
   const report = await runStop({ mode: "guard", mutation: "catalog" });
   expect(report.result).toEqual({ writes: ["before-change", "after-change"], refused: false, boundary: "restore" });
 });
 
 for (const retryError of ["busy", "locked", "exhausted", "permission", "unwrapped", "identity"]) {
-  test(`signal sync fencing bounds and classifies ${retryError} retries`, async () => {
+  test.concurrent(`signal sync fencing bounds and classifies ${retryError} retries`, async () => {
     const report = await runStop({ mode: "retry", retryError });
     const succeeds = retryError === "busy" || retryError === "locked";
     expect(report.result).toEqual({ success: succeeds, attempts: succeeds ? 3 : retryError === "exhausted" ? 20 : 1,
@@ -315,7 +318,7 @@ for (const retryError of ["busy", "locked", "exhausted", "permission", "unwrappe
 }
 
 for (const runtimeRecord of ["absent", "invalid", "foreign", "explicit-stop-unfenced"]) {
-  test(`signal refuses restoration when its runtime record is ${runtimeRecord}`, async () => {
+  test.concurrent(`signal refuses restoration when its runtime record is ${runtimeRecord}`, async () => {
     const report = await runStop({ mode: "runtime", runtimeRecord, observeFileRefusal: true, expectedFileRefusal: true });
     expect(report.result).toEqual({ refused: true, bound: true, stopping: false });
     expect(report.after).toBe(report.before);
@@ -327,7 +330,7 @@ for (const runtimeRecord of ["absent", "invalid", "foreign", "explicit-stop-unfe
 }
 
 for (const preserve of ["service", "desktop", "sibling"]) {
-  test(`${preserve} signal preservation does not require a restoration sync fence`, async () => {
+  test.concurrent(`${preserve} signal preservation does not require a restoration sync fence`, async () => {
     const report = await runStop({ mode: "runtime", preserve, runtimeRecord: "absent" });
     expect(report.after).toBe(report.before);
     expect(report.catalogAfter).toEqual(JSON.parse(report.catalogBefore));
@@ -336,7 +339,7 @@ for (const preserve of ["service", "desktop", "sibling"]) {
 }
 
 for (const { releaseFirst, hold } of [{ releaseFirst: false, hold: "catalog" }, { releaseFirst: false, hold: "home" }, { releaseFirst: true, hold: "catalog" }, { releaseFirst: false, hold: "lock" }] as const) {
-  test.skipIf(hostedWindowsQuarantine && releaseFirst && hold === "catalog")(`a separate sync ${releaseFirst ? "finishes before" : "cannot commit after"} signal restoration (${hold})`, async () => {
+  test.skipIf(hostedWindowsQuarantine && releaseFirst && hold === "catalog").concurrent(`a separate sync ${releaseFirst ? "finishes before" : "cannot commit after"} signal restoration (${hold})`, () => withClientLinkStopSlot(async () => {
     const root = mkdtempSync(join(tmpdir(), "epx-link-sync-stop-"));
     // Sync records the canonical catalog path (/private/var on macOS, the long name for an NTFS
     // 8.3 temp alias such as C:\Users\RUNNER~1 on hosted Windows) and backup lookup hashes the
@@ -420,5 +423,5 @@ for (const { releaseFirst, hold } of [{ releaseFirst: false, hold: "catalog" }, 
       await Promise.all(children.map(value => value.drained));
       removeTreeWithRetry(root);
     }
-  }, 40_000);
+  }), 45_000);
 }

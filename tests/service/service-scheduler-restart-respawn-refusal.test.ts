@@ -14,12 +14,14 @@
  * proxy means a stop the route ACCEPTS can only end the child.
  */
 import { afterEach, expect, test } from "bun:test";
-import { existsSync, readdirSync, readFileSync, symlinkSync, unlinkSync } from "node:fs";
+import { existsSync, mkdtempSync, readdirSync, realpathSync, symlinkSync, unlinkSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { repairService } from "../../src/service/repair";
 import { claimPendingTeardown } from "../../src/config/pending-teardown";
 import { withWindowsServiceMutationLock } from "../../src/lib/windows-service-mutation-lock";
 import { buildWindowsTaskXml } from "../../src/service/windows-taskxml";
+import { removeTreeWithRetry } from "../helpers/remove-tree";
 import { fixturePath, repoRoot } from "../helpers/repo-root";
 import { createTempHome, type TempHome } from "../helpers/temp-home";
 
@@ -124,16 +126,74 @@ async function startProxy(root: TempHome, entryName = "epx", extraEnv: Record<st
   return { pid, port, stop, output: () => output };
 }
 
-posixHostTest("a scheduler restart stops the surviving tracked proxy instead of aborting on its own respawn refusal", async () => {
-  home = createTempHome("epx-scheduler-restart-8416-");
-  const proxy = await startProxy(home);
-  const effects: string[] = [];
-  let confirmed: readonly number[] = [];
-  try {
-    await repairService({
+type RespawnScenarioKind =
+  | "stopped"
+  | "receipt-no-replacement"
+  | "receipt-wrapper-fail"
+  | "recovery-serving-true"
+  | "recovery-serving-false";
+
+/**
+ * Run a full 7s respawn-window restart case in its own isolated Bun subprocess so each case owns
+ * its own EASYPROXY_HOME and all respawn-window waits overlap concurrently without stubbing
+ * repairService, stopTrackedProxyForServiceRestart, or proxyStillLiveAfterStop.
+ */
+async function runIsolatedRespawnScenario(kind: RespawnScenarioKind): Promise<Record<string, any>> {
+  const root = realpathSync.native(mkdtempSync(join(tmpdir(), `epx-scheduler-restart-8416-${kind}-`)));
+  const codexHome = join(root, ".codex");
+  const script = `
+    import { existsSync, readdirSync, readFileSync, symlinkSync } from "node:fs";
+    import { join } from "node:path";
+    import { repairService } from "./src/service/repair";
+    import { buildWindowsTaskXml } from "./src/service/windows-taskxml";
+    import { fixturePath, repoRoot } from "./tests/helpers/repo-root";
+
+    const ADMIN_TOKEN = ${JSON.stringify(ADMIN_TOKEN)};
+    const sid = ${JSON.stringify(sid)};
+    const launcher = ${JSON.stringify(launcher)};
+    const healthy = buildWindowsTaskXml("fixture.cmd", launcher, undefined, sid);
+    const root = process.env.EASYPROXY_HOME;
+    const codexHome = process.env.CODEX_HOME;
+    const kind = ${JSON.stringify(kind)};
+    const entry = join(root, "epx");
+    symlinkSync(fixturePath("service-restart-respawn-proxy-child.ts"), entry);
+
+    let output = "";
+    const child = Bun.spawn({
+      cmd: ["/bin/sh", "-c", '"$0" "$1" start --port 0 &', process.execPath, entry],
+      cwd: repoRoot(),
+      env: {
+        HOME: root,
+        PATH: process.env.PATH ?? "/usr/bin:/bin",
+        EPX_TEST_HOME_GUARD: "1",
+        EASYPROXY_HOME: root,
+        CODEX_HOME: codexHome,
+        CLAUDE_CONFIG_DIR: join(root, "claude-config"),
+        EASYPROXY_ADMIN_AUTH_TOKEN: ADMIN_TOKEN,
+      },
+      stdin: "ignore",
+      stdout: "pipe",
+      stderr: "pipe",
+    });
+    const decoder = new TextDecoder();
+    void (async () => { for await (const chunk of child.stderr) output += decoder.decode(chunk, { stream: true }); })();
+    const ready = /READY ([0-9]+) ([0-9]+)/;
+    let match = null;
+    for await (const chunk of child.stdout) {
+      output += decoder.decode(chunk, { stream: true });
+      match = ready.exec(output);
+      if (match) break;
+    }
+    if (!match) throw new Error("fixture proxy did not become ready: " + output);
+    const proxyPid = Number(match[1]);
+    const proxyPort = Number(match[2]);
+    const effects = [];
+    let confirmed = [];
+    let failureMessage = null;
+    const baseDeps = {
       platform: "win32",
       verb: "restart",
-      configDir: () => home!.configDir,
+      configDir: () => root,
       inspectSupervision: () => ({ kind: "none" }),
       diagnose: () => ({
         supported: true, installed: true, enabled: true, running: true, viable: true,
@@ -150,44 +210,135 @@ posixHostTest("a scheduler restart stops the surviving tracked proxy instead of 
       schedulerLauncher: launcher,
       prepareDisconnectedClientRestart: async () => {},
       stopScheduler: () => { effects.push("stop-scheduler"); },
-      killServiceWrappers: () => { effects.push("kill-wrappers"); },
-      writeSchedulerAssets: () => { effects.push("write-assets"); },
+      killServiceWrappers: () => {
+        effects.push("kill-wrappers");
+        if (kind === "receipt-wrapper-fail") throw new Error("fixture wrapper cleanup refused");
+      },
+      ...(kind.startsWith("recovery-") ? { snapshotSchedulerAssets: () => () => { effects.push("restore-assets"); } } : {}),
+      writeSchedulerAssets: () => {
+        effects.push("write-assets");
+        if (kind.startsWith("recovery-")) throw new Error("fixture read-only asset");
+      },
       startScheduler: () => { effects.push("start-scheduler"); },
       writeSchedulerState: () => { effects.push("write-state"); },
-      reregisterScheduler: async () => {
-        throw new Error("the fixture registration is healthy; no re-register expected");
-      },
+      reregisterScheduler: async () => { throw new Error("the fixture registration is healthy; no re-register expected"); },
       settleSchedulerRead: () => {},
-      // No scheduler starts a replacement here; confirming one stands in for that, so the restart
-      // releases the receipt it kept.
-      confirmSchedulerReplacement: async (receipt, pids) => { confirmed = [receipt.endpoint.port, ...pids]; return true; },
-      // stopTrackedProxy and schedulerProxyStillLive stay ABSENT on purpose: the real
-      // stopTrackedProxyIfRunning and proxyStillLiveAfterStop run against the child.
+      confirmSchedulerReplacement: kind === "stopped"
+        ? async (receipt, pids) => { confirmed = [receipt.endpoint.port, ...pids]; return true; }
+        : async () => kind === "recovery-serving-true",
+    };
+    try {
+      await repairService(baseDeps);
+    } catch (error) {
+      failureMessage = error instanceof Error ? error.message : String(error);
+    } finally {
+      try { process.kill(proxyPid, "SIGKILL"); } catch {}
+    }
+    const stopFile = join(root, "stop-response.json");
+    const receipts = readdirSync(root).filter(name => name.startsWith("pending-teardown-"));
+    const pendingNames = readdirSync(root).filter(name => name.startsWith("pending-teardown"));
+    const result = {
+      runnerPid: process.pid,
+      proxyPid,
+      proxyPort,
+      effects,
+      confirmed,
+      failureMessage,
+      stop: existsSync(stopFile) ? JSON.parse(readFileSync(stopFile, "utf8")) : null,
+      pendingNames,
+      receipts,
+      receipt: receipts.length > 0 ? JSON.parse(readFileSync(join(root, receipts[0]), "utf8")) : null,
+      acceptedExists: existsSync(join(root, "accepted-stop.json")),
+      pidExists: existsSync(join(root, "epx.pid")),
+    };
+    console.log("RESULT_JSON:" + JSON.stringify(result));
+  `;
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  try {
+    const proc = Bun.spawn([process.execPath, "--eval", script], {
+      cwd: repoRoot(),
+      env: {
+        ...process.env,
+        HOME: root,
+        EASYPROXY_HOME: root,
+        CODEX_HOME: codexHome,
+        CLAUDE_CONFIG_DIR: join(root, "claude-config"),
+        EASYPROXY_ADMIN_AUTH_TOKEN: ADMIN_TOKEN,
+        EPX_TEST_HOME_GUARD: "1",
+      },
+      stdin: "ignore",
+      stdout: "pipe",
+      stderr: "pipe",
     });
-    // The whole sequence proves the stop was accepted and the replacement was started. The
-    // wrappers are cleaned up only after the proxy accepted its stop, so a refusal leaves them.
-    expect(effects).toEqual([
-      "stop-scheduler", "kill-wrappers", "write-assets", "start-scheduler", "write-state",
+    timer = setTimeout(() => { try { proc.kill(); } catch {} }, RESTART_TIMEOUT_MS - 5_000);
+    const [stdout, stderr, status] = await Promise.all([
+      new Response(proc.stdout).text(),
+      new Response(proc.stderr).text(),
+      proc.exited,
     ]);
+    expect({ status, stderr }).toMatchObject({ status: 0 });
+    const line = stdout.split("\n").find(entry => entry.startsWith("RESULT_JSON:"));
+    expect(line, `missing RESULT_JSON in stdout:\n${stdout}\nstderr:\n${stderr}`).toBeDefined();
+    return JSON.parse(line!.slice("RESULT_JSON:".length));
   } finally {
-    await proxy.stop();
+    if (timer) clearTimeout(timer);
+    removeTreeWithRetry(root);
   }
+}
 
+posixHostTest.concurrent("a scheduler restart stops the surviving tracked proxy instead of aborting on its own respawn refusal", async () => {
+  const result = await runIsolatedRespawnScenario("stopped");
+  expect(result.failureMessage).toBeNull();
+  // The whole sequence proves the stop was accepted and the replacement was started. The
+  // wrappers are cleaned up only after the proxy accepted its stop, so a refusal leaves them.
+  expect(result.effects).toEqual([
+    "stop-scheduler", "kill-wrappers", "write-assets", "start-scheduler", "write-state",
+  ]);
   // The stop named a receipt the route could verify, so the route's respawn gate let it through
   // and the proxy deferred its shared teardown to the restart instead of restoring client config.
-  const stop = JSON.parse(readFileSync(home.path("stop-response.json"), "utf8"));
-  expect(stop.status).toBe(200);
-  expect(stop.query).toMatch(/^\?deferSharedTeardown=1&teardownNonce=[0-9a-f]{32}$/);
-  expect(stop.response.sharedTeardown).toBe("deferred");
+  expect(result.stop.status).toBe(200);
+  expect(result.stop.query).toMatch(/^\?deferSharedTeardown=1&teardownNonce=[0-9a-f]{32}$/);
+  expect(result.stop.response.sharedTeardown).toBe("deferred");
   // The restart kept its receipt until a replacement other than the stopped proxy served, then
   // released it; nothing is left for a later `epx stop` or the updater to trip over.
   // Checked against the stopped proxy's own endpoint, excluding the stopped pid.
-  expect(confirmed).toEqual([proxy.port, proxy.pid]);
-  expect(readdirSync(home.configDir).filter(name => name.startsWith("pending-teardown"))).toEqual([]);
+  expect(result.confirmed).toEqual([result.proxyPort, result.proxyPid]);
+  expect(result.pendingNames).toEqual([]);
   // The child accepted the stop and exited on its own; nothing was killed past a refusal.
-  expect(existsSync(home.path("accepted-stop.json"))).toBe(true);
-  expect(existsSync(home.path("epx.pid"))).toBe(false);
+  expect(result.acceptedExists).toBe(true);
+  expect(result.pidExists).toBe(false);
 }, RESTART_TIMEOUT_MS);
+
+for (const mode of ["no replacement answers", "wrapper cleanup fails"] as const) {
+  posixHostTest.concurrent(`the restart keeps its teardown receipt when ${mode} after the proxy accepted its stop`, async () => {
+    const result = await runIsolatedRespawnScenario(
+      mode === "wrapper cleanup fails" ? "receipt-wrapper-fail" : "receipt-no-replacement",
+    );
+    if (mode === "wrapper cleanup fails") expect(result.failureMessage).toContain("fixture wrapper cleanup refused");
+    else expect(result.failureMessage).toBeNull();
+    // The proxy accepted the deferred stop and exited keeping client routing, so the obligation to
+    // restore it is still owed: a valid receipt for that exact endpoint stays for `epx stop`.
+    expect(result.acceptedExists).toBe(true);
+    expect(result.receipts).toHaveLength(1);
+    expect(result.receipt).toMatchObject({ endpoint: { hostname: "127.0.0.1", port: result.proxyPort }, endpointSource: "exact", ownerPid: result.runnerPid });
+    expect(result.effects).toEqual(mode === "wrapper cleanup fails"
+      ? ["stop-scheduler", "kill-wrappers"]
+      : ["stop-scheduler", "kill-wrappers", "write-assets", "start-scheduler", "write-state"]);
+  }, RESTART_TIMEOUT_MS);
+}
+
+for (const serving of [true, false] as const) {
+  posixHostTest.concurrent(`a failed asset rewrite after the accepted stop settles the receipt by the recovered proxy (serving ${serving})`, async () => {
+    const result = await runIsolatedRespawnScenario(
+      serving ? "recovery-serving-true" : "recovery-serving-false",
+    );
+    expect(result.effects).toEqual(["stop-scheduler", "kill-wrappers", "write-assets", "restore-assets", "start-scheduler"]);
+    expect(result.failureMessage).toContain("fixture read-only asset");
+    // A recovered proxy serving the stopped endpoint takes the receipt; otherwise it is kept and named.
+    expect(result.receipts).toHaveLength(serving ? 0 : 1);
+    expect(String(result.failureMessage).includes("kept its teardown receipt")).toBe(!serving);
+  }, RESTART_TIMEOUT_MS);
+}
 
 posixHostTest("a refused stop keeps the proxy serving and never reports a completed restart", async () => {
   home = createTempHome("epx-scheduler-restart-8416-denied-");
@@ -286,59 +437,6 @@ posixHostTest("a survivor this home cannot verify is refused before the wrappers
   }
 }, RESTART_TIMEOUT_MS);
 
-posixHostTest.each(["no replacement answers", "wrapper cleanup fails"] as const)("the restart keeps its teardown receipt when %s after the proxy accepted its stop", async mode => {
-  home = createTempHome("epx-scheduler-restart-8416-receipt-");
-  const proxy = await startProxy(home);
-  const effects: string[] = [];
-  try {
-    const restart = repairService({
-      platform: "win32",
-      verb: "restart",
-      configDir: () => home!.configDir,
-      inspectSupervision: () => ({ kind: "none" }),
-      diagnose: () => ({
-        supported: true, installed: true, enabled: true, running: true, viable: true,
-        startable: true, stale: false, conflict: false, backend: "scheduler", summary: "fixture",
-      }),
-      readOwnership: () => ({ kind: "none", revision: 0 }),
-      assertEnv: () => {},
-      assertAuth: () => {},
-      selectRuntime: () => ({ path: process.execPath, source: "override", overrideEnv: "EASYPROXY_BUN_PATH" }),
-      assertRuntimeWritable: () => {},
-      launcherPathDiagnostic: () => null,
-      readSchedulerXml: () => healthy,
-      resolveExpectedUserId: () => sid,
-      schedulerLauncher: launcher,
-      prepareDisconnectedClientRestart: async () => {},
-      stopScheduler: () => { effects.push("stop-scheduler"); },
-      killServiceWrappers: () => {
-        effects.push("kill-wrappers");
-        if (mode === "wrapper cleanup fails") throw new Error("fixture wrapper cleanup refused");
-      },
-      writeSchedulerAssets: () => { effects.push("write-assets"); },
-      startScheduler: () => { effects.push("start-scheduler"); },
-      writeSchedulerState: () => { effects.push("write-state"); },
-      reregisterScheduler: async () => { throw new Error("no re-register expected"); },
-      settleSchedulerRead: () => {},
-      confirmSchedulerReplacement: async () => false,
-    });
-    if (mode === "wrapper cleanup fails") await expect(restart).rejects.toThrow("fixture wrapper cleanup refused");
-    else await restart;
-  } finally {
-    await proxy.stop();
-  }
-  // The proxy accepted the deferred stop and exited keeping client routing, so the obligation to
-  // restore it is still owed: a valid receipt for that exact endpoint stays for `epx stop`.
-  expect(existsSync(home.path("accepted-stop.json"))).toBe(true);
-  const receipts = readdirSync(home.configDir).filter(name => name.startsWith("pending-teardown-"));
-  expect(receipts).toHaveLength(1);
-  const receipt = JSON.parse(readFileSync(join(home.configDir, receipts[0]!), "utf8"));
-  expect(receipt).toMatchObject({ endpoint: { hostname: "127.0.0.1", port: proxy.port }, endpointSource: "exact", ownerPid: process.pid });
-  expect(effects).toEqual(mode === "wrapper cleanup fails"
-    ? ["stop-scheduler", "kill-wrappers"]
-    : ["stop-scheduler", "kill-wrappers", "write-assets", "start-scheduler", "write-state"]);
-}, RESTART_TIMEOUT_MS);
-
 posixHostTest("a receipt for the port this listener is bound to is honoured without its runtime record, whatever port is configured", async () => {
   home = createTempHome("epx-scheduler-restart-8416-bound-port-");
   const proxy = await startProxy(home, "epx", { EPX_FIXTURE_CONFIG_PORT_SKEW: "1" });
@@ -426,52 +524,6 @@ posixHostTest("a receipt for another endpoint does not defer this proxy's stop",
     await proxy.stop();
   }
 });
-
-posixHostTest.each([true, false])("a failed asset rewrite after the accepted stop settles the receipt by the recovered proxy (serving %p)", async serving => {
-  home = createTempHome("epx-scheduler-restart-8416-recovery-");
-  const proxy = await startProxy(home);
-  const effects: string[] = [];
-  let failure: unknown = null;
-  try {
-    failure = await repairService({
-      platform: "win32",
-      verb: "restart",
-      configDir: () => home!.configDir,
-      inspectSupervision: () => ({ kind: "none" }),
-      diagnose: () => ({
-        supported: true, installed: true, enabled: true, running: true, viable: true,
-        startable: true, stale: false, conflict: false, backend: "scheduler", summary: "fixture",
-      }),
-      readOwnership: () => ({ kind: "none", revision: 0 }),
-      assertEnv: () => {},
-      assertAuth: () => {},
-      selectRuntime: () => ({ path: process.execPath, source: "override", overrideEnv: "EASYPROXY_BUN_PATH" }),
-      assertRuntimeWritable: () => {},
-      launcherPathDiagnostic: () => null,
-      readSchedulerXml: () => healthy,
-      resolveExpectedUserId: () => sid,
-      schedulerLauncher: launcher,
-      prepareDisconnectedClientRestart: async () => {},
-      stopScheduler: () => { effects.push("stop-scheduler"); },
-      killServiceWrappers: () => { effects.push("kill-wrappers"); },
-      snapshotSchedulerAssets: () => () => { effects.push("restore-assets"); },
-      writeSchedulerAssets: () => { effects.push("write-assets"); throw new Error("fixture read-only asset"); },
-      startScheduler: () => { effects.push("start-scheduler"); },
-      writeSchedulerState: () => { effects.push("write-state"); },
-      reregisterScheduler: async () => { throw new Error("no re-register expected"); },
-      settleSchedulerRead: () => {},
-      confirmSchedulerReplacement: async () => serving,
-    }).then(() => null, (error: unknown) => error);
-  } finally {
-    await proxy.stop();
-  }
-  expect(effects).toEqual(["stop-scheduler", "kill-wrappers", "write-assets", "restore-assets", "start-scheduler"]);
-  expect((failure as Error).message).toContain("fixture read-only asset");
-  const receipts = readdirSync(home.configDir).filter(name => name.startsWith("pending-teardown-"));
-  // A recovered proxy serving the stopped endpoint takes the receipt; otherwise it is kept and named.
-  expect(receipts).toHaveLength(serving ? 0 : 1);
-  expect((failure as Error).message.includes("kept its teardown receipt")).toBe(!serving);
-}, RESTART_TIMEOUT_MS);
 
 posixHostTest("a direct stop still reaches the proxy while a service mutation owns the lock", async () => {
   home = createTempHome("epx-scheduler-restart-lock-8416-");

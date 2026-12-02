@@ -1,5 +1,4 @@
-import { afterEach, beforeEach, describe, expect, test } from "bun:test";
-import { spawnSync } from "node:child_process";
+import { afterEach, beforeEach, describe, expect, setDefaultTimeout, test } from "bun:test";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, renameSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -10,9 +9,12 @@ import type { CodexNativeRestoreResult } from "../../src/codex/inject";
 import { STOP_HISTORY_DEFERRED_EXIT_CODE, STOP_HISTORY_INCOMPLETE_EXIT_CODE } from "../../src/update/stop-contract.mjs";
 import { removeTreeWithRetry } from "../helpers/remove-tree";
 import { fixturePath, repoPath } from "../helpers/repo-root";
+import { SPAWN_BUDGET_MS } from "../helpers/test-budget";
 import { createLocalAttestationProof, LOCAL_ATTESTATION_CHALLENGE_HEADER, LOCAL_ATTESTATION_PROOF_HEADER } from "../../src/lib/local-management-attestation";
 import { LOCAL_MANAGEMENT_NONCE_HEADER } from "../../src/lib/local-management-capability";
 import { serviceApiTokenFingerprint } from "../../src/lib/service-secrets";
+
+setDefaultTimeout(SPAWN_BUDGET_MS);
 
 /**
  * Behavioural cover for the deferred shared teardown (#3008).
@@ -29,17 +31,68 @@ const FOREIGN_NONCE = "ffffffffffffffffffffffffffffffff";
 let home: string;
 let previousHome: string | undefined;
 
-beforeEach(() => {
-  previousHome = process.env.EASYPROXY_HOME;
-  home = mkdtempSync(join(tmpdir(), "epx-deferred-teardown-"));
-  process.env.EASYPROXY_HOME = home;
-});
+const MAX_CONCURRENT_SUBPROCESSES = 4;
+let activeSubprocesses = 0;
+const subprocessWaiters: Array<() => void> = [];
 
-afterEach(() => {
-  if (previousHome === undefined) delete process.env.EASYPROXY_HOME;
-  else process.env.EASYPROXY_HOME = previousHome;
-  removeTreeWithRetry(home);
-});
+async function withSubprocessSlot<T>(fn: () => Promise<T>): Promise<T> {
+  if (activeSubprocesses >= MAX_CONCURRENT_SUBPROCESSES) {
+    await new Promise<void>((resolve) => subprocessWaiters.push(resolve));
+  }
+  activeSubprocesses += 1;
+  try {
+    return await fn();
+  } finally {
+    activeSubprocesses -= 1;
+    subprocessWaiters.shift()?.();
+  }
+}
+
+async function withStopHome<T>(fn: (testHome: string) => Promise<T>): Promise<T> {
+  const testHome = mkdtempSync(join(tmpdir(), "epx-deferred-teardown-"));
+  try {
+    return await fn(testHome);
+  } finally {
+    removeTreeWithRetry(testHome);
+  }
+}
+
+async function spawnStopChild(
+  args: string[],
+  options: { env: Record<string, string | undefined>; input?: string; timeout?: number },
+): Promise<{ status: number | null; stdout: string; stderr: string; signal: string | null; error?: Error }> {
+  return withSubprocessSlot(async () => {
+    const proc = Bun.spawn([process.execPath, ...args], {
+      cwd: repoPath(),
+      env: options.env,
+      stdin: options.input !== undefined ? new Blob([options.input]) : "ignore",
+      stdout: "pipe",
+      stderr: "pipe",
+      windowsHide: true,
+    });
+    let timedOut = false;
+    const timer = options.timeout
+      ? setTimeout(() => { timedOut = true; try { proc.kill(); } catch {} }, options.timeout)
+      : undefined;
+    try {
+      const [stdout, stderr, status] = await Promise.all([
+        new Response(proc.stdout).text(),
+        new Response(proc.stderr).text(),
+        proc.exited,
+      ]);
+      const signal = proc.signalCode ? String(proc.signalCode) : null;
+      return {
+        status: signal ? null : status,
+        stdout,
+        stderr,
+        signal,
+        error: timedOut ? new Error("subprocess timed out") : undefined,
+      };
+    } finally {
+      if (timer) clearTimeout(timer);
+    }
+  });
+}
 
 function restoreResult(success: boolean): CodexNativeRestoreResult {
   return {
@@ -53,11 +106,11 @@ function restoreResult(success: boolean): CodexNativeRestoreResult {
   } as unknown as CodexNativeRestoreResult;
 }
 
-function connectClient(transport: "hub" | "link", port?: number) {
+function connectClient(transport: "hub" | "link", port?: number, targetHome = home) {
   const token = `epx_data_${"c".repeat(40)}`;
-  writeFileSync(join(home, "service-api-token"), token);
+  writeFileSync(join(targetHome, "service-api-token"), token);
   const serverUrl = transport === "link" ? "http://127.0.0.1:10200" : "https://hub.example.test";
-  writeFileSync(join(home, "config.json"), JSON.stringify({ port, runtimeRole: "client", providers: {}, defaultProvider: "openai", client: {
+  writeFileSync(join(targetHome, "config.json"), JSON.stringify({ port, runtimeRole: "client", providers: {}, defaultProvider: "openai", client: {
     serverUrl, managementUrl: serverUrl, managementTransport: "direct", transport,
     ...(transport === "link" ? { link: { tunnelPort: 10200, linkId: "lnk_0123456789abcdef" } } : {}),
     selectedClients: ["codex"], tokenEnv: "EASYPROXY_API_AUTH_TOKEN", apiKeyId: "fixture-client",
@@ -79,19 +132,16 @@ async function runParentStop(options: {
   connectAfterBoundary?: boolean; pendingAfterBoundary?: boolean; connectDuringRestore?: boolean;
   connectAfterExitInspection?: boolean; pendingAfterExitInspection?: boolean; pendingAfterGrok?: boolean; receiptClearBusy?: boolean;
   windowsStopWiring?: boolean;
-}) {
-  if (options.clientTransport) connectClient(options.clientTransport, options.configuredPort);
-  const child = spawnSync(process.execPath, [fixturePath("parent-stop-runner.ts")], {
-    cwd: repoPath(),
-    env: { ...process.env, EASYPROXY_HOME: home },
+}, targetHome = home) {
+  if (options.clientTransport) connectClient(options.clientTransport, options.configuredPort, targetHome);
+  const child = await spawnStopChild([fixturePath("parent-stop-runner.ts")], {
+    env: { ...process.env, EASYPROXY_HOME: targetHome },
     input: JSON.stringify(options),
-    encoding: "utf8",
     timeout: 20_000,
-    windowsHide: true,
   });
   expect(child.error, child.stderr).toBeUndefined();
   expect(child.signal, child.stderr).toBeNull();
-  const reportPath = join(home, "parent-stop-result.json");
+  const reportPath = join(targetHome, "parent-stop-result.json");
   expect(existsSync(reportPath), child.stderr).toBe(true);
   const report = JSON.parse(readFileSync(reportPath, "utf8")) as {
     calls: { killed: number; native: number; grok: number; cleared: number; exited: number; service: number; systemEnv: number };
@@ -114,13 +164,13 @@ const posixReceiptTest = test.skipIf(process.platform === "win32");
 
 describe("API stop through process exit cleanup", () => {
   for (const query of ["valid", "foreign", "missing", "none"] as const) {
-    test(`${query} receipt request keeps the exit cleanup obligation accurate`, () => {
-      connectClient("link");
+    test.concurrent(`${query} receipt request keeps the exit cleanup obligation accurate`, () => withStopHome(async (home) => {
+      connectClient("link", undefined, home);
       const codexHome = join(home, "codex");
       mkdirSync(codexHome);
-      const child = spawnSync(process.execPath, [fixturePath("api-stop-exit-runner.ts"), query], {
-        cwd: repoPath(), env: { ...process.env, EASYPROXY_HOME: home, CODEX_HOME: codexHome },
-        encoding: "utf8", timeout: 20_000, windowsHide: true,
+      const child = await spawnStopChild([fixturePath("api-stop-exit-runner.ts"), query], {
+        env: { ...process.env, EASYPROXY_HOME: home, CODEX_HOME: codexHome },
+        timeout: 20_000
       });
       expect(child.error, child.stderr).toBeUndefined();
       expect(child.signal, child.stderr).toBeNull();
@@ -148,24 +198,646 @@ describe("API stop through process exit cleanup", () => {
         expect(report.events.indexOf("grok-api")).toBeLessThan(stopped);
         expect(report.events.indexOf("native-exit")).toBeGreaterThan(exited);
       }
-    });
+    }));
   }
 });
 
 describe("parent CLI shared teardown completion", () => {
-  test.each([
+  test.concurrent.each([
     ["match", true], ["foreign-sid", false], ["wrong-argv", false], ["wrong-pid", false],
     // CIM has no process environment. A matching SID and start argv still need the recorded port.
     ["wrong-port", false],
     ["wrong-bind", false], ["client-role", false], ["serving-generation", false],
-  ] as const)("legacy Windows foreground evidence (%s)", (legacyWindowsEvidence, proved) => {
-    const child = spawnSync(process.execPath, [fixturePath("parent-stop-runner.ts")], {
-      cwd: repoPath(), env: { ...process.env, EASYPROXY_HOME: home },
-      input: JSON.stringify({ legacyWindowsEvidence }), encoding: "utf8", timeout: 10_000,
+  ] as const)("legacy Windows foreground evidence (%s)", (legacyWindowsEvidence, proved) => withStopHome(async (home) => {
+    const child = await spawnStopChild([fixturePath("parent-stop-runner.ts")], {
+      env: { ...process.env, EASYPROXY_HOME: home },
+      input: JSON.stringify({ legacyWindowsEvidence }), timeout: 10_000,
     });
     expect(child.error, child.stderr).toBeUndefined();
     expect(child.status, child.stderr).toBe(0);
     expect(JSON.parse(child.stdout)).toEqual({ proved });
+  }));
+
+  test.concurrent("an already-down standalone stop restores even when the user manager is unreadable", () => withStopHome(async (home) => {
+    const outcome = await runParentStop({ receipt: true, alreadyStopped: true, managerState: "unknown",
+      json: true, response: null, restore: restoreResult(true) }, home);
+    expect(outcome.exitCode, outcome.stderr).toBe(0);
+    expect(outcome.calls).toMatchObject({ service: 1, killed: 0, native: 1, grok: 1 });
+    expect(JSON.parse(outcome.stdout)).toMatchObject({ runtimeDown: true, sharedTeardown: "restored" });
+  }));
+
+  test.concurrent("a standalone service can stop through its manager without a runtime record", () => withStopHome(async (home) => {
+    const outcome = await runParentStop({ receipt: true, managerBound: true, managerCascades: true,
+      discoveryMiss: true, deadPidReadsNull: true, noRuntimeRecord: true,
+      json: true, response: null, restore: restoreResult(true) }, home);
+    expect(outcome.exitCode, outcome.stderr).toBe(0);
+    expect(outcome.calls).toMatchObject({ service: 1, killed: 0, native: 1, grok: 1 });
+    expect(JSON.parse(outcome.stdout)).toMatchObject({ runtimeDown: true, service: "stopped", sharedTeardown: "restored" });
+  }));
+
+  test.concurrent.each([
+    ["legacy", ["wrong-home", "wrong-port"]],
+    ["current", ["stale", "client-role"]],
+  ] as const)("only a matching %s standalone record permits the ordinary stop after a discovery miss", (standaloneRecord, mismatches) => withStopHome(async (home) => {
+    const outcome = await runParentStop({ receipt: true, standaloneRecord, discoveryMiss: true, deadPidReadsNull: true,
+      json: true, response: { success: true }, restore: restoreResult(true) }, home);
+    expect(outcome.exitCode, outcome.stderr).toBe(0);
+    expect(outcome.calls).toMatchObject({ service: 1, native: 1, grok: 1 });
+    expect(outcome.urls).toHaveLength(1);
+    expect(outcome.signals).toEqual(standaloneRecord === "legacy" ? [] : [process.platform === "win32" ? "taskkill /F" : "SIGTERM"]);
+    expect(JSON.parse(outcome.stdout)).toMatchObject({ runtimeDown: true, proxy: "stopped", sharedTeardown: "restored" });
+    for (const mismatch of mismatches) {
+      if (mismatch === "wrong-home" && process.platform === "win32") continue;
+      const refusal = await runParentStop({ receipt: true, standaloneRecord: mismatch, discoveryMiss: true, managerCascades: true,
+        json: true, response: null, restore: restoreResult(true) }, home);
+      expect(refusal.exitCode, `${mismatch}: ${refusal.stderr}`).toBe(1);
+      expect(refusal.calls).toMatchObject({ service: 0, killed: 0, native: 0, grok: 0 });
+      expect(refusal.urls).toEqual([]);
+      expect(JSON.parse(refusal.stdout)).toMatchObject({ runtimeDown: false, proxy: "ownership-refused", sharedTeardown: "skipped" });
+    }
+  }));
+
+  test.concurrent.each([false, true])("a discovery miss refuses to stop an unclassified live epx start PID (cascading manager=%s)", managerCascades => withStopHome(async (home) => {
+    const outcome = await runParentStop({ receipt: true, noRuntimeRecord: true, discoveryMiss: true, managerCascades,
+      deadPidReadsNull: true, json: true, response: null, restore: restoreResult(true) }, home);
+    expect({ managerStops: outcome.calls.service, signals: outcome.signals }).toEqual({ managerStops: 0, signals: [] });
+    expect(outcome.calls).toMatchObject({ native: 0, grok: 0 });
+    expect(outcome.nonce).toBeUndefined();
+    expect(outcome.exitCode, outcome.stderr).toBe(1);
+    expect(JSON.parse(outcome.stdout)).toMatchObject({ runtimeDown: false, proxy: "ownership-refused", sharedTeardown: "skipped" });
+    expect(outcome.stderr).toContain("could not verify that live EasyProxy PID 4242 is standalone");
+    expect(outcome.stderr).toContain("epx service status");
+  }));
+
+  for (const staleRuntimeRecord of [true, false]) {
+    test.concurrent(`an ephemeral-port Link stop requires a concrete recorded endpoint (record=${staleRuntimeRecord})`, () => withStopHome(async (home) => {
+      const outcome = await runParentStop({ receipt: true, clientTransport: "link", alreadyStopped: true,
+        configuredPort: 0, staleRuntimeRecord, json: true, response: null, restore: restoreResult(true) }, home);
+      expect(outcome.exitCode, outcome.stderr).toBe(staleRuntimeRecord ? 0 : 1);
+      expect(JSON.parse(outcome.stdout)).toMatchObject({ ok: staleRuntimeRecord, runtimeDown: staleRuntimeRecord });
+      expect(outcome.calls).toMatchObject({ service: 0, killed: 0 });
+      expect(outcome.absenceProbes).toEqual(staleRuntimeRecord ? [ENDPOINT.port] : []);
+      expect(existsSync(join(home, "runtime-port.json"))).toBe(false);
+    }));
+  }
+  test.concurrent("consecutive connected stops preserve configuration and the stopped managed client remains update-eligible", () => withStopHome(async (home) => {
+    const first = await runParentStop({ receipt: true, clientTransport: "hub", serverTeardown: true, json: true,
+      response: null, restore: restoreResult(true) }, home);
+    const before = readFileSync(join(home, "config.json"), "utf8");
+    const second = await runParentStop({ receipt: true, clientTransport: "hub", alreadyStopped: true, json: true,
+      response: null, restore: restoreResult(true) }, home);
+    expect(first.exitCode).toBe(0);
+    expect(second.exitCode, second.stderr).toBe(0);
+    expect(second.calls).toMatchObject({ service: 0, killed: 0, native: 0, grok: 0, cleared: 0 });
+    expect(JSON.parse(second.stdout)).toMatchObject({ ok: true, runtimeDown: true, proxy: "not-running", sharedTeardown: "skipped" });
+    expect(readFileSync(join(home, "config.json"), "utf8")).toBe(before);
+    const { decidePostStopUpdate } = await import("../../src/update/stop-decision.mjs");
+    expect(decidePostStopUpdate({ status: second.exitCode, hasRuntimeState: false, liveness: "dead", teardownOutstanding: false }))
+      .toMatchObject({ proceed: true, reason: "ok" });
+  }));
+  for (const [absence, managerState] of [["unknown", "inactive"], ["live", "inactive"], ["dead", "active"], ["dead", "unknown"]] as const) {
+    test.concurrent(`missing connected target still refuses ${absence} liveness / ${managerState} manager`, () => withStopHome(async (home) => {
+      const outcome = await runParentStop({ receipt: true, clientTransport: "hub", alreadyStopped: true, absence, managerState,
+        json: true, response: null, restore: restoreResult(true) }, home);
+      expect(outcome.exitCode).toBe(1);
+      expect(outcome.calls).toMatchObject({ service: 0, killed: 0, native: 0, grok: 0, cleared: 0 });
+      expect(JSON.parse(outcome.stdout)).toMatchObject({ ok: false, runtimeDown: false });
+    }));
+  }
+  for (const transport of ["hub", "link"] as const) test.concurrent(`${transport} stop probes and POST bypass environment proxies without exposing the admin token`, () => withStopHome(async (home) => {
+    connectClient(transport, undefined, home);
+    const targetPaths: string[] = [];
+    const proxyPaths: string[] = [];
+    const proxyTokens: string[] = [];
+    const targetTokens: string[] = [];
+    let childPid = 0;
+    const token = "epx-test-stop-proof-token";
+    const reply = (request: Request) => {
+      const path = new URL(request.url).pathname;
+      if (request.method === "POST") return Response.json({ success: true, sharedTeardown: "not-owned" });
+      const nonce = request.headers.get(path === "/healthz" ? LOCAL_ATTESTATION_CHALLENGE_HEADER : LOCAL_MANAGEMENT_NONCE_HEADER);
+      const proof = nonce ? createLocalAttestationProof("C".repeat(43), nonce, childPid, target.port!) : null;
+      const headers = proof ? { [LOCAL_ATTESTATION_PROOF_HEADER]: proof } : undefined;
+      return Response.json(path === "/healthz" ? { service: "easyproxy", pid: childPid }
+        : { schema: "epx-stop-capabilities/1", connectedClientOwnership: true, pid: childPid }, { headers });
+    };
+    const target = Bun.serve({ hostname: "127.0.0.1", port: 0, fetch(request) {
+      targetPaths.push(`${request.method} ${new URL(request.url).pathname}`);
+      const auth = request.headers.get("x-easyproxy-api-key");
+      if (auth) targetTokens.push(auth);
+      return reply(request);
+    } });
+    const proxy = Bun.serve({ hostname: "127.0.0.1", port: 0, fetch(request) {
+      const path = new URL(request.url).pathname;
+      proxyPaths.push(path);
+      const auth = request.headers.get("x-easyproxy-api-key");
+      if (auth) proxyTokens.push(auth);
+      return path === "/__proxy-control" ? Response.json({ via: "proxy" }) : reply(request);
+    } });
+    let child: ReturnType<typeof Bun.spawn> | undefined;
+    let watchdog: ReturnType<typeof setTimeout> | undefined;
+    try {
+      const env = { ...process.env, EASYPROXY_HOME: home, EASYPROXY_ADMIN_AUTH_TOKEN: token };
+      delete env.NO_PROXY; delete env.no_proxy;
+      for (const key of ["HTTP_PROXY", "http_proxy", "HTTPS_PROXY", "https_proxy", "ALL_PROXY", "all_proxy"]) {
+        env[key] = `http://127.0.0.1:${proxy.port}`;
+      }
+      child = Bun.spawn([process.execPath, fixturePath("parent-stop-runner.ts")], {
+        cwd: repoPath(), env, stdin: new Blob([JSON.stringify({ proxyProbePort: target.port })]), stdout: "pipe", stderr: "pipe",
+      });
+      childPid = child.pid;
+      watchdog = setTimeout(() => child?.kill(), 8000);
+      const [exitCode, stdout, stderr] = await Promise.all([child.exited, new Response(child.stdout).text(), new Response(child.stderr).text()]);
+      expect(exitCode, stderr).toBe(0);
+      expect(JSON.parse(stdout)).toEqual({ ok: true, control: "proxy" });
+      expect(proxyPaths).toEqual(["/__proxy-control"]);
+      expect(proxyTokens).toEqual([]);
+      expect(targetPaths).toEqual(["GET /healthz", "GET /api/stop", "POST /api/stop"]);
+      expect(targetTokens).toEqual([token]);
+    } finally {
+      if (watchdog) clearTimeout(watchdog);
+      if (child && child.exitCode === null) { child.kill(); await child.exited; }
+      await target.stop(true); await proxy.stop(true);
+    }
+  }));
+  test.concurrent("a disconnect committed during the capability probe cannot move the stop POST off direct transport", () => withStopHome(async (home) => {
+    const outcome = await runParentStop({ receipt: true, clientTransport: "hub", serverTeardown: true, disconnectDuringProbe: true,
+      json: true, response: null, restore: restoreResult(true) }, home);
+    expect(outcome.probes.some(url => url.endsWith("/api/stop")), outcome.stderr).toBe(true);
+    expect(outcome.transports, outcome.stderr).toEqual(["direct"]);
+  }));
+  test.concurrent("a standalone stop, and a connection committed during orphan discovery, keep the POST on direct transport", () => withStopHome(async (home) => {
+    const plain = await runParentStop({ receipt: true, json: true, response: { success: true, sharedTeardown: "deferred" },
+      restore: restoreResult(true) }, home);
+    expect(plain.transports, plain.stderr).toEqual(["direct"]);
+    const connecting = await runParentStop({ receipt: true, orphan: true, connectDuringDiscovery: true, json: true,
+      response: { success: true, sharedTeardown: "deferred" }, restore: restoreResult(true) }, home);
+    expect(connecting.transports, connecting.stderr).toEqual(["direct"]);
+  }));
+  for (const clientServer of ["legacy", "unknown", "wrong-pid", "malformed", "oversized", "unauthorized", "redirect", "body-timeout"] as const) {
+    test.concurrent(`connected stop refuses ${clientServer} preservation before service or POST`, () => withStopHome(async (home) => {
+      const outcome = await runParentStop({ receipt: true, clientTransport: "hub", clientServer, json: true,
+        response: { success: true, sharedTeardown: "performed" }, restore: restoreResult(true) }, home);
+      expect(outcome.calls).toMatchObject({ service: 0, killed: 0, native: 0, grok: 0, cleared: 0 });
+      expect(outcome.nonce).toBeUndefined();
+      expect(JSON.parse(outcome.stdout)).toMatchObject({ ok: false, runtimeDown: false, sharedTeardown: "skipped" });
+      expect(outcome.stderr).toContain("epx disconnect");
+      expect(outcome.exitCode).toBe(1);
+    }));
+  }
+  for (const mode of ["tracked", "orphan", "guarded"] as const) {
+    test.concurrent(`connected ${mode} stop refuses an old server before a cascading manager`, () => withStopHome(async (home) => {
+      const outcome = await runParentStop({ receipt: true, clientTransport: "hub", clientServer: "legacy", json: true,
+        orphan: mode === "orphan", guarded: mode === "guarded", managerCascades: true,
+        response: { success: true, sharedTeardown: "performed" }, restore: restoreResult(true) }, home);
+      expect(outcome.calls).toMatchObject({ service: 0, killed: 0, native: 0, grok: 0, cleared: 0 });
+      expect(JSON.parse(outcome.stdout)).toMatchObject({ ok: false, sharedTeardown: "skipped" });
+      expect(outcome.exitCode).toBe(1);
+    }));
+  }
+  test.concurrent("a native Hub Child that exits during attestation never authorizes a manager stop", () => withStopHome(async (home) => {
+    const outcome = await runParentStop({ receipt: true, clientTransport: "hub", childExitsDuringProbe: true,
+      deadPidReadsNull: true, discoveryMiss: true, json: true, response: null, restore: restoreResult(true) }, home);
+    expect(outcome.probes).toEqual(["http://127.0.0.1:10100/healthz"]);
+    expect(outcome.calls).toMatchObject({ service: 0, killed: 0, native: 0, grok: 0 });
+    expect(outcome.urls).toEqual([]);
+    expect(JSON.parse(outcome.stdout)).toMatchObject({ ok: false, runtimeDown: false, proxy: "ownership-refused" });
+    expect(outcome.exitCode).toBe(1);
+  }));
+  test.concurrent("actual Link Child exit cleanup attempts native and Grok restoration", () => withStopHome(async (home) => {
+    const outcome = await runParentStop({ receipt: true, clientTransport: "link", exitCleanup: true,
+      response: null, restore: restoreResult(true) }, home);
+    expect(outcome.calls).toMatchObject({ native: 1, grok: 1, service: 0, cleared: 0, killed: 0 });
+    expect(outcome.exitCode).toBe(0);
+  }));
+  test.concurrent("ordinary startup exit cleanup retains native and Grok restoration", () => withStopHome(async (home) => {
+    const outcome = await runParentStop({ receipt: true, exitCleanup: true, response: null, restore: restoreResult(true) }, home);
+    expect(outcome.calls).toMatchObject({ native: 1, grok: 1, service: 0 });
+    expect(outcome.exitCode).toBe(0);
+  }));
+  test.concurrent("PID-identified hub client keeps the 404 to signal path", () => withStopHome(async (home) => {
+    const outcome = await runParentStop({ receipt: true, clientTransport: "hub", nativeSignal: true, json: true,
+      status: 404, response: { error: "not found" }, restore: restoreResult(true) }, home);
+    expect(outcome.calls).toMatchObject({ service: 1, killed: 1, native: 0, grok: 0 });
+    expect(JSON.parse(outcome.stdout)).toMatchObject({ ok: true, sharedTeardown: "skipped" });
+    expect(outcome.exitCode).toBe(0);
+  }));
+  test.concurrent("full preservation capability permits signal fallback after an API failure", () => withStopHome(async (home) => {
+    const outcome = await runParentStop({ receipt: true, clientTransport: "hub", nativeSignal: true, json: true,
+      serverTeardown: true, apiFailure: true, status: 503, response: { error: "unavailable" }, restore: restoreResult(true) }, home);
+    expect(outcome.calls).toMatchObject({ service: 1, killed: 1, native: 0, grok: 0 });
+    expect(JSON.parse(outcome.stdout)).toMatchObject({ ok: true, sharedTeardown: "skipped" });
+    expect(outcome.exitCode).toBe(0);
+  }));
+  test.concurrent("connected stop never signals after a truncated stop refusal", () => withStopHome(async (home) => {
+    const outcome = await runParentStop({ receipt: true, clientTransport: "hub", nativeSignal: true, json: true,
+      serverTeardown: true, stopBodyFailure: true, response: null, restore: restoreResult(true) }, home);
+    expect(outcome.calls).toMatchObject({ killed: 0, native: 0, grok: 0, cleared: 0 });
+    expect(outcome.exitCode).toBe(1);
+    expect(JSON.parse(outcome.stdout)).toMatchObject({ ok: false, runtimeDown: false, sharedTeardown: "skipped" });
+  }));
+  // #7563: hub clients route to an authenticated remote origin and preserve that routing on stop.
+  test.concurrent("a successful hub API stop preserves integrations and reports skipped JSON", () => withStopHome(async (home) => {
+    const outcome = await runParentStop({ receipt: true, clientTransport: "hub", serverTeardown: true, json: true,
+      response: null, restore: restoreResult(true) }, home);
+    expect(outcome.urls).toEqual(["http://127.0.0.1:10100/api/stop"]);
+    expect(outcome.nonce).toBeUndefined();
+    expect(outcome.calls).toMatchObject({ native: 0, grok: 0, cleared: 0 });
+    expect(JSON.parse(outcome.stdout)).toMatchObject({ ok: true, sharedTeardown: "skipped" });
+    expect(outcome.exitCode, outcome.stderr).toBe(0);
+  }));
+
+  test.concurrent("a hub native client stop leaves the connection's integrations and claims no receipt", () => withStopHome(async (home) => {
+    const outcome = await runParentStop({ receipt: true, clientTransport: "hub",
+      response: { error: "not found" }, status: 404, restore: restoreResult(true) }, home);
+    expect(outcome.urls).toEqual(["http://127.0.0.1:10100/api/stop"]);
+    expect(outcome.nonce).toBeUndefined();
+    expect(outcome.calls).toMatchObject({ native: 0, grok: 0, cleared: 0 });
+    expect(outcome.stdout).toContain("this hub client's connection owns them");
+    expect(outcome.exitCode, outcome.stderr).toBe(0);
+  }));
+
+  test.concurrent("a successful Link Child stop completes the parent's receipt-backed restoration", () => withStopHome(async (home) => {
+    const outcome = await runParentStop({ receipt: true, clientTransport: "link", serverTeardown: true, json: true,
+      response: null, restore: restoreResult(true) }, home);
+    expect(outcome.calls).toMatchObject({ native: 1, grok: 1, cleared: 1 });
+    expect(JSON.parse(outcome.stdout)).toMatchObject({ ok: true, sharedTeardown: "restored" });
+    expect(outcome.exitCode, outcome.stderr).toBe(0);
+  }));
+
+  test.concurrent("a Link Child stop with an unwritable receipt never reaches the manager or POST", () => withStopHome(async (home) => {
+    const outcome = await runParentStop({ receipt: false, clientTransport: "link", json: true,
+      response: { success: true, sharedTeardown: "not-owned" }, restore: restoreResult(true) }, home);
+    expect(outcome.urls).toEqual([]);
+    expect(outcome.nonce).toBeUndefined();
+    expect(outcome.calls).toMatchObject({ service: 0, killed: 0, exited: 0, native: 0, grok: 0, cleared: 0 });
+    expect(JSON.parse(outcome.stdout)).toMatchObject({ ok: false, runtimeDown: false, sharedTeardown: "skipped" });
+    expect(outcome.stderr).toContain("receipt storage unavailable");
+    expect(outcome.exitCode).toBe(1);
+  }));
+
+  test.concurrent("a receipt-backed Link stop still restores after an unconfirmed not-owned response", () => withStopHome(async (home) => {
+    const outcome = await runParentStop({ receipt: true, clientTransport: "link", json: true,
+      response: { success: true, sharedTeardown: "not-owned" }, restore: restoreResult(true) }, home);
+    expect(outcome.urls).toEqual([`http://127.0.0.1:10100/api/stop?deferSharedTeardown=1&teardownNonce=${outcome.nonce}`]);
+    expect(outcome.calls).toMatchObject({ killed: 0, exited: 1, native: 1, grok: 1, cleared: 1 });
+    expect(JSON.parse(outcome.stdout)).toMatchObject({ ok: true, runtimeDown: true, sharedTeardown: "restored" });
+    expect(outcome.exitCode, outcome.stderr).toBe(0);
+  }));
+
+  posixReceiptTest.concurrent("a connection committed during orphan discovery keeps its hub-owned not-owned answer", () => withStopHome(async (home) => {
+    // Disconnected at entry, hub-connected by the time the POST lands: the stopped runtime
+    // re-reads the fresh config and truthfully answers not-owned for the connection that
+    // now owns those integrations. Refusing it would restore over the brand-new connection.
+    const outcome = await runParentStop({ receipt: false, orphan: true, connectDuringDiscovery: true,
+      serverTeardown: true, json: true, response: null, restore: restoreResult(true) }, home);
+    expect(outcome.calls).toMatchObject({ killed: 0, native: 0, grok: 0 });
+    expect(JSON.parse(outcome.stdout)).toMatchObject({ ok: true, runtimeDown: true, sharedTeardown: "performed-by-proxy" });
+    expect(outcome.exitCode, outcome.stderr).toBe(0);
+  }));
+
+  for (const [label, transition] of [["during orphan discovery", { orphan: true, connectDuringDiscovery: true }],
+    ["while the POST is in flight", { connectDuringPost: true }]] as const) {
+    for (const receipt of [true, false]) {
+      test.concurrent(`a Link stop never restores over a hub connected ${label} (receipt ${receipt ? "claimed" : "unavailable"})`, () => withStopHome(async (home) => {
+        // #7736 r5: the late not-owned refusal must not let the parent restore over the hub that
+        // now owns routing. Only the ownership read at the restore boundary decides.
+        const outcome = await runParentStop({ receipt, clientTransport: "link", serverTeardown: true, json: true,
+          response: null, restore: restoreResult(true), ...transition }, home);
+        if ("connectDuringDiscovery" in transition || !receipt) {
+          expect(outcome.calls).toMatchObject({ service: 0, killed: 0, native: 0, grok: 0, cleared: 0 });
+          expect(outcome.nonce).toBeUndefined();
+          expect(JSON.parse(outcome.stdout)).toMatchObject({ ok: false, runtimeDown: false, sharedTeardown: "skipped" });
+          expect(outcome.exitCode).toBe(1);
+          return;
+        }
+        expect(outcome.calls, outcome.stderr).toMatchObject({ killed: 0, native: 0, grok: 0, cleared: 1 });
+        expect(outcome.receiptExists).toBe(false);
+        expect(JSON.parse(outcome.stdout)).toMatchObject({ ok: true, runtimeDown: true, sharedTeardown: "skipped" });
+        expect(outcome.stdout + outcome.stderr).toContain("A hub connection was committed while this stop ran");
+        expect(outcome.exitCode, outcome.stderr).toBe(0);
+      }));
+    }
+  }
+  for (const transition of ["connectAfterBoundary", "connectDuringRestore"] as const) {
+    for (const receipt of [true, false]) {
+      (receipt ? test.concurrent : posixReceiptTest.concurrent)(`R6 ${transition} preserves hub writes (receipt ${receipt})`, () => withStopHome(async (home) => {
+        const outcome = await runParentStop({ receipt, ...(receipt ? { clientTransport: "link" } as const : {}), json: true,
+          [transition]: true, response: { success: false, sharedTeardown: "performed" }, restore: restoreResult(true) }, home);
+        expect(outcome.calls, outcome.stderr).toMatchObject({ native: 0, grok: 0, cleared: receipt ? 1 : 0 });
+        expect(outcome.receiptExists).toBe(false);
+        expect(JSON.parse(outcome.stdout)).toMatchObject({ ok: true, sharedTeardown: "skipped" });
+        expect(outcome.exitCode, outcome.stderr).toBe(0);
+      }), 20_000);
+    }
+  }
+  test.concurrent("R6 pending connect after inspection preserves the obligation", () => withStopHome(async (home) => {
+    const outcome = await runParentStop({ receipt: true, clientTransport: "link", json: true, pendingAfterBoundary: true,
+      response: { success: true, sharedTeardown: "not-owned" }, restore: restoreResult(true) }, home);
+    expect(outcome.calls, outcome.stderr).toMatchObject({ native: 0, grok: 0, cleared: 0 });
+    expect(outcome.receiptExists).toBe(true);
+    expect(JSON.parse(outcome.stdout)).toMatchObject({ ok: false, sharedTeardown: "refused" });
+    expect(outcome.exitCode).toBe(1);
+  }), 20_000);
+  for (const mode of ["native-hub", "file-hub", "native-pending"] as const) {
+    test.concurrent(`R6 real restore revalidates after waiting on writer (${mode})`, () => withStopHome(async (home) => {
+      const codex = join(home, "codex"); mkdirSync(codex);
+      writeFileSync(join(home, "config.json"), JSON.stringify({ providers: {}, defaultProvider: "openai", syncResumeHistory: false }));
+      const child = await spawnStopChild([fixturePath("stop-restore-writer-runner.ts"), mode], {
+        env: { ...process.env, EASYPROXY_HOME: home, CODEX_HOME: codex, GROK_HOME: join(home, "grok") },
+        timeout: 20_000
+      });
+      expect(child.error, child.stderr).toBeUndefined();
+      expect(child.status, child.stderr).toBe(0);
+      const result = JSON.parse(child.stdout.trim().split("\n").at(-1)!);
+      expect(result.after).toEqual(result.before);
+      expect(result.grokCalls).toBe(0);
+      expect(result.result.boundary).toBe(mode === "native-pending" ? "unproven" : "hub-owned");
+      expect(result.marker).toBe(mode === "native-pending");
+    }), 20_000);
+  }
+  for (const transition of ["connectAfterExitInspection", "pendingAfterExitInspection"] as const) {
+    test.concurrent(`R6 follow-up signal ${transition} protects shared writes`, () => withStopHome(async (home) => {
+      const outcome = await runParentStop({ receipt: true, clientTransport: "link", exitCleanup: true,
+        [transition]: true, response: null, restore: restoreResult(true) }, home);
+      expect(outcome.calls, outcome.stderr).toMatchObject({ native: 0, grok: 0, cleared: 0 });
+      expect(outcome.exitCode, outcome.stderr).toBe(transition === "pendingAfterExitInspection" ? 1 : 0);
+    }), 20_000);
+  }
+  for (const transition of ["pendingAfterGrok", "receiptClearBusy"] as const) {
+    test.concurrent(`R6 follow-up receipt ${transition} keeps the obligation`, () => withStopHome(async (home) => {
+      const outcome = await runParentStop({ receipt: true, clientTransport: "link", json: true,
+        [transition]: true, response: { success: true, sharedTeardown: "not-owned" }, restore: restoreResult(true) }, home);
+      expect(outcome.calls, outcome.stderr).toMatchObject({ native: 1, grok: 1, cleared: 0 });
+      expect(outcome.receiptExists).toBe(true);
+      expect(JSON.parse(outcome.stdout)).toMatchObject({ ok: false, sharedTeardown: "refused" });
+      expect(outcome.exitCode).toBe(1);
+    }), 20_000);
+  }
+  for (const mode of ["api-native-hub", "api-file-hub", "api-native-pending", "late-catalog-hub", "late-history-hub"] as const) {
+    test.concurrent(`R6 follow-up real writes (${mode}) preserve new ownership`, () => withStopHome(async (home) => {
+      const codex = join(home, "codex"); mkdirSync(codex);
+      writeFileSync(join(home, "config.json"), JSON.stringify({ providers: {}, defaultProvider: "openai", syncResumeHistory: false }));
+      const child = await spawnStopChild([fixturePath("stop-restore-writer-runner.ts"), mode], {
+        env: { ...process.env, EASYPROXY_HOME: home, CODEX_HOME: codex, GROK_HOME: join(home, "grok") },
+        timeout: 20_000
+      });
+      expect(child.error, child.stderr).toBeUndefined();
+      expect(child.status, child.stderr).toBe(0);
+      const result = JSON.parse(child.stdout.trim().split("\n").at(-1)!);
+      expect(result.after).toEqual(result.before);
+      expect(result.grokCalls).toBe(0);
+      if (mode.startsWith("api-")) expect(result.result).toMatchObject({
+        success: mode !== "api-native-pending", sharedTeardown: mode === "api-native-pending" ? "refused" : "not-owned",
+      });
+      else expect(result.result.boundary).toBe("hub-owned");
+    }), 20_000);
+  }
+  test.concurrent("R6 follow-up API pending ownership returns 409 and keeps serving", () => withStopHome(async (home) => {
+    connectClient("link", undefined, home);
+    const codex = join(home, "codex"); mkdirSync(codex);
+    const child = await spawnStopChild([fixturePath("api-stop-exit-runner.ts"), "pending"], {
+      env: { ...process.env, EASYPROXY_HOME: home, CODEX_HOME: codex },
+      timeout: 20_000
+    });
+    expect(child.error, child.stderr).toBeUndefined();
+    expect(child.status, child.stderr).toBe(0);
+    const result = JSON.parse(readFileSync(join(home, "api-stop-exit-result.json"), "utf8"));
+    expect(result).toMatchObject({ responseStatus: 409, refusedKeptServing: true, automaticRestarted: true, receiptState: "valid",
+      body: { success: false, sharedTeardown: "refused" },
+      calls: { apiNative: 0, apiGrok: 0, exitNative: 0, exitGrok: 0 } });
+  }), 20_000);
+  for (const mode of ["concurrent-refusals", "throws", "drain-refusal", "drain-throws", "deadline-refusal", "drain-deadline-refusal", "listener-deadline-refusal", "accepted-control", "signal-control"] as const) {
+    test.concurrent(`${mode.endsWith("control") ? "stop intent control" : "R6 stop intent"} ${mode} retains the right restart authority`, () => withStopHome(async (home) => {
+      const child = await spawnStopChild([fixturePath("stop-intent-runner.ts"), mode], {
+        env: { ...process.env, EASYPROXY_HOME: home },
+        timeout: 20_000
+      });
+      expect(child.error, child.stderr).toBeUndefined();
+      expect(child.status, child.stderr).toBe(0);
+      const result = JSON.parse(child.stdout.trim().split("\n").at(-1)!);
+      expect(result.probes).toEqual(mode === "concurrent-refusals" ? [0, 0, 1] : mode === "accepted-control" ? [0, 0, 0] : mode === "signal-control" ? [0, 0] : [0, 1]);
+      expect(result.scheduledStops).toBe(mode === "accepted-control" ? 1 : 0);
+      if (mode === "throws" || mode === "drain-throws") expect(result.outcomes).toEqual([{ error: "Error: fixture teardown error" }]);
+      else expect(result.outcomes.map((outcome: { status: number }) => outcome.status))
+        .toEqual(mode === "concurrent-refusals" ? [409, 409] : mode === "accepted-control" ? [200, 409] : [409]);
+      if (mode === "deadline-refusal") {
+        expect(result.drainBudgets).toEqual([0]);
+        expect(result.healthWaits).toEqual([false]);
+      }
+      if (mode === "drain-deadline-refusal" || mode === "listener-deadline-refusal") {
+        expect(result.drainBudgets).toEqual([60_000]);
+        expect(result.healthWaits).toEqual([false]);
+      }
+    }), 20_000);
+  }
+  test.concurrent("a busy client lifecycle lock at the restore boundary keeps the obligation instead of restoring", () => withStopHome(async (home) => {
+    const outcome = await runParentStop({ receipt: true, clientTransport: "link", lifecycleBusy: true, json: true,
+      response: { success: true, sharedTeardown: "not-owned" }, restore: restoreResult(true) }, home);
+    expect(outcome.calls, outcome.stderr).toMatchObject({ killed: 0, native: 0, grok: 0, cleared: 0 });
+    expect(outcome.receiptExists).toBe(true);
+    expect(JSON.parse(outcome.stdout)).toMatchObject({ ok: false, sharedTeardown: "refused" });
+    expect(outcome.exitCode).toBe(1);
+  }));
+  posixReceiptTest.concurrent("receipt failure and unconfirmed child teardown cause real parent restoration without a kill", () => withStopHome(async (home) => {
+    const outcome = await runParentStop({ receipt: false,
+      response: { success: false, sharedTeardown: "performed" }, restore: restoreResult(true) }, home);
+    expect(outcome.urls).toEqual(["http://127.0.0.1:10100/api/stop"]);
+    expect(outcome.calls).toMatchObject({ killed: 0, exited: 1, native: 1, grok: 1, cleared: 0 });
+    expect(outcome.exitCode).toBe(0);
+  }));
+
+  posixReceiptTest.concurrent("a confirmed performed teardown prevents duplicate parent restoration", () => withStopHome(async (home) => {
+    const outcome = await runParentStop({ receipt: false,
+      response: { success: true, sharedTeardown: "performed" }, restore: restoreResult(true) }, home);
+    expect(outcome.calls).toMatchObject({ killed: 0, native: 0, grok: 0 });
+    expect(outcome.exitCode).toBe(0);
+  }));
+
+  // Checked Windows stop refuses all of these receipt failures before POST, including
+  // cases an ordinary POSIX stop can still complete.
+  const notOwned = { success: true, sharedTeardown: "not-owned" } as const;
+  test.concurrent("a standalone sibling stop with a saved Link skips the manager and shared teardown", () => withStopHome(async (home) => {
+    const outcome = await runParentStop({ receipt: true, clientTransport: "link", siblingRecord: "standalone", json: true,
+      response: notOwned, restore: restoreResult(true) }, home);
+    expect(outcome.exitCode, outcome.stderr).toBe(0);
+    expect(outcome.urls).toEqual(["http://127.0.0.1:10100/api/stop"]);
+    expect(outcome.nonce).toBeUndefined();
+    expect(outcome.calls).toMatchObject({ service: 0, killed: 0, native: 0, grok: 0, systemEnv: 0 });
+    expect(JSON.parse(outcome.stdout)).toMatchObject({ runtimeDown: true, service: "absent", sharedTeardown: "skipped" });
+    expect(existsSync(join(home, "runtime-port.json"))).toBe(false);
+  }));
+
+  for (const conflict of ["Link", "guarded manager"] as const) {
+    test.concurrent(`a sibling stop refuses conflicting ${conflict} ownership before mutation`, () => withStopHome(async (home) => {
+      const outcome = await runParentStop({ receipt: true, json: true, response: notOwned, restore: restoreResult(true),
+        ...(conflict === "Link" ? { clientTransport: "link", siblingRecord: "link" } : { siblingRecord: "standalone", guarded: true }) }, home);
+      expect(outcome.nonce).toBeUndefined();
+      expect(outcome.urls).toEqual([]);
+      expect(outcome.calls).toMatchObject({ service: 0, killed: 0, native: 0, grok: 0, systemEnv: 0 });
+      expect(outcome.exitCode, outcome.stderr).toBe(1);
+      expect(JSON.parse(outcome.stdout)).toMatchObject({ runtimeDown: false, sharedTeardown: "skipped" });
+      const record = JSON.parse(readFileSync(join(home, "runtime-port.json"), "utf8"));
+      expect(record.siblingOfPort).toBe(10101);
+      expect(record.clientStopping).toBeUndefined();
+    }));
+  }
+
+  for (const [name, scenario] of [
+    ["a Link Child not-owned answer", { clientTransport: "link", json: true, response: notOwned }],
+    ["a connection committed during orphan discovery", { orphan: true, connectDuringDiscovery: true, serverTeardown: true, json: true, response: null }],
+    ["a Link stop with a hub connected during orphan discovery", { clientTransport: "link", serverTeardown: true, json: true, response: null, orphan: true, connectDuringDiscovery: true }],
+    ["a Link stop with a hub connected while the POST is in flight", { clientTransport: "link", serverTeardown: true, json: true, response: null, connectDuringPost: true }],
+    ["R6 connectAfterBoundary", { clientTransport: "link", json: true, connectAfterBoundary: true, response: notOwned }],
+    ["R6 connectDuringRestore", { clientTransport: "link", json: true, connectDuringRestore: true, response: notOwned }],
+    ["an unconfirmed child teardown", { response: { success: false, sharedTeardown: "performed" } }],
+    ["a confirmed performed teardown", { response: { success: true, sharedTeardown: "performed" } }],
+  ] as const) {
+    test.concurrent(`the Windows checked stop refuses ${name} when no receipt can be claimed`, () => withStopHome(async (home) => {
+      const outcome = await runParentStop({ ...scenario, receipt: false, windowsStopWiring: true, restore: restoreResult(true) }, home);
+      expect(outcome.calls, outcome.stderr).toMatchObject({ killed: 0, native: 0, grok: 0, cleared: 0 });
+      expect(outcome.nonce).toBeUndefined();
+      expect(outcome.stderr).toContain("clientTransport" in scenario && scenario.clientTransport === "link"
+        && "connectDuringDiscovery" in scenario ? "runtime sync fence could not be verified" : "receipt storage unavailable");
+      expect(outcome.exitCode, outcome.stderr).toBe(1);
+    }));
+  }
+
+  test.concurrent("a failed parent restoration leaves its actual receipt outstanding", () => withStopHome(async (home) => {
+    const outcome = await runParentStop({ receipt: true,
+      response: { success: false, sharedTeardown: "performed" }, restore: restoreResult(false) }, home);
+    expect(outcome.urls[0]).toContain(`teardownNonce=${outcome.nonce}`);
+    expect(outcome.calls).toMatchObject({ killed: 0, native: 1, grok: 1, cleared: 0 });
+    expect(outcome.exitCode).toBe(1);
+    expect(outcome.receiptExists).toBe(true);
+  }));
+
+  test.concurrent("confirmed deferral leaves restoration and receipt discharge to the parent", () => withStopHome(async (home) => {
+    const outcome = await runParentStop({ receipt: true,
+      response: { success: true, sharedTeardown: "deferred" }, restore: restoreResult(true) }, home);
+    expect(outcome.calls).toMatchObject({ killed: 0, native: 1, grok: 1, cleared: 1 });
+    expect(outcome.exitCode).toBe(0);
+    expect(outcome.receiptExists).toBe(false);
+  }));
+
+  test.concurrent("history-only parent failure preserves its distinct exit and discharges restored client state", () => withStopHome(async (home) => {
+    const restore = { ...restoreResult(false), artifacts: {
+      config: { state: "restored" }, catalog: { state: "restored" }, history: { state: "failed" },
+    } } as unknown as CodexNativeRestoreResult;
+    const outcome = await runParentStop({ receipt: true,
+      response: { success: false, sharedTeardown: "performed" }, restore }, home);
+    expect(outcome.calls).toMatchObject({ killed: 0, native: 1, grok: 1, cleared: 1 });
+    expect(outcome.exitCode).toBe(STOP_HISTORY_INCOMPLETE_EXIT_CODE);
+    expect(outcome.receiptExists).toBe(false);
+  }));
+
+  test.concurrent("a paginated degraded restore releases its receipt and exits successfully", () => withStopHome(async (home) => {
+    const retained = {
+      reason: "history_paginated_requires_native_writer" as const,
+      lines: ["# Auto-injected by easyproxy", "[model_providers.easyproxy]"],
+      followUp: "Remove the table explicitly only if tagged conversations may stop opening.",
+    };
+    const restore = {
+      success: true,
+      message: "Native routing restored; provider table retained.",
+      retainedCodexProviderTable: retained,
+      artifacts: {
+        config: { state: "partial", action: "routing-restored-provider-retained", retained },
+        catalog: { state: "ok" },
+        history: { state: "skipped" },
+      },
+    } as unknown as CodexNativeRestoreResult;
+    const outcome = await runParentStop({ receipt: true,
+      response: { success: true, sharedTeardown: "deferred" }, restore }, home);
+    expect(outcome.calls).toMatchObject({ killed: 0, native: 1, grok: 1, cleared: 1 });
+    expect(outcome.exitCode).toBe(0);
+    expect(outcome.receiptExists).toBe(false);
+  }));
+
+  /**
+   * #4718, still live after #4812: a refusal that happens BEFORE anything is restored.
+   *
+   * The paginated-history reason no longer reaches this shape — it takes routing down and
+   * reports `partial`, which the test above pins. Every OTHER preflight reason still
+   * refuses ahead of the config half, so every artifact comes back untouched rather than
+   * failed. `handleStop` had no branch for that shape and fell through to the generic
+   * failure, which exited 1 — and the updater reads 1 as "the proxy would not stop" and
+   * aborts with the service already down. The obligation really is still owed, so the
+   * receipt has to stay; what was wrong was calling it a stop failure.
+   *
+   * This case is easy to lose while narrowing the paginated reason, and losing it would
+   * silently retire exit code 80 along with the updater contract that reads it.
+   */
+  test.concurrent("a non-paginated preflight refusal keeps its receipt and reports the deferred code", () => withStopHome(async (home) => {
+    const restore = {
+      success: false,
+      message: "Native restore refused: history_state_database_missing. Config, catalog, history and provenance were preserved.",
+      historyPreflightRefusal: "history_state_database_missing",
+      artifacts: { config: { state: "skipped" }, catalog: { state: "skipped" }, history: { state: "skipped" } },
+    } as unknown as CodexNativeRestoreResult;
+    const outcome = await runParentStop({ receipt: true,
+      response: { success: true, sharedTeardown: "deferred" }, restore }, home);
+    // Both halves were attempted; neither was discharged, because neither ran.
+    expect(outcome.calls).toMatchObject({ killed: 0, native: 1, grok: 1, cleared: 0 });
+    expect(outcome.exitCode).toBe(STOP_HISTORY_DEFERRED_EXIT_CODE);
+    // The receipt is the whole point: the client config still points at a proxy that is
+    // gone, and only this file says so. Discharging it here loses that permanently.
+    expect(outcome.receiptExists).toBe(true);
+  }));
+
+  test.concurrent("an all-skipped restore without the structured refusal stays an ordinary failure", () => withStopHome(async (home) => {
+    // The artifact states alone cannot carry this decision: an ownership refusal and a
+    // desired-state skip produce the same three "skipped" values. Treating the shape as
+    // benign would let an update proceed past a teardown nobody classified.
+    const restore = {
+      success: false,
+      message: "Native restore skipped for an unrelated reason.",
+      artifacts: { config: { state: "skipped" }, catalog: { state: "skipped" }, history: { state: "skipped" } },
+    } as unknown as CodexNativeRestoreResult;
+    const outcome = await runParentStop({ receipt: true,
+      response: { success: true, sharedTeardown: "deferred" }, restore }, home);
+    expect(outcome.exitCode).toBe(1);
+    expect(outcome.calls).toMatchObject({ native: 1, grok: 1, cleared: 0 });
+    expect(outcome.receiptExists).toBe(true);
+  }));
+
+  test.concurrent("a refusal that also failed config is a real teardown failure, not a deferral", () => withStopHome(async (home) => {
+    // The structured reason is not a licence on its own. Config is state a client reads,
+    // so a run that damaged it must keep failing the stop however it got there.
+    const restore = {
+      success: false,
+      message: "Native restore refused: history_rollout_record_invalid.",
+      historyPreflightRefusal: "history_rollout_record_invalid",
+      artifacts: { config: { state: "failed" }, catalog: { state: "skipped" }, history: { state: "skipped" } },
+    } as unknown as CodexNativeRestoreResult;
+    const outcome = await runParentStop({ receipt: true,
+      response: { success: true, sharedTeardown: "deferred" }, restore }, home);
+    expect(outcome.exitCode).toBe(1);
+    expect(outcome.calls).toMatchObject({ cleared: 0 });
+    expect(outcome.receiptExists).toBe(true);
+  }));
+
+  test.concurrent("a refused stop keeps the parent from restoring or discharging its receipt", () => withStopHome(async (home) => {
+    const outcome = await runParentStop({ receipt: true, status: 409,
+      response: { success: false, message: "Run the stop outside the installed service." }, restore: restoreResult(true) }, home);
+    expect(outcome.calls).toMatchObject({ killed: 0, exited: 0, native: 0, grok: 0, cleared: 0 });
+    expect(outcome.exitCode).toBe(1);
+    expect(outcome.receiptExists).toBe(true);
+    expect(outcome.stderr).toContain("Run the stop outside the installed service.");
+  }));
+});
+
+describe("in-process deferred teardown", () => {
+  beforeEach(() => {
+    previousHome = process.env.EASYPROXY_HOME;
+    home = mkdtempSync(join(tmpdir(), "epx-deferred-teardown-"));
+    process.env.EASYPROXY_HOME = home;
+  });
+
+  afterEach(() => {
+    if (previousHome === undefined) delete process.env.EASYPROXY_HOME;
+    else process.env.EASYPROXY_HOME = previousHome;
+    removeTreeWithRetry(home);
   });
 
   for (const homeEvidence of ["absolute", "relative-match", "relative-mismatch", "relative-alias", "retargeted-alias"] as const) test.skipIf(
@@ -234,614 +906,6 @@ describe("parent CLI shared teardown completion", () => {
     }, 17_000,
   );
 
-  test("an already-down standalone stop restores even when the user manager is unreadable", async () => {
-    const outcome = await runParentStop({ receipt: true, alreadyStopped: true, managerState: "unknown",
-      json: true, response: null, restore: restoreResult(true) });
-    expect(outcome.exitCode, outcome.stderr).toBe(0);
-    expect(outcome.calls).toMatchObject({ service: 1, killed: 0, native: 1, grok: 1 });
-    expect(JSON.parse(outcome.stdout)).toMatchObject({ runtimeDown: true, sharedTeardown: "restored" });
-  });
-
-  test("a standalone service can stop through its manager without a runtime record", async () => {
-    const outcome = await runParentStop({ receipt: true, managerBound: true, managerCascades: true,
-      discoveryMiss: true, deadPidReadsNull: true, noRuntimeRecord: true,
-      json: true, response: null, restore: restoreResult(true) });
-    expect(outcome.exitCode, outcome.stderr).toBe(0);
-    expect(outcome.calls).toMatchObject({ service: 1, killed: 0, native: 1, grok: 1 });
-    expect(JSON.parse(outcome.stdout)).toMatchObject({ runtimeDown: true, service: "stopped", sharedTeardown: "restored" });
-  });
-
-  test.each([
-    ["legacy", ["wrong-home", "wrong-port"]],
-    ["current", ["stale", "client-role"]],
-  ] as const)("only a matching %s standalone record permits the ordinary stop after a discovery miss", async (standaloneRecord, mismatches) => {
-    const outcome = await runParentStop({ receipt: true, standaloneRecord, discoveryMiss: true, deadPidReadsNull: true,
-      json: true, response: { success: true }, restore: restoreResult(true) });
-    expect(outcome.exitCode, outcome.stderr).toBe(0);
-    expect(outcome.calls).toMatchObject({ service: 1, native: 1, grok: 1 });
-    expect(outcome.urls).toHaveLength(1);
-    expect(outcome.signals).toEqual(standaloneRecord === "legacy" ? [] : [process.platform === "win32" ? "taskkill /F" : "SIGTERM"]);
-    expect(JSON.parse(outcome.stdout)).toMatchObject({ runtimeDown: true, proxy: "stopped", sharedTeardown: "restored" });
-    for (const mismatch of mismatches) {
-      if (mismatch === "wrong-home" && process.platform === "win32") continue;
-      const refusal = await runParentStop({ receipt: true, standaloneRecord: mismatch, discoveryMiss: true, managerCascades: true,
-        json: true, response: null, restore: restoreResult(true) });
-      expect(refusal.exitCode, `${mismatch}: ${refusal.stderr}`).toBe(1);
-      expect(refusal.calls).toMatchObject({ service: 0, killed: 0, native: 0, grok: 0 });
-      expect(refusal.urls).toEqual([]);
-      expect(JSON.parse(refusal.stdout)).toMatchObject({ runtimeDown: false, proxy: "ownership-refused", sharedTeardown: "skipped" });
-    }
-  });
-
-  test.each([false, true])("a discovery miss refuses to stop an unclassified live epx start PID (cascading manager=%s)", async managerCascades => {
-    const outcome = await runParentStop({ receipt: true, noRuntimeRecord: true, discoveryMiss: true, managerCascades,
-      deadPidReadsNull: true, json: true, response: null, restore: restoreResult(true) });
-    expect({ managerStops: outcome.calls.service, signals: outcome.signals }).toEqual({ managerStops: 0, signals: [] });
-    expect(outcome.calls).toMatchObject({ native: 0, grok: 0 });
-    expect(outcome.nonce).toBeUndefined();
-    expect(outcome.exitCode, outcome.stderr).toBe(1);
-    expect(JSON.parse(outcome.stdout)).toMatchObject({ runtimeDown: false, proxy: "ownership-refused", sharedTeardown: "skipped" });
-    expect(outcome.stderr).toContain("could not verify that live EasyProxy PID 4242 is standalone");
-    expect(outcome.stderr).toContain("epx service status");
-  });
-
-  for (const staleRuntimeRecord of [true, false]) {
-    test(`an ephemeral-port Link stop requires a concrete recorded endpoint (record=${staleRuntimeRecord})`, async () => {
-      const outcome = await runParentStop({ receipt: true, clientTransport: "link", alreadyStopped: true,
-        configuredPort: 0, staleRuntimeRecord, json: true, response: null, restore: restoreResult(true) });
-      expect(outcome.exitCode, outcome.stderr).toBe(staleRuntimeRecord ? 0 : 1);
-      expect(JSON.parse(outcome.stdout)).toMatchObject({ ok: staleRuntimeRecord, runtimeDown: staleRuntimeRecord });
-      expect(outcome.calls).toMatchObject({ service: 0, killed: 0 });
-      expect(outcome.absenceProbes).toEqual(staleRuntimeRecord ? [ENDPOINT.port] : []);
-      expect(existsSync(join(home, "runtime-port.json"))).toBe(false);
-    });
-  }
-  test("consecutive connected stops preserve configuration and the stopped managed client remains update-eligible", async () => {
-    const first = await runParentStop({ receipt: true, clientTransport: "hub", serverTeardown: true, json: true,
-      response: null, restore: restoreResult(true) });
-    const before = readFileSync(join(home, "config.json"), "utf8");
-    const second = await runParentStop({ receipt: true, clientTransport: "hub", alreadyStopped: true, json: true,
-      response: null, restore: restoreResult(true) });
-    expect(first.exitCode).toBe(0);
-    expect(second.exitCode, second.stderr).toBe(0);
-    expect(second.calls).toMatchObject({ service: 0, killed: 0, native: 0, grok: 0, cleared: 0 });
-    expect(JSON.parse(second.stdout)).toMatchObject({ ok: true, runtimeDown: true, proxy: "not-running", sharedTeardown: "skipped" });
-    expect(readFileSync(join(home, "config.json"), "utf8")).toBe(before);
-    const { decidePostStopUpdate } = await import("../../src/update/stop-decision.mjs");
-    expect(decidePostStopUpdate({ status: second.exitCode, hasRuntimeState: false, liveness: "dead", teardownOutstanding: false }))
-      .toMatchObject({ proceed: true, reason: "ok" });
-  });
-  for (const [absence, managerState] of [["unknown", "inactive"], ["live", "inactive"], ["dead", "active"], ["dead", "unknown"]] as const) {
-    test(`missing connected target still refuses ${absence} liveness / ${managerState} manager`, async () => {
-      const outcome = await runParentStop({ receipt: true, clientTransport: "hub", alreadyStopped: true, absence, managerState,
-        json: true, response: null, restore: restoreResult(true) });
-      expect(outcome.exitCode).toBe(1);
-      expect(outcome.calls).toMatchObject({ service: 0, killed: 0, native: 0, grok: 0, cleared: 0 });
-      expect(JSON.parse(outcome.stdout)).toMatchObject({ ok: false, runtimeDown: false });
-    });
-  }
-  for (const transport of ["hub", "link"] as const) test(`${transport} stop probes and POST bypass environment proxies without exposing the admin token`, async () => {
-    connectClient(transport);
-    const targetPaths: string[] = [];
-    const proxyPaths: string[] = [];
-    const proxyTokens: string[] = [];
-    const targetTokens: string[] = [];
-    let childPid = 0;
-    const token = "epx-test-stop-proof-token";
-    const reply = (request: Request) => {
-      const path = new URL(request.url).pathname;
-      if (request.method === "POST") return Response.json({ success: true, sharedTeardown: "not-owned" });
-      const nonce = request.headers.get(path === "/healthz" ? LOCAL_ATTESTATION_CHALLENGE_HEADER : LOCAL_MANAGEMENT_NONCE_HEADER);
-      const proof = nonce ? createLocalAttestationProof("C".repeat(43), nonce, childPid, target.port!) : null;
-      const headers = proof ? { [LOCAL_ATTESTATION_PROOF_HEADER]: proof } : undefined;
-      return Response.json(path === "/healthz" ? { service: "easyproxy", pid: childPid }
-        : { schema: "epx-stop-capabilities/1", connectedClientOwnership: true, pid: childPid }, { headers });
-    };
-    const target = Bun.serve({ hostname: "127.0.0.1", port: 0, fetch(request) {
-      targetPaths.push(`${request.method} ${new URL(request.url).pathname}`);
-      const auth = request.headers.get("x-easyproxy-api-key");
-      if (auth) targetTokens.push(auth);
-      return reply(request);
-    } });
-    const proxy = Bun.serve({ hostname: "127.0.0.1", port: 0, fetch(request) {
-      const path = new URL(request.url).pathname;
-      proxyPaths.push(path);
-      const auth = request.headers.get("x-easyproxy-api-key");
-      if (auth) proxyTokens.push(auth);
-      return path === "/__proxy-control" ? Response.json({ via: "proxy" }) : reply(request);
-    } });
-    let child: ReturnType<typeof Bun.spawn> | undefined;
-    let watchdog: ReturnType<typeof setTimeout> | undefined;
-    try {
-      const env = { ...process.env, EASYPROXY_HOME: home, EASYPROXY_ADMIN_AUTH_TOKEN: token };
-      delete env.NO_PROXY; delete env.no_proxy;
-      for (const key of ["HTTP_PROXY", "http_proxy", "HTTPS_PROXY", "https_proxy", "ALL_PROXY", "all_proxy"]) {
-        env[key] = `http://127.0.0.1:${proxy.port}`;
-      }
-      child = Bun.spawn([process.execPath, fixturePath("parent-stop-runner.ts")], {
-        cwd: repoPath(), env, stdin: new Blob([JSON.stringify({ proxyProbePort: target.port })]), stdout: "pipe", stderr: "pipe",
-      });
-      childPid = child.pid;
-      watchdog = setTimeout(() => child?.kill(), 8000);
-      const [exitCode, stdout, stderr] = await Promise.all([child.exited, new Response(child.stdout).text(), new Response(child.stderr).text()]);
-      expect(exitCode, stderr).toBe(0);
-      expect(JSON.parse(stdout)).toEqual({ ok: true, control: "proxy" });
-      expect(proxyPaths).toEqual(["/__proxy-control"]);
-      expect(proxyTokens).toEqual([]);
-      expect(targetPaths).toEqual(["GET /healthz", "GET /api/stop", "POST /api/stop"]);
-      expect(targetTokens).toEqual([token]);
-    } finally {
-      if (watchdog) clearTimeout(watchdog);
-      if (child && child.exitCode === null) { child.kill(); await child.exited; }
-      await target.stop(true); await proxy.stop(true);
-    }
-  });
-  test("a disconnect committed during the capability probe cannot move the stop POST off direct transport", async () => {
-    const outcome = await runParentStop({ receipt: true, clientTransport: "hub", serverTeardown: true, disconnectDuringProbe: true,
-      json: true, response: null, restore: restoreResult(true) });
-    expect(outcome.probes.some(url => url.endsWith("/api/stop")), outcome.stderr).toBe(true);
-    expect(outcome.transports, outcome.stderr).toEqual(["direct"]);
-  });
-  test("a standalone stop, and a connection committed during orphan discovery, keep the POST on direct transport", async () => {
-    const plain = await runParentStop({ receipt: true, json: true, response: { success: true, sharedTeardown: "deferred" },
-      restore: restoreResult(true) });
-    expect(plain.transports, plain.stderr).toEqual(["direct"]);
-    const connecting = await runParentStop({ receipt: true, orphan: true, connectDuringDiscovery: true, json: true,
-      response: { success: true, sharedTeardown: "deferred" }, restore: restoreResult(true) });
-    expect(connecting.transports, connecting.stderr).toEqual(["direct"]);
-  });
-  for (const clientServer of ["legacy", "unknown", "wrong-pid", "malformed", "oversized", "unauthorized", "redirect", "body-timeout"] as const) {
-    test(`connected stop refuses ${clientServer} preservation before service or POST`, async () => {
-      const outcome = await runParentStop({ receipt: true, clientTransport: "hub", clientServer, json: true,
-        response: { success: true, sharedTeardown: "performed" }, restore: restoreResult(true) });
-      expect(outcome.calls).toMatchObject({ service: 0, killed: 0, native: 0, grok: 0, cleared: 0 });
-      expect(outcome.nonce).toBeUndefined();
-      expect(JSON.parse(outcome.stdout)).toMatchObject({ ok: false, runtimeDown: false, sharedTeardown: "skipped" });
-      expect(outcome.stderr).toContain("epx disconnect");
-      expect(outcome.exitCode).toBe(1);
-    });
-  }
-  for (const mode of ["tracked", "orphan", "guarded"] as const) {
-    test(`connected ${mode} stop refuses an old server before a cascading manager`, async () => {
-      const outcome = await runParentStop({ receipt: true, clientTransport: "hub", clientServer: "legacy", json: true,
-        orphan: mode === "orphan", guarded: mode === "guarded", managerCascades: true,
-        response: { success: true, sharedTeardown: "performed" }, restore: restoreResult(true) });
-      expect(outcome.calls).toMatchObject({ service: 0, killed: 0, native: 0, grok: 0, cleared: 0 });
-      expect(JSON.parse(outcome.stdout)).toMatchObject({ ok: false, sharedTeardown: "skipped" });
-      expect(outcome.exitCode).toBe(1);
-    });
-  }
-  test("a native Hub Child that exits during attestation never authorizes a manager stop", async () => {
-    const outcome = await runParentStop({ receipt: true, clientTransport: "hub", childExitsDuringProbe: true,
-      deadPidReadsNull: true, discoveryMiss: true, json: true, response: null, restore: restoreResult(true) });
-    expect(outcome.probes).toEqual(["http://127.0.0.1:10100/healthz"]);
-    expect(outcome.calls).toMatchObject({ service: 0, killed: 0, native: 0, grok: 0 });
-    expect(outcome.urls).toEqual([]);
-    expect(JSON.parse(outcome.stdout)).toMatchObject({ ok: false, runtimeDown: false, proxy: "ownership-refused" });
-    expect(outcome.exitCode).toBe(1);
-  });
-  test("actual Link Child exit cleanup attempts native and Grok restoration", async () => {
-    const outcome = await runParentStop({ receipt: true, clientTransport: "link", exitCleanup: true,
-      response: null, restore: restoreResult(true) });
-    expect(outcome.calls).toMatchObject({ native: 1, grok: 1, service: 0, cleared: 0, killed: 0 });
-    expect(outcome.exitCode).toBe(0);
-  });
-  test("ordinary startup exit cleanup retains native and Grok restoration", async () => {
-    const outcome = await runParentStop({ receipt: true, exitCleanup: true, response: null, restore: restoreResult(true) });
-    expect(outcome.calls).toMatchObject({ native: 1, grok: 1, service: 0 });
-    expect(outcome.exitCode).toBe(0);
-  });
-  test("PID-identified hub client keeps the 404 to signal path", async () => {
-    const outcome = await runParentStop({ receipt: true, clientTransport: "hub", nativeSignal: true, json: true,
-      status: 404, response: { error: "not found" }, restore: restoreResult(true) });
-    expect(outcome.calls).toMatchObject({ service: 1, killed: 1, native: 0, grok: 0 });
-    expect(JSON.parse(outcome.stdout)).toMatchObject({ ok: true, sharedTeardown: "skipped" });
-    expect(outcome.exitCode).toBe(0);
-  });
-  test("full preservation capability permits signal fallback after an API failure", async () => {
-    const outcome = await runParentStop({ receipt: true, clientTransport: "hub", nativeSignal: true, json: true,
-      serverTeardown: true, apiFailure: true, status: 503, response: { error: "unavailable" }, restore: restoreResult(true) });
-    expect(outcome.calls).toMatchObject({ service: 1, killed: 1, native: 0, grok: 0 });
-    expect(JSON.parse(outcome.stdout)).toMatchObject({ ok: true, sharedTeardown: "skipped" });
-    expect(outcome.exitCode).toBe(0);
-  });
-  test("connected stop never signals after a truncated stop refusal", async () => {
-    const outcome = await runParentStop({ receipt: true, clientTransport: "hub", nativeSignal: true, json: true,
-      serverTeardown: true, stopBodyFailure: true, response: null, restore: restoreResult(true) });
-    expect(outcome.calls).toMatchObject({ killed: 0, native: 0, grok: 0, cleared: 0 });
-    expect(outcome.exitCode).toBe(1);
-    expect(JSON.parse(outcome.stdout)).toMatchObject({ ok: false, runtimeDown: false, sharedTeardown: "skipped" });
-  });
-  // #7563: hub clients route to an authenticated remote origin and preserve that routing on stop.
-  test("a successful hub API stop preserves integrations and reports skipped JSON", async () => {
-    const outcome = await runParentStop({ receipt: true, clientTransport: "hub", serverTeardown: true, json: true,
-      response: null, restore: restoreResult(true) });
-    expect(outcome.urls).toEqual(["http://127.0.0.1:10100/api/stop"]);
-    expect(outcome.nonce).toBeUndefined();
-    expect(outcome.calls).toMatchObject({ native: 0, grok: 0, cleared: 0 });
-    expect(JSON.parse(outcome.stdout)).toMatchObject({ ok: true, sharedTeardown: "skipped" });
-    expect(outcome.exitCode, outcome.stderr).toBe(0);
-  });
-
-  test("a hub native client stop leaves the connection's integrations and claims no receipt", async () => {
-    const outcome = await runParentStop({ receipt: true, clientTransport: "hub",
-      response: { error: "not found" }, status: 404, restore: restoreResult(true) });
-    expect(outcome.urls).toEqual(["http://127.0.0.1:10100/api/stop"]);
-    expect(outcome.nonce).toBeUndefined();
-    expect(outcome.calls).toMatchObject({ native: 0, grok: 0, cleared: 0 });
-    expect(outcome.stdout).toContain("this hub client's connection owns them");
-    expect(outcome.exitCode, outcome.stderr).toBe(0);
-  });
-
-  test("a successful Link Child stop completes the parent's receipt-backed restoration", async () => {
-    const outcome = await runParentStop({ receipt: true, clientTransport: "link", serverTeardown: true, json: true,
-      response: null, restore: restoreResult(true) });
-    expect(outcome.calls).toMatchObject({ native: 1, grok: 1, cleared: 1 });
-    expect(JSON.parse(outcome.stdout)).toMatchObject({ ok: true, sharedTeardown: "restored" });
-    expect(outcome.exitCode, outcome.stderr).toBe(0);
-  });
-
-  test("a Link Child stop with an unwritable receipt never reaches the manager or POST", async () => {
-    const outcome = await runParentStop({ receipt: false, clientTransport: "link", json: true,
-      response: { success: true, sharedTeardown: "not-owned" }, restore: restoreResult(true) });
-    expect(outcome.urls).toEqual([]);
-    expect(outcome.nonce).toBeUndefined();
-    expect(outcome.calls).toMatchObject({ service: 0, killed: 0, exited: 0, native: 0, grok: 0, cleared: 0 });
-    expect(JSON.parse(outcome.stdout)).toMatchObject({ ok: false, runtimeDown: false, sharedTeardown: "skipped" });
-    expect(outcome.stderr).toContain("receipt storage unavailable");
-    expect(outcome.exitCode).toBe(1);
-  });
-
-  test("a receipt-backed Link stop still restores after an unconfirmed not-owned response", async () => {
-    const outcome = await runParentStop({ receipt: true, clientTransport: "link", json: true,
-      response: { success: true, sharedTeardown: "not-owned" }, restore: restoreResult(true) });
-    expect(outcome.urls).toEqual([`http://127.0.0.1:10100/api/stop?deferSharedTeardown=1&teardownNonce=${outcome.nonce}`]);
-    expect(outcome.calls).toMatchObject({ killed: 0, exited: 1, native: 1, grok: 1, cleared: 1 });
-    expect(JSON.parse(outcome.stdout)).toMatchObject({ ok: true, runtimeDown: true, sharedTeardown: "restored" });
-    expect(outcome.exitCode, outcome.stderr).toBe(0);
-  });
-
-  posixReceiptTest("a connection committed during orphan discovery keeps its hub-owned not-owned answer", async () => {
-    // Disconnected at entry, hub-connected by the time the POST lands: the stopped runtime
-    // re-reads the fresh config and truthfully answers not-owned for the connection that
-    // now owns those integrations. Refusing it would restore over the brand-new connection.
-    const outcome = await runParentStop({ receipt: false, orphan: true, connectDuringDiscovery: true,
-      serverTeardown: true, json: true, response: null, restore: restoreResult(true) });
-    expect(outcome.calls).toMatchObject({ killed: 0, native: 0, grok: 0 });
-    expect(JSON.parse(outcome.stdout)).toMatchObject({ ok: true, runtimeDown: true, sharedTeardown: "performed-by-proxy" });
-    expect(outcome.exitCode, outcome.stderr).toBe(0);
-  });
-
-  for (const [label, transition] of [["during orphan discovery", { orphan: true, connectDuringDiscovery: true }],
-    ["while the POST is in flight", { connectDuringPost: true }]] as const) {
-    for (const receipt of [true, false]) {
-      test(`a Link stop never restores over a hub connected ${label} (receipt ${receipt ? "claimed" : "unavailable"})`, async () => {
-        // #7736 r5: the late not-owned refusal must not let the parent restore over the hub that
-        // now owns routing. Only the ownership read at the restore boundary decides.
-        const outcome = await runParentStop({ receipt, clientTransport: "link", serverTeardown: true, json: true,
-          response: null, restore: restoreResult(true), ...transition });
-        if ("connectDuringDiscovery" in transition || !receipt) {
-          expect(outcome.calls).toMatchObject({ service: 0, killed: 0, native: 0, grok: 0, cleared: 0 });
-          expect(outcome.nonce).toBeUndefined();
-          expect(JSON.parse(outcome.stdout)).toMatchObject({ ok: false, runtimeDown: false, sharedTeardown: "skipped" });
-          expect(outcome.exitCode).toBe(1);
-          return;
-        }
-        expect(outcome.calls, outcome.stderr).toMatchObject({ killed: 0, native: 0, grok: 0, cleared: 1 });
-        expect(outcome.receiptExists).toBe(false);
-        expect(JSON.parse(outcome.stdout)).toMatchObject({ ok: true, runtimeDown: true, sharedTeardown: "skipped" });
-        expect(outcome.stdout + outcome.stderr).toContain("A hub connection was committed while this stop ran");
-        expect(outcome.exitCode, outcome.stderr).toBe(0);
-      });
-    }
-  }
-  for (const transition of ["connectAfterBoundary", "connectDuringRestore"] as const) {
-    for (const receipt of [true, false]) {
-      (receipt ? test : posixReceiptTest)(`R6 ${transition} preserves hub writes (receipt ${receipt})`, async () => {
-        const outcome = await runParentStop({ receipt, ...(receipt ? { clientTransport: "link" } as const : {}), json: true,
-          [transition]: true, response: { success: false, sharedTeardown: "performed" }, restore: restoreResult(true) });
-        expect(outcome.calls, outcome.stderr).toMatchObject({ native: 0, grok: 0, cleared: receipt ? 1 : 0 });
-        expect(outcome.receiptExists).toBe(false);
-        expect(JSON.parse(outcome.stdout)).toMatchObject({ ok: true, sharedTeardown: "skipped" });
-        expect(outcome.exitCode, outcome.stderr).toBe(0);
-      }, 20_000);
-    }
-  }
-  test("R6 pending connect after inspection preserves the obligation", async () => {
-    const outcome = await runParentStop({ receipt: true, clientTransport: "link", json: true, pendingAfterBoundary: true,
-      response: { success: true, sharedTeardown: "not-owned" }, restore: restoreResult(true) });
-    expect(outcome.calls, outcome.stderr).toMatchObject({ native: 0, grok: 0, cleared: 0 });
-    expect(outcome.receiptExists).toBe(true);
-    expect(JSON.parse(outcome.stdout)).toMatchObject({ ok: false, sharedTeardown: "refused" });
-    expect(outcome.exitCode).toBe(1);
-  }, 20_000);
-  for (const mode of ["native-hub", "file-hub", "native-pending"] as const) {
-    test(`R6 real restore revalidates after waiting on writer (${mode})`, () => {
-      const codex = join(home, "codex"); mkdirSync(codex);
-      writeFileSync(join(home, "config.json"), JSON.stringify({ providers: {}, defaultProvider: "openai", syncResumeHistory: false }));
-      const child = spawnSync(process.execPath, [fixturePath("stop-restore-writer-runner.ts"), mode], {
-        cwd: repoPath(), env: { ...process.env, EASYPROXY_HOME: home, CODEX_HOME: codex, GROK_HOME: join(home, "grok") },
-        encoding: "utf8", timeout: 20_000, windowsHide: true,
-      });
-      expect(child.error, child.stderr).toBeUndefined();
-      expect(child.status, child.stderr).toBe(0);
-      const result = JSON.parse(child.stdout.trim().split("\n").at(-1)!);
-      expect(result.after).toEqual(result.before);
-      expect(result.grokCalls).toBe(0);
-      expect(result.result.boundary).toBe(mode === "native-pending" ? "unproven" : "hub-owned");
-      expect(result.marker).toBe(mode === "native-pending");
-    }, 20_000);
-  }
-  for (const transition of ["connectAfterExitInspection", "pendingAfterExitInspection"] as const) {
-    test(`R6 follow-up signal ${transition} protects shared writes`, async () => {
-      const outcome = await runParentStop({ receipt: true, clientTransport: "link", exitCleanup: true,
-        [transition]: true, response: null, restore: restoreResult(true) });
-      expect(outcome.calls, outcome.stderr).toMatchObject({ native: 0, grok: 0, cleared: 0 });
-      expect(outcome.exitCode, outcome.stderr).toBe(transition === "pendingAfterExitInspection" ? 1 : 0);
-    }, 20_000);
-  }
-  for (const transition of ["pendingAfterGrok", "receiptClearBusy"] as const) {
-    test(`R6 follow-up receipt ${transition} keeps the obligation`, async () => {
-      const outcome = await runParentStop({ receipt: true, clientTransport: "link", json: true,
-        [transition]: true, response: { success: true, sharedTeardown: "not-owned" }, restore: restoreResult(true) });
-      expect(outcome.calls, outcome.stderr).toMatchObject({ native: 1, grok: 1, cleared: 0 });
-      expect(outcome.receiptExists).toBe(true);
-      expect(JSON.parse(outcome.stdout)).toMatchObject({ ok: false, sharedTeardown: "refused" });
-      expect(outcome.exitCode).toBe(1);
-    }, 20_000);
-  }
-  for (const mode of ["api-native-hub", "api-file-hub", "api-native-pending", "late-catalog-hub", "late-history-hub"] as const) {
-    test(`R6 follow-up real writes (${mode}) preserve new ownership`, () => {
-      const codex = join(home, "codex"); mkdirSync(codex);
-      writeFileSync(join(home, "config.json"), JSON.stringify({ providers: {}, defaultProvider: "openai", syncResumeHistory: false }));
-      const child = spawnSync(process.execPath, [fixturePath("stop-restore-writer-runner.ts"), mode], {
-        cwd: repoPath(), env: { ...process.env, EASYPROXY_HOME: home, CODEX_HOME: codex, GROK_HOME: join(home, "grok") },
-        encoding: "utf8", timeout: 20_000, windowsHide: true,
-      });
-      expect(child.error, child.stderr).toBeUndefined();
-      expect(child.status, child.stderr).toBe(0);
-      const result = JSON.parse(child.stdout.trim().split("\n").at(-1)!);
-      expect(result.after).toEqual(result.before);
-      expect(result.grokCalls).toBe(0);
-      if (mode.startsWith("api-")) expect(result.result).toMatchObject({
-        success: mode !== "api-native-pending", sharedTeardown: mode === "api-native-pending" ? "refused" : "not-owned",
-      });
-      else expect(result.result.boundary).toBe("hub-owned");
-    }, 20_000);
-  }
-  test("R6 follow-up API pending ownership returns 409 and keeps serving", () => {
-    connectClient("link");
-    const codex = join(home, "codex"); mkdirSync(codex);
-    const child = spawnSync(process.execPath, [fixturePath("api-stop-exit-runner.ts"), "pending"], {
-      cwd: repoPath(), env: { ...process.env, EASYPROXY_HOME: home, CODEX_HOME: codex },
-      encoding: "utf8", timeout: 20_000, windowsHide: true,
-    });
-    expect(child.error, child.stderr).toBeUndefined();
-    expect(child.status, child.stderr).toBe(0);
-    const result = JSON.parse(readFileSync(join(home, "api-stop-exit-result.json"), "utf8"));
-    expect(result).toMatchObject({ responseStatus: 409, refusedKeptServing: true, automaticRestarted: true, receiptState: "valid",
-      body: { success: false, sharedTeardown: "refused" },
-      calls: { apiNative: 0, apiGrok: 0, exitNative: 0, exitGrok: 0 } });
-  }, 20_000);
-  for (const mode of ["concurrent-refusals", "throws", "drain-refusal", "drain-throws", "deadline-refusal", "drain-deadline-refusal", "listener-deadline-refusal", "accepted-control", "signal-control"] as const) {
-    test(`${mode.endsWith("control") ? "stop intent control" : "R6 stop intent"} ${mode} retains the right restart authority`, () => {
-      const child = spawnSync(process.execPath, [fixturePath("stop-intent-runner.ts"), mode], {
-        cwd: repoPath(), env: { ...process.env, EASYPROXY_HOME: home },
-        encoding: "utf8", timeout: 20_000, windowsHide: true,
-      });
-      expect(child.error, child.stderr).toBeUndefined();
-      expect(child.status, child.stderr).toBe(0);
-      const result = JSON.parse(child.stdout.trim().split("\n").at(-1)!);
-      expect(result.probes).toEqual(mode === "concurrent-refusals" ? [0, 0, 1] : mode === "accepted-control" ? [0, 0, 0] : mode === "signal-control" ? [0, 0] : [0, 1]);
-      expect(result.scheduledStops).toBe(mode === "accepted-control" ? 1 : 0);
-      if (mode === "throws" || mode === "drain-throws") expect(result.outcomes).toEqual([{ error: "Error: fixture teardown error" }]);
-      else expect(result.outcomes.map((outcome: { status: number }) => outcome.status))
-        .toEqual(mode === "concurrent-refusals" ? [409, 409] : mode === "accepted-control" ? [200, 409] : [409]);
-      if (mode === "deadline-refusal") {
-        expect(result.drainBudgets).toEqual([0]);
-        expect(result.healthWaits).toEqual([false]);
-      }
-      if (mode === "drain-deadline-refusal" || mode === "listener-deadline-refusal") {
-        expect(result.drainBudgets).toEqual([60_000]);
-        expect(result.healthWaits).toEqual([false]);
-      }
-    }, 20_000);
-  }
-  test("a busy client lifecycle lock at the restore boundary keeps the obligation instead of restoring", async () => {
-    const outcome = await runParentStop({ receipt: true, clientTransport: "link", lifecycleBusy: true, json: true,
-      response: { success: true, sharedTeardown: "not-owned" }, restore: restoreResult(true) });
-    expect(outcome.calls, outcome.stderr).toMatchObject({ killed: 0, native: 0, grok: 0, cleared: 0 });
-    expect(outcome.receiptExists).toBe(true);
-    expect(JSON.parse(outcome.stdout)).toMatchObject({ ok: false, sharedTeardown: "refused" });
-    expect(outcome.exitCode).toBe(1);
-  });
-  posixReceiptTest("receipt failure and unconfirmed child teardown cause real parent restoration without a kill", async () => {
-    const outcome = await runParentStop({ receipt: false,
-      response: { success: false, sharedTeardown: "performed" }, restore: restoreResult(true) });
-    expect(outcome.urls).toEqual(["http://127.0.0.1:10100/api/stop"]);
-    expect(outcome.calls).toMatchObject({ killed: 0, exited: 1, native: 1, grok: 1, cleared: 0 });
-    expect(outcome.exitCode).toBe(0);
-  });
-
-  posixReceiptTest("a confirmed performed teardown prevents duplicate parent restoration", async () => {
-    const outcome = await runParentStop({ receipt: false,
-      response: { success: true, sharedTeardown: "performed" }, restore: restoreResult(true) });
-    expect(outcome.calls).toMatchObject({ killed: 0, native: 0, grok: 0 });
-    expect(outcome.exitCode).toBe(0);
-  });
-
-  // Checked Windows stop refuses all of these receipt failures before POST, including
-  // cases an ordinary POSIX stop can still complete.
-  const notOwned = { success: true, sharedTeardown: "not-owned" } as const;
-  test("a standalone sibling stop with a saved Link skips the manager and shared teardown", async () => {
-    const outcome = await runParentStop({ receipt: true, clientTransport: "link", siblingRecord: "standalone", json: true,
-      response: notOwned, restore: restoreResult(true) });
-    expect(outcome.exitCode, outcome.stderr).toBe(0);
-    expect(outcome.urls).toEqual(["http://127.0.0.1:10100/api/stop"]);
-    expect(outcome.nonce).toBeUndefined();
-    expect(outcome.calls).toMatchObject({ service: 0, killed: 0, native: 0, grok: 0, systemEnv: 0 });
-    expect(JSON.parse(outcome.stdout)).toMatchObject({ runtimeDown: true, service: "absent", sharedTeardown: "skipped" });
-    expect(existsSync(join(home, "runtime-port.json"))).toBe(false);
-  });
-
-  for (const conflict of ["Link", "guarded manager"] as const) {
-    test(`a sibling stop refuses conflicting ${conflict} ownership before mutation`, async () => {
-      const outcome = await runParentStop({ receipt: true, json: true, response: notOwned, restore: restoreResult(true),
-        ...(conflict === "Link" ? { clientTransport: "link", siblingRecord: "link" } : { siblingRecord: "standalone", guarded: true }) });
-      expect(outcome.nonce).toBeUndefined();
-      expect(outcome.urls).toEqual([]);
-      expect(outcome.calls).toMatchObject({ service: 0, killed: 0, native: 0, grok: 0, systemEnv: 0 });
-      expect(outcome.exitCode, outcome.stderr).toBe(1);
-      expect(JSON.parse(outcome.stdout)).toMatchObject({ runtimeDown: false, sharedTeardown: "skipped" });
-      const record = JSON.parse(readFileSync(join(home, "runtime-port.json"), "utf8"));
-      expect(record.siblingOfPort).toBe(10101);
-      expect(record.clientStopping).toBeUndefined();
-    });
-  }
-
-  for (const [name, scenario] of [
-    ["a Link Child not-owned answer", { clientTransport: "link", json: true, response: notOwned }],
-    ["a connection committed during orphan discovery", { orphan: true, connectDuringDiscovery: true, serverTeardown: true, json: true, response: null }],
-    ["a Link stop with a hub connected during orphan discovery", { clientTransport: "link", serverTeardown: true, json: true, response: null, orphan: true, connectDuringDiscovery: true }],
-    ["a Link stop with a hub connected while the POST is in flight", { clientTransport: "link", serverTeardown: true, json: true, response: null, connectDuringPost: true }],
-    ["R6 connectAfterBoundary", { clientTransport: "link", json: true, connectAfterBoundary: true, response: notOwned }],
-    ["R6 connectDuringRestore", { clientTransport: "link", json: true, connectDuringRestore: true, response: notOwned }],
-    ["an unconfirmed child teardown", { response: { success: false, sharedTeardown: "performed" } }],
-    ["a confirmed performed teardown", { response: { success: true, sharedTeardown: "performed" } }],
-  ] as const) {
-    test(`the Windows checked stop refuses ${name} when no receipt can be claimed`, async () => {
-      const outcome = await runParentStop({ ...scenario, receipt: false, windowsStopWiring: true, restore: restoreResult(true) });
-      expect(outcome.calls, outcome.stderr).toMatchObject({ killed: 0, native: 0, grok: 0, cleared: 0 });
-      expect(outcome.nonce).toBeUndefined();
-      expect(outcome.stderr).toContain("clientTransport" in scenario && scenario.clientTransport === "link"
-        && "connectDuringDiscovery" in scenario ? "runtime sync fence could not be verified" : "receipt storage unavailable");
-      expect(outcome.exitCode, outcome.stderr).toBe(1);
-    });
-  }
-
-  test("a failed parent restoration leaves its actual receipt outstanding", async () => {
-    const outcome = await runParentStop({ receipt: true,
-      response: { success: false, sharedTeardown: "performed" }, restore: restoreResult(false) });
-    expect(outcome.urls[0]).toContain(`teardownNonce=${outcome.nonce}`);
-    expect(outcome.calls).toMatchObject({ killed: 0, native: 1, grok: 1, cleared: 0 });
-    expect(outcome.exitCode).toBe(1);
-    expect(outcome.receiptExists).toBe(true);
-  });
-
-  test("confirmed deferral leaves restoration and receipt discharge to the parent", async () => {
-    const outcome = await runParentStop({ receipt: true,
-      response: { success: true, sharedTeardown: "deferred" }, restore: restoreResult(true) });
-    expect(outcome.calls).toMatchObject({ killed: 0, native: 1, grok: 1, cleared: 1 });
-    expect(outcome.exitCode).toBe(0);
-    expect(outcome.receiptExists).toBe(false);
-  });
-
-  test("history-only parent failure preserves its distinct exit and discharges restored client state", async () => {
-    const restore = { ...restoreResult(false), artifacts: {
-      config: { state: "restored" }, catalog: { state: "restored" }, history: { state: "failed" },
-    } } as unknown as CodexNativeRestoreResult;
-    const outcome = await runParentStop({ receipt: true,
-      response: { success: false, sharedTeardown: "performed" }, restore });
-    expect(outcome.calls).toMatchObject({ killed: 0, native: 1, grok: 1, cleared: 1 });
-    expect(outcome.exitCode).toBe(STOP_HISTORY_INCOMPLETE_EXIT_CODE);
-    expect(outcome.receiptExists).toBe(false);
-  });
-
-  test("a paginated degraded restore releases its receipt and exits successfully", async () => {
-    const retained = {
-      reason: "history_paginated_requires_native_writer" as const,
-      lines: ["# Auto-injected by easyproxy", "[model_providers.easyproxy]"],
-      followUp: "Remove the table explicitly only if tagged conversations may stop opening.",
-    };
-    const restore = {
-      success: true,
-      message: "Native routing restored; provider table retained.",
-      retainedCodexProviderTable: retained,
-      artifacts: {
-        config: { state: "partial", action: "routing-restored-provider-retained", retained },
-        catalog: { state: "ok" },
-        history: { state: "skipped" },
-      },
-    } as unknown as CodexNativeRestoreResult;
-    const outcome = await runParentStop({ receipt: true,
-      response: { success: true, sharedTeardown: "deferred" }, restore });
-    expect(outcome.calls).toMatchObject({ killed: 0, native: 1, grok: 1, cleared: 1 });
-    expect(outcome.exitCode).toBe(0);
-    expect(outcome.receiptExists).toBe(false);
-  });
-
-  /**
-   * #4718, still live after #4812: a refusal that happens BEFORE anything is restored.
-   *
-   * The paginated-history reason no longer reaches this shape — it takes routing down and
-   * reports `partial`, which the test above pins. Every OTHER preflight reason still
-   * refuses ahead of the config half, so every artifact comes back untouched rather than
-   * failed. `handleStop` had no branch for that shape and fell through to the generic
-   * failure, which exited 1 — and the updater reads 1 as "the proxy would not stop" and
-   * aborts with the service already down. The obligation really is still owed, so the
-   * receipt has to stay; what was wrong was calling it a stop failure.
-   *
-   * This case is easy to lose while narrowing the paginated reason, and losing it would
-   * silently retire exit code 80 along with the updater contract that reads it.
-   */
-  test("a non-paginated preflight refusal keeps its receipt and reports the deferred code", async () => {
-    const restore = {
-      success: false,
-      message: "Native restore refused: history_state_database_missing. Config, catalog, history and provenance were preserved.",
-      historyPreflightRefusal: "history_state_database_missing",
-      artifacts: { config: { state: "skipped" }, catalog: { state: "skipped" }, history: { state: "skipped" } },
-    } as unknown as CodexNativeRestoreResult;
-    const outcome = await runParentStop({ receipt: true,
-      response: { success: true, sharedTeardown: "deferred" }, restore });
-    // Both halves were attempted; neither was discharged, because neither ran.
-    expect(outcome.calls).toMatchObject({ killed: 0, native: 1, grok: 1, cleared: 0 });
-    expect(outcome.exitCode).toBe(STOP_HISTORY_DEFERRED_EXIT_CODE);
-    // The receipt is the whole point: the client config still points at a proxy that is
-    // gone, and only this file says so. Discharging it here loses that permanently.
-    expect(outcome.receiptExists).toBe(true);
-  });
-
-  test("an all-skipped restore without the structured refusal stays an ordinary failure", async () => {
-    // The artifact states alone cannot carry this decision: an ownership refusal and a
-    // desired-state skip produce the same three "skipped" values. Treating the shape as
-    // benign would let an update proceed past a teardown nobody classified.
-    const restore = {
-      success: false,
-      message: "Native restore skipped for an unrelated reason.",
-      artifacts: { config: { state: "skipped" }, catalog: { state: "skipped" }, history: { state: "skipped" } },
-    } as unknown as CodexNativeRestoreResult;
-    const outcome = await runParentStop({ receipt: true,
-      response: { success: true, sharedTeardown: "deferred" }, restore });
-    expect(outcome.exitCode).toBe(1);
-    expect(outcome.calls).toMatchObject({ native: 1, grok: 1, cleared: 0 });
-    expect(outcome.receiptExists).toBe(true);
-  });
-
-  test("a refusal that also failed config is a real teardown failure, not a deferral", async () => {
-    // The structured reason is not a licence on its own. Config is state a client reads,
-    // so a run that damaged it must keep failing the stop however it got there.
-    const restore = {
-      success: false,
-      message: "Native restore refused: history_rollout_record_invalid.",
-      historyPreflightRefusal: "history_rollout_record_invalid",
-      artifacts: { config: { state: "failed" }, catalog: { state: "skipped" }, history: { state: "skipped" } },
-    } as unknown as CodexNativeRestoreResult;
-    const outcome = await runParentStop({ receipt: true,
-      response: { success: true, sharedTeardown: "deferred" }, restore });
-    expect(outcome.exitCode).toBe(1);
-    expect(outcome.calls).toMatchObject({ cleared: 0 });
-    expect(outcome.receiptExists).toBe(true);
-  });
-
-  test("a refused stop keeps the parent from restoring or discharging its receipt", async () => {
-    const outcome = await runParentStop({ receipt: true, status: 409,
-      response: { success: false, message: "Run the stop outside the installed service." }, restore: restoreResult(true) });
-    expect(outcome.calls).toMatchObject({ killed: 0, exited: 0, native: 0, grok: 0, cleared: 0 });
-    expect(outcome.exitCode).toBe(1);
-    expect(outcome.receiptExists).toBe(true);
-    expect(outcome.stderr).toContain("Run the stop outside the installed service.");
-  });
-});
 
 describe("stopProxyGracefully deferral flag", () => {
   test("the default stop asks for no deferral", async () => {
@@ -1523,4 +1587,6 @@ test("the route refuses a self-unload before the manager is touched", () => {
     const source = readFileSync(repoPath("src", "server", "management-api.ts"), "utf8");
     expect(source).toContain('const respawnRisk = holdsReceipt || sibling ? "none" : installedServiceRespawnRisk();');
   });
+});
+
 });
