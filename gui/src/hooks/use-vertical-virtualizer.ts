@@ -87,9 +87,22 @@ function attachScrollElement<TScrollElement extends HTMLElement>(
 }
 
 interface RowObserverController {
-  observeNode: (el: Element) => void;
   sync: (nodes: Set<Element>) => void;
   dispose: () => void;
+}
+
+function parseRowIndex(el: Element): number | null {
+  const raw = el.getAttribute("data-index");
+  if (raw === null || raw.trim() === "") return null;
+  const idx = Number(raw);
+  return Number.isInteger(idx) && idx >= 0 ? idx : null;
+}
+
+function readEntryHeight(entry: ResizeObserverEntry): number {
+  const borderHeight = entry.borderBoxSize?.[0]?.blockSize;
+  if (borderHeight !== undefined && borderHeight > 0) return borderHeight;
+  if (entry.contentRect?.height > 0) return entry.contentRect.height;
+  return entry.target.getBoundingClientRect().height;
 }
 
 function createRowObserver(
@@ -109,16 +122,10 @@ function createRowObserver(
         onDisconnected(el);
         continue;
       }
-      const boxHeight = entry.borderBoxSize?.[0]?.blockSize ?? el.getBoundingClientRect().height;
-      onResize(el, boxHeight);
+      onResize(el, readEntryHeight(entry));
     }
   });
   return {
-    observeNode: el => {
-      if (!active || observed.has(el)) return;
-      observed.add(el);
-      observer.observe(el);
-    },
     sync: nodes => {
       if (!active) return;
       for (const el of nodes) {
@@ -149,19 +156,18 @@ function mergeMeasuredHeight(
   const existing = prev.get(key);
   if (existing !== undefined && Math.abs(existing - height) < 0.5) return prev;
   const limit = Math.max(2048, count * 2);
-  const entries: Array<[string | number, number]> = [];
-  if (prev.size > limit) {
-    const active = new Set(keys);
-    for (const [k, v] of prev) {
-      if (k !== key && active.has(k)) entries.push([k, v]);
-    }
-  } else {
-    for (const [k, v] of prev) {
-      if (k !== key) entries.push([k, v]);
-    }
+  if (prev.size <= limit) {
+    const next = new Map(prev);
+    next.set(key, height);
+    return next;
   }
-  entries.push([key, height]);
-  return new Map(entries);
+  const active = new Set(keys);
+  const next = new Map<string | number, number>();
+  for (const [k, v] of prev) {
+    if (k !== key && active.has(k)) next.set(k, v);
+  }
+  next.set(key, height);
+  return next;
 }
 
 export function useVerticalVirtualizer<TScrollElement extends HTMLElement = HTMLElement>(
@@ -189,7 +195,11 @@ export function useVerticalVirtualizer<TScrollElement extends HTMLElement = HTML
     for (let i = 0; i < count; i += 1) {
       arr[i] = running;
       const measured = measuredSizes.get(keys[i]!);
-      const size = measured !== undefined ? measured : Math.max(1, estimateSize(i));
+      let size = measured;
+      if (size === undefined) {
+        const estimated = estimateSize(i);
+        size = Number.isFinite(estimated) ? Math.max(1, estimated) : 1;
+      }
       running += size;
     }
     arr[count] = running;
@@ -232,22 +242,35 @@ export function useVerticalVirtualizer<TScrollElement extends HTMLElement = HTML
   });
 
   const scrollAttachmentRef = useRef<ScrollAttachment<TScrollElement> | null>(null);
+  const isMountedRef = useRef(false);
+
+  useLayoutEffect(() => {
+    isMountedRef.current = true;
+    return () => {
+      isMountedRef.current = false;
+      scrollAttachmentRef.current?.dispose();
+      scrollAttachmentRef.current = null;
+    };
+  }, []);
 
   useLayoutEffect(() => {
     const el = getScrollElement();
-    if (scrollAttachmentRef.current?.el === el) return;
-    scrollAttachmentRef.current?.dispose();
-    scrollAttachmentRef.current = el
-      ? attachScrollElement(el, (nextTop, nextHeight) => {
-          setViewport(prev => (prev.scrollTop === nextTop && prev.height === nextHeight ? prev : { scrollTop: nextTop, height: nextHeight }));
-        })
-      : null;
+    const prev = scrollAttachmentRef.current;
+    if ((prev?.el ?? null) === el) return;
+    prev?.dispose();
+    if (!el) {
+      scrollAttachmentRef.current = null;
+      queueMicrotask(() => {
+        if (isMountedRef.current && !scrollAttachmentRef.current) {
+          setViewport(current => (current.scrollTop === 0 && current.height === 0 ? current : { scrollTop: 0, height: 0 }));
+        }
+      });
+      return;
+    }
+    scrollAttachmentRef.current = attachScrollElement(el, (nextTop, nextHeight) => {
+      setViewport(current => (current.scrollTop === nextTop && current.height === nextHeight ? current : { scrollTop: nextTop, height: nextHeight }));
+    });
   });
-
-  useLayoutEffect(() => () => {
-    scrollAttachmentRef.current?.dispose();
-    scrollAttachmentRef.current = null;
-  }, []);
 
   const mountedNodesRef = useRef<Set<Element>>(new Set());
   const pendingNodesRef = useRef<Set<Element>>(new Set());
@@ -260,15 +283,25 @@ export function useVerticalVirtualizer<TScrollElement extends HTMLElement = HTML
     setMeasuredSizes(prev => mergeMeasuredHeight(prev, key, height, activeKeys, activeCount));
   }, []);
 
+  const syncMountedNodes = useCallback(() => {
+    const controller = rowObserverRef.current;
+    if (controller) {
+      controller.sync(mountedNodesRef.current);
+      return;
+    }
+    for (const el of mountedNodesRef.current) {
+      if (!el.isConnected) mountedNodesRef.current.delete(el);
+    }
+  }, []);
+
   const flushPendingNodes = useCallback((currentKeys: readonly (string | number)[]) => {
     if (pendingNodesRef.current.size === 0) return;
     const batch = Array.from(pendingNodesRef.current);
     pendingNodesRef.current.clear();
     for (const el of batch) {
       if (!el.isConnected) continue;
-      const idxAttr = el.getAttribute("data-index");
-      if (idxAttr === null) continue;
-      const idx = Number(idxAttr);
+      const idx = parseRowIndex(el);
+      if (idx === null) continue;
       const key = currentKeys[idx];
       if (key === undefined) continue;
       const rectHeight = el.getBoundingClientRect().height;
@@ -281,16 +314,15 @@ export function useVerticalVirtualizer<TScrollElement extends HTMLElement = HTML
 
   useLayoutEffect(() => {
     latestRef.current = { count, keys, offsets, getScrollElement };
-    rowObserverRef.current?.sync(mountedNodesRef.current);
+    syncMountedNodes();
     flushPendingNodes(keys);
-  }, [count, keys, offsets, virtualItems, getScrollElement, flushPendingNodes]);
+  }, [count, keys, offsets, virtualItems, getScrollElement, syncMountedNodes, flushPendingNodes]);
 
   useLayoutEffect(() => {
     const controller = createRowObserver(
       (el, boxHeight) => {
-        const idxAttr = el.getAttribute("data-index");
-        if (idxAttr === null) return;
-        const idx = Number(idxAttr);
+        const idx = parseRowIndex(el);
+        if (idx === null) return;
         const key = latestRef.current.keys[idx];
         if (key === undefined) return;
         commitMeasuredHeight(key, boxHeight);
@@ -310,24 +342,30 @@ export function useVerticalVirtualizer<TScrollElement extends HTMLElement = HTML
 
   useEffect(() => () => {
     pendingNodesRef.current.clear();
-    mountedNodesRef.current.clear();
+    for (const el of mountedNodesRef.current) {
+      if (!el.isConnected) mountedNodesRef.current.delete(el);
+    }
   }, []);
 
   const measureElement = useCallback((el: Element | null) => {
-    if (!el) return;
-    mountedNodesRef.current.add(el);
-    rowObserverRef.current?.observeNode(el);
-    pendingNodesRef.current.add(el);
+    if (el) {
+      mountedNodesRef.current.add(el);
+      pendingNodesRef.current.add(el);
+    } else if (mountedNodesRef.current.size === 0) {
+      return;
+    }
     if (!microtaskScheduledRef.current) {
       microtaskScheduledRef.current = true;
       queueMicrotask(() => {
         microtaskScheduledRef.current = false;
+        syncMountedNodes();
         flushPendingNodes(latestRef.current.keys);
       });
     }
-  }, [flushPendingNodes]);
+  }, [syncMountedNodes, flushPendingNodes]);
 
   const scrollToIndex = useCallback((index: number, opts?: ScrollToIndexOptions) => {
+    if (!Number.isFinite(index)) return;
     const { count: currentCount, offsets: currentOffsets, getScrollElement: getEl } = latestRef.current;
     if (currentCount <= 0) return;
     const el = getEl();

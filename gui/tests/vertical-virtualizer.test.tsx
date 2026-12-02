@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { Window } from "happy-dom";
-import { act, StrictMode, useLayoutEffect, useRef } from "react";
+import { act, StrictMode, useCallback, useLayoutEffect, useRef } from "react";
 import type { Root } from "react-dom/client";
 import { useVerticalVirtualizer, type VerticalVirtualizer } from "../src/hooks/use-vertical-virtualizer";
 
@@ -531,5 +531,270 @@ describe("useVerticalVirtualizer", () => {
       await act(async () => root.unmount());
     }
     expect(activeObservers).toBe(0);
+  });
+
+  test("prepends with synchronous ResizeObserver without corrupting surviving row heights", async () => {
+    const heights = new Map<string, number>([
+      ["row-a", 90],
+      ["row-b", 60],
+      ["row-new", 110],
+    ]);
+    class SyncPrepResizeObserver {
+      private cb: ResizeObserverCallback;
+      constructor(cb: ResizeObserverCallback) { this.cb = cb; }
+      observe(target: Element) {
+        if (!target.hasAttribute("data-index")) return;
+        const h = Number(target.getAttribute("data-height") ?? "50");
+        this.cb([{ target, borderBoxSize: [{ blockSize: h, inlineSize: 400 }] } as unknown as ResizeObserverEntry], this as unknown as ResizeObserver);
+      }
+      unobserve() {}
+      disconnect() {}
+    }
+    Object.defineProperty(globalThis, "ResizeObserver", { configurable: true, value: SyncPrepResizeObserver });
+
+    const { createRoot } = await import("react-dom/client");
+    const host = document.createElement("div");
+    document.body.append(host);
+    let latest!: VerticalVirtualizer<HTMLDivElement>;
+
+    function Harness({ ids }: { ids: string[] }) {
+      const ref = useRef<HTMLDivElement>(null);
+      const getScrollElement = useCallback(() => ref.current, []);
+      const virt = useVerticalVirtualizer({
+        count: ids.length,
+        getScrollElement,
+        estimateSize: () => 50,
+        overscan: 5,
+        getItemKey: i => ids[i]!,
+      });
+      useLayoutEffect(() => {
+        latest = virt;
+      });
+      return (
+        <div ref={ref}>
+          {virt.getVirtualItems().map(v => (
+            <div
+              key={v.key}
+              data-index={v.index}
+              data-height={heights.get(String(v.key)) ?? 50}
+              ref={virt.measureElement}
+            />
+          ))}
+        </div>
+      );
+    }
+
+    let root!: Root;
+    try {
+      await act(async () => {
+        root = createRoot(host);
+        root.render(<Harness ids={["row-a", "row-b"]} />);
+      });
+      expect(latest.getTotalSize()).toBe(150);
+
+      await act(async () => {
+        root.render(<Harness ids={["row-new", "row-a", "row-b"]} />);
+      });
+      expect(latest.getTotalSize()).toBe(260);
+      expect(latest.getVirtualItems().map(v => [v.key, v.size])).toEqual([
+        ["row-new", 110],
+        ["row-a", 90],
+        ["row-b", 60],
+      ]);
+    } finally {
+      await act(async () => root.unmount());
+    }
+  });
+
+  test("unobserves detached rows when conditionally hidden with memoized callbacks", async () => {
+    const unobserved = new Set<Element>();
+    const observed = new Set<Element>();
+    const estimate50 = () => 50;
+    class HideTrackingObserver {
+      observe(target: Element) {
+        if (target.hasAttribute("data-index")) observed.add(target);
+      }
+      unobserve(target: Element) {
+        if (target.hasAttribute("data-index")) unobserved.add(target);
+      }
+      disconnect() {}
+    }
+    Object.defineProperty(globalThis, "ResizeObserver", { configurable: true, value: HideTrackingObserver });
+
+    const { createRoot } = await import("react-dom/client");
+    const host = document.createElement("div");
+    document.body.append(host);
+
+    function Harness({ showRows }: { showRows: boolean }) {
+      const ref = useRef<HTMLDivElement>(null);
+      const getScrollElement = useCallback(() => ref.current, []);
+      const virt = useVerticalVirtualizer({
+        count: 5,
+        getScrollElement,
+        estimateSize: estimate50,
+        overscan: 5,
+      });
+      return (
+        <div ref={ref}>
+          {showRows && virt.getVirtualItems().map(v => (
+            <div key={v.key} data-index={v.index} ref={virt.measureElement} />
+          ))}
+        </div>
+      );
+    }
+
+    let root!: Root;
+    try {
+      await act(async () => {
+        root = createRoot(host);
+        root.render(<Harness showRows={true} />);
+      });
+      expect(observed.size).toBe(5);
+      expect(unobserved.size).toBe(0);
+
+      await act(async () => {
+        root.render(<Harness showRows={false} />);
+      });
+      expect(unobserved.size).toBe(5);
+    } finally {
+      await act(async () => root.unmount());
+    }
+  });
+
+  test("resets viewport when scroll element detaches to null without redundant state updates", async () => {
+    Object.defineProperty(globalThis, "ResizeObserver", { configurable: true, value: undefined });
+    const { createRoot } = await import("react-dom/client");
+    const host = document.createElement("div");
+    document.body.append(host);
+    let latest!: VerticalVirtualizer<HTMLDivElement>;
+    let scrollEl: HTMLDivElement | null = null;
+    let renderCount = 0;
+
+    function Harness({ showScroll, tick = 0 }: { showScroll: boolean; tick?: number }) {
+      renderCount += 1;
+      const ref = useRef<HTMLDivElement>(null);
+      const virt = useVerticalVirtualizer({
+        count: 40,
+        getScrollElement: () => ref.current,
+        estimateSize: () => 50,
+        overscan: 1,
+      });
+      useLayoutEffect(() => {
+        latest = virt;
+      });
+      if (!showScroll) return <div data-tick={tick} />;
+      return (
+        <div
+          data-tick={tick}
+          ref={el => {
+            ref.current = el;
+            if (el) {
+              scrollEl = el;
+              Object.defineProperty(el, "clientHeight", { configurable: true, value: 200 });
+            }
+          }}
+        />
+      );
+    }
+
+    let root!: Root;
+    try {
+      await act(async () => {
+        root = createRoot(host);
+        root.render(<Harness showScroll={false} tick={0} />);
+      });
+      expect(renderCount).toBe(1);
+      await act(async () => {
+        root.render(<Harness showScroll={false} tick={1} />);
+      });
+      expect(renderCount).toBe(2);
+
+      await act(async () => {
+        root.render(<Harness showScroll={true} tick={2} />);
+      });
+      await act(async () => {
+        scrollEl!.scrollTop = 1000;
+        scrollEl!.dispatchEvent(new testWindow.Event("scroll") as unknown as Event);
+      });
+      expect(latest.getVirtualItems()[0]?.index).toBe(19);
+
+      await act(async () => {
+        root.render(<Harness showScroll={false} tick={3} />);
+      });
+      expect(latest.getVirtualItems()[0]?.index).toBe(0);
+    } finally {
+      await act(async () => root.unmount());
+    }
+  });
+
+  test("ignores non-finite scrollToIndex, non-finite estimateSize, and invalid data-index", async () => {
+    Object.defineProperty(globalThis, "ResizeObserver", { configurable: true, value: undefined });
+    const { createRoot } = await import("react-dom/client");
+    const host = document.createElement("div");
+    document.body.append(host);
+    let latest!: VerticalVirtualizer<HTMLDivElement>;
+    let scrollEl!: HTMLDivElement;
+
+    function Harness() {
+      const ref = useRef<HTMLDivElement>(null);
+      const virt = useVerticalVirtualizer({
+        count: 5,
+        getScrollElement: () => ref.current,
+        estimateSize: i => (i === 1 ? Number.NaN : 40),
+        overscan: 5,
+      });
+      useLayoutEffect(() => {
+        latest = virt;
+      });
+      return (
+        <div
+          ref={el => {
+            ref.current = el;
+            if (el) {
+              scrollEl = el;
+              Object.defineProperty(el, "clientHeight", { configurable: true, value: 80 });
+            }
+          }}
+        >
+          <div
+            data-index=""
+            ref={el => {
+              if (el) {
+                el.getBoundingClientRect = () => ({ height: 999, top: 0, bottom: 999, left: 0, right: 400, width: 400, x: 0, y: 0, toJSON: () => ({}) });
+              }
+              virt.measureElement(el);
+            }}
+          />
+          <div
+            data-index="-1"
+            ref={el => {
+              if (el) {
+                el.getBoundingClientRect = () => ({ height: 888, top: 0, bottom: 888, left: 0, right: 400, width: 400, x: 0, y: 0, toJSON: () => ({}) });
+              }
+              virt.measureElement(el);
+            }}
+          />
+        </div>
+      );
+    }
+
+    let root!: Root;
+    try {
+      await act(async () => {
+        root = createRoot(host);
+        root.render(<Harness />);
+      });
+      // index 1 NaN estimate falls back to 1px; invalid data-index="" / "-1" must not measure row 0.
+      expect(latest.getTotalSize()).toBe(4 * 40 + 1);
+
+      await act(async () => {
+        scrollEl.scrollTop = 120;
+        latest.scrollToIndex(Number.NaN);
+        latest.scrollToIndex(Number.POSITIVE_INFINITY);
+      });
+      expect(scrollEl.scrollTop).toBe(120);
+    } finally {
+      await act(async () => root.unmount());
+    }
   });
 });
