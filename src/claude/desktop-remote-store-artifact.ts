@@ -23,16 +23,23 @@ export function serviceGenerations(): string[] {
   if (token.kind === "unsafe" || backup.kind === "unsafe") throw new DesktopStoreError("unsafe");
   return [token, backup].flatMap(t => t.kind === "present" ? [t.fingerprint] : []);
 }
+// WHY: Electron safeStorage writes "__sealed__:v1:<base64>" with non-empty non-whitespace ciphertext.
+const SEALED_DESKTOP_API_KEY_PREFIX = "__sealed__:v1:";
+
 export function knownDesktopCredentialCandidates(): string[] {
   const candidates = new Set<string>(["easyproxy-loopback"]);
   const token = readServiceApiTokenState();
-  if (token.kind === "present") candidates.add(token.token);
   const backup = readTokenBackupState();
+  if (token.kind === "unsafe" || backup.kind === "unsafe") throw new DesktopStoreError("unsafe");
+  if (token.kind === "present") candidates.add(token.token);
   if (backup.kind === "present") candidates.add(backup.token);
   return [...candidates];
 }
 export function isSealedDesktopApiKey(value: unknown): value is string {
-  return typeof value === "string" && value.startsWith("__sealed__:v1:");
+  return typeof value === "string"
+    && value.startsWith(SEALED_DESKTOP_API_KEY_PREFIX)
+    && value.length > SEALED_DESKTOP_API_KEY_PREFIX.length
+    && !/\s/.test(value);
 }
 export function projectionMatchesHash(
   value: Record<string, unknown> | null,
@@ -132,8 +139,9 @@ export function establish(io: StoreIO, owner: DesktopRemoteOwner, known: readonl
   const credential = profileCredential(target?.value ?? null);
   if (credential && known.includes(credential.fingerprint) && credential.origin !== owner.serverUrl) throw new DesktopStoreError("conflict");
   const fallback = credential?.origin === owner.serverUrl;
-  const sealedOwned = isSealedDesktopApiKey(target?.value?.inferenceGatewayApiKey) && entry?.name === "easyproxy" && targetId === entry.id;
-  if (fallback && ((!known.includes(credential.fingerprint) && !sealedOwned) || (entry?.name !== "easyproxy" && legacy?.id !== targetId))) throw new DesktopStoreError("conflict");
+  const targetEntry = meta.value.entries.find(e => e.id === targetId);
+  const sealedOwned = isSealedDesktopApiKey(target?.value?.inferenceGatewayApiKey) && targetEntry?.name === "easyproxy";
+  if (fallback && ((!known.includes(credential.fingerprint) && !sealedOwned) || (targetEntry?.name !== "easyproxy" && legacy?.id !== targetId))) throw new DesktopStoreError("conflict");
   const priorSelection = meta.value.appliedId && selected && !(fallback && meta.value.appliedId === targetId)
     ? { id: meta.value.appliedId, hash: selected.hash } : null;
   const baseline: Baseline = {
@@ -169,23 +177,27 @@ export function artifact(io: StoreIO, bundle: Bundle, next: Projection, kind: Ar
   const before = projectionHash(current?.value ?? null), after = projectionHash(next);
   const selection = meta.value.appliedId ?? null;
   const pending = state.pending;
-  const nextKeys = typeof next.inferenceGatewayApiKey === "string" ? [next.inferenceGatewayApiKey] : [];
+  const extraKeys = [next.inferenceGatewayApiKey, bundle.baseline?.projection.inferenceGatewayApiKey]
+    .filter((key): key is string => typeof key === "string");
+  let matchedLast = false;
   if (pending) {
     if (
       pending.kind !== kind ||
       pending.after !== after ||
       pending.tokenFingerprint !== tokenFingerprint ||
-      (!projectionMatchesHash(current?.value ?? null, pending.before, nextKeys) &&
-        !projectionMatchesHash(current?.value ?? null, pending.after, nextKeys))
+      (!projectionMatchesHash(current?.value ?? null, pending.before, extraKeys) &&
+        !projectionMatchesHash(current?.value ?? null, pending.after, extraKeys))
     ) {
       throw new DesktopStoreError("conflict");
     }
     if (kind === "apply" && selection !== pending.beforeSelection && selection !== pending.afterSelection) throw new DesktopStoreError("conflict");
-  } else if (!projectionMatchesHash(
+  } else if (projectionMatchesHash(
     current?.value ?? null,
     state.lastProjectionHash,
-    nextKeys,
+    extraKeys,
   )) {
+    matchedLast = true;
+  } else {
     // Consent covers only edited fields of the selected, settled, already-owned row.
     // Owner, path, metadata, token and pending-transaction checks remain mandatory.
     if (!overwriteConflict || kind !== "apply" || state.phase !== "active" || !current
@@ -201,7 +213,8 @@ export function artifact(io: StoreIO, bundle: Bundle, next: Projection, kind: Ar
   const settledPhase = kind === "restore" ? "restored" : "active";
   if (!pending && existing && before === after && afterSelection === selection
     && state.phase === settledPhase && state.tokenFingerprint === tokenFingerprint) return;
-  if (!pending) saveState(io, bundle, { ...state, pending: { kind, before, after, beforeSelection: selection, afterSelection, tokenFingerprint } });
+  const pendingBefore = matchedLast ? state.lastProjectionHash : before;
+  if (!pending) saveState(io, bundle, { ...state, pending: { kind, before: pendingBefore, after, beforeSelection: selection, afterSelection, tokenFingerprint } });
   if (before !== after) {
     io.write(targetPath, mergeProjection(current?.value ?? {}, next), current);
     current = io.read(targetPath);
@@ -226,7 +239,7 @@ export function cleanBackup(io: StoreIO, bundle: Bundle, known: readonly string[
   if (!file) return;
   const credential = profileCredential(file.value);
   if (!credential || credential.origin !== bundle.state!.owner.serverUrl) return;
-  if (!known.includes(credential.fingerprint)) throw new DesktopStoreError("conflict");
+  if (!known.includes(credential.fingerprint) && !isSealedDesktopApiKey(file.value.inferenceGatewayApiKey)) throw new DesktopStoreError("conflict");
   const foreign = mergeProjection(file.value, {});
   try {
     if (Object.keys(foreign).length) io.write(path, foreign, file);

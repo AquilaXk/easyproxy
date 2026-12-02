@@ -1014,7 +1014,7 @@ export async function deliverPassthroughResponse(
               if (requiredStreamGuard) requiredStreamGuard.rememberCompleted(response, rememberPassthroughResponseChecked);
               else rememberPassthroughResponseChecked(response);
             } : undefined,
-            { collapseCumulativeDeltas: isXaiGrokCliResponsesDestination(route.provider) },
+            { collapseCumulativeDeltas: isXaiGrokCliResponsesDestination(route.provider), translatorBudget },
           )
           : undefined,
         requiredStreamGuard?.blockRewrite,

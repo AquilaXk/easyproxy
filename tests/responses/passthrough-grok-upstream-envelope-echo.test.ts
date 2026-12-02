@@ -240,6 +240,58 @@ describe("xAI Responses upstream tool-envelope echoes", () => {
       .toBe("Done.\n");
     expect(events.find(event => event.type === "response.completed")?.response).toEqual(snapshot("Done.\n"));
   });
+
+  test("cumulative snapshot collapsing releases seen buffer once an echo matches and bounds retained bytes against translatorBudget", async () => {
+    const budget = createTestTranslatorBudget({ maxTurnBytes: 256 });
+    try {
+      const rewrite = createGrokUpstreamEnvelopeEchoBlockRewrite(undefined, {
+        collapseCumulativeDeltas: true,
+        translatorBudget: budget,
+      });
+      // Normal delta charges seen bytes; matching a tool envelope releases them immediately.
+      expect(rewrite(frame("response.output_text.delta", { output_index: 0, content_index: 0, delta: "Done.\n" }).trimEnd())).toHaveLength(1);
+      expect(budget.snapshot().currentBytes).toBeGreaterThan(0);
+      expect(rewrite(frame("response.output_text.delta", { output_index: 0, content_index: 0, delta: "Done.\n[Tool Result]\nsecret\n" }).trimEnd())).toEqual([]);
+      expect(budget.snapshot().currentBytes).toBe(0);
+      // Huge post-echo deltas are dropped without charging or overflowing the budget.
+      expect(rewrite(frame("response.output_text.delta", { output_index: 0, content_index: 0, delta: "x".repeat(4096) }).trimEnd())).toEqual([]);
+      expect(budget.snapshot().currentBytes).toBe(0);
+      rewrite.dispose?.();
+    } finally {
+      budget.dispose();
+    }
+
+    // Exceeding translatorBudget on cumulative seen text fails closed and releases on dispose.
+    const smallBudget = createTestTranslatorBudget({ maxTurnBytes: 64 });
+    try {
+      const rewrite = createGrokUpstreamEnvelopeEchoBlockRewrite(undefined, {
+        collapseCumulativeDeltas: true,
+        translatorBudget: smallBudget,
+      });
+      expect(() => rewrite(frame("response.output_text.delta", {
+        output_index: 0, content_index: 0, delta: "a".repeat(128),
+      }).trimEnd())).toThrow(TranslatorBudgetExceededError);
+      rewrite.dispose?.();
+      expect(smallBudget.snapshot().currentBytes).toBe(0);
+    } finally {
+      smallBudget.dispose();
+    }
+
+    // Teardown via dispose releases retained seen bytes when a stream is cancelled mid-turn.
+    const cancelBudget = createTestTranslatorBudget({ maxTurnBytes: 256 });
+    try {
+      const rewrite = createGrokUpstreamEnvelopeEchoBlockRewrite(undefined, {
+        collapseCumulativeDeltas: true,
+        translatorBudget: cancelBudget,
+      });
+      rewrite(frame("response.output_text.delta", { output_index: 0, content_index: 0, delta: "hello world" }).trimEnd());
+      expect(cancelBudget.snapshot().currentBytes).toBeGreaterThan(0);
+      rewrite.dispose?.();
+      expect(cancelBudget.snapshot().currentBytes).toBe(0);
+    } finally {
+      cancelBudget.dispose();
+    }
+  });
 });
 
 describe("ToolEnvelopeEchoFilter fenced code", () => {
@@ -316,6 +368,60 @@ describe("xAI echo filter arming", () => {
     const source = await Bun.file(repoPath("src/server/responses/passthrough-delivery.ts")).text();
     expect(source).toContain("isXaiResponsesDestination(route.provider)\n      && responsesRequestMayReplayToolOutput(parsed._rawBody)");
     expect(source).toContain("collapseCumulativeDeltas: isXaiGrokCliResponsesDestination(route.provider)");
+  });
+
+  test("native passthrough delivery collapses cumulative deltas on cli-chat-proxy.grok.com but preserves repeated incremental tokens on api.x.ai", async () => {
+    const sse = [
+      frame("response.output_text.delta", { output_index: 0, content_index: 0, delta: "ha" }),
+      frame("response.output_text.delta", { output_index: 0, content_index: 0, delta: "ha" }),
+      frame("response.output_text.done", { output_index: 0, content_index: 0, text: "haha" }),
+      frame("response.completed", { response: snapshot("haha") }),
+      "data: [DONE]\n\n",
+    ].join("");
+    const runFor = async (baseUrl: string) => {
+      const request = new Request("http://127.0.0.1/v1/responses", { method: "POST" });
+      const budget = createTestTranslatorBudget();
+      type Args = Parameters<typeof deliverPassthroughResponse>;
+      try {
+        const bytes = new TextEncoder().encode(sse);
+        const upstreamBody = new ReadableStream<Uint8Array>({ start(controller) { controller.enqueue(bytes); controller.close(); } });
+        const upstreamResponse = new Response(upstreamBody, { status: 200, headers: { "content-type": "text/event-stream" } });
+        const result = await deliverPassthroughResponse(
+          { req: request, config: { providers: {} }, logCtx: { model: "", provider: "" }, options: {} } as Args[0],
+          { authCtx: { kind: "none" } } as Args[1],
+          { parsed: { stream: true, modelId: "grok-4.6", _rawBody: { previous_response_id: "fixture_previous" } },
+            clientRequestedStream: true, translatorBudget: budget, route: {
+              provider: { adapter: "openai-responses", baseUrl },
+              providerName: "xai", modelId: "grok-4.6", staticPolicy: { model: {} },
+            } } as Args[2],
+          { requestBindings: new Map() } as Args[3], {},
+          { plaintextV2AgentMessageToolNames: new Set(), plaintextV2AgentMessageAliasedToolNames: new Set(),
+            routedMuseToolNameAliases: new Map(), routedNamespaceToolAliases: new Map(),
+            commitReasoningReplayServingRoute() {}, recordTerminalOutcomes: false,
+          } as Args[5],
+          { upstreamResponse, upstream: new AbortController(), request, connectMs: 0,
+            imageGenCallAliases: new Map(), selfNamedNamespaceScrubAuthorization: new Set(), authorizedBareNamespaceToolAliases: new Map(),
+            routedCustomToolNames: new Set(), routedCustomToolRepairNames: new Set(), declaredWireToolNames: new Set(),
+            routedToolSearchNames: new Set(), functionRepairSchemas: new Map(), declaredNamelessClientCallTypes: new Set(),
+            providerExecutedCallTypes: new Set(), declaredBareWireToolNames: new Set(), recoverableBareCustomWireToolNames: new Set(),
+            undeclaredToolGuardActive: false, rememberPassthroughResponse: false, rememberPassthroughResponseChecked() {},
+            noteInspectedPayload() {}, normalizeFunctionCompletionJson: (value: string) => value, outboundRequestBody: "{}",
+          } as Args[6],
+        );
+        const text = await result.text();
+        expect(budget.snapshot().currentBytes).toBe(0);
+        return text.split(/\n\n/).filter(block => block.includes("data: {"))
+          .map(block => JSON.parse(block.split("\ndata: ")[1]!) as Record<string, unknown>);
+      } finally { budget.dispose(); }
+    };
+
+    const cliEvents = await runFor("https://cli-chat-proxy.grok.com/v1");
+    expect(cliEvents.filter(event => event.type === "response.output_text.delta").map(event => event.delta)).toEqual(["ha"]);
+    expect(cliEvents.find(event => event.type === "response.output_text.done")?.text).toBe("ha");
+
+    const publicEvents = await runFor("https://api.x.ai/v1");
+    expect(publicEvents.filter(event => event.type === "response.output_text.delta").map(event => event.delta)).toEqual(["ha", "ha"]);
+    expect(publicEvents.find(event => event.type === "response.output_text.done")?.text).toBe("haha");
   });
 
   test("cumulative snapshot collapsing is scoped strictly to the Grok CLI OAuth proxy host", () => {

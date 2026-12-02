@@ -91,6 +91,7 @@ export function inspectRemoteDesktopStore(owner: DesktopRemoteOwner): {
       const file = io.read(target);
       const restoredKey =
         bundle.state.phase === "restored" ? bundle.baseline?.projection.inferenceGatewayApiKey : undefined;
+      site = { reason: "token_unreadable", path: serviceApiTokenBackupPath() };
       if (
         !projectionMatchesHash(
           file?.value ?? null,
@@ -212,10 +213,14 @@ function restoreArtifact(io: StoreIO, bundle: Bundle, known: readonly string[]):
   const retainedForeignData = current !== null && Object.keys(current.value).length > Object.keys(projection(current.value)).length;
   if (state.pending && state.pending.kind !== "restore") {
     const currentValue = current?.value ?? null;
-    const matchesBefore = projectionMatchesHash(currentValue, state.pending.before);
-    const matchesAfter = projectionMatchesHash(currentValue, state.pending.after);
+    const baselineKey = typeof baseline.projection.inferenceGatewayApiKey === "string"
+      ? [baseline.projection.inferenceGatewayApiKey] : [];
+    const matchesBefore = projectionMatchesHash(currentValue, state.pending.before, baselineKey);
+    const matchesAfter = projectionMatchesHash(currentValue, state.pending.after, baselineKey);
     if (!matchesBefore && !matchesAfter) throw new DesktopStoreError("conflict");
-    const observed = projectionHash(currentValue);
+    // Preserve the canonical matched projection hash rather than an ephemeral sealed ciphertext hash
+    // so a later crash followed by Desktop re-sealing with a fresh nonce still matches on retry.
+    const observed = matchesAfter ? state.pending.after : state.pending.before;
     const targetEntry = meta.value.entries.find(e => e.id === state.targetId);
     const uncommittedCreation = !baseline.targetExisted && state.lastProjectionHash === projectionHash(null);
     if ((targetEntry && targetEntry.name !== "easyproxy") || (!targetEntry && !uncommittedCreation)) throw new DesktopStoreError("conflict");

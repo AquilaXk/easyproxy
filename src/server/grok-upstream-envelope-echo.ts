@@ -1,6 +1,12 @@
+import { Buffer } from "node:buffer";
 import { ToolEnvelopeEchoFilter, stripToolEnvelopeEcho } from "../lib/tool-envelope-echo-filter";
 import { responsesCompletionError } from "../lib/errors";
-import { isTranslatorBudgetExceededError } from "../lib/translator-budget";
+import {
+  TRANSLATOR_MAX_TURN_BYTES,
+  TranslatorBudgetExceededError,
+  isTranslatorBudgetExceededError,
+  type TranslatorBudget,
+} from "../lib/translator-budget";
 import { replaceSseDataPayload, sseDataPayload, type SseBlockRewrite } from "./sse-payload-rewrite";
 
 function record(value: unknown): value is Record<string, unknown> {
@@ -52,6 +58,8 @@ type TextState = {
   delivered: string;
   /** Raw upstream text already accepted for this output part, before echo stripping. */
   seen: string;
+  /** UTF-8 bytes currently retained in `seen` and charged to `translatorBudget` when provided. */
+  seenBytes: number;
   lastDeltaBlock: string;
   lastDeltaEvent: Record<string, unknown>;
 };
@@ -73,6 +81,8 @@ export type GrokUpstreamEnvelopeEchoOptions = {
    * API hosts emit standard incremental deltas where repeated tokens must be preserved.
    */
   collapseCumulativeDeltas?: boolean;
+  /** Turn-scoped budget for cumulative `seen` buffers (fails closed on overflow). */
+  translatorBudget?: TranslatorBudget;
 };
 
 /** Keep xAI text deltas, done events, terminal snapshots and replay state in agreement. */
@@ -81,17 +91,40 @@ export function createGrokUpstreamEnvelopeEchoBlockRewrite(
   options?: GrokUpstreamEnvelopeEchoOptions,
 ): SseBlockRewrite {
   const collapseCumulativeDeltas = options?.collapseCumulativeDeltas === true;
+  const translatorBudget = options?.translatorBudget;
   const states = new Map<string, TextState>();
+  let totalSeenBytes = 0;
+  let disposed = false;
   let errorCompletionSeen = false;
   const key = (output: unknown, content: unknown): string =>
     `${typeof output === "number" ? output : 0}:${typeof content === "number" ? content : 0}`;
+  const releaseSeen = (state: TextState): void => {
+    if (state.seenBytes > 0) {
+      translatorBudget?.releaseRetained(state.seenBytes, { kind: "retained_collectors" });
+      totalSeenBytes = Math.max(0, totalSeenBytes - state.seenBytes);
+      state.seenBytes = 0;
+    }
+    state.seen = "";
+  };
+  const retainSeen = (state: TextState, novel: string): void => {
+    const addedBytes = Buffer.byteLength(novel, "utf8");
+    if (addedBytes === 0) return;
+    if (totalSeenBytes + addedBytes > TRANSLATOR_MAX_TURN_BYTES) {
+      throw new TranslatorBudgetExceededError("retained_collectors", TRANSLATOR_MAX_TURN_BYTES);
+    }
+    translatorBudget?.chargeRetained(addedBytes, { kind: "retained_collectors" });
+    totalSeenBytes += addedBytes;
+    state.seenBytes += addedBytes;
+    state.seen += novel;
+  };
   const flush = (state: TextState): string[] => {
+    releaseSeen(state);
     const suffix = state.filter.finish();
     if (!suffix) return [];
     state.delivered += suffix;
     return [replaceSseDataPayload(state.lastDeltaBlock, JSON.stringify({ ...state.lastDeltaEvent, delta: suffix }))];
   };
-  return (block) => {
+  const rewrite = (block: string): readonly string[] => {
     const payload = sseDataPayload(block);
     if (payload === null) return [block];
     if (payload === "[DONE]") return [...[...states.values()].flatMap(flush), block];
@@ -103,17 +136,25 @@ export function createGrokUpstreamEnvelopeEchoBlockRewrite(
       const id = key(event.output_index, event.content_index);
       let state = states.get(id);
       if (!state) {
-        state = { filter: new ToolEnvelopeEchoFilter(), delivered: "", seen: "", lastDeltaBlock: "", lastDeltaEvent: event };
+        state = { filter: new ToolEnvelopeEchoFilter(), delivered: "", seen: "", seenBytes: 0, lastDeltaBlock: "", lastDeltaEvent: event };
         states.set(id, state);
       }
+      if (state.filter.matched) return [];
       const novel = collapseCumulativeDeltas ? novelUpstreamDelta(state.seen, event.delta) : event.delta;
       if (collapseCumulativeDeltas) {
         if (novel.length === 0) return [];
-        state.seen += novel;
+        retainSeen(state, novel);
       }
       state.lastDeltaBlock = block;
       state.lastDeltaEvent = event;
-      const delta = state.filter.feed(novel);
+      let delta: string;
+      try {
+        delta = state.filter.feed(novel);
+      } catch (error) {
+        releaseSeen(state);
+        throw error;
+      }
+      if (state.filter.matched) releaseSeen(state);
       state.delivered += delta;
       if (!delta) return [];
       return [replaceSseDataPayload(block, JSON.stringify({ ...event, delta }))];
@@ -151,4 +192,12 @@ export function createGrokUpstreamEnvelopeEchoBlockRewrite(
     }
     return [block];
   };
+  return Object.assign(rewrite, {
+    dispose() {
+      if (disposed) return;
+      disposed = true;
+      for (const state of states.values()) releaseSeen(state);
+      states.clear();
+    },
+  });
 }

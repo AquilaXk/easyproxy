@@ -1,14 +1,14 @@
 import { removeDesktop3pStandardPivot, writeDesktop3pConfig } from "../../src/claude/desktop-3p";
 import { afterEach, beforeEach, describe, expect, spyOn, test } from "bun:test";
 import { spawnSync } from "node:child_process";
-import { existsSync, lstatSync, mkdirSync, mkdtempSync, realpathSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { existsSync, lstatSync, mkdirSync, mkdtempSync, realpathSync, readFileSync, readdirSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
 import * as configIO from "../../src/config";
 import { repoPath } from "../helpers/repo-root";
 import { saveConfig, loadConfig, readConfigDiagnostics, atomicWriteFile } from "../../src/config";
 import { withClientLifecycleSync, type ClientLifecycleHeld } from "../../src/client/lifecycle-lock";
-import { serviceApiTokenFingerprint, writeServiceApiTokenFile, replaceServiceApiTokenFile, writeTokenBackup, serviceApiTokenBackupPath, removeServiceApiTokenFileIfOwned } from "../../src/lib/service-secrets";
+import { serviceApiTokenFingerprint, serviceApiTokenFilePath, writeServiceApiTokenFile, replaceServiceApiTokenFile, writeTokenBackup, serviceApiTokenBackupPath, removeServiceApiTokenFileIfOwned } from "../../src/lib/service-secrets";
 import {
   applyRemoteDesktopStore, replaceRemoteDesktopCredential, restoreRemoteDesktopStore, finishRemoteDesktopCleanup,
   inspectRemoteDesktopStore, inspectRemoteDesktopCleanup, readDesktopDisconnectReceipt, writeDesktopDisconnectReceipt,
@@ -482,5 +482,126 @@ describe("connection-owned Desktop projection store", () => {
     atomicWriteFile(join(library, "original.json"), JSON.stringify({ ...profile(), inferenceGatewayApiKey: sealed, modelDiscoveryEnabled: true }));
     expect(inspectRemoteDesktopStore(linkOwner)).toMatchObject({ kind: "conflict", reason: "profile_edited" });
     expect(locked(held => replaceRemoteDesktopCredential(held, { owner: linkOwner, expectedTokenFingerprint: hash(replacementKey), replacementKey }))).toMatchObject({ ok: false, reason: "conflict" });
+  });
+
+  test("pending restore survives in-place sealing and nonce re-sealing across retries, while tampered managed fields conflict", () => {
+    initial({ custom: true }, "foreign");
+    const realWrite = configIO.atomicWriteFile;
+    const failMeta = () => spyOn(configIO, "atomicWriteFile").mockImplementation((path, content, io, hooks) => {
+      if (path === join(library, "_meta.json")) throw new Error("injected metadata failure");
+      return realWrite(path, content, io, hooks);
+    });
+    const applyFailure = failMeta();
+    try { expect(apply()).toMatchObject({ ok: false, changed: true, reason: "recovery_required" }); }
+    finally { applyFailure.mockRestore(); }
+
+    // Desktop seals the newly written profile before restore starts.
+    atomicWriteFile(join(library, "original.json"), JSON.stringify({ ...profile(), inferenceGatewayApiKey: "__sealed__:v1:Tk9OQ0VfMQ==" }));
+    // Tampering with another managed field during pending restore still fails closed.
+    const savedSealed = readFileSync(join(library, "original.json"), "utf8");
+    atomicWriteFile(join(library, "original.json"), JSON.stringify({ ...profile(), inferenceGatewayBaseUrl: "https://tampered.example.test" }));
+    expect(locked(held => restoreRemoteDesktopStore(held, { owner, knownTokenFingerprints: [fingerprint] }))).toMatchObject({ ok: false, reason: "conflict" });
+    atomicWriteFile(join(library, "original.json"), savedSealed);
+
+    // First restore transitions pending->restore then fails before writing original.json.
+    const failProfileWrite = spyOn(configIO, "atomicWriteFile").mockImplementation((path, content, io, hooks) => {
+      if (path === join(library, "original.json")) throw new Error("injected profile failure");
+      return realWrite(path, content, io, hooks);
+    });
+    try {
+      expect(locked(held => restoreRemoteDesktopStore(held, { owner, knownTokenFingerprints: [fingerprint] })))
+        .toMatchObject({ ok: false, changed: true, reason: "recovery_required" });
+    } finally { failProfileWrite.mockRestore(); }
+
+    // Desktop re-seals the profile with a fresh nonce before the retry runs.
+    atomicWriteFile(join(library, "original.json"), JSON.stringify({ ...profile(), inferenceGatewayApiKey: "__sealed__:v1:Tk9OQ0VfMg==" }));
+    expect(locked(held => restoreRemoteDesktopStore(held, { owner, knownTokenFingerprints: [fingerprint] })))
+      .toMatchObject({ ok: true, status: "restored" });
+    expect(profile().inferenceProvider).toBeUndefined();
+    expect(profile().custom).toBe(true);
+
+    // Settled active sealed profile -> apply crashes before writing profile -> Desktop re-seals with fresh nonce -> retry succeeds.
+    expect(apply()).toMatchObject({ ok: true, status: "applied" });
+    atomicWriteFile(join(library, "original.json"), JSON.stringify({ ...profile(), inferenceGatewayApiKey: "__sealed__:v1:QUNUSVZFXzE=" }));
+    const failActiveRewrite = spyOn(configIO, "atomicWriteFile").mockImplementation((path, content, io, hooks) => {
+      if (path === join(library, "original.json")) throw new Error("injected active rewrite failure");
+      return realWrite(path, content, io, hooks);
+    });
+    try { expect(apply()).toMatchObject({ ok: false, changed: true, reason: "recovery_required" }); }
+    finally { failActiveRewrite.mockRestore(); }
+    atomicWriteFile(join(library, "original.json"), JSON.stringify({ ...profile(), inferenceGatewayApiKey: "__sealed__:v1:QUNUSVZFXzI=" }));
+    expect(apply()).toMatchObject({ ok: true, status: "applied" });
+  });
+
+  test("pending apply before profile write recovers when Desktop seals the pre-existing baseline gateway key", () => {
+    const userKey = "user-third-party-gw-key";
+    initial({ ...remote(userKey), inferenceGatewayBaseUrl: "https://other.example.test" });
+    const realWrite = configIO.atomicWriteFile;
+    const failProfileWrite = spyOn(configIO, "atomicWriteFile").mockImplementation((path, content, io, hooks) => {
+      if (path === join(library, "original.json")) throw new Error("injected profile write failure");
+      return realWrite(path, content, io, hooks);
+    });
+    try { expect(apply()).toMatchObject({ ok: false, changed: true, reason: "recovery_required" }); }
+    finally { failProfileWrite.mockRestore(); }
+
+    // Desktop seals the user's original gateway key in place while pending.kind === "apply".
+    atomicWriteFile(join(library, "original.json"), JSON.stringify({ ...profile(), inferenceGatewayApiKey: "__sealed__:v1:VVNFUl9LRVk=" }));
+    expect(locked(held => restoreRemoteDesktopStore(held, { owner, knownTokenFingerprints: [fingerprint] })))
+      .toMatchObject({ ok: true, status: "restored" });
+    expect(profile().inferenceGatewayApiKey).toBe(userKey);
+
+    // Same crash + seal scenario followed by retrying apply directly.
+    const failAgain = spyOn(configIO, "atomicWriteFile").mockImplementation((path, content, io, hooks) => {
+      if (path === join(library, "original.json")) throw new Error("injected second profile write failure");
+      return realWrite(path, content, io, hooks);
+    });
+    try { expect(apply()).toMatchObject({ ok: false, changed: true, reason: "recovery_required" }); }
+    finally { failAgain.mockRestore(); }
+    atomicWriteFile(join(library, "original.json"), JSON.stringify({ ...profile(), inferenceGatewayApiKey: "__sealed__:v1:VVNFUl9LRVlfMg==" }));
+    expect(apply()).toMatchObject({ ok: true, status: "applied" });
+    expect(hash(String(profile().inferenceGatewayApiKey))).toBe(fingerprint);
+  });
+
+  test("establish adopts a non-selected legacy easyproxy row with a sealed key and cleans a sealed backup", () => {
+    atomicWriteFile(join(library, "stale-row.json"), JSON.stringify({ custom: "empty" }));
+    atomicWriteFile(join(library, "legacy-row.json"), JSON.stringify(remote("__sealed__:v1:TEVHQUNZX1NFQUxFRA==")));
+    atomicWriteFile(join(library, "legacy-row.json.bak"), JSON.stringify(remote("__sealed__:v1:QkFLX1NFQUxFRA==")));
+    atomicWriteFile(join(library, "_meta.json"), JSON.stringify({
+      appliedId: "stale-row",
+      entries: [
+        { id: "stale-row", name: "easyproxy" },
+        { id: "legacy-row", name: "easyproxy" },
+      ],
+    }));
+
+    expect(inspectRemoteDesktopStore(owner)).toMatchObject({ kind: "legacy_current_connection" });
+    expect(apply()).toMatchObject({ ok: true, status: "applied" });
+    expect(read(join(library, "_meta.json")).appliedId).toBe("legacy-row");
+    expect(read(join(library, "legacy-row.json.bak")).inferenceGatewayApiKey).toBeUndefined();
+    expect(read(join(library, "legacy-row.json.bak")).custom).toBe("preserved");
+  });
+
+  test("empty sealed prefix fails closed and unsafe token file reports unsafe instead of profile_edited", () => {
+    initial({ custom: true });
+    expect(apply()).toMatchObject({ ok: true, status: "applied" });
+
+    // Empty or whitespace-only __sealed__:v1: payloads must be rejected.
+    for (const badSealed of ["__sealed__:v1:", "__sealed__:v1:   ", "__sealed__:v1:bad payload"]) {
+      atomicWriteFile(join(library, "original.json"), JSON.stringify({ ...profile(), inferenceGatewayApiKey: badSealed }));
+      expect(inspectRemoteDesktopStore(owner)).toMatchObject({ kind: "conflict", reason: "profile_edited" });
+      expect(locked(held => restoreRemoteDesktopStore(held, { owner, knownTokenFingerprints: [fingerprint] })))
+        .toMatchObject({ ok: false, reason: "conflict" });
+    }
+
+    // Valid sealed key with an unsafe (symlinked) service token file must fail closed as unsafe/token_unreadable.
+    if (process.platform !== "win32") {
+      atomicWriteFile(join(library, "original.json"), JSON.stringify({ ...profile(), inferenceGatewayApiKey: "__sealed__:v1:VkFMSUQ=" }));
+      const tokenPath = serviceApiTokenFilePath();
+      const decoy = join(dir, "decoy-token");
+      writeFileSync(decoy, `${token}\n`, { mode: 0o600 });
+      rmSync(tokenPath, { force: true });
+      symlinkSync(decoy, tokenPath);
+      expect(inspectRemoteDesktopStore(owner)).toMatchObject({ kind: "unsafe", reason: "token_unreadable" });
+    }
   });
 });
