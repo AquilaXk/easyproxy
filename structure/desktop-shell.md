@@ -495,9 +495,10 @@ and grants no update or installation authority by itself. It decodes Tauri’s o
 trusted-comment signature. Missing or malformed fields fail before publication.
 `scripts/generate-update-trust-root.ts` derives identical offline root files at
 `src/update/trust-root.json` and `desktop/src-tauri/update-trust-root.json` from
-the pinned public key and emits their digest in `src/update/update-trust-anchor.mjs`;
-`--check` detects drift. These files do not yet authorize
-updates or change the Tauri updater's existing trust configuration.
+the pinned offline root public key (`src/update/root-public-key.pub`, `rootKeys`)
+and the online updater public key (`releaseKeys`), emitting their digest in
+`src/update/update-trust-anchor.mjs`; `--check` detects drift. These files do
+not yet authorize updates or change the Tauri updater's existing trust configuration.
 On macOS, in-app updates download per-arch `EasyProxy-<version>-macos-arm64.app.tar.gz` or `macos-x64.app.tar.gz` (`updater-manifest.ts`); DMGs remain first-install packages. On Windows, `updater.rs` checks OS Authenticode (`Status=Valid`, signer + timestamp) over a bounded private temp `.msi` before draining the runtime.
 
 `desktop/scripts/prepare-sidecar.ts` clears stale resource dirs, bundles `native-bin` alongside `keyring` (`resources/native-bin` in `tauri.conf.json`), ad-hoc signs them + updates `SHA256SUMS` on darwin, and signs Developer ID Mach-Os during release builds when the six Apple signing secrets are set (all empty ships ad-hoc signed and not notarized, a partial set fails a real release). Windows release builds sign through SignPath (`windows-signing-plan.sh`) when `SIGNPATH_API_TOKEN` is set and ship unsigned without it; a token with a missing variable, or a policy other than `release-signing` or `test-signing`, fails a real release.

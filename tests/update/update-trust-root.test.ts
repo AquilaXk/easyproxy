@@ -49,15 +49,29 @@ describe("generated update trust root", () => {
   const realConfig = JSON.parse(readFileSync(repoPath("desktop/src-tauri/tauri.conf.json"), "utf8"));
   const realPubkey: string = realConfig.plugins.updater.pubkey;
 
-  test("uses the pinned updater public key and generates identical resource bytes", () => {
-    const generated = generateUpdateTrustRoot(realConfig);
+  test("separates the pinned offline root key from the updater release key and generates identical resource bytes", () => {
+    const defaultGenerated = generateUpdateTrustRoot(realConfig);
+    const defaultRoot = JSON.parse(defaultGenerated);
+    const releaseKey = decodePublicKey(Buffer.from(realPubkey, "base64").toString("utf8"));
+    expect(defaultRoot.schema).toBe("epx.update.root/1");
+    expect(defaultRoot.revision).toBe(1);
+    expect(defaultRoot.rootKeys[0].keyId).toBe(releaseKey.fingerprint);
+    expect(defaultRoot.rootKeys[0].publicKey).toBe(realPubkey);
+    expect(defaultRoot.releaseKeys[0].keyId).toBe(releaseKey.fingerprint);
+    expect(defaultRoot.channels).toEqual(["latest", "preview", "nightly"]);
+
+    const pinnedRootBox = readRootPublicKeyFile(repoPath("src/update/root-public-key.pub"));
+    const rootKey = decodePublicKey(Buffer.from(pinnedRootBox, "base64").toString("utf8"));
+    const generated = generateUpdateTrustRoot(realConfig, { rootPublicKey: pinnedRootBox });
     const root = JSON.parse(generated);
-    const key = decodePublicKey(Buffer.from(realPubkey, "base64").toString("utf8"));
     expect(root.schema).toBe("epx.update.root/1");
     expect(root.revision).toBe(1);
-    expect(root.rootKeys[0].keyId).toBe(key.fingerprint);
-    expect(root.rootKeys[0].publicKey).toBe(realPubkey);
-    expect(root.releaseKeys[0].keyId).toBe(key.fingerprint);
+    expect(root.rootKeys[0].keyId).toBe(rootKey.fingerprint);
+    expect(root.rootKeys[0].publicKey).toBe(pinnedRootBox);
+    expect(root.releaseKeys[0].keyId).toBe(releaseKey.fingerprint);
+    expect(root.releaseKeys[0].publicKey).toBe(realPubkey);
+    expect(root.rootKeys[0].keyId).not.toBe(root.releaseKeys[0].keyId);
+    expect(root.rootKeys[0].publicKey).not.toBe(root.releaseKeys[0].publicKey);
     expect(root.channels).toEqual(["latest", "preview", "nightly"]);
     expect(readFileSync(repoPath("src/update/trust-root.json"), "utf8")).toBe(generated);
     expect(readFileSync(repoPath("desktop/src-tauri/update-trust-root.json"), "utf8")).toBe(generated);
@@ -212,11 +226,14 @@ describe("generated update trust root", () => {
     const script = repoPath("scripts/generate-update-trust-root.ts");
     const ok = spawnSync(process.execPath, [script, "--check"], { encoding: "utf8" });
     expect(ok.status).toBe(0);
-    expect(ok.stdout.trim()).toBe("Generated update trust roots match the pinned public key");
+    expect(ok.stdout.trim()).toBe("Generated update trust roots match the pinned offline root and updater public keys");
 
     const { box: offlineBox } = makeOfflineMinisignFixture();
     const mismatch = spawnSync(process.execPath, [script, "--check", "--root-public-key", offlineBox], { encoding: "utf8" });
     expect(mismatch.status).not.toBe(0);
+
+    const collapsed = spawnSync(process.execPath, [script, "--check", "--root-public-key", realPubkey], { encoding: "utf8" });
+    expect(collapsed.status).not.toBe(0);
 
     const invalid = spawnSync(process.execPath, [script, "--root-public-key", offlineBox, "--root-public-key-file", "x"], { encoding: "utf8" });
     expect(invalid.status).not.toBe(0);

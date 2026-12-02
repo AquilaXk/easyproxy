@@ -15,6 +15,8 @@ import { createTestTranslatorBudget } from "../helpers/translator-budget";
 const ISOLATION_ARGS = ["--tools", "", "--strict-mcp-config", "--setting-sources", "", "--max-turns", "1"];
 // #8704: inline settings carry JSON double quotes, which cmd.exe and CreateProcess must deliver intact.
 const LAZY_LOAD_OFF = ["--settings", '{"mcp":{"lazyLoad":false}}'];
+// Cold Windows PowerShell + compiled Bun executable startup under concurrent CI suites can exceed Bun's 5s default.
+const WINDOWS_DISPATCH_TIMEOUT_MS = 30_000;
 
 let root = "";
 let entryDir = "";
@@ -32,7 +34,13 @@ function receivedArgv(): string[] {
 
 function runDispatcher(dispatcher: string, args: readonly string[]): void {
   const invocation = commandInvocation(dispatcher, args, "win32");
-  const result = spawnSync(invocation.file, invocation.args, { ...invocation.options, env: process.env, windowsHide: true, encoding: "utf8" });
+  const result = spawnSync(invocation.file, invocation.args, {
+    ...invocation.options,
+    env: process.env,
+    windowsHide: true,
+    encoding: "utf8",
+    timeout: WINDOWS_DISPATCH_TIMEOUT_MS,
+  });
   expect({ status: result.status, stderr: result.stderr }).toMatchObject({ status: 0 });
 }
 
@@ -90,7 +98,7 @@ describe.skipIf(process.platform !== "win32")("Windows coding-agent empty argv (
     const argv = receivedArgv();
     expect(argv).toContain("--max-turns");
     expect(argv).not.toContain("");
-  });
+  }, WINDOWS_DISPATCH_TIMEOUT_MS);
 
   test("control: a dispatcher that forwards %* directly keeps them through cmd.exe", () => {
     runDispatcher(join(entryDir, "shimcn.cmd"), [...ISOLATION_ARGS, ...LAZY_LOAD_OFF]);
@@ -98,7 +106,7 @@ describe.skipIf(process.platform !== "win32")("Windows coding-agent empty argv (
     expect(containsRun(argv, ["--tools", ""])).toBe(true);
     expect(containsRun(argv, ["--setting-sources", "", "--max-turns", "1"])).toBe(true);
     expect(containsRun(argv, LAZY_LOAD_OFF)).toBe(true);
-  });
+  }, WINDOWS_DISPATCH_TIMEOUT_MS);
 
   test("a turn with the dispatcher first on PATH launches the native executable and delivers both empty values", async () => {
     // Only the fixture directories: a Qoder CLI already installed on the host must not be found.
@@ -108,13 +116,13 @@ describe.skipIf(process.platform !== "win32")("Windows coding-agent empty argv (
     expect(containsRun(argv, ["--tools", ""])).toBe(true);
     expect(containsRun(argv, ["--setting-sources", "", "--max-turns", "1"])).toBe(true);
     expect(containsRun(argv, LAZY_LOAD_OFF)).toBe(true);
-  });
+  }, WINDOWS_DISPATCH_TIMEOUT_MS);
 
   test("a dispatcher-only install is refused before anything is spawned", async () => {
     const events = await runTurnWithPath(entryDir);
     expect(events).toHaveLength(1);
     expect(events[0]).toMatchObject({ type: "error", code: "cli_dispatcher_drops_empty_args" });
     expect(existsSync(argvFile)).toBe(false);
-  });
+  }, WINDOWS_DISPATCH_TIMEOUT_MS);
 });
 
