@@ -435,6 +435,158 @@ try {
   assert.equal(await menu.evaluate(el => document.activeElement === el), true, 'Escape restores focus');
   await reduced.keyboard.press('Tab');
   assert.equal(await reduced.evaluate(() => document.activeElement?.closest('#lp-menu-panel') === null), true, 'closed menu is not tabbable');
+  await reduced.close();
+
+  // Regression guard: 320px narrow mobile header clearance & zh-cn CJK headline wrapping.
+  const narrowZh = await browser.newPage({ viewport: { width: 320, height: 700 }, reducedMotion: 'reduce' });
+  await narrowZh.route('https://api.github.com/**', route => route.abort());
+  await narrowZh.goto(new URL('zh-cn/', url).href, { waitUntil: 'load' });
+  const narrowMetrics = await narrowZh.evaluate(() => {
+    const title = document.querySelector('.site-title')?.getBoundingClientRect();
+    const search = document.querySelector('button[data-open-modal]')?.getBoundingClientRect();
+    const h1 = document.querySelector('.lp-hero-copy h1')?.getBoundingClientRect();
+    const sub = document.querySelector('.lp-sub')?.getBoundingClientRect();
+    return {
+      overflow: document.documentElement.scrollWidth - innerWidth,
+      titleSearchGap: title && search ? search.left - title.right : -1,
+      h1Right: h1?.right ?? 999,
+      subRight: sub?.right ?? 999,
+      vw: innerWidth,
+    };
+  });
+  assert.equal(narrowMetrics.overflow, 0, `zh-cn 320px has no page overflow: ${JSON.stringify(narrowMetrics)}`);
+  assert.ok(narrowMetrics.titleSearchGap >= 0, `320px site title clears Search button: ${JSON.stringify(narrowMetrics)}`);
+  assert.ok(narrowMetrics.h1Right <= narrowMetrics.vw + 1, `zh-cn 320px h1 stays inside viewport: ${JSON.stringify(narrowMetrics)}`);
+  assert.ok(narrowMetrics.subRight <= narrowMetrics.vw + 1, `zh-cn 320px subtitle stays inside viewport: ${JSON.stringify(narrowMetrics)}`);
+  await narrowZh.close();
+
+  // Regression guard: inverted Download card link WCAG AA contrast (light + dark),
+  // quickstart reveal on sticky pin, demo tabs keyboard + Pause/Play, and copy fallback.
+  const uxContrast = (fgCss, bgCss) => {
+    const parse = (s) => {
+      const m = s.match(/rgba?\((\d+),\s*(\d+),\s*(\d+)/);
+      return m ? [+m[1], +m[2], +m[3]] : null;
+    };
+    const lum = ([r, g, b]) => [r, g, b].reduce((acc, c, i) => {
+      const v = c / 255;
+      const lin = v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4;
+      return acc + lin * [0.2126, 0.7152, 0.0722][i];
+    }, 0);
+    const l1 = lum(parse(fgCss));
+    const l2 = lum(parse(bgCss));
+    return (Math.max(l1, l2) + 0.05) / (Math.min(l1, l2) + 0.05);
+  };
+  for (const theme of ['light', 'dark']) {
+    const uxPage = await browser.newPage({ viewport: { width: 1440, height: 900 }, reducedMotion: 'no-preference' });
+    await uxPage.addInitScript((t) => localStorage.setItem('starlight-theme', t), theme);
+    await uxPage.route('https://api.github.com/**', route => route.abort());
+    await open(uxPage);
+    const altColors = await uxPage.evaluate(() => {
+      const card = document.querySelector('.lp-dl-card[data-recommended]');
+      const alt = card?.querySelector('.lp-dl-alt');
+      return card && alt ? { fg: getComputedStyle(alt).color, bg: getComputedStyle(card).backgroundColor } : null;
+    });
+    assert.ok(altColors, `recommended download card alt link exists (${theme})`);
+    const ratio = uxContrast(altColors.fg, altColors.bg);
+    assert.ok(ratio >= 4.5, `download alt link meets WCAG AA in ${theme} (${ratio.toFixed(2)}:1)`);
+
+    // Quickstart kinetic headline finishes revealing by the sticky settle point (frac = 0).
+    const quickClips = await uxPage.evaluate(async () => {
+      const scene = document.querySelector('.lp-scene-quick');
+      window.scrollTo(0, window.scrollY + scene.getBoundingClientRect().top);
+      await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)));
+      return Array.from(document.querySelectorAll('.lp-kline')).map(el => getComputedStyle(el).clipPath);
+    });
+    for (const clip of quickClips) {
+      assert.ok(clip === 'none' || clip === 'inset(0px)' || clip === 'inset(0px 0% 0px 0px)',
+        `quickstart line fully revealed at sticky pin (${theme}): ${clip}`);
+    }
+
+    // Demo tabs keyboard navigation, active panel tabindex, and Pause/Play poster toggle.
+    const tab0 = uxPage.locator('.lp-demo-tab').nth(0);
+    await tab0.focus();
+    await uxPage.keyboard.press('ArrowRight');
+    assert.equal(await uxPage.locator('.lp-demo-heading').textContent(), 'Claude Desktop', 'ArrowRight selects Claude Desktop');
+    assert.equal(await uxPage.locator('.lp-demo-panel').nth(1).getAttribute('tabindex'), '0', 'active tabpanel is keyboard focusable');
+    assert.equal(await uxPage.locator('.lp-demo-panel').nth(0).getAttribute('tabindex'), null, 'hidden tabpanel removes tabindex');
+    await uxPage.keyboard.press('End');
+    assert.equal(await uxPage.locator('.lp-demo-heading').textContent(), 'Grok Build', 'End selects last tab');
+    await uxPage.keyboard.press('Home');
+    assert.equal(await uxPage.locator('.lp-demo-heading').textContent(), 'Claude Code', 'Home selects first tab');
+    await uxPage.locator('.lp-demo-pause').click();
+    assert.equal(await uxPage.locator('.lp-demo-pause').getAttribute('aria-pressed'), 'true', 'Pause toggles aria-pressed');
+    const pausedSrcs = await uxPage.evaluate(() =>
+      Array.from(document.querySelectorAll('.lp-demo-panel img[data-poster]')).map(img => img.getAttribute('src'))
+    );
+    assert.ok(pausedSrcs.every(src => src?.endsWith('.webp')), `Pause swaps demo GIFs to static WebP posters: ${JSON.stringify(pausedSrcs)}`);
+
+    // Copy button fallback when navigator.clipboard is unavailable + failure feedback.
+    const copyResult = await uxPage.evaluate(async () => {
+      const btn = document.querySelector('.lp-copy-btn');
+      const status = btn.nextElementSibling;
+      Object.defineProperty(navigator, 'clipboard', { value: undefined, configurable: true });
+      btn.focus();
+      btn.click();
+      await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)));
+      const fallback = {
+        copied: btn.hasAttribute('data-copied'),
+        statusRole: status?.getAttribute('role'),
+        statusText: status?.textContent?.trim(),
+        focusRestored: document.activeElement === btn,
+      };
+      const origExec = document.execCommand;
+      document.execCommand = () => false;
+      btn.click();
+      await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)));
+      const failed = {
+        failed: btn.hasAttribute('data-failed'),
+        statusText: status?.textContent?.trim(),
+      };
+      document.execCommand = origExec;
+      return { fallback, failed };
+    });
+    assert.equal(copyResult.fallback.copied, true, `copy fallback succeeds without navigator.clipboard (${theme})`);
+    assert.equal(copyResult.fallback.statusRole, 'status', 'copy status region uses role=status');
+    assert.ok(copyResult.fallback.statusText.length > 0, 'copy announces success in status region');
+    assert.equal(copyResult.fallback.focusRestored, true, 'legacyCopy restores button focus');
+    assert.equal(copyResult.failed.failed, true, 'copy failure sets data-failed');
+    assert.ok(copyResult.failed.statusText.length > 0, 'copy announces failure in status region');
+    await uxPage.close();
+  }
+
+  // Regression guard: docs tables wrap cleanly (no dead void on narrow tables, keyboard focusable,
+  // wide table horizontal scroll + sticky column) and mobile TOC has an opaque/frosted background.
+  const tablePage = await browser.newPage({ viewport: { width: 1440, height: 900 }, reducedMotion: 'reduce' });
+  await tablePage.route('https://api.github.com/**', route => route.abort());
+  await tablePage.goto(new URL('guides/providers/', url).href, { waitUntil: 'load' });
+  const narrowTables = await tablePage.evaluate(() =>
+    Array.from(document.querySelectorAll('.epx-table-wrap')).map(w => {
+      const thSum = Array.from(w.querySelectorAll('thead th')).reduce((sum, th) => sum + th.getBoundingClientRect().width, 0);
+      return { tabIndex: w.getAttribute('tabindex'), role: w.getAttribute('role'), deadSpace: w.clientWidth - thSum };
+    })
+  );
+  assert.ok(narrowTables.length > 0, 'providers page wraps Markdown tables in .epx-table-wrap');
+  for (const t of narrowTables) {
+    assert.equal(t.tabIndex, '0', 'table wrapper is keyboard focusable');
+    assert.equal(t.role, 'region', 'table wrapper has region landmark');
+    assert.ok(t.deadSpace <= 4, `table has no empty right dead void inside border: ${JSON.stringify(t)}`);
+  }
+  await tablePage.goto(new URL('ko/reference/client-support/', url).href, { waitUntil: 'load' });
+  const wideInfo = await tablePage.locator('.epx-table-wrap').first().evaluate(w => ({
+    wide: w.hasAttribute('data-wide'),
+    overflows: w.scrollWidth > w.clientWidth,
+    sticky: getComputedStyle(w.querySelector('thead th:first-child')).position,
+    maxThH: Math.max(...Array.from(w.querySelectorAll('thead th')).map(th => th.getBoundingClientRect().height)),
+  }));
+  assert.equal(wideInfo.wide, true, 'wide client-support table is marked data-wide');
+  assert.equal(wideInfo.overflows, true, 'wide client-support table scrolls horizontally');
+  assert.equal(wideInfo.sticky, 'sticky', 'wide table pins its first column on desktop');
+  assert.ok(wideInfo.maxThH <= 48, `Korean table headers stay single-line: maxThH=${wideInfo.maxThH}`);
+  await tablePage.setViewportSize({ width: 390, height: 844 });
+  const mobileTocBg = await tablePage.evaluate(() => getComputedStyle(document.querySelector('mobile-starlight-toc nav')).backgroundColor);
+  assert.notEqual(mobileTocBg, 'rgba(0, 0, 0, 0)', `mobile TOC bar is not transparent: ${mobileTocBg}`);
+  await tablePage.close();
+
   console.log('landing motion and keyboard checks passed');
 } finally {
   await browser.close();

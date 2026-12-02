@@ -73,6 +73,7 @@
   --cl-inv-bg: #fafafa;
   --cl-inv-fg: #0a0a0a;
   --cl-inv-muted: #525252;
+  --cl-inv-ring: #0052cc;
 }
 
 /* ---- tokens: light ------------------------------------------------------ */
@@ -131,6 +132,7 @@
   --cl-inv-bg: #0a0a0a;
   --cl-inv-fg: #fafafa;
   --cl-inv-muted: #a3a3a3;
+  --cl-inv-ring: #60a5fa;
 }
 
 /* ---- page: flat neutral canvas (no ambient wash) ------------------------ */
@@ -138,6 +140,11 @@ html {
   background-color: var(--cl-bg);
   font-synthesis: none;
   scroll-padding-top: calc(var(--sl-nav-height) + 1.5rem);
+}
+@media (max-width: 71.99rem) {
+  html[data-has-toc] {
+    scroll-padding-top: calc(var(--sl-nav-height) + var(--sl-mobile-toc-height, 3rem) + 1rem);
+  }
 }
 
 /* theme switch: the new theme opens as a circle from the click point
@@ -162,6 +169,7 @@ html[data-theme-vt] *::after {
   -webkit-backdrop-filter: none !important;
 }
 html[data-theme-vt] header.header > .header::before { background: var(--cl-bg); }
+html[data-theme-vt] mobile-starlight-toc nav { background: var(--cl-bg); }
 body::before { display: none; }
 
 /* ---- header: docking nav with a floating rounded bar --------------------
@@ -266,6 +274,15 @@ header.header .language-menu {
   max-width: calc(var(--cl-rail) - 2rem);
   padding-inline: clamp(0.75rem, 2vw, 1.5rem);
 }
+@media (max-width: 24rem) {
+  :root[data-nav-splash]:not([data-nav-docked]) header.header {
+    padding-inline: 0.5rem;
+  }
+  header.header > .header,
+  :root[data-nav-splash]:not([data-nav-docked]) header.header > .header {
+    padding-inline: 0.375rem;
+  }
+}
 /* over the dusk photo the bar always wears the white (dark-mode) mark */
 :root[data-nav-splash]:not([data-nav-docked]) header.header .site-title img.light\:sl-hidden { display: block; }
 :root[data-nav-splash]:not([data-nav-docked]) header.header .site-title img.dark\:sl-hidden { display: none; }
@@ -302,6 +319,15 @@ header.header .language-menu {
   font-weight: 500;
 }
 .right-sidebar { border-inline-start: 1px dashed var(--cl-border); }
+/* WHY: --sl-color-bg-nav is transparent for the floating pill header; give Starlight's
+   fixed mobile TOC bar its own translucent surface so scrolled tables stay behind it. */
+mobile-starlight-toc nav {
+  background-color: color-mix(in srgb, var(--cl-bg) 90%, transparent);
+  backdrop-filter: blur(18px) saturate(1.5);
+  -webkit-backdrop-filter: blur(18px) saturate(1.5);
+  border-top: 0;
+  border-bottom: 1px solid var(--cl-hair);
+}
 button[data-open-modal] {
   border-radius: 0.75rem;
   background-color: var(--cl-bg);
@@ -328,28 +354,88 @@ article.card,
 .sl-link-card { border-color: var(--cl-border); background-color: var(--cl-bg); }
 .sl-link-card:hover { border-color: var(--cl-muted-fg); }
 
-/* ---- docs tables: crisp headers, sticky lead column, scroll shadows ------ */
-.sl-markdown-content table {
-  border-collapse: separate;
-  border-spacing: 0;
+/* ---- docs tables: keyboard-scrollable wrapper, crisp headers, scroll shadows ---- */
+.sl-markdown-content .epx-table-wrap {
+  position: relative;
+  display: flex;
+  align-items: stretch;
+  max-width: 100%;
+  margin-block: 1.25rem;
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+  container-type: scroll-state;
   border: 1px solid var(--cl-border);
   border-radius: 0.75rem;
+  background-color: var(--cl-bg);
+}
+.sl-markdown-content .epx-table-wrap:focus-visible {
+  outline: 2px solid var(--cl-ring);
+  outline-offset: 2px;
+}
+.sl-markdown-content .epx-table-wrap::before,
+.sl-markdown-content .epx-table-wrap::after {
+  content: '';
+  position: sticky;
+  flex: none;
+  z-index: 3;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 0.2s;
+}
+.sl-markdown-content .epx-table-wrap::before {
+  inset-inline-start: 0;
+  width: 1.25rem;
+  margin-inline-end: -1.25rem;
+  background: linear-gradient(to right, rgba(0, 0, 0, 0.14), transparent);
+}
+.sl-markdown-content .epx-table-wrap::after {
+  inset-inline-end: 0;
+  width: 2.25rem;
+  margin-inline-start: -2.25rem;
+  background: linear-gradient(to left, rgba(0, 0, 0, 0.16), rgba(0, 0, 0, 0.04) 48%, transparent);
+}
+:root:not([data-theme='light']) .sl-markdown-content .epx-table-wrap::before {
+  background: linear-gradient(to right, rgba(255, 255, 255, 0.1) 0%, rgba(0, 0, 0, 0.65) 28%, transparent);
+}
+:root:not([data-theme='light']) .sl-markdown-content .epx-table-wrap::after {
+  background: linear-gradient(to left, rgba(255, 255, 255, 0.14) 0%, rgba(0, 0, 0, 0.72) 22%, transparent);
+}
+@container scroll-state(scrollable: inline-start) {
+  .sl-markdown-content .epx-table-wrap::before { opacity: 1; }
+}
+@container scroll-state(scrollable: inline-end) {
+  .sl-markdown-content .epx-table-wrap::after { opacity: 1; }
+}
+@supports not (container-type: scroll-state) {
+  @supports (animation-timeline: scroll(self inline)) {
+    .sl-markdown-content .epx-table-wrap::before {
+      animation: epx-table-hint linear both;
+      animation-timeline: scroll(self inline);
+      animation-range: 0 2rem;
+    }
+    .sl-markdown-content .epx-table-wrap::after {
+      animation: epx-table-hint linear both;
+      animation-timeline: scroll(self inline);
+      animation-direction: reverse;
+      animation-range: calc(100% - 2rem) 100%;
+    }
+  }
+}
+@keyframes epx-table-hint {
+  to { opacity: 1; }
+}
+.sl-markdown-content .epx-table-wrap > table {
+  display: table;
+  flex: 1 0 100%;
+  width: 100%;
+  margin: 0;
+  border: 0;
+  border-radius: 0;
+  border-collapse: separate;
+  border-spacing: 0;
   font-size: 0.875rem;
   line-height: 1.55;
-  background:
-    linear-gradient(to right, var(--cl-bg) 30%, transparent) left / 2.25rem 100% no-repeat local,
-    linear-gradient(to left, var(--cl-bg) 30%, transparent) right / 2.25rem 100% no-repeat local,
-    radial-gradient(farthest-side at 0 50%, rgba(0, 0, 0, 0.14), transparent) left / 0.75rem 100% no-repeat scroll,
-    radial-gradient(farthest-side at 100% 50%, rgba(0, 0, 0, 0.14), transparent) right / 0.75rem 100% no-repeat scroll,
-    var(--cl-bg);
-}
-:root:not([data-theme='light']) .sl-markdown-content table {
-  background:
-    linear-gradient(to right, var(--cl-bg) 30%, transparent) left / 2.25rem 100% no-repeat local,
-    linear-gradient(to left, var(--cl-bg) 30%, transparent) right / 2.25rem 100% no-repeat local,
-    radial-gradient(farthest-side at 0 50%, rgba(0, 0, 0, 0.55), transparent) left / 0.75rem 100% no-repeat scroll,
-    radial-gradient(farthest-side at 100% 50%, rgba(0, 0, 0, 0.55), transparent) right / 0.75rem 100% no-repeat scroll,
-    var(--cl-bg);
+  background: transparent;
 }
 .sl-markdown-content th {
   background-color: var(--cl-muted);
@@ -368,33 +454,34 @@ article.card,
 }
 .sl-markdown-content tbody tr:last-child td { border-bottom: 0; }
 .sl-markdown-content tbody tr:hover td { background-color: var(--epx-hover); }
-/* Wide reference matrices (6+ columns, e.g. client-support): keep row names
-   pinned while scrolling notes horizontally and give prose notes room to breathe. */
-.sl-markdown-content table:has(thead th:nth-child(6)) td:last-child {
-  min-width: 15rem;
-}
-.sl-markdown-content table:has(thead th:nth-child(6)) td:nth-child(2),
-.sl-markdown-content table:has(thead th:nth-child(6)) td:nth-child(3),
-.sl-markdown-content table:has(thead th:nth-child(6)) td:nth-child(4),
-.sl-markdown-content table:has(thead th:nth-child(6)) td:nth-child(6),
-.sl-markdown-content table:has(thead th:nth-child(6)) td:nth-child(7) {
-  white-space: nowrap;
-}
+.sl-markdown-content td.epx-col-nowrap { white-space: nowrap; }
+.sl-markdown-content td.epx-col-prose { min-width: 15rem; }
 @media (min-width: 48rem) {
-  .sl-markdown-content table:has(thead th:nth-child(6)) :is(th, td):first-child {
+  .sl-markdown-content .epx-table-wrap[data-wide]::before { display: none; }
+  .sl-markdown-content .epx-table-wrap[data-wide] :is(th, td):first-child {
     position: sticky;
     inset-inline-start: 0;
     z-index: 1;
     min-width: 9.5rem;
     background-color: var(--cl-bg);
     box-shadow: inset -1px 0 0 var(--cl-border);
+    clip-path: inset(0 -20px 0 0);
+    transition: box-shadow 0.2s;
   }
-  .sl-markdown-content table:has(thead th:nth-child(6)) thead th:first-child {
+  .sl-markdown-content .epx-table-wrap[data-wide] thead th:first-child {
     z-index: 2;
     background-color: var(--cl-muted);
   }
-  .sl-markdown-content table:has(thead th:nth-child(6)) tbody tr:hover td:first-child {
+  .sl-markdown-content .epx-table-wrap[data-wide] tbody tr:hover td:first-child {
     background-color: color-mix(in srgb, var(--cl-fg) 4%, var(--cl-bg));
+  }
+  @container scroll-state(scrollable: inline-start) {
+    .sl-markdown-content .epx-table-wrap[data-wide] :is(th, td):first-child {
+      box-shadow: inset -1px 0 0 var(--cl-border), 10px 0 18px -8px rgba(0, 0, 0, 0.22);
+    }
+    :root:not([data-theme='light']) .sl-markdown-content .epx-table-wrap[data-wide] :is(th, td):first-child {
+      box-shadow: inset -1px 0 0 rgba(255, 255, 255, 0.16), 12px 0 20px -6px rgba(0, 0, 0, 0.85);
+    }
   }
 }
 
@@ -681,6 +768,7 @@ main:has(.lp) .sl-container { max-width: none; }
   --cl-fg: var(--cl-inv-fg);
   --cl-bg: var(--cl-inv-bg);
   --cl-muted-fg: var(--cl-inv-muted);
+  --cl-ring: var(--cl-inv-ring);
   --sl-color-white: var(--cl-inv-fg);
   --sl-color-gray-2: var(--cl-inv-fg);
   --sl-color-gray-3: var(--cl-inv-muted);
@@ -688,7 +776,10 @@ main:has(.lp) .sl-container { max-width: none; }
   background: var(--cl-inv-bg);
   color: var(--cl-inv-fg);
 }
-.lp-dl-card[data-recommended] .lp-dl-reco { color: var(--cl-inv-muted); }
+.lp-dl-card[data-recommended] .lp-dl-reco {
+  background-color: color-mix(in srgb, var(--cl-inv-fg) 12%, transparent);
+  color: var(--cl-inv-fg);
+}
 .lp-dl-card h3 { font-weight: 600; font-size: 1.25rem; letter-spacing: -0.02em; }
 .lp-dl-meta { color: var(--cl-muted-fg); }
 .lp-dl-btn {
@@ -763,20 +854,26 @@ main:has(.lp) .sl-container { max-width: none; }
 .lp-cell-picker img {
   margin-block: auto;
 }
-.lp-demo-tab,
+.lp-demo-tabs {
+  border-bottom-color: var(--cl-border);
+}
+.lp-demo-tab {
+  color: var(--cl-muted-fg);
+}
+.lp-demo-tab:hover,
+.lp-demo-tab[aria-selected='true'] {
+  color: var(--cl-fg);
+}
+.lp-demo-tab[aria-selected='true']::after {
+  border-block-end-color: var(--cl-fg);
+}
 .lp-demo-pause {
   border-color: var(--cl-border);
   color: var(--cl-muted-fg);
 }
-.lp-demo-tab:hover,
 .lp-demo-pause:hover {
   border-color: var(--cl-hair-strong);
   color: var(--cl-fg);
-}
-.lp-demo-tab[aria-selected='true'] {
-  background-color: var(--cl-fg);
-  border-color: var(--cl-fg);
-  color: var(--cl-bg);
 }
 .lp-demo-pause[aria-pressed='true'] {
   border-color: var(--cl-ring);

@@ -112,6 +112,7 @@ const fr = {
 	'Star on GitHub, {count} stars': 'Mettre une étoile sur GitHub, {count} étoiles',
 	'Copy': 'Copier',
 	'Copied': 'Copié',
+	'Copy failed': 'Échec de la copie',
 	'Client demos': 'Démos clients',
 	'Pause animation': 'Mettre en pause',
 	'Play animation': 'Lire l’animation',
@@ -210,6 +211,7 @@ const es: Record<keyof typeof fr, string> = {
 	"Star on GitHub, {count} stars": "Dar una estrella en GitHub, {count} estrellas",
 	"Copy": "Copiar",
 	"Copied": "Copiado",
+	"Copy failed": "No se pudo copiar",
 	"Client demos": "Demos de clientes",
 	"Pause animation": "Pausar animación",
 	"Play animation": "Reproducir animación",
@@ -294,6 +296,7 @@ const providers: { label: string; path?: string }[] = [
 
 const copyText = t('Copy', '복사', '复制', 'Копировать', 'コピー', '複製', 'Kopyala');
 const copiedText = t('Copied', '복사됨', '已复制', 'Скопировано', 'コピー済み', '已複製', 'Kopyalandı');
+const copyFailedText = t('Copy failed', '복사 실패', '复制失败', 'Не удалось скопировать', 'コピー失敗', '複製失敗', 'Kopyalama başarısız');
 const pauseLabel = t('Pause animation', '애니메이션 일시정지', '暂停动画', 'Пауза', 'アニメーション一時停止', '暫停動畫', 'Animasyonu duraklat');
 const playLabel = t('Play animation', '애니메이션 재생', '播放动画', 'Воспроизвести', 'アニメーション再生', '播放動畫', 'Animasyonu oynat');
 
@@ -542,7 +545,14 @@ const docsMap = [
 			<div class="lp-terminal">
 				<div class="lp-terminal-bar">
 					<span class="lp-terminal-bar-left"><span>zsh</span></span>
-					<button type="button" class="lp-copy-btn" data-copy={quickstartMini.map((line) => line.cmd).join('\n')} data-label-copy={copyText} data-label-copied={copiedText}>{copyText}</button>
+					<span class="lp-copy-wrap">
+						<button type="button" class="lp-copy-btn" data-copy={quickstartMini.map((line) => line.cmd).join('\n')} data-label-copy={copyText} data-label-copied={copiedText} data-label-failed={copyFailedText}>
+							<svg class="lp-copy-ico lp-copy-ico-idle" viewBox="0 0 16 16" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5.5" y="5.5" width="8" height="8" rx="1.5" /><path d="M10.5 5.5V3.5A1.5 1.5 0 0 0 9 2H3.5A1.5 1.5 0 0 0 2 3.5V9a1.5 1.5 0 0 0 1.5 1.5h2" /></svg>
+							<svg class="lp-copy-ico lp-copy-ico-ok" viewBox="0 0 16 16" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 8.5l3 3 7-7" /></svg>
+							<span class="lp-copy-label">{copyText}</span>
+						</button>
+						<span class="lp-copy-status" role="status"></span>
+					</span>
 				</div>
 				<pre>{quickstartMini.map((line) => (<code><span class="lp-prompt">$ </span>{line.cmd}<span class="lp-note">  # {line.note}</span>{'\n'}</code>))}</pre>
 			</div>
@@ -603,7 +613,6 @@ const docsMap = [
 								role="tab"
 								id={`${demo.id}-tab`}
 								aria-selected={i === 0 ? 'true' : 'false'}
-								aria-controls={demo.id}
 								tabindex={i === 0 ? 0 : -1}
 							>
 								{demo.tab}
@@ -626,6 +635,7 @@ const docsMap = [
 						role="tabpanel"
 						id={demo.id}
 						aria-labelledby={`${demo.id}-tab`}
+						tabindex={i === 0 ? 0 : undefined}
 						hidden={i !== 0}
 					>
 						<p>{demo.body}</p>
@@ -651,7 +661,14 @@ const docsMap = [
 				<div class="lp-terminal">
 					<div class="lp-terminal-bar">
 						<span class="lp-terminal-bar-left"><span>zsh</span></span>
-						<button type="button" class="lp-copy-btn" data-copy={quickstart.map((line) => line.cmd).join('\n')} data-label-copy={copyText} data-label-copied={copiedText}>{copyText}</button>
+						<span class="lp-copy-wrap">
+							<button type="button" class="lp-copy-btn" data-copy={quickstart.map((line) => line.cmd).join('\n')} data-label-copy={copyText} data-label-copied={copiedText} data-label-failed={copyFailedText}>
+								<svg class="lp-copy-ico lp-copy-ico-idle" viewBox="0 0 16 16" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5.5" y="5.5" width="8" height="8" rx="1.5" /><path d="M10.5 5.5V3.5A1.5 1.5 0 0 0 9 2H3.5A1.5 1.5 0 0 0 2 3.5V9a1.5 1.5 0 0 0 1.5 1.5h2" /></svg>
+								<svg class="lp-copy-ico lp-copy-ico-ok" viewBox="0 0 16 16" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 8.5l3 3 7-7" /></svg>
+								<span class="lp-copy-label">{copyText}</span>
+							</button>
+							<span class="lp-copy-status" role="status"></span>
+						</span>
 					</div>
 					<pre>{quickstart.map((line) => (<code><span class="lp-prompt">$ </span>{line.cmd}<span class="lp-note">  # {line.note}</span>{'\n'}</code>))}</pre>
 				</div>
@@ -1164,21 +1181,67 @@ const docsMap = [
 		})
 		.catch(() => {});
 
-	// Quickstart terminal copy controls: copy runnable commands only (comments omitted).
+	// Quickstart terminal copy controls: copy runnable commands only (comments omitted),
+	// with synchronous legacy textarea fallback, external role="status" live region, and
+	// VoiceOver duplicate-announcement guard.
+	const copyTimers = new WeakMap<HTMLButtonElement, ReturnType<typeof setTimeout>>();
+	let lastCopyStatus = '';
+	const legacyCopy = (text: string): boolean => {
+		const previousFocus = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+		const field = Object.assign(document.createElement('textarea'), { value: text });
+		field.setAttribute('readonly', '');
+		field.style.cssText = 'position:fixed;inset-block-start:0;opacity:0';
+		document.body.append(field);
+		field.select();
+		try {
+			return document.execCommand('copy');
+		} catch {
+			return false;
+		} finally {
+			field.remove();
+			previousFocus?.focus({ preventScroll: true });
+		}
+	};
+	const reportCopy = (btn: HTMLButtonElement, ok: boolean) => {
+		const label = btn.querySelector<HTMLElement>('.lp-copy-label');
+		const status = btn.nextElementSibling instanceof HTMLElement ? btn.nextElementSibling : null;
+		clearTimeout(copyTimers.get(btn));
+		btn.removeAttribute('data-copied');
+		btn.removeAttribute('data-failed');
+		void btn.offsetWidth;
+		const msg = ok ? (btn.dataset.labelCopied ?? 'Copied') : (btn.dataset.labelFailed ?? 'Copy failed');
+		btn.setAttribute(ok ? 'data-copied' : 'data-failed', '');
+		if (label) label.textContent = msg;
+		if (status) {
+			let announce = msg;
+			if (announce === lastCopyStatus) announce += '\u00A0';
+			lastCopyStatus = announce;
+			status.textContent = '';
+			requestAnimationFrame(() => { status.textContent = announce; });
+		}
+		copyTimers.set(btn, setTimeout(() => {
+			btn.removeAttribute('data-copied');
+			btn.removeAttribute('data-failed');
+			if (label) label.textContent = btn.dataset.labelCopy ?? 'Copy';
+			if (status) status.textContent = '';
+		}, 2000));
+	};
 	document.querySelectorAll<HTMLButtonElement>('.lp-copy-btn').forEach((btn) => {
-		let resetTimer: ReturnType<typeof setTimeout> | undefined;
-		btn.addEventListener('click', () => {
+		btn.addEventListener('click', async () => {
 			const text = btn.dataset.copy ?? '';
-			if (!text || !navigator.clipboard?.writeText) return;
-			navigator.clipboard.writeText(text).then(() => {
-				clearTimeout(resetTimer);
-				btn.textContent = btn.dataset.labelCopied ?? 'Copied';
-				btn.setAttribute('data-copied', '');
-				resetTimer = setTimeout(() => {
-					btn.textContent = btn.dataset.labelCopy ?? 'Copy';
-					btn.removeAttribute('data-copied');
-				}, 1800);
-			}).catch(() => {});
+			if (!text) return;
+			let ok = false;
+			if (navigator.clipboard?.writeText) {
+				try {
+					await navigator.clipboard.writeText(text);
+					ok = true;
+				} catch {
+					ok = legacyCopy(text);
+				}
+			} else {
+				ok = legacyCopy(text);
+			}
+			reportCopy(btn, ok);
 		});
 	});
 
@@ -1192,9 +1255,16 @@ const docsMap = [
 			tab.setAttribute('aria-selected', active ? 'true' : 'false');
 			tab.tabIndex = active ? 0 : -1;
 			const panel = demoPanels[i];
-			if (panel) panel.hidden = !active;
+			if (panel) {
+				panel.hidden = !active;
+				if (active) panel.setAttribute('tabindex', '0');
+				else panel.removeAttribute('tabindex');
+			}
 			if (active && demoHeading && tab.textContent) demoHeading.textContent = tab.textContent.trim();
-			if (active && focus) tab.focus();
+			if (active) {
+				tab.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+				if (focus) tab.focus();
+			}
 		});
 	};
 	demoTabs.forEach((tab, i) => {

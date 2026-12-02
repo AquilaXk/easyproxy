@@ -3,6 +3,7 @@ import { defineConfig } from "astro/config";
 import starlight from "@astrojs/starlight";
 import internalLinks from "./src/integrations/internal-links.mjs";
 import rehypeBasePath from "./src/integrations/rehype-base-path.mjs";
+import rehypeTableWrap from "./src/integrations/rehype-table-wrap.mjs";
 import { codeBlockLocale } from "./src/data/code-block-locale";
 
 // Canonical GitHub Pages project URL. The site is served under /easyproxy, so
@@ -23,7 +24,7 @@ export default defineConfig({
   base: BASE_PATH,
   trailingSlash: "ignore",
   markdown: {
-    rehypePlugins: [[rehypeBasePath, BASE_PATH]],
+    rehypePlugins: [[rehypeBasePath, BASE_PATH], rehypeTableWrap],
   },
   // lightningcss merges animation-timeline into the `animation` shorthand,
   // which Chrome cannot parse — the scroll-driven animations die silently.

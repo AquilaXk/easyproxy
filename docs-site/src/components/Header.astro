@@ -564,6 +564,13 @@ guides.more = {
 			top: calc((var(--sl-nav-height) - 44px) / 2);
 		}
 	}
+	@media (max-width: 24rem) {
+		.header { gap: 0.2rem; padding-inline: 0.375rem; }
+		.title-wrapper :global(.site-title) { gap: 0.25rem; font-size: 0.9rem; }
+		.title-wrapper :global(.site-title img) { width: 22px; height: 22px; }
+		.gh-main { padding-inline: 0.4rem; }
+		.gh-count { padding-inline: 0.35rem; min-width: 2.2ch; font-size: 0.75rem; }
+	}
 
 	.right-group {
 		gap: clamp(0.25rem, 0.45vw, 0.5rem);
