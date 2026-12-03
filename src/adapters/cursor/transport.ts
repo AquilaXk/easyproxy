@@ -91,7 +91,7 @@ export class CursorTransportDisabledError extends Error {
 
 export function createDisabledCursorTransport(): CursorTransport {
   return {
-    async *run() {
+    async *run() { // NOSONAR: the transport interface requires an async generator and this one always refuses
       throw new CursorTransportDisabledError();
     },
     writeClient() {},

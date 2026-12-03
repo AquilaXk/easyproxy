@@ -63,7 +63,7 @@ export function scopeTranspilerCacheToRuntime(env, runtimeVersion, join, platfor
     ? Object.keys(env).filter(name => name.toLowerCase() === wanted)
     : Object.hasOwn(env, TRANSPILER_CACHE_ENV) ? [TRANSPILER_CACHE_ENV] : [];
   const name = names.includes(TRANSPILER_CACHE_ENV) ? TRANSPILER_CACHE_ENV : names[0];
-  const cache = name === undefined ? undefined : env[name];
+  const cache = name === undefined ? undefined : env[name]; // NOSONAR: names can be empty, so name is undefined at runtime
   if (typeof cache !== "string" || cache === "" || cache === "0") return env;
   if (!validVersion(runtimeVersion)) return env;
   const segment = `bun-${runtimeVersion}`;

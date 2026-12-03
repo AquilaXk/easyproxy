@@ -186,7 +186,7 @@ export function createLinkDiagnosticSink(
     let timer: ReturnType<typeof setTimeout> | undefined;
     try {
       await Promise.race([
-        (async () => { while (flight) await flight; })(),
+        (async () => { while (flight !== undefined) await flight; })(),
         new Promise<void>(resolve => { timer = setTimeout(resolve, Math.min(1_000, Math.max(0, timeoutMs))); }),
       ]);
     } catch { /* Best effort; never publish raw errors. */ }

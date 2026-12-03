@@ -1017,7 +1017,7 @@ export async function runNativeChatAttempt(
   if (clientDeclaredEmptyToolCatalog && chatResponseHasUndeclaredToolCalls(completion, declaredLegacyFunctionNames)) {
     return failUpstream(502, UNDECLARED_CHAT_TOOL_MESSAGE, "upstream_error", UNDECLARED_TOOL_CALL_ERROR_CODE);
   }
-  onFirstOutput?.();
+  onFirstOutput?.(); // NOSONAR: a bare call statement; the output is not used
   try {
     const serialized = requestedStream
       ? jsonCompletionSse(completion, requestedModel, translatorBudget)

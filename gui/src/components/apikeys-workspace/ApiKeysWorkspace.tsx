@@ -218,7 +218,7 @@ export default function ApiKeysWorkspace({
     const secret = rotationSecret;
     if (!secret) return;
     const write = navigator.clipboard?.writeText?.(secret.key);
-    if (!write) {
+    if (write === undefined) {
       setRotationCopyFailed(true);
       return;
     }

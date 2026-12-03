@@ -84,8 +84,8 @@ export function compareReleaseVersions(left, right) {
   for (let i = 0; i < Math.max(a.pre.length, b.pre.length); i++) {
     const x = a.pre[i], y = b.pre[i];
     if (x === y) continue;
-    if (x === undefined) return -1;
-    if (y === undefined) return 1;
+    if (x === undefined) return -1; // NOSONAR: the shorter prerelease list runs out first, so pre[i] is undefined at runtime
+    if (y === undefined) return 1; // NOSONAR: the shorter prerelease list runs out first, so pre[i] is undefined at runtime
     const xn = /^\d+$/.test(x), yn = /^\d+$/.test(y);
     if (xn && yn) return BigInt(x) > BigInt(y) ? 1 : -1;
     if (xn !== yn) return xn ? -1 : 1;

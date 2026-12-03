@@ -720,7 +720,7 @@ export class McpServer {
     callback: (uri: URL, extra: RequestHandlerExtra) => Promise<McpReadResourceResult>,
   ): void {
     if (!name || typeof name !== "string") throw new RangeError("Resource name must be a non-empty string");
-    new URL(uri);
+    new URL(uri); // NOSONAR: the constructor throws on an invalid resource URI, which is the check
     if (this.resources.has(uri)) throw new Error(`Resource ${uri} is already registered`);
     this.resources.set(uri, {
       name,

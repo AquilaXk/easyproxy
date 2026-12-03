@@ -134,6 +134,7 @@ export function spawnRemoteHelper(argv: readonly string[], capacity: RemoteCapac
       if (!interrupted && child.exitCode !== null && (child.exitCode !== 0 || !forwardFailure.ready)) {
         return remoteError(child.exitCode !== 0 && forwardFailure.failed ? "forward_port_lost" : "ssh_failed", "Messaging SSH forward setup failed.");
       }
+      return undefined;
     }, close };
 }
 

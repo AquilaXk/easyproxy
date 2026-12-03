@@ -21,7 +21,7 @@ const XML_FUNCTION_PREFIX = "<function";
 const XML_WS_RE = /\s/;
 
 const GPT_OSS_MODEL_RE = /(?:^|[/-])gpt-oss(?=$|[-.:/])/i;
-const HARMONY_TO_RE = /\bto=functions\.([A-Za-z0-9_.:-]+)(?:\s*(?:<\|constrain\|>[A-Za-z0-9_-]*\s*)?)?$/;
+const HARMONY_TO_RE = /\bto=functions\.([A-Za-z0-9_.:-]+)\s*(?:<\|constrain\|>[A-Za-z0-9_-]*\s*)?$/;
 const ANTML_INVOKE_OPEN_RE = /^<antml:invoke\s+name=(?:"([A-Za-z0-9_.:-]+)"|'([A-Za-z0-9_.:-]+)')\s*(\/?)>/;
 const XML_FUNCTION_OPEN_RE = /^<function\s+name=(?:"([A-Za-z0-9_.:-]+)"|'([A-Za-z0-9_.:-]+)')\s*(\/?)>/;
 const PARAMETER_OPEN_RE = /^<(antml:)?parameter\s+name=(?:"([^"\r\n<>]+)"|'([^'\r\n<>]+)')\s*>/;
