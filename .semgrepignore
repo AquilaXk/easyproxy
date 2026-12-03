@@ -1,0 +1,22 @@
+# Paths Semgrep skips (gitignore syntax). Setting this file replaces Semgrep's built-in
+# defaults, so every exclusion is listed here.
+node_modules/
+target/
+dist/
+.tmp/
+.git/
+
+# Generated or vendored output
+docs-site/public/
+src/generated/
+*.min.js
+*.gen.ts
+
+# Tests and fixtures. A full scan including them reported 73 ERRORs, all fake credentials
+# and insecure WebSocket URLs in fixtures, and took 11 minutes instead of a few.
+tests/
+gui/tests/
+**/fixtures/
+*.test.ts
+*.test.tsx
+*.test.mjs

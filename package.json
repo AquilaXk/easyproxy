@@ -63,6 +63,7 @@
     "typecheck:gui:if-changed": "bun scripts/typecheck-gui-if-changed.ts",
     "audit:high": "bun audit --audit-level=high && cd gui && bun audit --audit-level=high",
     "privacy:scan": "bun scripts/privacy-scan.ts",
+    "security:scan": "bun scripts/security-scan.ts",
     "favicons": "bun scripts/brand-favicons.ts",
     "favicons:check": "bun scripts/brand-favicons.ts --check",
     "docs:clients": "bun scripts/generate-client-support-matrix.ts",

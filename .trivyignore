@@ -1,0 +1,12 @@
+# Trivy suppressions. Every entry needs a reason and a review date.
+# Suppress only after confirming the finding cannot be fixed in this repo.
+
+# glib 0.18.5 (GHSA-wrw7-89jp-8q8g, MEDIUM) comes from desktop/src-tauri/Cargo.lock via
+# tauri -> tray-icon -> libappindicator -> gtk 0.18. The glib 0.20+ fix needs a gtk-rs
+# upgrade that Tauri 2 has not shipped. Review: 2027-03-01.
+GHSA-wrw7-89jp-8q8g
+
+# Dockerfile DS-0031: EPX_API_TOKEN_FILE holds a file path (/home/bun/.easyproxy/service-api-token),
+# not a token value. The token itself is generated at runtime inside the volume.
+# Review: only if the variable ever carries a value instead of a path.
+DS-0031

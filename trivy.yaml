@@ -1,0 +1,14 @@
+# Shared Trivy config for `bun run security:scan` and .github/workflows/security-scan.yml.
+# Gate: HIGH and CRITICAL findings that survive .trivyignore fail the scan.
+scan:
+  scanners:
+    - vuln
+    - secret
+    - misconfig
+  skip-dirs:
+    - "**/node_modules"
+    - "**/target"
+    - "**/dist"
+    - .tmp
+    - .git
+ignorefile: .trivyignore

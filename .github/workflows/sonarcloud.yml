@@ -1,0 +1,44 @@
+name: SonarCloud
+
+# Optional. Without the SONAR_TOKEN repository secret the job passes and skips the analysis.
+# Setup steps are in structure/ops/security-scanning.md.
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+
+jobs:
+  sonarcloud:
+    name: sonarcloud
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      HAS_SONAR: ${{ secrets.SONAR_TOKEN != '' }}
+    steps:
+      - name: Skip without SONAR_TOKEN
+        if: ${{ env.HAS_SONAR != 'true' }}
+        run: echo "::notice title=SonarCloud skipped::SONAR_TOKEN is not set for this run (it is also withheld from fork pull requests)."
+
+      - name: Checkout
+        if: ${{ env.HAS_SONAR == 'true' }}
+        uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+          submodules: false
+
+      - name: SonarCloud scan
+        if: ${{ env.HAS_SONAR == 'true' }}
+        uses: SonarSource/sonarqube-scan-action@70bad232163b09d998ea0707ee80c0ec80798c16 # v8.5.1
+        env:
+          SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}

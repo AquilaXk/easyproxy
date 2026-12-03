@@ -1492,6 +1492,16 @@
       ]
     },
     {
+      "path": "ops/security-scanning.md",
+      "tier": 6,
+      "title": "Security Scanning",
+      "scope": "Trivy and Semgrep scans shared by the local command and CI, their gates and suppressions, and the optional SonarCloud job.",
+      "documents": [
+        ".github/",
+        "scripts/"
+      ]
+    },
+    {
       "path": "ops/windows-code-signing.md",
       "tier": 6,
       "title": "Windows Code Signing",
