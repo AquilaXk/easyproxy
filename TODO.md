@@ -9,3 +9,6 @@ One maintainer, one list. Add a line when work is found, delete it when it lands
 
 ## Runtime verification
 - [ ] Run live client verification sessions and publish public HTTPS evidence entries in `scripts/client-support-matrix/runtime-verified.json` (`bun run docs:clients` afterwards to refresh the support matrix).
+
+## Demo media
+- [ ] Replace the four HTML mock-up GIFs in `assets/` and `docs-site/public/` (not real captures) with real recordings: VHS `.tape` files for the CLI flow (`epx init` → `epx start` → `epx claude` against an isolated `EASYPROXY_HOME`, needs a provider key from QA) and QA-recorded 15-20s Codex App / Claude Desktop clips, cropped at 2x and encoded with gifski (MP4 where GIF gets large).
