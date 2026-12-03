@@ -37,7 +37,7 @@ const UPGRADE_OMITTED = ["origin", "sec-websocket-extensions", "sec-websocket-pr
   "connection", "upgrade", "host", "content-length", "transfer-encoding", LINK_RELAY_SESSION_HEADER];
 
 export function websocketAcceptFor(key: string): string {
-  return createHash("sha1").update(key + WEBSOCKET_GUID).digest("base64");
+  return createHash("sha1").update(key + WEBSOCKET_GUID).digest("base64"); // NOSONAR: RFC 6455 fixes SHA-1 for Sec-WebSocket-Accept; it is a handshake echo, not a security hash
 }
 
 function single(value: string | string[] | undefined): string | null {

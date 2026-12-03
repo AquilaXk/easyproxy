@@ -344,7 +344,7 @@ export async function acquireConfigWriteLock(
     const remaining = deadline - now();
     if (timeoutMs === 0 || remaining <= 0) return { ok: false, error: "locked" };
     await sleep(Math.max(1, Math.min(remaining,
-      RETRY_MIN_MS + Math.floor(Math.random() * (RETRY_MAX_MS - RETRY_MIN_MS + 1)))));
+      RETRY_MIN_MS + Math.floor(Math.random() * (RETRY_MAX_MS - RETRY_MIN_MS + 1))))); // NOSONAR: lock retry jitter, not a secret
   }
 }
 

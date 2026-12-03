@@ -254,7 +254,7 @@ export async function handleCodexAuthLoginStart(req: Request, config: EpxConfig,
     response.headers.set("Retry-After", "1");
     return response;
   }
-  const flowId = `flow-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+  const flowId = `flow-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`; // NOSONAR: polling handle for an in-memory login flow behind management auth, not a credential
   const loginOwner: CodexLoginStateRow = { status: "starting", startedAt: Date.now() };
   codexAuthLoginState.set(flowId, loginOwner);
   const ownsFlow = () => codexAuthLoginState.get(flowId) === loginOwner;

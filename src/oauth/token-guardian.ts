@@ -331,7 +331,7 @@ export function startTokenGuardian(options?: TokenGuardianOptions): TokenGuardia
   const scheduleNext = () => {
     if (stopped) return;
     const opts = resolved(loadConfig().tokenGuardian);
-    const delayMs = (opts.tickSeconds + Math.random() * opts.jitterSeconds) * 1000;
+    const delayMs = (opts.tickSeconds + Math.random() * opts.jitterSeconds) * 1000; // NOSONAR: sweep schedule jitter, not a secret
     timer = setTimeout(runSweep, delayMs);
     if (typeof timer.unref === "function") timer.unref(); // never keep the process alive for a sweep
   };

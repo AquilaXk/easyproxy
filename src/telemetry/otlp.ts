@@ -333,7 +333,7 @@ export function startOtlpRequestSpan(
     ? false
     : sampleRate >= 1
       ? true
-      : incoming ? incoming.sampled : Math.random() < sampleRate;
+      : incoming ? incoming.sampled : Math.random() < sampleRate; // NOSONAR: trace sampling decision, not a secret
   const traceparent = `00-${traceId}-${spanId}-${sampled ? "01" : "00"}`;
 
   const startEpochNs = BigInt(Date.now()) * 1_000_000n;

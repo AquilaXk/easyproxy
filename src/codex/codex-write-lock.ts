@@ -249,7 +249,7 @@ export function canonicalizeCodexHome(
 
 function sleepJittered(remainingMs: number, signal?: AbortSignal): Promise<void> {
   const span = RETRY_MAX_MS - RETRY_MIN_MS;
-  const wait = Math.min(remainingMs, RETRY_MIN_MS + Math.floor(Math.random() * (span + 1)));
+  const wait = Math.min(remainingMs, RETRY_MIN_MS + Math.floor(Math.random() * (span + 1))); // NOSONAR: lock retry jitter, not a secret
   return new Promise(done => {
     const timer = setTimeout(finish, Math.max(1, wait));
     function finish(): void {

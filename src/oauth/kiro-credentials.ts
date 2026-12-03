@@ -578,7 +578,7 @@ export function persistKiroCliSessionRecovery(snapshot: KiroCliSessionSnapshot):
   if (existsSync(snapshot.recoveryPath)) {
     throw new Error("Kiro CLI session recovery is already pending.");
   }
-  const nonce = `${process.pid}.${Date.now()}.${Math.random().toString(16).slice(2)}`;
+  const nonce = `${process.pid}.${Date.now()}.${Math.random().toString(16).slice(2)}`; // NOSONAR: staging file name suffix; the file is created with flag wx and mode 0600
   const staged = `${snapshot.recoveryPath}.${nonce}.tmp`;
   try {
     writeFileSync(staged, Buffer.concat([
@@ -651,7 +651,7 @@ function isKiroRecoveryOwnerAlive(ownerPid: number, ownerProcessInstance?: strin
 
 /** Restore a previously captured CLI database after every kiro-cli child process has exited. */
 export function restoreKiroCliSession(snapshot: KiroCliSessionSnapshot): void {
-  const nonce = `${process.pid}.${Date.now()}.${Math.random().toString(16).slice(2)}`;
+  const nonce = `${process.pid}.${Date.now()}.${Math.random().toString(16).slice(2)}`; // NOSONAR: staging file name suffix in the user's own Kiro data directory; mode 0600
   const staged = `${snapshot.path}.epx-restore.${nonce}.tmp`;
   const displacedBase = `${snapshot.path}.epx-restore.${nonce}.new`;
   const displaced: Array<{ current: string; backup: string }> = [];

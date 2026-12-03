@@ -39,7 +39,7 @@ let jwtExpiresAt = 0;
 let inFlightJwt: Promise<string> | null = null;
 
 function randomUserAgent(): string {
-  return USER_AGENTS[Math.floor(Math.random() * USER_AGENTS.length)]!;
+  return USER_AGENTS[Math.floor(Math.random() * USER_AGENTS.length)]!; // NOSONAR: picks a User-Agent string, not a secret
 }
 
 function isCanonicalMimoFreeEndpoint(baseUrl: string): boolean {
@@ -235,7 +235,7 @@ export function createMimoFreeAdapter(provider: EpxProviderConfig): ProviderAdap
   }
   const base = createOpenAIChatAdapter(provider);
   // Per-adapter session-affinity id (random, per process instance).
-  const sessionId = `ses_${Math.random().toString(36).slice(2, 26)}`;
+  const sessionId = `ses_${Math.random().toString(36).slice(2, 26)}`; // NOSONAR: upstream session-affinity label, not a credential
 
   return {
     ...base,

@@ -322,7 +322,7 @@ export function applyReasoningRetention(
   const archiveFiles = archiveCap(options.archiveMaxFiles, DEFAULT_ARCHIVE_MAX_FILES);
   const incomingBytes = archivePayloadBytes(texts);
   const stamp = new Date(options.now ?? Date.now()).toISOString().replace(/[:.]/g, "-");
-  const path = join(options.archiveDir, "reasoning-" + stamp + "-" + Math.random().toString(36).slice(2, 8) + ".md");
+  const path = join(options.archiveDir, "reasoning-" + stamp + "-" + Math.random().toString(36).slice(2, 8) + ".md"); // NOSONAR: archive file name suffix; opened with wx and mode 0600 in a 0700 directory
   try {
     mkdirSync(options.archiveDir, { recursive: true, mode: 0o700 });
     assertRegularArchiveDirectory(options.archiveDir);

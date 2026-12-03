@@ -92,7 +92,7 @@ export async function fetchCursorUsableModels(opts: CursorUsableModelsOptions): 
   if (!resolved.ok) return resolved;
   const first = await fetchCursorUsableModelsOnce({ ...opts, baseUrl: resolved.baseUrl });
   if (first.ok || !RETRYABLE_DISCOVERY_ERRORS.has(first.error)) return first;
-  if (!(await waitRetryDelay(250 + Math.floor(Math.random() * 250), opts.signal))) {
+  if (!(await waitRetryDelay(250 + Math.floor(Math.random() * 250), opts.signal))) { // NOSONAR: retry jitter, not a secret
     return { ok: false, error: "timeout", detail: "Request aborted" };
   }
   return fetchCursorUsableModelsOnce({

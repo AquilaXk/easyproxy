@@ -319,7 +319,7 @@ async function signJwtRs256(claims: Record<string, unknown>, privateKeyPem: stri
 
 function tokenRetryDelayMs(attempt: number): number {
   const exp = TOKEN_RETRY_BASE_MS * 2 ** attempt;
-  return Math.floor(exp * (0.8 + Math.random() * 0.4));
+  return Math.floor(exp * (0.8 + Math.random() * 0.4)); // NOSONAR: retry jitter, not a secret
 }
 
 function isRetryableTokenStatus(status: number): boolean {

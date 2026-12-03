@@ -35,7 +35,7 @@ export function otlpEndpointConfigError(
     isLoopback = assessment?.kind === "loopback" || assessment?.kind === "localhost";
     const isAllowedPrivate = assessment?.kind === "private" && allowPrivateNetwork === true;
     if (!isLoopback && !isAllowedPrivate) {
-      return "http:// OTLP endpoints are restricted to loopback addresses (or private networks when allowPrivateNetwork is true); use https:// for remote collectors";
+      return "http:// OTLP endpoints are restricted to loopback addresses (or private networks when allowPrivateNetwork is true); use https:// for remote collectors"; // NOSONAR: the string is the refusal message for non-loopback http endpoints, not a request
     }
   }
   return providerDestinationConfigError("__otlp__", {

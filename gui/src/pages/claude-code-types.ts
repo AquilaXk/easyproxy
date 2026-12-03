@@ -19,7 +19,7 @@ export function newClientId(): string {
   if (typeof crypto !== "undefined" && typeof crypto.getRandomValues === "function") {
     crypto.getRandomValues(bytes);
   } else {
-    for (let i = 0; i < 16; i++) bytes[i] = Math.floor(Math.random() * 256);
+    for (let i = 0; i < 16; i++) bytes[i] = Math.floor(Math.random() * 256); // NOSONAR: fallback UUID bytes only when crypto is missing; a client-side row id, not a secret
   }
   bytes[6] = (bytes[6] & 0x0f) | 0x40;
   bytes[8] = (bytes[8] & 0x3f) | 0x80;

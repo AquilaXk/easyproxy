@@ -54,7 +54,7 @@ export function sameLinuxPickerTrustStore(a?: LinuxPickerTrustStore, b?: LinuxPi
 export function pickerCaFingerprints(certPem: string): { sha1: string; sha256: string } {
   const der = new X509Certificate(certPem).raw;
   return {
-    sha1: createHash("sha1").update(der).digest("hex").toUpperCase(),
+    sha1: createHash("sha1").update(der).digest("hex").toUpperCase(), // NOSONAR: SHA-1 is the OS trust-store thumbprint (certutil, security, NSS) used to address the entry; the SHA-256 is kept and compared too
     sha256: createHash("sha256").update(der).digest("hex").toUpperCase(),
   };
 }
