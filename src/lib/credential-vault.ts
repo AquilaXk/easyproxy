@@ -669,7 +669,7 @@ function unsealSecretPayload(
   const key = resolveKeyForEnvelope(rawEnvelope.keyRef, canonicalConfigDir, homeId);
   let plaintext: Buffer | null = null;
   try {
-    const decipher = createDecipheriv("aes-256-gcm", key.keyBytes, nonceBuf);
+    const decipher = createDecipheriv("aes-256-gcm", key.keyBytes, nonceBuf, { authTagLength: VAULT_TAG_BYTES });
     decipher.setAAD(aad);
     decipher.setAuthTag(tagBuf);
     plaintext = Buffer.concat([decipher.update(cipherBuf), decipher.final()]);

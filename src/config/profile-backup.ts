@@ -712,7 +712,7 @@ function decryptAndExtractBundle(
         kdf: bundle.kdf,
         summary: bundle.summary,
       });
-      const decipher = createDecipheriv("aes-256-gcm", derivedKey, iv);
+      const decipher = createDecipheriv("aes-256-gcm", derivedKey, iv, { authTagLength: 16 });
       decipher.setAAD(aad);
       decipher.setAuthTag(tag);
       const decryptedBuf = Buffer.concat([decipher.update(ciphertext), decipher.final()]);

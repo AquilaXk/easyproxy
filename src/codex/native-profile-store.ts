@@ -46,6 +46,8 @@ export const MAX_NATIVE_PROFILE_JOURNAL_BYTES = 17 * 1024 * 1024;
 export const MAX_NATIVE_PROFILES = 32;
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const HASH_RE = /^[0-9a-f]{64}$/;
+const NATIVE_ENVELOPE_NONCE_BYTES = 12;
+const NATIVE_ENVELOPE_TAG_BYTES = 16;
 const BOUNDED_READ_TEST_SEAM = Symbol.for("easyproxy.native-profile-store.bounded-read-test-seam");
 
 export interface NativeProfileContext {
@@ -481,8 +483,8 @@ export function encryptNativeEnvelope(
   envelope: NativeEnvelopeSnapshot,
   key: NativeProfileKey,
 ): EncryptedNativeEnvelopeV1 {
-  const nonce = randomBytes(12);
-  const cipher = createCipheriv("aes-256-gcm", key.key, nonce);
+  const nonce = randomBytes(NATIVE_ENVELOPE_NONCE_BYTES);
+  const cipher = createCipheriv("aes-256-gcm", key.key, nonce, { authTagLength: NATIVE_ENVELOPE_TAG_BYTES });
   cipher.setAAD(aad(context, profileId, identityHash, envelope.digest));
   const ciphertext = Buffer.concat([cipher.update(envelope.raw), cipher.final()]);
   const tag = cipher.getAuthTag();
@@ -506,9 +508,12 @@ export function decryptNativeEnvelope(
   let raw: Buffer | null = null;
   try {
     if (payload.keyRef !== key.keyRef || payload.cipher !== "aes-256-gcm") throw new Error("key");
-    const decipher = createDecipheriv("aes-256-gcm", key.key, Buffer.from(payload.nonce, "base64"));
+    const nonce = Buffer.from(payload.nonce, "base64");
+    const tag = Buffer.from(payload.tag, "base64");
+    if (nonce.byteLength !== NATIVE_ENVELOPE_NONCE_BYTES || tag.byteLength !== NATIVE_ENVELOPE_TAG_BYTES) throw new Error("envelope shape");
+    const decipher = createDecipheriv("aes-256-gcm", key.key, nonce, { authTagLength: NATIVE_ENVELOPE_TAG_BYTES });
     decipher.setAAD(aad(context, profileId, identityHash, payload.envelopeSha256));
-    decipher.setAuthTag(Buffer.from(payload.tag, "base64"));
+    decipher.setAuthTag(tag);
     raw = Buffer.concat([decipher.update(Buffer.from(payload.ciphertext, "base64")), decipher.final()]);
     const parsed = parseNativeEnvelopeBytes(raw);
     if (parsed.digest !== payload.envelopeSha256) throw new Error("digest");

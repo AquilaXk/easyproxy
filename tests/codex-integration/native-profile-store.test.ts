@@ -1,9 +1,12 @@
 import { afterEach, describe, expect, test } from "bun:test";
 import { spawnSync } from "node:child_process";
+import { randomBytes } from "node:crypto";
 import { appendFileSync, mkdirSync, mkdtempSync, realpathSync, renameSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
+  decryptNativeEnvelope,
+  encryptNativeEnvelope,
   inspectNativeProfileJournal,
   assertNoLegacyNativeProfileState,
   legacyWindowsNativeProfileHomeId,
@@ -11,6 +14,7 @@ import {
   MAX_NATIVE_PROFILE_METADATA_BYTES,
   nativeProfileHomeId,
   OsNativeProfileKeyProvider,
+  parseNativeEnvelopeBytes,
   readNativeProfileVault,
   resolveNativeProfileContext,
   serializeNativeProfileJournal,
@@ -544,5 +548,44 @@ describe("native-profile recovery journal storage", () => {
     expect(created.key.some(byte => byte !== 0)).toBe(true);
     created.key.fill(0);
     expectZeroized(buffers[2]);
+  });
+});
+
+describe("native-profile envelope encryption", () => {
+  const profileKey = () => ({ keyRef: "test-key", key: randomBytes(32) });
+  const sealed = () => {
+    const ctx = context();
+    const key = profileKey();
+    const raw = Buffer.from(JSON.stringify({
+      auth_mode: "chatgpt",
+      tokens: { id_token: "opaque-id", access_token: "opaque-access", refresh_token: "opaque-refresh", account_id: "acct-1" },
+    }));
+    const payload = encryptNativeEnvelope(ctx, SOURCE_ID, SOURCE_HASH, parseNativeEnvelopeBytes(raw), key);
+    return { ctx, key, payload };
+  };
+
+  test("round-trips a full 16-byte tag", () => {
+    const { ctx, key, payload } = sealed();
+    expect(Buffer.from(payload.tag, "base64").byteLength).toBe(16);
+    const opened = decryptNativeEnvelope(ctx, SOURCE_ID, SOURCE_HASH, payload, key);
+    expect(opened.accountId).toBe("acct-1");
+  });
+
+  test("rejects a truncated GCM tag that is a valid prefix of the real tag", () => {
+    const { ctx, key, payload } = sealed();
+    const truncated = { ...payload, tag: Buffer.from(payload.tag, "base64").subarray(0, 4).toString("base64") };
+    let caught: unknown;
+    try { decryptNativeEnvelope(ctx, SOURCE_ID, SOURCE_HASH, truncated, key); } catch (error) { caught = error; }
+    expect(caught).toBeInstanceOf(NativeProfileError);
+    expect((caught as NativeProfileError).code).toBe("PROFILE_DECRYPT_FAILED");
+  });
+
+  test("rejects a wrong-length nonce", () => {
+    const { ctx, key, payload } = sealed();
+    const shortNonce = { ...payload, nonce: randomBytes(8).toString("base64") };
+    let caught: unknown;
+    try { decryptNativeEnvelope(ctx, SOURCE_ID, SOURCE_HASH, shortNonce, key); } catch (error) { caught = error; }
+    expect(caught).toBeInstanceOf(NativeProfileError);
+    expect((caught as NativeProfileError).code).toBe("PROFILE_DECRYPT_FAILED");
   });
 });
