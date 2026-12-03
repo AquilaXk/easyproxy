@@ -313,7 +313,7 @@ export function encodeAdapterEventStream(
     };
     if (!iteratorStarted) {
       iteratorStarted = true;
-      try { void it.next().then(finishReturn, () => {}).catch(() => {}); } catch { /* best-effort */ }
+      try { void it.next().then(finishReturn, () => {}).catch(() => {}); } catch { /* best-effort */ } // NOSONAR: it.next() can throw synchronously; the returned promise has its own .catch
       return;
     }
     finishReturn();

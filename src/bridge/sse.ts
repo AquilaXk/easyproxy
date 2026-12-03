@@ -854,7 +854,7 @@ export function bridgeToResponsesSSE(
         // aborted the turn; bootstrap one cleanup step, then close the iterator without awaiting it.
         if (!iteratorStarted) {
           iteratorStarted = true;
-          try {
+          try { // NOSONAR: it.next() can throw synchronously; the returned promise has its own .catch
             void it.next().then(next => {
               try { if (!next.done) releaseEvent(next.value); } finally { finishReturn(); }
             }, finishReturn).catch(() => {});

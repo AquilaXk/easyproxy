@@ -313,7 +313,7 @@ async function classifyPlaintextV2SseResponse(
   // A non-conforming stream can throw synchronously from cancel(); neither that nor a
   // rejected cancel may escape past the probe's own deadline.
   const cancelReader = (reason?: unknown): void => {
-    try {
+    try { // NOSONAR: a non-conforming stream can throw synchronously from cancel(); its rejection is handled by the .catch on the same statement
       void reader.cancel(reason).catch(() => undefined);
     } catch {
       // Some stream implementations throw synchronously from cancel().

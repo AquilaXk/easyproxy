@@ -211,7 +211,7 @@ type ResetCreditJsonRead =
 
 function cancelResponseBodyWithoutWaiting(body: ReadableStream<Uint8Array> | null): void {
   if (!body) return;
-  try {
+  try { // NOSONAR: a non-conforming stream can throw synchronously from cancel(); its rejection is handled by the .catch on the same statement
     void body.cancel().catch(() => undefined);
   } catch {
     // Some stream implementations throw synchronously from cancel().

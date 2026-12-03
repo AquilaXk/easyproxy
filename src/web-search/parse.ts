@@ -565,7 +565,7 @@ export function cancelReaderWithoutWaiting(
   reader: ReadableStreamDefaultReader<Uint8Array>,
   reason: string,
 ): void {
-  try {
+  try { // NOSONAR: a non-conforming stream can throw synchronously from cancel(); its rejection is handled by the .catch on the same statement
     void reader.cancel(reason).catch(() => undefined);
   } catch { /* best-effort body teardown */ }
 }

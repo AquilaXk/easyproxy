@@ -189,7 +189,7 @@ function declaredBodyLength(req: Request): number | null {
 
 function cancelStreamWithoutWaiting(stream: ReadableStream<Uint8Array> | null, reason: unknown): void {
   if (!stream || stream.locked) return;
-  try {
+  try { // NOSONAR: a non-conforming stream can throw synchronously from cancel(); its rejection is handled by the .catch on the same statement
     void stream.cancel(reason).catch(() => undefined);
   } catch {
     // A non-standard stream may throw synchronously from cancel().
@@ -199,7 +199,7 @@ function cancelStreamWithoutWaiting(stream: ReadableStream<Uint8Array> | null, r
 function cancelReaderWithoutWaiting(reader: ReadableStreamDefaultReader<Uint8Array>, reason: unknown): void {
   // Request.clone() tees can leave cancel() pending until the other branch
   // drains. Cancellation must never extend this reader's own admission bound.
-  try {
+  try { // NOSONAR: a non-conforming stream can throw synchronously from cancel(); its rejection is handled by the .catch on the same statement
     void reader.cancel(reason).catch(() => undefined);
   } catch {
     // A non-standard reader may throw synchronously from cancel().

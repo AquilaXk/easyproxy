@@ -1149,7 +1149,7 @@ export function wrapWithZeroOutputRefetch(
             retried = true;
             const replacement = await refetchAfterProtocolSafeReset(doFetch, err, { ...opts, authorize: opts.authorize });
             if (replacement?.body) {
-              try { void reader.cancel().catch(() => {}); } catch { /* broken reader; the replacement won */ }
+              try { void reader.cancel().catch(() => {}); } catch { /* broken reader; the replacement won */ } // NOSONAR: a non-conforming stream can throw synchronously from cancel(); its rejection is handled by the .catch on the same statement
               reader = replacement.body.getReader();
               continue;
             }
@@ -1160,7 +1160,7 @@ export function wrapWithZeroOutputRefetch(
       }
     },
     cancel(reason) {
-      try { void reader.cancel(reason).catch(() => {}); } catch { /* already torn down */ }
+      try { void reader.cancel(reason).catch(() => {}); } catch { /* already torn down */ } // NOSONAR: a non-conforming stream can throw synchronously from cancel(); its rejection is handled by the .catch on the same statement
     },
   });
 }

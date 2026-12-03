@@ -39,7 +39,7 @@ async function readResponsePrefix(response: Response, limit = CHALLENGE_PREFIX_L
       if (chunk.byteLength < value.byteLength) break;
     }
   } finally {
-    try { void reader.cancel().catch(() => {}); } catch { /* best effort */ }
+    try { void reader.cancel().catch(() => {}); } catch { /* best effort */ } // NOSONAR: a non-conforming stream can throw synchronously from cancel(); its rejection is handled by the .catch on the same statement
   }
   const buffer = new Uint8Array(size);
   let offset = 0;

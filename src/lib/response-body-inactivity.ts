@@ -75,7 +75,7 @@ export function guardResponseBodyInactivity(
   const cancelSource = (reason?: unknown): void => {
     // reader.cancel settles outstanding reads before its source cleanup completes.
     // Never await that cleanup; custom transports can leave it pending forever.
-    try { void reader.cancel(reason).catch(() => {}); } catch { /* already released */ }
+    try { void reader.cancel(reason).catch(() => {}); } catch { /* already released */ } // NOSONAR: a non-conforming stream can throw synchronously from cancel(); its rejection is handled by the .catch on the same statement
     release();
   };
   const fail = (reason: unknown): void => {

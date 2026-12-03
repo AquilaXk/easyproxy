@@ -141,7 +141,7 @@ function interruptibleRead<T = never>(reader: ReadableStreamDefaultReader<Uint8A
 function cancelWithoutWaiting(reader: ReadableStreamDefaultReader<Uint8Array>, reason?: unknown): void {
 	// A hostile/broken stream may reject or never settle cancel(). Neither should
 	// escape as an unhandled rejection or extend this primitive's own deadline.
-	try {
+	try { // NOSONAR: a non-conforming stream can throw synchronously from cancel(); its rejection is handled by the .catch on the same statement
 		void reader.cancel(reason).catch(() => undefined);
 	} catch {
 		// Some stream implementations throw synchronously from cancel().
@@ -151,7 +151,7 @@ function cancelWithoutWaiting(reader: ReadableStreamDefaultReader<Uint8Array>, r
 function cancelBodyWithoutWaiting(body: ReadableStream<Uint8Array>, reason?: unknown): void {
 	// A signal can already be aborted before a reader is attached. Still settle the
 	// original body so fetch-backed streams cannot retain a rejected read in that gap.
-	try {
+	try { // NOSONAR: a non-conforming stream can throw synchronously from cancel(); its rejection is handled by the .catch on the same statement
 		void body.cancel(reason).catch(() => undefined);
 	} catch {
 		// A locked or non-conforming stream may throw synchronously from cancel().

@@ -530,7 +530,7 @@ export class CodexResetCreditRecoveryCoordinator {
       rejectAttempt(error);
       return attempt;
     }
-    try {
+    try { // NOSONAR: a synchronous throw must reject the attempt; the promise rejection is routed to rejectAttempt by the .then
       void this.startReservedAttempt(
         turn,
         generationSnapshot,

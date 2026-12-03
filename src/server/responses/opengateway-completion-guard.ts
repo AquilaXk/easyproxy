@@ -101,7 +101,7 @@ async function inspect(response: Response, options: OpenGatewayCompletionGuardOp
     if (cleaned) return;
     cleaned = true;
     dropHeld();
-    try { void reader.cancel(reason).catch(() => {}); }
+    try { void reader.cancel(reason).catch(() => {}); } // NOSONAR: a non-conforming stream can throw synchronously from cancel(); its rejection is handled by the .catch on the same statement
     catch (error) { if (!(error instanceof TypeError)) throw error; }
     guarded.dispose();
     try { reader.releaseLock(); }

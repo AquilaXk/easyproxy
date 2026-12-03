@@ -175,7 +175,7 @@ export default function ApiKeysListPanel({
     if (!disclosure.current(generation)) return;
     setCopyFailedId(null);
     let write: Promise<void> | undefined;
-    try {
+    try { // NOSONAR: writeText can throw synchronously (insecure context); the returned promise is handled right after with both callbacks
       write = navigator.clipboard?.writeText?.(value);
     } catch {
       write = undefined;

@@ -144,7 +144,7 @@ async function drainWarmupSse(body: ReadableStream<Uint8Array>, signal: AbortSig
     cause: signal.reason,
   });
   const cancelReader = () => {
-    try {
+    try { // NOSONAR: a non-conforming stream can throw synchronously from cancel(); its rejection is handled by the .catch on the same statement
       void reader.cancel(signal.reason).catch(() => {});
     } catch {
       // Some custom stream implementations throw synchronously from cancel().
@@ -325,7 +325,7 @@ async function tryWarmup(options: CodexWarmupOptions, model: string): Promise<vo
       // Metadata publication must not turn completed inference into another billable retry.
       try { options.onCompleted?.(res.headers); } catch { /* The caller can refresh metadata later. */ }
     } finally {
-      try {
+      try { // NOSONAR: a non-conforming stream can throw synchronously from cancel(); its rejection is handled by the .catch on the same statement
         void body.cancel().catch(() => {});
       } catch {
         // Some custom stream implementations throw synchronously from cancel().

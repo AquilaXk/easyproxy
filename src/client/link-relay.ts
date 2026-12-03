@@ -334,7 +334,7 @@ function idleBoundedStream(
   const cancelUpstream = (reason: unknown, closeResponse: boolean) => {
     if (finished) return;
     clearIdleTimer();
-    try {
+    try { // NOSONAR: a non-conforming stream can throw synchronously from cancel(); its rejection is handled by the .catch on the same statement
       void reader.cancel(reason).catch(() => undefined).finally(() => {
         finish();
         if (closeResponse) close();

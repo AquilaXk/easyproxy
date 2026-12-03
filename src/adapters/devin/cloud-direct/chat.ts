@@ -1001,7 +1001,7 @@ export async function* streamChatEvents(req: CloudChatRequest): AsyncGenerator<C
         "abort",
         () => {
           const reason = idleController.signal.reason ?? new Error("idle abort");
-          try {
+          try { // NOSONAR: a non-conforming stream can throw synchronously from cancel(); its rejection is handled by the .catch on the same statement
             void reader.cancel(reason).catch(() => {});
           } catch {
             // Ignore synchronous cancel error.
@@ -1075,7 +1075,7 @@ export async function* streamChatEvents(req: CloudChatRequest): AsyncGenerator<C
     } catch {
       // Lock may still be settling after abort.
     }
-    try {
+    try { // NOSONAR: a non-conforming stream can throw synchronously from cancel(); its rejection is handled by the .catch on the same statement
       void resp.body?.cancel()?.catch(() => {});
     } catch {
       // Ignore cancel errors during cleanup.

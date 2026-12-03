@@ -269,7 +269,7 @@ export async function handleSearch(
     // Consumed/cancelled bodies are already closed; locked bodies remain owned by the reader.
     const pendingBody = upstreamResponse?.body;
     if (pendingBody && !pendingBody.locked) {
-      try { void pendingBody.cancel().catch(() => undefined); } catch { /* already closed */ }
+      try { void pendingBody.cancel().catch(() => undefined); } catch { /* already closed */ } // NOSONAR: a non-conforming stream can throw synchronously from cancel(); its rejection is handled by the .catch on the same statement
     }
   }
 }

@@ -67,7 +67,7 @@ async function readBoundedText(res: Response): Promise<string> {
       seen += accepted.byteLength;
       out += decoder.decode(accepted, { stream: true });
       if (seen >= MAX_SIDECAR_RESPONSE_BYTES) {
-        try { void reader.cancel("vision sidecar error body byte limit reached").catch(() => undefined); }
+        try { void reader.cancel("vision sidecar error body byte limit reached").catch(() => undefined); } // NOSONAR: a non-conforming stream can throw synchronously from cancel(); its rejection is handled by the .catch on the same statement
         catch { /* best-effort body teardown */ }
         break;
       }
@@ -126,7 +126,7 @@ export async function parseAnthropicVisionSSE(res: Response): Promise<DescribeOu
       }
       if (responseBytes >= MAX_SIDECAR_RESPONSE_BYTES) {
         // Keep the frames folded above, drop the unterminated tail, and do not wait on teardown.
-        try { void reader.cancel("vision sidecar response byte limit reached").catch(() => undefined); }
+        try { void reader.cancel("vision sidecar response byte limit reached").catch(() => undefined); } // NOSONAR: a non-conforming stream can throw synchronously from cancel(); its rejection is handled by the .catch on the same statement
         catch { /* best-effort body teardown */ }
         buffer = "";
         break;

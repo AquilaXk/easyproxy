@@ -513,7 +513,7 @@ interface ServiceOwnershipReprobe {
 }
 
 function releaseUnadoptedLifecycle(lifecycle: NativeMainStartupLifecycle): Promise<void> {
-  try { return Promise.resolve(lifecycle.release()).catch(() => {}); } catch { return Promise.resolve(); }
+  try { return Promise.resolve(lifecycle.release()).catch(() => {}); } catch { return Promise.resolve(); } // NOSONAR: lifecycle.release() can throw synchronously; the promise is handled by the .catch
 }
 
 /** Test-only: the retry budget is module state and would otherwise leak across tests. */

@@ -56,7 +56,7 @@ export class InboundBodyCapacityError extends Error {
 
 function cancelUnreadBody(req: Request, reason: unknown): void {
   if (!req.body || req.body.locked) return;
-  try {
+  try { // NOSONAR: a non-conforming stream can throw synchronously from cancel(); its rejection is handled by the .catch on the same statement
     // A tee's cancellation can wait for the other branch. Refusal must not wait
     // for a peer that has not finished uploading, or for an unconsumed clone.
     void req.body.cancel(reason).catch(() => undefined);

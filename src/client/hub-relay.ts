@@ -186,7 +186,7 @@ export function boundedRelayResponseStream(
   };
   const onAbort = () => {
     if (finished) return;
-    try { void reader.cancel(signal.reason).catch(() => undefined).finally(finish); }
+    try { void reader.cancel(signal.reason).catch(() => undefined).finally(finish); } // NOSONAR: a non-conforming stream can throw synchronously from cancel(); its rejection is handled by the .catch on the same statement
     catch { finish(); }
   };
   signal.addEventListener("abort", onAbort, { once: true });

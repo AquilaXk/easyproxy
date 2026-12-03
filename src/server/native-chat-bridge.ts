@@ -175,7 +175,7 @@ export function streamNativeFromChat(translator: NativeStreamTranslator, body: R
   let cancelled = false;
   // The inner Chat path can finalize on EOF after [DONE], so keep draining to EOF before ending.
   let sawDone = false;
-  const cancelInner = () => { try { void reader.cancel().catch(() => {}); } catch { /* released */ } };
+  const cancelInner = () => { try { void reader.cancel().catch(() => {}); } catch { /* released */ } }; // NOSONAR: a non-conforming stream can throw synchronously from cancel(); its rejection is handled by the .catch on the same statement
   const end = async (controller: ReadableStreamDefaultController<Uint8Array>, failure?: string) => {
     if (ended) return;
     ended = true;

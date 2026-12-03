@@ -222,7 +222,7 @@ async function readUtf8File(path: string, capBytes: number, deadline: number, cw
   // Windows lacks these POSIX open guards; post-open path/identity checks remain best-effort there.
   const flags = process.platform === "win32" ? constants.O_RDONLY : constants.O_RDONLY | constants.O_NONBLOCK | constants.O_NOFOLLOW;
   let opened: ReturnType<typeof open>;
-  try {
+  try { // NOSONAR: the tracked operation throws ProjectContextAdmissionError synchronously when over budget; the promise is awaited or reaped below
     opened = trackedFileOperation(() => open(path, flags), scope);
   } catch (error) {
     if (error instanceof ProjectContextAdmissionError) scope.degraded = true;
@@ -239,7 +239,7 @@ async function readUtf8File(path: string, capBytes: number, deadline: number, cw
   };
 
   let read: Promise<string | null>;
-  try {
+  try { // NOSONAR: the tracked operation throws ProjectContextAdmissionError synchronously when over budget; the promise is awaited or reaped below
     read = trackedFileOperation(async () => {
       const handle = await opened;
       fileHandle = handle;
@@ -325,7 +325,7 @@ interface SkillEntry {
 }
 
 function closeSkillDirectoryBestEffort(dir: Awaited<ReturnType<typeof opendir>>, scope: ScanScope): void {
-  try {
+  try { // NOSONAR: the tracked operation throws ProjectContextAdmissionError synchronously when over budget; its rejection is handled by the .catch on the same statement
     void trackedFileOperation(() => dir.close(), scope, false).catch(() => undefined);
   } catch {
     /* a failed cleanup must not reject the request */

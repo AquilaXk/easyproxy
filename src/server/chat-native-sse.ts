@@ -358,7 +358,7 @@ export function nativeChatSse(
       enqueue(controller, eventName === "error" ? namedErrorControlBlock("[DONE]") : replaceSseDataPayload(block, "[DONE]") + delimiter);
       releaseBuffer();
       settle(200);
-      try { void reader.cancel().catch(() => {}); } catch { /* already closed */ }
+      try { void reader.cancel().catch(() => {}); } catch { /* already closed */ } // NOSONAR: a non-conforming stream can throw synchronously from cancel(); its rejection is handled by the .catch on the same statement
       controller.close();
       return;
     }
@@ -463,7 +463,7 @@ export function nativeChatSse(
       settled = true;
       options.onCancel?.();
     }
-    try { void reader.cancel(options.signal.reason).catch(() => {}); } catch { /* already closed */ }
+    try { void reader.cancel(options.signal.reason).catch(() => {}); } catch { /* already closed */ } // NOSONAR: a non-conforming stream can throw synchronously from cancel(); its rejection is handled by the .catch on the same statement
   }
   if (options.signal.aborted) onAbort();
   else options.signal.addEventListener("abort", onAbort, { once: true });
@@ -570,7 +570,7 @@ export function nativeChatSse(
         settled = true;
         options.onCancel?.();
       }
-      try { return reader.cancel(reason).then(() => undefined, () => undefined); } catch { return Promise.resolve(); }
+      try { return reader.cancel(reason).then(() => undefined, () => undefined); } catch { return Promise.resolve(); } // NOSONAR: a non-conforming stream can throw synchronously from cancel(); its rejection is handled by the .catch on the same statement
     },
   });
 }

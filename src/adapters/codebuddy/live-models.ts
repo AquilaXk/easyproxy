@@ -54,7 +54,7 @@ async function readBoundedBodyText(res: Response, cap: number): Promise<
       const { done, value } = await reader.read();
       if (done) break;
       if (seen + value.byteLength > cap) {
-        try { void reader.cancel("CodeBuddy config body byte limit reached").catch(() => undefined); }
+        try { void reader.cancel("CodeBuddy config body byte limit reached").catch(() => undefined); } // NOSONAR: a non-conforming stream can throw synchronously from cancel(); its rejection is handled by the .catch on the same statement
         catch { /* best-effort body teardown */ }
         return { ok: false, reason: "exceeded" };
       }

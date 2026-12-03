@@ -190,7 +190,7 @@ export function inspectBufferedResponsesTerminal(text: string):
 }
 
 function cancelReader(reader: ReadableStreamDefaultReader<Uint8Array>, reason?: unknown): void {
-  try { void reader.cancel(reason).catch(() => undefined); } catch { /* non-conforming stream */ }
+  try { void reader.cancel(reason).catch(() => undefined); } catch { /* non-conforming stream */ } // NOSONAR: a non-conforming stream can throw synchronously from cancel(); its rejection is handled by the .catch on the same statement
 }
 
 async function deadlineRead(

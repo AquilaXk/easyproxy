@@ -361,7 +361,7 @@ export function installMmxTerminationHandlers(
     lastTerminationSignalAt = receivedAt;
     const child = options.getChild();
     if (child) forwardMmxTerminationSignal(child, signal, options.terminationDeps);
-    try {
+    try { // NOSONAR: a synchronous cleanup() throw is routed to onCleanupError like the rejection handled by the .catch
       void options.cleanup().catch(error => { options.onCleanupError?.(error); });
     } catch (error) {
       options.onCleanupError?.(error);

@@ -60,7 +60,7 @@ async function transcribe(file: File, model: string, context: { target: Selected
     return { text: redactSelectedKey(result.text, context.key) };
   } finally {
     // Cancellation itself may never settle; it must not retain the key or deadline.
-    try {
+    try { // NOSONAR: a non-conforming stream can throw synchronously from cancel(); its rejection is handled by the .catch on the same statement
       if (response?.body && !response.body.locked) void response.body.cancel().catch(() => {});
     } catch { /* best-effort body teardown must preserve the original outcome */ }
     finally { deadline.cleanup(); }

@@ -1097,7 +1097,7 @@ function createResetSelection(
     preflightAbort.abort(reason);
     notifyInitialization?.();
     if (reader) {
-      try { void reader.cancel(reason).catch(() => {}); } catch { /* already closed */ }
+      try { void reader.cancel(reason).catch(() => {}); } catch { /* already closed */ } // NOSONAR: a non-conforming stream can throw synchronously from cancel(); its rejection is handled by the .catch on the same statement
       try { reader.releaseLock(); } catch { /* already released */ }
       reader = undefined;
     } else if (selection) {

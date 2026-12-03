@@ -256,7 +256,7 @@ export async function* decodeEventStream(source: ReadableStream<Uint8Array>): As
 		// Initiate cancellation before releasing; a hung transport cancellation must not block return.
 		// Observe its rejection without waiting for physical cleanup. On a clean `done`
 		// finish the read is already settled, so cancel() is a harmless no-op.
-		try {
+		try { // NOSONAR: a non-conforming stream can throw synchronously from cancel(); its rejection is handled by the .catch on the same statement
 			void reader.cancel().catch(() => { /* best-effort transport cleanup */ });
 		} catch {
 			/* body already errored/closed — nothing to cancel */

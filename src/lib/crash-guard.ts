@@ -307,7 +307,7 @@ function instrumentFetch(): void {
     const trace = appendFetchTrace(url, origin);
     enforceAppOwnedMemoryBudget();
     let p: ReturnType<typeof fetch>;
-    try {
+    try { // NOSONAR: a synchronous fetch throw is traced and rethrown; the returned promise is traced by the .then below
       p = original.apply(this, args);
     } catch (e) {
       trace.settled = true;

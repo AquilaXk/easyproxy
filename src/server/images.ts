@@ -94,7 +94,7 @@ interface ImageResponseBytesOptions {
 function cancelUnlockedResponseBody(response: Response | undefined, reason?: unknown): void {
   const body = response?.body;
   if (!body || body.locked) return;
-  try {
+  try { // NOSONAR: a non-conforming stream can throw synchronously from cancel(); its rejection is handled by the .catch on the same statement
     void body.cancel(reason).catch(() => undefined);
   } catch {
     // A broken stream can throw synchronously from cancel().

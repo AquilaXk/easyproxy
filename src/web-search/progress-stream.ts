@@ -221,7 +221,7 @@ export async function* parseStreamWithProgress(
   };
 
   const cancelReader = (reason: unknown): void => {
-    try {
+    try { // NOSONAR: a non-conforming stream can throw synchronously from cancel(); its rejection is handled by the .catch on the same statement
       void reader.cancel(reason).catch(() => {});
     } catch { /* reader cancellation is best-effort and must never replace the foreground outcome */ }
   };
@@ -229,7 +229,7 @@ export async function* parseStreamWithProgress(
   const closeIterator = (): void => {
     if (!iterator || iteratorReturnStarted) return;
     iteratorReturnStarted = true;
-    try {
+    try { // NOSONAR: iterator.return can throw synchronously; the returned promise has its own .catch
       const returned = iterator.return(undefined);
       void returned.catch(() => {});
     } catch { /* iterator return is best-effort and must never delay foreground failure */ }

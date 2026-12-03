@@ -577,7 +577,7 @@ function startTrackedAsyncAclWork<T>(targetPath: string, start: () => Promise<T>
   let release!: () => void;
   const entry: AsyncAclWork = { identity, reap: new Promise<void>(done => { release = done; }) };
   registerPendingAsyncIcaclsReap(targetPath, entry, activeAsyncAclWork);
-  try {
+  try { // NOSONAR: a synchronous throw from start() must release the reap entry; the promise settles through work.then(release, release)
     const work = start();
     void work.then(release, release);
     return { work, entry };
