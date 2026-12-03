@@ -88,18 +88,38 @@ test("foundations.md documents the Obsidian-Slate and Cobalt tokens from theme.c
 });
 
 test("segmented controls keep distinct dark-mode track/thumb surfaces and accessibility media guards exist", async () => {
-  const [theme, bridge, segCtrl, segThumb] = await Promise.all([
+  const [theme, bridge, connect, models, segCtrl, segThumb, button, settingsLayout, sectionIndex] = await Promise.all([
     read("../src/design/theme.css"),
     read("../src/design/bridge.css"),
+    read("../src/design/pages/connect.css"),
+    read("../src/design/pages/models.css"),
     read("../src/components/ui-v2/segmented-control.tsx"),
     read("../src/components/ui-v2/segment-thumb.tsx"),
+    read("../src/components/ui-v2/button.tsx"),
+    read("../src/components/v2-proxy/settings-layout.tsx"),
+    read("../src/components/v2-proxy/section-index.tsx"),
   ]);
   expect(segCtrl).toContain("bg-inset");
   expect(segCtrl).toContain("ring-line");
+  expect(segCtrl).toContain("forced-colors:border");
   expect(segThumb).toContain("bg-raised");
   expect(segThumb).toContain("ring-line-strong");
+  expect(segThumb).toContain("forced-colors:border-[Highlight]");
+  expect(button).toContain("forced-colors:border");
+  expect(button).toContain("motion-reduce:active:scale-100");
+  expect(settingsLayout).toContain("forced-colors:border");
+  expect(sectionIndex).toContain("forced-colors:border-[Highlight]");
   expect(theme).toContain("accent-color: var(--epx-accent);");
+  expect(theme).toContain("--epx-card-shadow: 0 1px 2px light-dark(");
   expect(theme).toContain("@media (prefers-contrast: more)");
   expect(bridge).toContain("@media (forced-colors: active)");
   expect(bridge).toContain("@media (prefers-contrast: more)");
+  // Section switcher & segmented tracks stay recessed (--epx-inset) so light mode avoids white-on-white pills
+  // and keep their 44px touch target floor on mobile (<= 760px).
+  expect(bridge).toMatch(/\.section-switcher \{[^}]*background: var\(--epx-inset\);/);
+  expect(bridge).toMatch(/@media \(max-width: 760px\) \{\s*:is\([^)]*\.section-switcher\) > :is\([^)]*\.section-switcher-btn\) \{\s*min-height: 44px;/);
+  // CSS Color 5 light-dark() accepts only <color>, never <shadow> or `none`.
+  for (const [name, css] of [["theme.css", theme], ["bridge.css", bridge], ["connect.css", connect], ["models.css", models]] as const) {
+    expect(css, `${name} must not pass shadow values to light-dark()`).not.toMatch(/light-dark\([^)]*(?:--epx-shadow|0 0 #0000|,\s*none\s*\))/);
+  }
 });

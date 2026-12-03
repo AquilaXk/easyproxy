@@ -59,7 +59,7 @@ export function DashboardOverviewHead({
           {startupHealth ? (
             <button type="button" onClick={() => navigateHash("startup")}
               className={cn(
-                "group flex h-[var(--epx-control-h)] w-full cursor-pointer items-center gap-2.5 rounded-control border-0 bg-surface px-3.5 text-left text-[13px] text-fg-muted ring-1 ring-inset ring-line",
+                "group flex h-[var(--epx-control-h)] w-full cursor-pointer items-center gap-2.5 rounded-control border-0 bg-surface px-3.5 text-left text-[13px] text-fg-muted ring-1 ring-inset ring-line forced-colors:border forced-colors:border-solid forced-colors:border-[CanvasText]",
                 "transition-[background-color,color,box-shadow] duration-150 hover:bg-surface-2 hover:text-fg hover:ring-line-strong",
                 "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-highlight",
               )}>
@@ -110,7 +110,7 @@ function HeadTile({ label, children, sub, busy, title }: {
   label: string; children: React.ReactNode; sub?: string | undefined; busy?: boolean; title?: string | undefined;
 }) {
   return (
-    <div className="flex min-w-0 flex-col gap-1 rounded-card bg-surface px-4 py-3 ring-1 ring-inset ring-line shadow-sm dark:shadow-none" aria-busy={busy || undefined} title={title}>
+    <div className="flex min-w-0 flex-col gap-1 rounded-card bg-surface px-4 py-3 ring-1 ring-inset ring-line shadow-sm dark:shadow-none forced-colors:border forced-colors:border-solid forced-colors:border-[CanvasText]" aria-busy={busy || undefined} title={title}>
       <span className="text-xs font-medium text-fg-subtle">{label}</span>
       <span className="min-w-0 truncate text-[17px] leading-6 font-semibold tracking-[-0.01em] tabular-nums text-fg">{children}</span>
       {sub && <span className="dash-stat-coverage truncate text-xs text-fg-subtle">{sub}</span>}

@@ -67,14 +67,24 @@
   background: var(--epx-accent-soft);
 }
 .pws-shell-container .pws-dashboard-row--attention {
+  position: relative;
+  overflow: hidden;
+  padding-inline-start: 15px;
   border: 1px solid color-mix(in oklab, var(--epx-warning) 28%, var(--epx-line));
-  border-inline-start: 3px solid var(--epx-warning);
   box-shadow: none;
   background: color-mix(in oklab, var(--epx-warning) 9%, var(--epx-raised));
 }
+.pws-shell-container .pws-dashboard-row--attention::before {
+  content: "";
+  position: absolute;
+  inset-block: 0;
+  inset-inline-start: 0;
+  width: 3px;
+  background: var(--epx-warning);
+  pointer-events: none;
+}
 .pws-shell-container .pws-dashboard-row--attention:hover {
   border-color: color-mix(in oklab, var(--epx-warning) 44%, var(--epx-line-strong));
-  border-inline-start-color: var(--epx-warning);
   background: color-mix(in oklab, var(--epx-warning) 14%, var(--epx-raised));
 }
 

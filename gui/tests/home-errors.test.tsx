@@ -238,12 +238,16 @@ test("Home groups endpoint URL with its copy button and exposes checklist progre
   expect(endpointCode).not.toBeNull();
   expect(copyBtn).not.toBeNull();
   expect(endpointCode!.parentElement).toBe(copyBtn!.parentElement);
+  expect(copyBtn!.className).toContain("max-[760px]:size-[44px]");
+  expect(copyBtn!.className).toContain("[@media(pointer:coarse)]:size-[44px]");
 
   const progress = host.querySelector<HTMLElement>('[role="progressbar"]');
   expect(progress).not.toBeNull();
   expect(progress!.getAttribute("aria-valuemin")).toBe("0");
   expect(progress!.getAttribute("aria-valuemax")).toBe("3");
   expect(Number(progress!.getAttribute("aria-valuenow"))).toBeGreaterThanOrEqual(0);
+  expect(progress!.className).toContain("forced-colors:border");
+  expect(progress!.firstElementChild?.className).toContain("forced-colors:bg-[Highlight]");
 
   const checklistButtons = [...host.querySelectorAll<HTMLButtonElement>("li button")];
   expect(checklistButtons.length).toBe(3);

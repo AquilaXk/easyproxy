@@ -26,7 +26,7 @@
   margin-top: 0;
   margin-bottom: 20px;
   border-radius: 12px;
-  background: var(--epx-surface);
+  background: var(--epx-inset);
   box-shadow: inset 0 0 0 1px var(--epx-line);
   overflow-x: auto;
   scrollbar-width: none;
@@ -49,7 +49,7 @@
 .models-page-tabs > .page-tab--active:hover {
   background: var(--epx-raised);
   color: var(--epx-fg);
-  box-shadow: 0 1px 2px rgb(16 24 40 / 0.08), 0 0 0 1px var(--epx-line);
+  box-shadow: var(--epx-shadow-sm), inset 0 0 0 1px var(--epx-line-strong);
 }
 .models-page-tabs > .page-tab:focus-visible { outline: 2px solid var(--epx-highlight); outline-offset: 1px; }
 .models-page-tabs .section-tab-meta {
@@ -76,7 +76,7 @@
   border: 0;
   border-radius: 12px;
   background: var(--epx-surface);
-  box-shadow: inset 0 0 0 1px var(--epx-line), light-dark(var(--epx-shadow-sm), 0 0 #0000);
+  box-shadow: inset 0 0 0 1px var(--epx-line), var(--epx-card-shadow);
 }
 .models-settings > summary {
   position: relative;
@@ -243,7 +243,7 @@
   border: 0;
   border-radius: 12px;
   background: var(--epx-surface);
-  box-shadow: inset 0 0 0 1px var(--epx-line), light-dark(var(--epx-shadow-sm), 0 0 #0000);
+  box-shadow: inset 0 0 0 1px var(--epx-line), var(--epx-card-shadow);
 }
 .models-provider-head.group-head {
   min-height: 52px;

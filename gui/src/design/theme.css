@@ -119,6 +119,8 @@
   accent-color: var(--epx-accent);
 
   --epx-shadow-sm: 0 1px 2px rgb(16 24 40 / 0.06);
+  /* WHY: light-dark() only accepts <color> per CSS Color 5, so keep the shadow lengths outside it. */
+  --epx-card-shadow: 0 1px 2px light-dark(rgb(16 24 40 / 0.06), transparent);
   --epx-shadow-md: 0 1px 2px rgb(16 24 40 / 0.05), 0 12px 32px -16px rgb(16 42 67 / 0.25);
   --epx-shadow-lg: 0 24px 48px -24px rgb(16 42 67 / 0.35);
   /* Subtle top edge sheen for primary actions */
@@ -129,6 +131,7 @@
   :root {
     --epx-line: light-dark(rgb(15 23 42 / 0.3), rgb(203 213 225 / 0.34));
     --epx-line-strong: light-dark(rgb(15 23 42 / 0.5), rgb(226 232 240 / 0.52));
+    --epx-fg-muted: light-dark(#334155, #cbd5e1);
     --epx-fg-subtle: light-dark(#334155, #cbd5e1);
     --epx-scrollbar-track: light-dark(#e2e8f0, #161d2a);
     --epx-scrollbar-thumb: light-dark(#0f172a, #e2e8f0);

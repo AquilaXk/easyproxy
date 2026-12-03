@@ -290,9 +290,13 @@ html.tray-document[data-tray-vibrancy='on'] {
     border: 1px solid CanvasText;
   }
   .tray-badge--active {
+    forced-color-adjust: none;
+    background: Highlight;
+    color: HighlightText;
     border-color: Highlight;
   }
   .tray-bar i {
+    forced-color-adjust: none;
     background: Highlight;
   }
 }

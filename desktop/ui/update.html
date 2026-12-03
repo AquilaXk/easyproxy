@@ -107,16 +107,19 @@
         :root {
           --line: rgb(15 23 42 / 0.30);
           --line-strong: rgb(15 23 42 / 0.50);
+          --fg-muted: #334155;
         }
         :root[data-theme="dark"] {
           --line: rgb(203 213 225 / 0.34);
           --line-strong: rgb(226 232 240 / 0.52);
+          --fg-muted: #cbd5e1;
         }
-        @media (prefers-color-scheme: dark) {
-          :root:not([data-theme]) {
-            --line: rgb(203 213 225 / 0.34);
-            --line-strong: rgb(226 232 240 / 0.52);
-          }
+      }
+      @media (prefers-contrast: more) and (prefers-color-scheme: dark) {
+        :root:not([data-theme]) {
+          --line: rgb(203 213 225 / 0.34);
+          --line-strong: rgb(226 232 240 / 0.52);
+          --fg-muted: #cbd5e1;
         }
       }
       ::selection { background: var(--highlight-soft); color: var(--fg); }
@@ -129,7 +132,8 @@
       .body { display: grid; gap: 14px; padding: 18px; border-radius: var(--radius-control); background: var(--raised); box-shadow: inset 0 0 0 1px var(--line); }
       p { margin: 0; text-wrap: pretty; }
       #state { min-height: 1.5em; font-size: 15px; font-weight: 500; letter-spacing: -0.01em; }
-      #error { padding: 10px 12px; border-radius: var(--radius-control); border-inline-start: 3px solid var(--danger); background: var(--danger-soft); color: var(--danger); font-size: 13px; overflow-wrap: anywhere; }
+      #error { position: relative; overflow: hidden; padding: 10px 12px 10px 15px; border-radius: var(--radius-control); background: var(--danger-soft); color: var(--danger); font-size: 13px; overflow-wrap: anywhere; }
+      #error::before { content: ""; position: absolute; inset-block: 0; inset-inline-start: 0; width: 3px; background: var(--danger); pointer-events: none; }
       #error[hidden], #manual[hidden] { display: none; }
       #manual { padding: 10px 12px; border-radius: var(--radius-control); background: var(--surface); box-shadow: inset 0 0 0 1px var(--line); font-size: 13px; }
       a { color: var(--highlight); font-weight: 500; text-underline-offset: 2px; }
@@ -153,7 +157,7 @@
       }
       @media (forced-colors: active) {
         main, .body, #error, #manual, button { border: 1px solid CanvasText; }
-        #error { border-inline-start: 3px solid Highlight; }
+        #error::before { forced-color-adjust: none; background: Highlight; }
       }
       /* Overlay title bar grip on macOS; hidden everywhere else (native decorations). */
       #titlebar { position: fixed; top: 0; left: 0; right: 0; height: 40px; z-index: 1; user-select: none; -webkit-user-select: none; }

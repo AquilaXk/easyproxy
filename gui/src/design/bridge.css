@@ -90,6 +90,9 @@
   transition: background-color 0.2s, box-shadow 0.2s, color 0.2s, scale 0.15s;
 }
 .btn:active:not(:disabled) { scale: 0.97; }
+@media (prefers-reduced-motion: reduce) {
+  .btn:active:not(:disabled) { scale: none; }
+}
 .btn-primary {
   background: var(--epx-accent);
   color: var(--epx-on-accent);
@@ -116,7 +119,7 @@
   padding: 2px;
   border: 0;
   border-radius: 0.625rem;
-  background: var(--epx-surface);
+  background: var(--epx-inset);
   box-shadow: inset 0 0 0 1px var(--epx-line);
 }
 :is(.segmented, .usage-segmented, .daybar-seg, .cwi-strategy-seg) > :is(button, .btn) {
@@ -133,7 +136,7 @@
 :is(.segmented, .usage-segmented, .daybar-seg, .cwi-strategy-seg) > :is(button, .btn):is(.active, [aria-pressed="true"], [aria-checked="true"], [aria-selected="true"]) {
   background: var(--epx-raised);
   color: var(--epx-fg);
-  box-shadow: 0 1px 2px rgb(16 24 40 / 0.08), 0 0 0 1px var(--epx-line);
+  box-shadow: var(--epx-shadow-sm), inset 0 0 0 1px var(--epx-line-strong);
 }
 
 /* The v2 SegmentedControl slides its thumb with motion. The v1 groups get the same
@@ -157,7 +160,7 @@
     right: anchor(right);
     border-radius: 0.5rem;
     background: var(--epx-raised);
-    box-shadow: 0 1px 2px rgb(16 24 40 / 0.08), 0 0 0 1px var(--epx-line);
+    box-shadow: var(--epx-shadow-sm), inset 0 0 0 1px var(--epx-line-strong);
     transition: left 0.32s cubic-bezier(0.22, 1, 0.36, 1), right 0.32s cubic-bezier(0.22, 1, 0.36, 1);
   }
   /* no option checked: no anchor, so the pill must not paint at a stale place */
@@ -222,7 +225,7 @@
 .nav-item {
   min-height: 32px;
   position: relative;
-  padding: 0 8px;
+  padding: 0 8px 0 11px;
   gap: 10px;
   border-radius: 6px;
   color: var(--epx-fg-muted);
@@ -269,7 +272,7 @@
   width: 100%; height: 32px; padding: 0 8px; margin: 0 0 14px;
   border: 1px solid var(--epx-line); border-radius: 8px;
   background: light-dark(#ffffff, rgb(148 163 184 / 0.05));
-  box-shadow: light-dark(var(--epx-shadow-sm), none);
+  box-shadow: var(--epx-card-shadow);
   color: var(--epx-fg-muted); cursor: pointer;
   font-size: 12px; text-align: left;
   transition: border-color 0.15s, background-color 0.15s, color 0.15s, box-shadow 0.15s;
@@ -300,22 +303,47 @@ dialog.cmdk-dialog {
   color: var(--epx-fg);
   box-shadow: inset 0 1px 0 light-dark(rgb(255 255 255 / 0.7), rgb(255 255 255 / 0.06)), var(--epx-shadow-lg);
   overflow: hidden;
-  transition: opacity 0.14s var(--ease-soft), scale 0.14s var(--ease-soft);
+  transition-property: opacity, scale, display, overlay;
+  transition-duration: 0.14s;
+  transition-timing-function: var(--ease-soft);
+  transition-behavior: allow-discrete;
+}
+dialog.cmdk-dialog[open] {
+  opacity: 1;
+}
+@starting-style {
+  dialog.cmdk-dialog[open] {
+    opacity: 0;
+  }
 }
 @media (prefers-reduced-motion: no-preference) {
   dialog.cmdk-dialog[open] {
-    @starting-style {
-      opacity: 0;
+    scale: 1;
+  }
+  @starting-style {
+    dialog.cmdk-dialog[open] {
       scale: 0.985;
     }
   }
 }
-@media (prefers-reduced-motion: reduce) {
-  dialog.cmdk-dialog { transition: none; }
-}
 dialog.cmdk-dialog::backdrop {
   background: light-dark(rgb(15 23 42 / 0.34), rgb(4 7 13 / 0.64));
   backdrop-filter: blur(3px);
+  transition-property: background-color, display, overlay;
+  transition-duration: 0.14s;
+  transition-timing-function: var(--ease-soft);
+  transition-behavior: allow-discrete;
+}
+@starting-style {
+  dialog.cmdk-dialog[open]::backdrop {
+    background: transparent;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  dialog.cmdk-dialog,
+  dialog.cmdk-dialog::backdrop {
+    transition: none;
+  }
 }
 .cmdk-surface { display: flex; flex-direction: column; min-width: 0; }
 .nav-search {
@@ -345,7 +373,7 @@ dialog.cmdk-dialog::backdrop {
 .nav-search-close:focus-visible { outline: 2px solid var(--epx-highlight); outline-offset: 1px; }
 .nav-search-results { display: flex; flex-direction: column; gap: 2px; max-height: min(420px, 56dvh); overflow-y: auto; overscroll-behavior: contain; padding: 6px 6px 10px; scroll-padding-block: 10px; }
 .cmdk-group-heading { padding: 6px 10px 4px; font-size: 12px; font-weight: 500; color: var(--epx-fg-subtle); }
-.nav-search-result { min-height: 36px; padding: 6px 10px; border-radius: 8px; }
+.nav-search-result { min-height: 36px; padding: 6px 10px 6px 12px; border-radius: 8px; }
 .nav-search-result .nav-kbd--search { margin-left: auto; }
 .nav-search-result .nav-search-context + .nav-kbd--search { margin-left: 8px; }
 .nav-search-result.is-highlighted { background: var(--epx-accent-soft); color: var(--epx-fg); }
@@ -585,7 +613,7 @@ a:hover { text-decoration-color: var(--epx-highlight); }
   padding: 2px;
   border: 0;
   border-radius: 10px;
-  background: var(--epx-surface);
+  background: var(--epx-inset);
   box-shadow: inset 0 0 0 1px var(--epx-line);
 }
 .section-switcher-btn {
@@ -600,7 +628,7 @@ a:hover { text-decoration-color: var(--epx-highlight); }
   background: var(--epx-raised);
   color: var(--epx-fg);
   font-weight: 600;
-  box-shadow: 0 1px 2px rgb(16 24 40 / 0.08), 0 0 0 1px var(--epx-line);
+  box-shadow: var(--epx-shadow-sm), inset 0 0 0 1px var(--epx-line-strong);
 }
 @supports (anchor-name: --a) and (anchor-scope: --a) {
   .section-switcher > .section-switcher-btn[aria-current="page"] { background: transparent; box-shadow: none; }
@@ -736,6 +764,12 @@ details > summary::before { flex-shrink: 0; margin-top: calc((1lh - 8px) / 2); }
   min-height: calc(var(--epx-control-h) - 4px);
   padding-block: 0;
 }
+/* WHY: section-switcher.css lives in @layer legacy, so this @layer bridge rule must preserve the 44px mobile touch floor. */
+@media (max-width: 760px) {
+  :is(.segmented, .usage-segmented, .cwi-strategy-seg, .section-switcher) > :is(button, .btn, .section-switcher-btn) {
+    min-height: 44px;
+  }
+}
 
 /* ---- flat canvas -------------------------------------------------------------
    No ambient gradient wash behind the app (removed from styles.css): the page is
@@ -844,9 +878,22 @@ body {
 .gateway-alert-pill--err { background: var(--epx-danger-soft); color: var(--epx-danger); border-color: color-mix(in oklab, var(--epx-danger) 35%, transparent); }
 
 /* ---- notices, toasts, dropdowns, and mobile action orbs -------------------- */
-.notice-ok { border-inline-start: 3px solid var(--epx-success); }
-.notice-warn { border-inline-start: 3px solid var(--epx-warning); }
-.notice-err { border-inline-start: 3px solid var(--epx-danger); }
+:is(.notice-ok, .notice-warn, .notice-err) {
+  position: relative;
+  overflow: hidden;
+  padding-inline-start: 15px;
+}
+:is(.notice-ok, .notice-warn, .notice-err)::before {
+  content: "";
+  position: absolute;
+  inset-block: 0;
+  inset-inline-start: 0;
+  width: 3px;
+  pointer-events: none;
+}
+.notice-ok::before { background: var(--epx-success); }
+.notice-warn::before { background: var(--epx-warning); }
+.notice-err::before { background: var(--epx-danger); }
 .toast-notice {
   box-shadow: var(--epx-shadow-md);
 }
@@ -891,16 +938,71 @@ body {
 }
 
 @media (forced-colors: active) {
-  :is(.section-switcher, .segmented, .usage-segmented, .daybar-seg, .cwi-strategy-seg, .models-page-tabs, .connect-tabs, .pws-dashboard-summary, .pws-rail, .models-settings, .models-provider-card, .integration-summary-cell, .integration-api-keys-row, .integration-card) {
+  :is(
+    .section-switcher,
+    .segmented,
+    .usage-segmented,
+    .daybar-seg,
+    .cwi-strategy-seg,
+    .models-page-tabs,
+    .connect-tabs,
+    .pws-dashboard-summary,
+    .pws-rail,
+    .pws-dashboard-row--attention,
+    .models-settings,
+    .models-provider-card,
+    .integration-summary-cell,
+    .integration-api-keys-row,
+    .integration-card,
+    .pv2-section,
+    .dash-overview-stack .rounded-card,
+    .dash-overview-stack button,
+    .ui-v2[role="radiogroup"],
+    .endpoint-strip [role="group"],
+    .endpoint-strip [data-endpoint-pill],
+    [role="progressbar"]
+  ) {
     border: 1px solid CanvasText;
   }
-  :is(.section-switcher-btn[aria-current="page"], .page-tab--active, .nav-item.active, .nav-search-result.is-highlighted) {
+  :is(
+    .section-switcher-btn[aria-current="page"],
+    .page-tab--active,
+    .nav-item.active,
+    .nav-search-result.is-highlighted,
+    .ui-v2 [role="radio"][aria-checked="true"],
+    .endpoint-strip [role="group"] > button[aria-pressed="true"],
+    [aria-current="location"],
+    li[data-step] > button[data-current="true"]
+  ) {
     border: 1px solid Highlight;
     forced-color-adjust: auto;
   }
   .nav-item.active::before,
-  .nav-search-result.is-highlighted::before {
+  .nav-search-result.is-highlighted::before,
+  .connect-tabs > .page-tab--active::before,
+  :is(.notice-ok, .notice-warn, .notice-err)::before,
+  .pws-dashboard-row--attention::before,
+  [role="progressbar"] > * {
+    forced-color-adjust: none;
     background: Highlight;
+  }
+  :is(.switch:where(:not(.switch-labeled)), .toggle:not(:has(> input)), .toggle .slider, .remote-link-switch) {
+    border: 1px solid CanvasText;
+  }
+  :is(.switch.on:where(:not(.switch-labeled)), .toggle.on, .toggle input:checked + .slider, .remote-link-switch[aria-checked="true"]) {
+    forced-color-adjust: none;
+    background: Highlight;
+    border-color: Highlight;
+  }
+  :is(.switch .knob, .toggle-knob, .toggle .slider::after, .remote-link-switch::after) {
+    forced-color-adjust: none;
+    background: CanvasText;
+    border: 1px solid CanvasText;
+  }
+  :is(.switch.on .knob, .toggle.on .toggle-knob, .toggle input:checked + .slider::after, .remote-link-switch[aria-checked="true"]::after) {
+    forced-color-adjust: none;
+    background: HighlightText;
+    border-color: HighlightText;
   }
   .badge,
   .nav-kbd,
@@ -909,11 +1011,8 @@ body {
   }
   dialog.cmdk-dialog,
   .modal-card,
-  .select-dropdown {
-    border: 1px solid CanvasText;
-  }
+  .select-dropdown,
   :is(.notice-ok, .notice-warn, .notice-err) {
     border: 1px solid CanvasText;
-    border-inline-start: 3px solid Highlight;
   }
 }

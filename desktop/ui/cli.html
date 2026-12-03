@@ -112,16 +112,19 @@
       :root {
         --line: rgb(15 23 42 / 0.30);
         --line-strong: rgb(15 23 42 / 0.50);
+        --fg-muted: #334155;
       }
       :root[data-theme="dark"] {
         --line: rgb(203 213 225 / 0.34);
         --line-strong: rgb(226 232 240 / 0.52);
+        --fg-muted: #cbd5e1;
       }
-      @media (prefers-color-scheme: dark) {
-        :root:not([data-theme]) {
-          --line: rgb(203 213 225 / 0.34);
-          --line-strong: rgb(226 232 240 / 0.52);
-        }
+    }
+    @media (prefers-contrast: more) and (prefers-color-scheme: dark) {
+      :root:not([data-theme]) {
+        --line: rgb(203 213 225 / 0.34);
+        --line-strong: rgb(226 232 240 / 0.52);
+        --fg-muted: #cbd5e1;
       }
     }
     ::selection { background: var(--highlight-soft); color: var(--fg); }
@@ -148,7 +151,8 @@
     #target:empty, #issues:empty { display: none; }
     #issues { display: flex; flex-wrap: wrap; gap: 6px; margin: 0; padding: 0; list-style: none; }
     #issues li { padding: 2px 8px; border-radius: 6px; background: var(--warning-soft); box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--warning) 28%, transparent); color: var(--warning); font: 12px/1.5 var(--font-code); }
-    #error { padding: 10px 12px; border-radius: var(--radius-control); border-inline-start: 3px solid var(--danger); background: var(--danger-soft); color: var(--danger); font-size: 13px; overflow-wrap: anywhere; }
+    #error { position: relative; overflow: hidden; padding: 10px 12px 10px 15px; border-radius: var(--radius-control); background: var(--danger-soft); color: var(--danger); font-size: 13px; overflow-wrap: anywhere; }
+    #error::before { content: ""; position: absolute; inset-block: 0; inset-inline-start: 0; width: 3px; background: var(--danger); pointer-events: none; }
     #error[hidden] { display: none; }
     .help { display: grid; gap: 8px; padding-top: 14px; border-top: 1px solid var(--line); color: var(--fg-muted); font-size: 12.5px; line-height: 1.55; }
     code { font-family: var(--font-code); font-size: .9em; padding: 1px 6px; border-radius: 6px; background: var(--surface); box-shadow: inset 0 0 0 1px var(--line); color: var(--fg); white-space: nowrap; }
@@ -163,15 +167,18 @@
     button:focus-visible, input:focus-visible { outline: 2px solid var(--highlight); outline-offset: 2px; }
     @media (pointer: coarse) {
       :root { --control-h: 44px; }
+      .setting { min-height: 44px; }
     }
     @media (prefers-reduced-motion: reduce) {
       .switch, .switch::after, button { transition: none; }
       button:active:not([disabled]) { scale: none; }
     }
     @media (forced-colors: active) {
-      main, .body, #target, #issues li, #error, button, code { border: 1px solid CanvasText; }
-      .switch:checked { border-color: Highlight; }
-      #error { border-inline-start: 3px solid Highlight; }
+      main, .body, #target, #issues li, #error, button, code, .switch { border: 1px solid CanvasText; }
+      .switch::after { forced-color-adjust: none; background: CanvasText; border: 1px solid CanvasText; }
+      .switch:checked { forced-color-adjust: none; background: Highlight; border-color: Highlight; }
+      .switch:checked::after { forced-color-adjust: none; background: HighlightText; border-color: HighlightText; }
+      #error::before { forced-color-adjust: none; background: Highlight; }
     }
     /* Overlay title bar grip on macOS; hidden everywhere else (native decorations). */
     #titlebar { position: fixed; top: 0; left: 0; right: 0; height: 40px; z-index: 1; user-select: none; -webkit-user-select: none; }

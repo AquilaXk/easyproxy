@@ -420,8 +420,17 @@ describe("the bootstrap page reports only what it was told", () => {
       expect(html).toContain("accent-color: var(--accent);");
       expect(html).toContain("@media (prefers-reduced-motion: reduce)");
       expect(html).toContain("@media (prefers-contrast: more)");
+      expect(html).toContain("@media (prefers-contrast: more) and (prefers-color-scheme: dark)");
+      expect(html).toContain("--fg-muted: #cbd5e1;");
       expect(html).toContain("@media (forced-colors: active)");
       expect(html).toContain("@media (pointer: coarse)");
+      expect(html).not.toContain("border-inline-start: 3px solid");
     }
+    const indexHtml = readFileSync(repoPath("desktop/ui/index.html"), "utf8");
+    expect(indexHtml).toContain("--control-h-sm: 44px;");
+    expect(indexHtml).toContain("#failure::before");
+    const cliHtml = readFileSync(repoPath("desktop/ui/cli.html"), "utf8");
+    expect(cliHtml).toContain(".switch::after { forced-color-adjust: none;");
+    expect(cliHtml).toContain(".setting { min-height: 44px; }");
   });
 });

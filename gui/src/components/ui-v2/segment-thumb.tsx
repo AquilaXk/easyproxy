@@ -16,7 +16,7 @@ export function SegmentThumb(_props: { layoutId: string }) {
   return (
     <span
       aria-hidden
-      className="absolute inset-0 rounded-[inherit] bg-raised shadow-sm ring-1 ring-inset ring-line-strong transition-opacity duration-150 motion-reduce:transition-none"
+      className="absolute inset-0 rounded-[inherit] bg-raised shadow-sm ring-1 ring-inset ring-line-strong transition-opacity duration-150 motion-reduce:transition-none forced-colors:border forced-colors:border-solid forced-colors:border-[Highlight]"
     />
   );
 }

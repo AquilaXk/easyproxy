@@ -622,20 +622,29 @@
 }
 .pws-dashboard-banners { gap: 8px; }
 .pws-dashboard-row.pws-dashboard-row--attention {
+  position: relative;
+  overflow: hidden;
   grid-template-columns: 16px 22px minmax(0, 1fr) auto;
   gap: 10px;
-  padding: 10px 12px;
+  padding: 10px 12px 10px 15px;
   border: 1px solid color-mix(in oklab, var(--epx-warning) 28%, var(--epx-line));
-  border-inline-start: 3px solid var(--epx-warning);
   border-radius: 10px;
   background: color-mix(in oklab, var(--epx-warning-soft) 45%, var(--epx-raised));
   box-shadow: none;
   color: var(--epx-fg);
   transition: background-color 0.15s, border-color 0.15s;
 }
+.pws-dashboard-row.pws-dashboard-row--attention::before {
+  content: "";
+  position: absolute;
+  inset-block: 0;
+  inset-inline-start: 0;
+  width: 3px;
+  background: var(--epx-warning);
+  pointer-events: none;
+}
 .pws-dashboard-row.pws-dashboard-row--attention:hover {
   border-color: color-mix(in oklab, var(--epx-warning) 44%, var(--epx-line-strong));
-  border-inline-start-color: var(--epx-warning);
   background: color-mix(in oklab, var(--epx-warning-soft) 72%, var(--epx-raised));
 }
 .pws-dashboard-banner-icon { display: inline-grid; place-items: center; color: var(--epx-warning); }
