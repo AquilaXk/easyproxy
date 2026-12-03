@@ -531,6 +531,7 @@ export interface StreamableHTTPClientTransportOptions {
   maxResponseBytes?: number;
   maxSseEventBytes?: number;
   maxSseBufferBytes?: number;
+  maxSseStreamBytes?: number;
   maxJsonDepth?: number;
 }
 
@@ -552,6 +553,7 @@ export class StreamableHTTPClientTransport implements Transport {
   private readonly maxResponseBytes: number;
   private readonly maxSseEventBytes: number;
   private readonly maxSseBufferBytes: number;
+  private readonly maxSseStreamBytes: number;
   private readonly maxJsonDepth: number;
   private abortController?: AbortController;
   private started = false;
@@ -589,6 +591,12 @@ export class StreamableHTTPClientTransport implements Transport {
       MCP_PROTOCOL_LIMITS.maxSseBufferBytes,
       MCP_PROTOCOL_LIMITS.maxSseBufferBytes,
       "maxSseBufferBytes",
+    );
+    this.maxSseStreamBytes = clampPositiveInt(
+      options.maxSseStreamBytes,
+      MCP_PROTOCOL_LIMITS.maxSseStreamBytes,
+      MCP_PROTOCOL_LIMITS.maxSseStreamBytes,
+      "maxSseStreamBytes",
     );
     this.maxJsonDepth = clampPositiveInt(
       options.maxJsonDepth,
@@ -696,6 +704,7 @@ export class StreamableHTTPClientTransport implements Transport {
         await consumeSseStream(response.body, {
           maxEventBytes: this.maxSseEventBytes,
           maxBufferBytes: this.maxSseBufferBytes,
+          maxStreamBytes: this.maxSseStreamBytes,
           maxJsonDepth: this.maxJsonDepth,
           signal: linked.signal,
           onMessage: deliver,

@@ -16,6 +16,7 @@ export const MCP_PROTOCOL_LIMITS = Object.freeze({
   maxResponseBytes: 16 * 1024 * 1024,
   maxSseEventBytes: 16 * 1024 * 1024,
   maxSseBufferBytes: 16 * 1024 * 1024,
+  maxSseStreamBytes: 64 * 1024 * 1024,
   maxJsonDepth: DEFAULT_MAX_JSON_NESTING_DEPTH,
   maxPendingRequests: 128,
   defaultRequestTimeoutMs: 120_000,
@@ -455,12 +456,13 @@ export async function consumeSseStream(
   options: {
     maxEventBytes: number;
     maxBufferBytes: number;
+    maxStreamBytes: number;
     maxJsonDepth: number;
     signal?: AbortSignal;
     onMessage: (msg: JsonRpcMessage) => void;
   },
 ): Promise<void> {
-  const { maxEventBytes, maxBufferBytes, maxJsonDepth, signal, onMessage } = options;
+  const { maxEventBytes, maxBufferBytes, maxStreamBytes, maxJsonDepth, signal, onMessage } = options;
   if (signal?.aborted) {
     await body.cancel(signal.reason).catch(() => {});
     throw toAbortError(signal);
@@ -474,6 +476,7 @@ export async function consumeSseStream(
   let eventName: string | undefined;
   let dataLines: string[] = [];
   let dataBytes = 0;
+  let streamBytes = 0;
   let completed = false;
 
   const resetAll = (): void => {
@@ -545,7 +548,15 @@ export async function consumeSseStream(
   };
 
   const pushChunk = (chunk: Uint8Array): void => {
+    // Total bytes bound the number of lines, so blank/comment lines (which never fill the buffer) cannot stall the loop.
+    streamBytes += chunk.byteLength;
+    if (streamBytes > maxStreamBytes) {
+      throw new McpError(ErrorCode.InvalidRequest, `SSE stream exceeds ${maxStreamBytes} bytes`);
+    }
     let start = 0;
+    // Cached next terminator positions: -1 means none in the rest of the chunk, so it is never searched again.
+    let nextLf = chunk.indexOf(0x0a);
+    let nextCr = chunk.indexOf(0x0d);
     while (start < chunk.byteLength) {
       if (skipNextLf) {
         skipNextLf = false;
@@ -554,8 +565,8 @@ export async function consumeSseStream(
           continue;
         }
       }
-      const nextLf = chunk.indexOf(0x0a, start);
-      const nextCr = chunk.indexOf(0x0d, start);
+      if (nextLf >= 0 && nextLf < start) nextLf = chunk.indexOf(0x0a, start);
+      if (nextCr >= 0 && nextCr < start) nextCr = chunk.indexOf(0x0d, start);
       const newline = nextCr < 0 ? nextLf : nextLf < 0 ? nextCr : Math.min(nextCr, nextLf);
       if (newline < 0) {
         const rem = chunk.byteLength - start;
