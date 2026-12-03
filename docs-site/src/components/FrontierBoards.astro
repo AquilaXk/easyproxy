@@ -58,8 +58,8 @@ const boards = data.benchmarks.filter(board => !include || include.has(board.id)
   {intro && <p class="frontier-subtitle">{t("frontier.subtitle")}</p>}
   {
     boards.map(board => (
-      <section class="frontier-board" aria-label={t(`frontier.board.${board.id}.title`)}>
-        <h3 id={`board-${board.id}`}>{t(`frontier.board.${board.id}.title`)}</h3>
+      <section class="frontier-board">
+        <h2 id={`board-${board.id}`}>{t(`frontier.board.${board.id}.title`)}</h2>
         <p class="frontier-meta">
           {fill("frontier.updated", { date: board.updated })}
           {board.taskCount != null && <span> · {fill("frontier.tasks", { count: String(board.taskCount) })}</span>}
@@ -116,6 +116,14 @@ const boards = data.benchmarks.filter(board => !include || include.has(board.id)
   }
   .frontier-board {
     margin-top: 2.5rem;
+  }
+  .frontier-board:first-of-type {
+    margin-top: 0;
+  }
+  .frontier-board:first-of-type > h2 {
+    margin-top: 0;
+    padding-top: 0;
+    border-top: 0;
   }
   .frontier-meta,
   .frontier-note {

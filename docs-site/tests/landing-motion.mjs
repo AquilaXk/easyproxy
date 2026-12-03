@@ -721,14 +721,26 @@ try {
   assert.notEqual(mobileTocBg, 'rgba(0, 0, 0, 0)', `mobile TOC bar is not transparent: ${mobileTocBg}`);
   await tablePage.close();
 
-  // Regression guard: WCAG 1.4.13 Escape dismissal persists across scroll/pointerleave
-  // while focus remains on the trigger, ArrowDown/Escape keyboard nav inside desktop
-  // header dropdowns, inline Download CLI copy button, and Benchmarks wrapped table.
+  // Regression guard: floating glass header keeps backdrop-filter unblocked,
+  // WCAG 1.4.13 Escape dismissal persists across scroll/pointerleave without
+  // poisoning sibling nav items, Tab-out / cross-hover never leave dual or stuck
+  // dropdowns, language menu closes on focusout, Download CLI copy works and keeps
+  // mobile 44px touch targets, Starlight asides keep semantic border accents,
+  // Benchmarks keep h1->h2 hierarchy, and populated Dashboard/Leaderboard align cleanly.
   const navDismiss = await browser.newPage({ viewport: { width: 1440, height: 900 }, reducedMotion: 'reduce' });
   await navDismiss.route('https://api.github.com/**', route => route.abort());
   await open(navDismiss);
+  const headerIsolation = await navDismiss.evaluate(() =>
+    getComputedStyle(document.querySelector('header.header > .header')).isolation,
+  );
+  assert.equal(headerIsolation, 'auto', 'floating glass header does not create an isolation backdrop root');
+  const staticClaudeColor = await navDismiss.locator('.lp-drum-static .lp-drum-claude').evaluate(el => getComputedStyle(el).color);
+  assert.equal(staticClaudeColor, 'rgb(245, 164, 132)', 'reduced-motion static hero keeps Claude coral accent');
+
   const guidesTrigger = navDismiss.locator('[aria-controls="nav-drop-1"]');
   const guidesDrop = navDismiss.locator('#nav-drop-1');
+  const refTrigger = navDismiss.locator('[aria-controls="nav-drop-2"]');
+  const refDrop = navDismiss.locator('#nav-drop-2');
   await guidesTrigger.click();
   assert.equal(await guidesTrigger.getAttribute('aria-expanded'), 'true', 'Guides trigger opens dropdown');
   assert.equal(await guidesDrop.evaluate(el => getComputedStyle(el).visibility), 'visible', 'Guides dropdown is visible when opened');
@@ -742,6 +754,11 @@ try {
     'hidden',
     'Dismissed Guides dropdown stays hidden after scrolling and pointerleave',
   );
+  // Escape on Guides must not poison sibling Reference trigger against keyboard focus.
+  await refTrigger.focus();
+  await navDismiss.waitForFunction(() => getComputedStyle(document.querySelector('#nav-drop-2')).visibility === 'visible', null, { timeout: 2000 });
+  await navDismiss.keyboard.press('Escape');
+  assert.equal(await refDrop.evaluate(el => getComputedStyle(el).visibility), 'hidden', 'Escape hides Reference dropdown');
   await navDismiss.mouse.move(10, 400);
   await guidesTrigger.hover();
   await navDismiss.waitForFunction(() => getComputedStyle(document.querySelector('#nav-drop-1')).visibility === 'visible', null, { timeout: 2000 });
@@ -752,19 +769,155 @@ try {
   await navDismiss.keyboard.press('Escape');
   assert.equal(await guidesTrigger.evaluate(el => document.activeElement === el), true, 'Escape inside dropdown restores focus to trigger');
   assert.equal(await guidesDrop.evaluate(el => getComputedStyle(el).visibility), 'hidden', 'Escape inside dropdown closes menu');
-  const dlCopyCmd = await navDismiss.locator('#download .lp-dl-cmd .lp-copy-btn').getAttribute('data-copy');
-  assert.equal(dlCopyCmd, 'npm install -g --allow-scripts=bun easyproxy', 'Download CLI copy button carries install command');
+  // Clicking Guides then focusing outside collapses aria-expanded; clicking Guides then hovering Reference never opens two menus.
+  await guidesTrigger.click();
+  await navDismiss.locator('.glass-nav a').last().focus();
+  assert.equal(await guidesTrigger.getAttribute('aria-expanded'), 'false', 'Tab-out collapses click-opened dropdown');
+  await guidesTrigger.click();
+  await navDismiss.mouse.move(10, 400);
+  await refTrigger.hover();
+  await navDismiss.waitForFunction(() => (
+    getComputedStyle(document.querySelector('#nav-drop-1')).visibility === 'hidden'
+    && getComputedStyle(document.querySelector('#nav-drop-2')).visibility === 'visible'
+  ), null, { timeout: 2000 });
+  // Language menu collapses on focusout.
+  const langTrigger = navDismiss.locator('.language-trigger');
+  await langTrigger.click();
+  assert.equal(await langTrigger.getAttribute('aria-expanded'), 'true', 'Language trigger opens menu');
+  await navDismiss.locator('.site-title').focus();
+  assert.equal(await langTrigger.getAttribute('aria-expanded'), 'false', 'Language menu collapses when focus leaves');
+
+  // Inline Download CLI copy button actually copies and announces via live region.
+  const dlCopyResult = await navDismiss.evaluate(async () => {
+    const btn = document.querySelector('#download .lp-dl-cmd .lp-copy-btn');
+    const cmd = btn?.getAttribute('data-copy');
+    btn?.click();
+    await new Promise(r => setTimeout(r, 80));
+    return {
+      cmd,
+      copied: btn?.hasAttribute('data-copied') ?? false,
+      status: btn?.nextElementSibling?.textContent?.trim() ?? '',
+    };
+  });
+  assert.equal(dlCopyResult.cmd, 'npm install -g --allow-scripts=bun easyproxy', 'Download CLI copy button carries install command');
+  assert.equal(dlCopyResult.copied, true, 'Download CLI copy button enters copied state on click');
+  assert.ok(dlCopyResult.status.length > 0, 'Download CLI copy button announces status in live region');
+
+  // Mobile 390px touch targets preserved across site-theme cascade; 320px docs menu has >= 4px gap.
+  await navDismiss.setViewportSize({ width: 390, height: 844 });
+  const mobTargets = await navDismiss.evaluate(() => ({
+    announceH: document.querySelector('.lp-announce')?.getBoundingClientRect().height ?? 0,
+    copyInlineH: document.querySelector('#download .lp-dl-cmd .lp-copy-btn')?.getBoundingClientRect().height ?? 0,
+    nextLinkDisplay: getComputedStyle(document.querySelector('.lp-next-col a')).display,
+    nextLinkH: document.querySelector('.lp-next-col a')?.getBoundingClientRect().height ?? 0,
+    overflow: document.documentElement.scrollWidth > window.innerWidth,
+  }));
+  assert.ok(mobTargets.announceH >= 44, `mobile announcement pill keeps 44px target: ${mobTargets.announceH}`);
+  assert.ok(mobTargets.copyInlineH >= 44, `mobile inline CLI copy button keeps 44px target: ${mobTargets.copyInlineH}`);
+  assert.equal(mobTargets.nextLinkDisplay, 'flex', 'mobile docs map links keep flex vertical centering');
+  assert.ok(mobTargets.nextLinkH >= 44, `mobile docs map links keep 44px target: ${mobTargets.nextLinkH}`);
+  assert.equal(mobTargets.overflow, false, 'mobile landing has no horizontal overflow with CLI copy pill');
+
+  // Starlight aside preserves semantic border-inline-start accent color.
+  await navDismiss.setViewportSize({ width: 1440, height: 900 });
+  await navDismiss.goto(new URL('getting-started/installation/', url).href, { waitUntil: 'load' });
+  const asideStyle = await navDismiss.locator('.starlight-aside--note').first().evaluate(el => {
+    const s = getComputedStyle(el);
+    return { borderLeftColor: s.borderLeftColor, borderTopColor: s.borderTopColor, borderLeftWidth: s.borderLeftWidth };
+  });
+  assert.equal(asideStyle.borderLeftWidth, '3px', 'Starlight aside keeps 3px accent stripe');
+  assert.notEqual(asideStyle.borderLeftColor, asideStyle.borderTopColor, `Starlight aside keeps semantic accent border color: ${JSON.stringify(asideStyle)}`);
+
+  // Mobile 320px docs header keeps >= 4px clearance between GitHub pill and sidebar menu button.
+  await navDismiss.setViewportSize({ width: 320, height: 568 });
+  const mob320Gap = await navDismiss.evaluate(() => {
+    const gh = document.querySelector('.github-link')?.getBoundingClientRect();
+    const menu = document.querySelector('starlight-menu-button button')?.getBoundingClientRect();
+    return gh && menu ? menu.left - gh.right : -1;
+  });
+  assert.ok(mob320Gap >= 4, `320px docs header keeps >= 4px gap before menu button: ${mob320Gap}`);
+
+  // Benchmarks use h2 under h1 (no skipped heading level) and wrapped focusable tables.
+  await navDismiss.setViewportSize({ width: 1440, height: 900 });
   await navDismiss.goto(new URL('benchmarks/coding/', url).href, { waitUntil: 'load' });
   const benchTable = await navDismiss.locator('.frontier-board .epx-table-wrap').first().evaluate(w => ({
     tabIndex: w.getAttribute('tabindex'),
     role: w.getAttribute('role'),
     labelledBy: w.getAttribute('aria-labelledby'),
+    headingTag: document.querySelector('.frontier-board')?.querySelector('h2, h3')?.tagName,
     numNoWrap: Array.from(w.querySelectorAll('td.frontier-num')).every(td => getComputedStyle(td).whiteSpace === 'nowrap'),
   }));
+  assert.equal(benchTable.headingTag, 'H2', 'benchmark boards render h2 under page h1');
   assert.equal(benchTable.tabIndex, '0', 'benchmark table wrapper is keyboard focusable');
   assert.equal(benchTable.role, 'region', 'benchmark table wrapper has region role');
   assert.ok(benchTable.labelledBy, 'benchmark table wrapper links heading via aria-labelledby');
   assert.equal(benchTable.numNoWrap, true, 'benchmark numeric cells keep nowrap');
+
+  // Populated Dashboard & Leaderboard layout regression guards.
+  await navDismiss.route('https://api.npmjs.org/**', route => route.abort());
+  await navDismiss.route('https://telemetry.easyproxy.me/v1/stats**', route => route.fulfill({
+    status: 200,
+    contentType: 'application/json',
+    body: JSON.stringify({
+      schemaVersion: 1,
+      generatedAt: '2026-12-02T12:00:00Z',
+      range: '30d',
+      totals: { activeInstalls: 100, avgDailyActiveInstalls: 50, newInstalls: 10, activeMinutes: 600, requests: 5000, tokens: { input: 1000, cacheRead: 2000, cacheWrite: 300, output: 400, reasoning: 100 } },
+      daily: [], dailyByProvider: [], heatmap: [], providers: [], models: [], versions: [], platforms: [], channels: [],
+      outcomes: { completed: 4900, failed: 100, incomplete: 0, aborted: 0 }, errors: [],
+    }),
+  }));
+  await navDismiss.route('https://telemetry.easyproxy.me/v1/leaderboard**', route => route.fulfill({
+    status: 200,
+    contentType: 'application/json',
+    body: JSON.stringify({
+      period: 'week', metric: 'tokens', total: 2,
+      entries: [
+        { rank: 1, handle: 'alex-dev', displayName: 'Alex Rivera', avatar: 'blue', tokens: 482000, requests: 124 },
+        { rank: 2, handle: 'mina-k', displayName: 'Mina Kim', avatar: 'violet', tokens: 315000, requests: 89 },
+      ],
+    }),
+  }));
+  await navDismiss.route('https://telemetry.easyproxy.me/v1/profiles/by-handle/**', route => route.fulfill({
+    status: 200,
+    contentType: 'application/json',
+    body: JSON.stringify({
+      profile: { handle: 'alex-dev', displayName: 'Alex Rivera', avatar: 'blue' },
+      periods: {
+        day: { rank: 1, of: 2, tokens: 82000, requests: 21 },
+        week: { rank: 1, of: 2, tokens: 482000, requests: 124 },
+        month: { rank: 1, of: 2, tokens: 1640000, requests: 412 },
+      },
+      families: [{ family: 'claude', tokens: 310000, requests: 81 }],
+    }),
+  }));
+  await navDismiss.goto(new URL('dashboard/', url).href, { waitUntil: 'load' });
+  await navDismiss.waitForSelector('[data-tl-rows] .tl-who', { timeout: 3000 });
+  await navDismiss.locator('[data-tl-rows] .tl-who').first().click();
+  await navDismiss.waitForSelector('.tl-profile-period', { timeout: 3000 });
+  const dashCheck = await navDismiss.evaluate(() => {
+    const kpiPad = getComputedStyle(document.querySelector('.td-kpi-value')).paddingInlineStart;
+    const tdPillBg = getComputedStyle(document.querySelector('.td-pill[aria-pressed="true"]')).backgroundColor;
+    const tlPillBg = getComputedStyle(document.querySelector('.tl-segment button[aria-pressed="true"]')).backgroundColor;
+    const wrap = document.querySelector('.tl-table-wrap');
+    const table = document.querySelector('.tl-table');
+    const periods = Array.from(document.querySelectorAll('.tl-profile-period')).map(el => Math.round(el.getBoundingClientRect().top));
+    return {
+      kpiPad,
+      tdPillBg,
+      tlPillBg,
+      wrapTabIndex: wrap?.getAttribute('tabindex'),
+      wrapRole: wrap?.getAttribute('role'),
+      tableFillRatio: wrap && table ? table.getBoundingClientRect().width / (wrap.getBoundingClientRect().width - 44) : 0,
+      periodTopSpread: periods.length ? Math.max(...periods) - Math.min(...periods) : 999,
+    };
+  });
+  assert.equal(dashCheck.kpiPad, '0px', 'dashboard KPI values align flush without dd indentation');
+  assert.equal(dashCheck.tdPillBg, dashCheck.tlPillBg, 'dashboard and leaderboard share monochrome active pill styling');
+  assert.equal(dashCheck.wrapTabIndex, '0', 'leaderboard table wrapper is keyboard focusable');
+  assert.equal(dashCheck.wrapRole, 'region', 'leaderboard table wrapper has region role');
+  assert.ok(dashCheck.tableFillRatio >= 0.98, `leaderboard table fills its container width: ratio=${dashCheck.tableFillRatio}`);
+  assert.ok(dashCheck.periodTopSpread <= 1, `profile period cards align on one horizontal row: spread=${dashCheck.periodTopSpread}px`);
   await navDismiss.close();
 
   console.log('landing motion and keyboard checks passed');

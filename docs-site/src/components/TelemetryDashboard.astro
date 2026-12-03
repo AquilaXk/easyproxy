@@ -757,9 +757,12 @@ const skeletonCells = Array.from({ length: 53 * 7 }, (_, idx) => idx);
     margin-top: 0 !important;
   }
 
-  /* Neutralize Starlight prose sibling margins inside the dashboard app layout */
+  /* Neutralize Starlight prose sibling margins and dd indentation inside the dashboard app layout */
   :global(.sl-markdown-content) .td-root :where(div, section, header, footer, dl, dt, dd, table, thead, tbody, tr, th, td, p, h1, h2, h3, button, span) {
     margin-top: 0;
+  }
+  :global(.sl-markdown-content) .td-root dd {
+    padding-inline-start: 0;
   }
 
   .td-panel {
@@ -863,23 +866,23 @@ const skeletonCells = Array.from({ length: 53 * 7 }, (_, idx) => idx);
   .td-metric-toggle {
     display: inline-flex;
     align-items: center;
-    gap: 0.2rem;
-    padding: 0.2rem;
-    border: 1px solid var(--sl-color-gray-5);
+    gap: 0.125rem;
+    padding: 0.175rem;
+    border: 1px solid var(--cl-border, var(--sl-color-gray-5));
     border-radius: var(--epx-radius-pill, 999px);
-    background-color: var(--epx-raised, #303030);
+    background-color: var(--cl-surface, var(--epx-raised, #303030));
   }
 
   .td-pill {
-    min-height: 32px;
+    min-height: 30px;
     padding: 0.25rem 0.75rem;
     border: 0;
     border-radius: var(--epx-radius-pill, 999px);
     background: transparent;
-    color: var(--sl-color-gray-3);
+    color: var(--sl-color-gray-2);
     font: inherit;
     font-size: 0.8125rem;
-    font-weight: 600;
+    font-weight: 500;
     font-variant-numeric: tabular-nums;
     cursor: pointer;
     transition: background-color 0.14s ease, color 0.14s ease;
@@ -892,8 +895,9 @@ const skeletonCells = Array.from({ length: 53 * 7 }, (_, idx) => idx);
   }
 
   .td-pill[aria-pressed="true"] {
-    background-color: var(--sl-color-text-accent);
-    color: var(--sl-color-text-invert);
+    background-color: var(--cl-fg, var(--sl-color-white));
+    color: var(--cl-bg, var(--sl-color-black));
+    font-weight: 600;
   }
 
   .td-pill:hover:not([aria-pressed="true"]) {

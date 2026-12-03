@@ -55,7 +55,7 @@ const metrics = [
 
     <div class="tl-profile" data-tl-profile hidden></div>
 
-    <div class="tl-table-wrap">
+    <div class="tl-table-wrap" tabindex="0" role="region" aria-labelledby="tl-title">
       <table class="tl-table">
         <thead>
           <tr>
@@ -93,13 +93,15 @@ const metrics = [
     padding-block: 0 clamp(2.5rem, 5vh, 4rem);
     color: var(--sl-color-gray-1);
   }
-  .tl-root :where(div, section, header, footer, table, thead, tbody, tr, th, td, p, h2, h3, button, span, form, label, input) {
+  /* Neutralize Starlight prose sibling margins for both static and JS-rendered leaderboard nodes */
+  :global(.sl-markdown-content) .tl-root :global(:where(div, section, header, footer, table, thead, tbody, tr, th, td, p, h2, h3, button, span, form, label, input)) {
     margin-top: 0;
   }
   .tl-panel {
     border: 1px solid var(--cl-border, var(--sl-color-gray-5));
     border-radius: 1.25rem;
     background-color: var(--cl-bg, var(--epx-surface, #262626));
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.04);
     overflow: hidden;
   }
   .tl-header {
@@ -135,11 +137,17 @@ const metrics = [
     transition: background-color 0.14s ease, color 0.14s ease;
   }
   .tl-segment button:hover:not([aria-pressed="true"]) { color: var(--sl-color-white); }
-  .tl-segment button[aria-pressed="true"] { background: var(--cl-fg, var(--sl-color-white)); color: var(--cl-bg, var(--sl-color-black)); }
+  .tl-segment button[aria-pressed="true"] {
+    background: var(--cl-fg, var(--sl-color-white));
+    color: var(--cl-bg, var(--sl-color-black));
+    font-weight: 600;
+  }
   .tl-segment button:focus-visible,
+  .tl-table-wrap:focus-visible,
   .tl-retry:focus-visible,
   .tl-find button:focus-visible,
   .tl-find input:focus-visible,
+  .tl-root :global(.tl-close:focus-visible),
   .tl-root :global(.tl-who:focus-visible) {
     outline: 2px solid var(--cl-ring, var(--sl-color-accent));
     outline-offset: 2px;
@@ -148,16 +156,41 @@ const metrics = [
     .tl-segment button,
     .tl-retry,
     .tl-find button,
-    .tl-find input { min-height: 44px; }
+    .tl-find input,
+    .tl-root :global(.tl-close) { min-height: 44px; }
   }
   .tl-table-wrap { padding: 0 1.375rem 1rem; overflow-x: auto; }
-  .tl-table { width: 100%; border-collapse: collapse; font-size: 0.875rem; }
-  .tl-table th { text-align: left; font-weight: 600; color: var(--sl-color-gray-3); padding: 0.5rem 0.5rem; border-bottom: 1px solid var(--sl-color-gray-5); }
-  .tl-table :global(td) { padding: 0.5rem; border-bottom: 1px solid var(--sl-color-gray-6, var(--sl-color-gray-5)); }
-  .tl-table :global(.tl-num), .tl-table th.tl-num { text-align: right; font-variant-numeric: tabular-nums; }
+  :global(.sl-markdown-content table.tl-table),
+  .tl-table {
+    display: table !important;
+    width: 100% !important;
+    max-width: 100% !important;
+    margin: 0 !important;
+    border-collapse: collapse;
+    font-size: 0.875rem;
+    font-variant-numeric: tabular-nums;
+  }
+  .tl-table th {
+    text-align: left;
+    font-size: 0.75rem;
+    font-weight: 600;
+    color: var(--sl-color-gray-3);
+    background-color: var(--cl-surface, var(--epx-raised));
+    padding: 0.55rem 0.75rem;
+    border-top: 1px solid var(--cl-border, var(--sl-color-gray-5));
+    border-bottom: 1px solid var(--cl-border, var(--sl-color-gray-5));
+    white-space: nowrap;
+  }
+  .tl-table :global(td) {
+    padding: 0.6rem 0.75rem;
+    border-bottom: 1px solid var(--sl-color-hairline, var(--sl-color-gray-6));
+  }
+  .tl-table :global(tbody tr:last-child td) { border-bottom: 0; }
+  .tl-table :global(tbody tr:hover td) { background-color: var(--epx-hover, rgba(127, 127, 127, 0.05)); }
+  .tl-table :global(.tl-num), .tl-table th.tl-num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
   .tl-table :global(.tl-rank) { width: 3.5rem; font-variant-numeric: tabular-nums; color: var(--sl-color-gray-3); }
   .tl-root :global(.tl-who) { display: inline-flex; align-items: center; gap: 0.5rem; color: inherit; text-decoration: none; }
-  .tl-root :global(.tl-who:hover .tl-name) { text-decoration: underline; }
+  .tl-root :global(.tl-who:hover .tl-name) { text-decoration: underline; text-underline-offset: 3px; }
   .tl-root :global(.tl-avatar) {
     display: inline-grid;
     place-items: center;
@@ -175,33 +208,59 @@ const metrics = [
   .tl-status { margin: 0.75rem 0 0; color: var(--sl-color-gray-3); font-size: 0.875rem; }
   .tl-status[hidden], .tl-retry[hidden], .tl-find-error[hidden], .tl-profile[hidden] { display: none; }
   .tl-retry, .tl-find button, .tl-root :global(.tl-close) {
-    border: 1px solid var(--sl-color-gray-5);
-    background: transparent;
+    border: 1px solid var(--cl-border, var(--sl-color-gray-5));
+    background: var(--cl-surface, transparent);
     color: inherit;
-    border-radius: 8px;
+    border-radius: 0.625rem;
     font: inherit;
     font-size: 0.8125rem;
-    padding: 0.3rem 0.75rem;
+    font-weight: 500;
+    padding: 0.35rem 0.8rem;
     cursor: pointer;
+    transition: background-color 0.14s ease, border-color 0.14s ease;
   }
-  .tl-profile { margin: 0 1.375rem 1rem; padding: 1rem; border: 1px solid var(--sl-color-gray-5); border-radius: 10px; }
+  .tl-retry:hover, .tl-find button:hover, .tl-root :global(.tl-close:hover) {
+    border-color: var(--cl-hair-strong, var(--sl-color-gray-3));
+    background: color-mix(in oklab, var(--cl-fg, var(--sl-color-white)) 6%, var(--cl-surface, transparent));
+  }
+  .tl-profile {
+    margin: 0 1.375rem 1rem;
+    padding: 1rem 1.125rem;
+    border: 1px solid var(--cl-border, var(--sl-color-gray-5));
+    border-radius: 0.875rem;
+    background: var(--cl-bg, transparent);
+  }
   .tl-root :global(.tl-profile-header) { display: flex; align-items: center; gap: 0.75rem; }
   .tl-root :global(.tl-profile-header > div) { flex: 1; min-width: 0; }
   .tl-root :global(.tl-profile-name) { margin: 0; font-size: 1rem; }
-  .tl-root :global(.tl-profile-periods) { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0.5rem; margin-top: 0.75rem; }
-  .tl-root :global(.tl-profile-period) { display: flex; flex-direction: column; gap: 0.15rem; padding: 0.5rem 0.75rem; border-radius: 8px; background: var(--sl-color-gray-6, rgba(127,127,127,0.1)); }
+  .tl-root :global(.tl-profile-periods) { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0.625rem; margin-top: 0.875rem !important; }
+  .tl-root :global(.tl-profile-period) {
+    display: flex;
+    flex-direction: column;
+    gap: 0.2rem;
+    padding: 0.65rem 0.8rem;
+    border: 1px solid var(--cl-hair, transparent);
+    border-radius: 0.75rem;
+    background: var(--cl-surface, var(--sl-color-gray-6, rgba(127,127,127,0.1)));
+  }
+  .tl-root :global(.tl-profile > .tl-label) { margin-top: 0.75rem !important; }
   .tl-root :global(.tl-label) { font-size: 0.75rem; color: var(--sl-color-gray-3); }
-  .tl-footer { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 1rem; padding: 1rem 1.375rem 1.25rem; border-top: 1px solid var(--sl-color-gray-5); }
+  .tl-footer { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 1rem; padding: 1rem 1.375rem 1.25rem; border-top: 1px solid var(--cl-border, var(--sl-color-gray-5)); }
   .tl-find { display: flex; flex-direction: column; gap: 0.35rem; font-size: 0.8125rem; }
   .tl-find-row { display: flex; gap: 0.5rem; }
   .tl-find input {
     font: inherit;
     font-family: var(--sl-font-mono, monospace);
-    padding: 0.3rem 0.6rem;
-    border-radius: 8px;
-    border: 1px solid var(--sl-color-gray-5);
-    background: transparent;
+    padding: 0.35rem 0.65rem;
+    border-radius: 0.625rem;
+    border: 1px solid var(--cl-border, var(--sl-color-gray-5));
+    background: var(--cl-surface, transparent);
     color: inherit;
+    transition: border-color 0.14s ease;
+  }
+  .tl-find input:hover { border-color: var(--cl-hair-strong, var(--sl-color-gray-3)); }
+  @media (max-width: 40rem) {
+    .tl-root :global(.tl-profile-periods) { grid-template-columns: 1fr; }
   }
   .tl-find-error { margin: 0; color: var(--sl-color-red, #ef4444); }
   .tl-join { margin: 0; max-width: 32rem; font-size: 0.8125rem; color: var(--sl-color-gray-3); }
