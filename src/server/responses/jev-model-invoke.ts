@@ -120,7 +120,7 @@ export function jevDecisionReasoningEffort(config: EpxConfig, model: string): st
   const rankable = (ladder ?? []).filter(isCodexReasoningEffort);
   if (rankable.length === 0) return undefined;
   if (rankable.includes("low")) return "low";
-  return rankable.reduce((lowest, effort) => (codexEffortRank(effort) < codexEffortRank(lowest) ? effort : lowest));
+  return rankable.reduce((lowest, effort) => (codexEffortRank(effort) < codexEffortRank(lowest) ? effort : lowest)); // NOSONAR: rankable.length === 0 returns above, so the array is never empty
 }
 
 /**

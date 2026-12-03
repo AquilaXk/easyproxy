@@ -362,7 +362,7 @@ export function rewriteRoutedNamespaceToolsForUpstream(
     : body);
   const plan = buildRewritePlan(groups);
   const historicalPlan = buildRewritePlan(collectResponsesToolGroups({
-    input: Array.isArray(body.input) ? body.input.filter(isHistorical) : [],
+    input: Array.isArray(body.input) ? body.input.filter(isHistorical) : [], // NOSONAR: the callback takes (item, index) on purpose; without provenance the index decides what is historical
   }));
 
   // Deliberately not gated on the plan being non-empty: a turn whose catalog is absent can still

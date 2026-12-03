@@ -29,7 +29,7 @@ const UNIT_MS: Readonly<Record<string, number>> = { h: 3_600_000, m: 60_000, s: 
 export function parseGoogleDurationMs(raw: string): number | undefined {
   const text = raw.trim();
   if (!text || text.length > 64) return undefined;
-  const pattern = /(\d+(?:\.\d+)?)(ms|us|µs|ns|h|m|s)/gy;
+  const pattern = /(\d+(?:\.\d+)?)(ms|us|µs|ns|h|m|s)/gy; // NOSONAR: matchAll throws on a regex without the g flag; y keeps the matches contiguous
   let total = 0;
   let consumed = 0;
   for (const match of text.matchAll(pattern)) {

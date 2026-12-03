@@ -158,7 +158,7 @@ export function buildComboSuggestions(input: SuggestionInput): ComboSuggestion[]
     const spellings = eligible.map(({ model }) => spelling(model));
     const counts = new Map<string, number>();
     for (const value of spellings) counts.set(value, (counts.get(value) ?? 0) + 1);
-    const preferred = spellings.reduce((best, value) => (counts.get(value)! > counts.get(best)! ? value : best));
+    const preferred = spellings.reduce((best, value) => (counts.get(value)! > counts.get(best)! ? value : best)); // NOSONAR: eligible has at least two members, so spellings is never empty
     creates.push({
       kind: "create",
       key,

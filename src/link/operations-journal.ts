@@ -234,7 +234,7 @@ export function parseOperationsJournal(text: string): OperationsJournal {
   if (Object.keys(body).sort(compareCodeUnits).join(",") !== "operations,version" || body.version !== 1 || !Array.isArray(body.operations)) {
     throw new OperationsJournalError("operations.json has an unsupported shape");
   }
-  const operations = body.operations.map(parseEntry);
+  const operations = body.operations.map(parseEntry); // NOSONAR: the callback takes (value, index) on purpose; the index feeds its error path
   if (new Set(operations.map(op => op.operationId)).size !== operations.length) throw new OperationsJournalError("operations.json has duplicate operation ids");
   return { version: 1, operations };
 }

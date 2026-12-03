@@ -161,7 +161,7 @@ export function parseLinkStore(text: string): LinkStore {
   if (body.version !== 1) throw new LinkStoreError("links.json has an unsupported version");
   if (body.listenerPort !== null && !isListenerPort(body.listenerPort)) throw new LinkStoreError("listenerPort is invalid");
   if (!Array.isArray(body.links)) throw new LinkStoreError("links is not an array");
-  const links = body.links.map(parseRecord);
+  const links = body.links.map(parseRecord); // NOSONAR: the callback takes (value, index) on purpose; the index feeds its error path
   const ids = new Set(links.map(link => link.id));
   if (ids.size !== links.length) throw new LinkStoreError("links.json has duplicate link ids");
   return { version: 1, listenerPort: body.listenerPort as number | null, links };

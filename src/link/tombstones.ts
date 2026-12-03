@@ -118,7 +118,7 @@ export function parseTombstones(text: string): LinkTombstoneStore {
     throw new LinkTombstoneStoreError("tombstones.json has an invalid shape");
   }
   if (body.tombstones.length > MAX_TOMBSTONES) throw new LinkTombstoneStoreError("tombstones.json has too many entries");
-  const tombstones = body.tombstones.map(parseTombstone);
+  const tombstones = body.tombstones.map(parseTombstone); // NOSONAR: the callback takes (value, index) on purpose; the index feeds its error path
   if (new Set(tombstones.map(t => t.linkId)).size !== tombstones.length) throw new LinkTombstoneStoreError("tombstones.json has duplicate link ids");
   return { version: 1, tombstones };
 }

@@ -281,7 +281,7 @@ export function validatePublicEvidenceRecord(rawValue: unknown): PublicEvidenceR
   if (raw.assertions.length > MAX_PUBLIC_ASSERTIONS) {
     throw new PublicEvidenceValidationError("array_too_large", `record.assertions exceeds ${MAX_PUBLIC_ASSERTIONS}`);
   }
-  const assertions = raw.assertions.map(validateAssertion);
+  const assertions = raw.assertions.map(validateAssertion); // NOSONAR: the callback takes (value, index) on purpose; the index feeds its error path
 
   let incidentRefs: PublicIncidentRefV1[] | undefined;
   if (raw.incidentRefs !== undefined) {
@@ -294,7 +294,7 @@ export function validatePublicEvidenceRecord(rawValue: unknown): PublicEvidenceR
         `record.incidentRefs exceeds ${MAX_PUBLIC_INCIDENT_REFS}`,
       );
     }
-    incidentRefs = raw.incidentRefs.map(validateIncidentRef);
+    incidentRefs = raw.incidentRefs.map(validateIncidentRef); // NOSONAR: the callback takes (value, index) on purpose; the index feeds its error path
     const ids = incidentRefs.map((ref) => ref.corpusId);
     if (new Set(ids).size !== ids.length) {
       throw new PublicEvidenceValidationError("duplicate_id", "record.incidentRefs contains duplicates");
@@ -366,7 +366,7 @@ export function validatePublicRouteRegistryManifest(rawValue: unknown): PublicRo
   if (!Array.isArray(raw.entries) || raw.entries.length === 0 || raw.entries.length > 512) {
     throw new PublicEvidenceValidationError("invalid_registry", "publicRouteRegistry.entries must contain 1..512 entries");
   }
-  const entries = raw.entries.map(validateRegistryEntry);
+  const entries = raw.entries.map(validateRegistryEntry); // NOSONAR: the callback takes (value, index) on purpose; the index feeds its error path
   const identities = entries.map((entry) => `${entry.providerId}\0${entry.modelId}`);
   if (new Set(identities).size !== identities.length) {
     throw new PublicEvidenceValidationError("duplicate_id", "publicRouteRegistry.entries contains duplicates");

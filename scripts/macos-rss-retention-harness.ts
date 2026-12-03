@@ -1219,7 +1219,7 @@ function analysis(
     ) - baseline;
     const residuals = Object.fromEntries(SETTLE.map(seconds => [
       seconds,
-      points.reduce((best, point) => (
+      points.reduce((best, point) => ( // NOSONAR: a run without samples is a harness failure; reduce throwing on an empty series is the wanted outcome
         Math.abs(point.x - at(seconds)) < Math.abs(best.x - at(seconds))
           ? point
           : best

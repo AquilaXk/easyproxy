@@ -402,9 +402,9 @@ function validateObservation(raw: Record<string, unknown>): ObservationEvent {
       : (() => { throw new LabValidationError("invalid_attempt", "attempt"); })(),
     limits: validateObservationLimits(raw.limits),
     outcome: assertClosed(raw.outcome, "outcome", OUTCOMES),
-    assertions: raw.assertions.map(validateAssertionRecord),
+    assertions: raw.assertions.map(validateAssertionRecord), // NOSONAR: the callback takes (value, index) on purpose; the index feeds its error path
     environment: validateObservationEnvironment(raw.environment),
-    artifactRefs: raw.artifactRefs.map(validateArtifactRef),
+    artifactRefs: raw.artifactRefs.map(validateArtifactRef), // NOSONAR: the callback takes (value, index) on purpose; the index feeds its error path
   };
   if (raw.failure !== undefined) {
     if (!isPlainObject(raw.failure)) throw new LabValidationError("invalid_failure", "failure");

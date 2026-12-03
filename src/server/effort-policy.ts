@@ -53,7 +53,7 @@ export function effortCapFor(config: EpxConfig, subagent: boolean): string | und
     caps.push(config.subagentEffortCap);
   }
   if (caps.length === 0) return undefined;
-  return caps.reduce((low, cap) => (codexEffortRank(cap) < codexEffortRank(low) ? cap : low));
+  return caps.reduce((low, cap) => (codexEffortRank(cap) < codexEffortRank(low) ? cap : low)); // NOSONAR: caps.length === 0 returns above, so the array is never empty
 }
 
 /**
