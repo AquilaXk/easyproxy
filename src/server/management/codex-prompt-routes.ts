@@ -373,8 +373,7 @@ export async function handleCodexPromptRoutes(ctx: ManagementContext): Promise<R
     if (!revision) return fail(ctx, "stale_revision", 409, "revision required");
     const validated = validateLayers(body.layers);
     if ("error" in validated) {
-      const status = validated.error.code === "invalid_characters" ? 400 : 400;
-      return fail(ctx, validated.error.code, status, validated.error.message, validated.error.extra);
+      return fail(ctx, validated.error.code, 400, validated.error.message, validated.error.extra);
     }
     return settle(ctx, writeCustomLayers(validated.layers, revision, paths(ctx)));
   }

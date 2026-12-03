@@ -61,7 +61,7 @@ function integer(max: number): Normalize {
   };
 }
 
-const DURATION_PART = /(\d{1,9}(?:\.\d{1,6})?)(h|ms|m|s)/gy;
+const DURATION_PART = /(\d{1,9}(?:\.\d{1,6})?)(h|ms|m|s)/y;
 const DURATION_UNIT_MS = new Map<string, number>([["h", 3_600_000], ["m", 60_000], ["s", 1_000], ["ms", 1]]);
 const MAX_RESET_MS = 8 * 24 * 60 * 60 * 1000;
 

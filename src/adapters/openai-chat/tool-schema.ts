@@ -372,7 +372,7 @@ const MOONSHOT_BOUND_KEYWORDS: Record<string, "max" | "min"> = {
 function intersectBound(target: unknown, sibling: unknown, direction: "max" | "min"): unknown {
   const a = typeof target === "number" && Number.isFinite(target) ? target : null;
   const b = typeof sibling === "number" && Number.isFinite(sibling) ? sibling : null;
-  if (a === null) return b === null ? sibling : sibling;
+  if (a === null) return sibling;
   if (b === null) return target;
   return direction === "max" ? Math.max(a, b) : Math.min(a, b);
 }

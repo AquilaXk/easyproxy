@@ -235,10 +235,10 @@ function pickFetcherEntry<T>(
       if (fetcher) return { owner: listener, fetcher, deadlineMs: store.deadlineByListener.get(listener) };
     }
   }
-  for (const [listener, fetcher] of store.fetcherByListener) {
-    return { owner: listener, fetcher, deadlineMs: store.deadlineByListener.get(listener) };
-  }
-  return null;
+  const first = store.fetcherByListener.entries().next();
+  if (first.done) return null;
+  const [listener, fetcher] = first.value;
+  return { owner: listener, fetcher, deadlineMs: store.deadlineByListener.get(listener) };
 }
 
 /** Honor the most aggressive (smallest positive) poll interval among subscribers. */

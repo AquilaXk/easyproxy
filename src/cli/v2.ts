@@ -189,7 +189,8 @@ export async function cmdV2(args: string[], deps: V2CliDeps = {}, findPort?: () 
   if (parsed.live) return handleV2RuntimeCommand(parsed, deps.runtimeApi);
   let changed: boolean | null = false;
   let sync: V2LocalSync = { status: "not-attempted", ok: false };
-  const emit = (ok: boolean, lines: string[]): number => {
+  const emit = (requestedOk: boolean, requestedLines: string[]): number => {
+    let ok = requestedOk, lines = requestedLines;
     // A read-back failure cannot claim rollback or overwrite already observed mutation evidence.
     let state: ReturnType<typeof localV2State> | null = null;
     try { state = localV2State(deps.isEnabled, deps.hasMaxThreads); }

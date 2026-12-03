@@ -178,9 +178,10 @@ export async function recoverAnthropicBillingKeyPool(
   const { requestContext, requestState, transportState, sendBudgetState, upstream, cleanupUpstreamAbort, recoveryFlags } = ctx;
   const { options, config } = requestContext;
   const { parsed, route } = requestState;
-  let upstreamResponse = initialResponse;
+  const upstreamResponse = initialResponse;
 
-  while ((upstreamResponse.status === 400 || upstreamResponse.status === 402 || upstreamResponse.status === 403 || upstreamResponse.status === 422) && hasKeyPoolFailover(route.provider)) {
+  // Every path through the body leaves the function, so this runs at most once.
+  if ((upstreamResponse.status === 400 || upstreamResponse.status === 402 || upstreamResponse.status === 403 || upstreamResponse.status === 422) && hasKeyPoolFailover(route.provider)) {
     const rotated = await rotateCreditOrBudgetKeyOnResponse(upstreamResponse, config, route.providerName, route.provider, {
       signal: upstream.signal,
       promptCacheKey: parsed.options.promptCacheKey,
@@ -190,14 +191,14 @@ export async function recoverAnthropicBillingKeyPool(
       upstream.abort();
       return { kind: "return", response: clientCancelledResponse() };
     }
-    if (!rotated) break;
+    if (!rotated) return { kind: "fallthrough", response: upstreamResponse };
     recoveryFlags.billingRecoveryActive = true;
     const hop = sendBudgetState.reserveCredentialHop(
       "auth-recovery",
       `${route.providerName}|${route.modelId}|key-401`,
       transportState.activeAdapter.fetchResponse === undefined,
     );
-    if (!hop.allowed) break;
+    if (!hop.allowed) return { kind: "fallthrough", response: upstreamResponse };
 
     const outcome = await dispatchRotatedKeyProvider({
       ctx,

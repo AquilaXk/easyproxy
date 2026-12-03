@@ -747,7 +747,7 @@ function readBoundedBundleIdentifier(path: string): string | null {
     for (const token of tokens) {
       if (token.startsWith("<!--")) {
         // A comment may not contain "--" or end in "-" (XML 1.0 §2.5).
-        if (/--|-$/.test(token.slice(4, -3))) return null;
+        if (/(?:--|-$)/.test(token.slice(4, -3))) return null;
         continue;
       }
       const parent = stack[stack.length - 1]!;

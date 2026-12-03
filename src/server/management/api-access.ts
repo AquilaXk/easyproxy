@@ -129,7 +129,7 @@ export function resolveApiAccessBaseUrl(
         ? /\]:\d+$/.test(hostHeader)
         : /:\d+$/.test(hostHeader) && hostHeader.split(":").length === 2;
       const authority = hasPort
-        ? (hostHeader.startsWith("[") ? hostHeader : hostHeader)
+        ? hostHeader
         : `${formatAuthorityHost(hostname)}:${port}`;
       return `http://${authority}/v1`;
     }

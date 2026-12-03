@@ -66,11 +66,12 @@ export function canBindAddress(hostname: string, port: number, timeoutMs = BIND_
   return new Promise<boolean>(resolve => {
     const server = createServer(socket => socket.destroy());
     let settled = false;
-    const finish = (bound: boolean): void => {
+    const finish = (listening: boolean): void => {
       if (settled) return;
       settled = true;
       clearTimeout(timer);
       signal?.removeEventListener("abort", onAbort);
+      let bound = listening;
       try { server.close(); } catch { bound = false; }
       resolve(bound);
     };

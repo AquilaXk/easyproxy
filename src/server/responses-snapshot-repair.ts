@@ -247,19 +247,20 @@ export function createResponsesSnapshotBlockRewrite(
     }
     completedItems.set(index, { item, sourceBytes });
     aggregateItemBytes += retainedDelta;
-    while (completedItems.size > MAX_COMPLETED_OUTPUT_ITEMS
+    if (completedItems.size > MAX_COMPLETED_OUTPUT_ITEMS
       || aggregateItemBytes > MAX_COMPLETED_OUTPUT_ITEM_SOURCE_BYTES) {
+      // One eviction is enough to fail closed: taintAndRelease drops every retained item.
       let highestIndex = -1;
       for (const retainedIndex of completedItems.keys()) {
         if (retainedIndex > highestIndex) highestIndex = retainedIndex;
       }
       const evicted = completedItems.get(highestIndex);
-      if (!evicted) break;
-      completedItems.delete(highestIndex);
-      aggregateItemBytes -= evicted.sourceBytes;
-      budget?.releaseRetained(evicted.sourceBytes, { kind: "retained_collectors" });
-      taintAndRelease();
-      return;
+      if (evicted) {
+        completedItems.delete(highestIndex);
+        aggregateItemBytes -= evicted.sourceBytes;
+        budget?.releaseRetained(evicted.sourceBytes, { kind: "retained_collectors" });
+        taintAndRelease();
+      }
     }
   };
 

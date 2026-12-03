@@ -43,7 +43,7 @@ function count(value: string | null | undefined): number | undefined {
 function duration(value: string | null): number | undefined {
   if (value === null || value.length > 64) return undefined;
   const input = value.trim();
-  const part = /(\d+(?:\.\d+)?)(ms|h|m|s)/gy;
+  const part = /(\d+(?:\.\d+)?)(ms|h|m|s)/y;
   const units: Record<string, [number, bigint]> = { h: [3, 3_600_000n], m: [2, 60_000n], s: [1, 1000n], ms: [0, 1n] };
   let cursor = 0, previous = 4, total = 0n;
   while (cursor < input.length) {
