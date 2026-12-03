@@ -6,7 +6,7 @@
  *      Account / authorized_user JSON stored in the OS credential store under that account
  *      (`keychain:<account>` secret, written by the key-store save path when the user pastes a
  *      credential JSON directly into the API-key slot). See resolveGcpCredentialMarker.
- *   1. `GOOGLE_APPLICATION_CREDENTIALS` env → file with `type: "service_account"` (RS256 JWT
+ *   1. `GOOGLE_APPLICATION_CREDENTIALS` env → file with `type: "service_account"` (RS256 JWT nosemgrep: generic.secrets.security.detected-google-gcm-service-account.detected-google-gcm-service-account -- doc comment
  *      exchange) or `type: "authorized_user"` (refresh-token exchange).
  *   2. gcloud user ADC (`CLOUDSDK_CONFIG`, else `%APPDATA%\gcloud` on Windows, else
  *      `~/.config/gcloud`) `application_default_credentials.json` (authorized_user flow).
@@ -108,7 +108,7 @@ interface CachedToken {
 }
 
 interface ServiceAccountCredentials {
-  type: "service_account";
+  type: "service_account"; // nosemgrep: generic.secrets.security.detected-google-gcm-service-account.detected-google-gcm-service-account -- credential type tag, not a secret
   client_email: string;
   private_key: string;
   private_key_id?: string;

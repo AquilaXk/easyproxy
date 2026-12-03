@@ -440,7 +440,7 @@ export function backgroundShellSpawnExec(execMsg: ExecServerMessage, sessionId: 
   if (!admissionLease) return backgroundShellSpawnError(execMsg, args.command, cwd, "background shell limit reached");
   let child: ChildProcessWithoutNullStreams;
   try {
-    child = backgroundShellRuntime.spawn(args.command, { cwd, shell: true, env: withoutSupervisorMarkers(process.env) });
+    child = backgroundShellRuntime.spawn(args.command, { cwd, shell: true, env: withoutSupervisorMarkers(process.env) }); // nosemgrep: javascript.lang.security.audit.spawn-shell-true.spawn-shell-true -- the shell command is the agent tool request itself
   } catch (err) {
     admissionLease.release();
     return backgroundShellSpawnError(execMsg, args.command, cwd, errorText(err));

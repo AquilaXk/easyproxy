@@ -348,7 +348,7 @@ export function forwardLiveUrl(baseUrl: string, usesBackendShape: boolean): stri
 
 function httpsToWss(httpUrl: string): string {
   if (httpUrl.startsWith("https://")) return `wss://${httpUrl.slice("https://".length)}`;
-  if (httpUrl.startsWith("http://")) return `ws://${httpUrl.slice("http://".length)}`;
+  if (httpUrl.startsWith("http://")) return `ws://${httpUrl.slice("http://".length)}`; // nosemgrep: javascript.lang.security.detect-insecure-websocket.detect-insecure-websocket -- mirrors a configured http:// upstream; https upstreams get wss://
   return httpUrl;
 }
 

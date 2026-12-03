@@ -59,7 +59,7 @@ export function createDshAccountAdapter(
       if (provider.headers) {
         for (const [key, value] of Object.entries(provider.headers)) {
           if (!DSH_ACCOUNT_RESERVED_HEADERS.has(key.toLowerCase()) && typeof value === "string") {
-            headers[key] = value;
+            headers[key] = value; // nosemgrep: javascript.express.security.audit.remote-property-injection.remote-property-injection -- keys come from local provider config and the value is a string, so a __proto__ key is a no-op
           }
         }
       }

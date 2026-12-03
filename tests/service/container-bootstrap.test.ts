@@ -110,7 +110,7 @@ describe("container deployment contract", () => {
     expect(manifestStage).toContain("bun /tmp/verify-compatibility.ts /build-context");
     expect(manifestStage).toContain("exit 1");
     // Git is installed for the inventory read and confined to the build-only stage.
-    expect(manifestStage).toContain("apt-get install -qq --no-install-recommends git");
+    expect(manifestStage).toContain("apt-get install -y -qq --no-install-recommends git");
     expect(dockerfile.split(" AS build")[1]).not.toContain("apt-get install");
     expect(runtime).not.toContain("apt-get install");
     // Nothing copies Git into an image layer.

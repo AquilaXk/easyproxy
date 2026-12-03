@@ -1155,7 +1155,7 @@ mod tests {
         RecordedRuntime {
             pid: 4242,
             port: 10100,
-            attestation_secret: "BwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwc".into(),
+            attestation_secret: "BwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwc".into(), // nosemgrep: generic.secrets.security.detected-generic-secret.detected-generic-secret -- fixed test fixture, not a credential
         }
     }
 

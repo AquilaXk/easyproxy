@@ -202,7 +202,7 @@ function readMetrics(db: Database, columns: string[]): CodexLogGuardMetrics | nu
     ).all()) {
       const rawLevel = String(row.level ?? "").toUpperCase();
       const level = KNOWN_LOG_LEVELS.has(rawLevel) ? rawLevel : "OTHER";
-      rowsByLevel[level] = (rowsByLevel[level] ?? 0) + Number(row.rows ?? 0);
+      rowsByLevel[level] = (rowsByLevel[level] ?? 0) + Number(row.rows ?? 0); // nosemgrep: javascript.express.security.audit.remote-property-injection.remote-property-injection -- level is an allow-listed log level or "OTHER"
     }
 
     // Preserve the useful top-target distribution without serializing target names from

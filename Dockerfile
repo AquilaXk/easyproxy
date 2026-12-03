@@ -15,7 +15,7 @@ WORKDIR /home/bun/app
 
 # The pinned Bun image does not include Git. Keep it confined to this build-only stage.
 RUN apt-get update -qq \
-  && apt-get install -qq --no-install-recommends git \
+  && apt-get install -y -qq --no-install-recommends git \
   && apt-get clean \
   && rm -rf /var/lib/apt/lists/*
 
@@ -63,14 +63,17 @@ COPY --chown=bun:bun package.json bun.lock tsconfig.json ./
 RUN bun install --frozen-lockfile
 
 COPY --chown=bun:bun gui/package.json gui/bun.lock ./gui/
-RUN cd gui && bun install --frozen-lockfile
+WORKDIR /home/bun/app/gui
+RUN bun install --frozen-lockfile
+WORKDIR /home/bun/app
 
 COPY --chown=bun:bun src ./src
 COPY --from=manifest --chown=bun:bun /manifest/src/generated/compatibility-version.json ./src/generated/compatibility-version.json
 COPY --chown=bun:bun scripts/model-metadata.source.json ./scripts/model-metadata.source.json
 COPY --chown=bun:bun docker ./docker
 COPY --chown=bun:bun gui ./gui
-RUN cd gui && bun run build
+WORKDIR /home/bun/app/gui
+RUN bun run build
 
 FROM ${BUN_IMAGE} AS runtime
 WORKDIR /home/bun/app
