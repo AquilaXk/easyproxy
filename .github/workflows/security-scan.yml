@@ -82,7 +82,7 @@ jobs:
           python-version: "3.12"
 
       - name: Install Semgrep
-        run: python -m pip install --disable-pip-version-check "semgrep==1.187.0"
+        run: python -m pip install --disable-pip-version-check --only-binary :all: "semgrep==1.187.0"
 
       - name: Semgrep scan (ERROR fails)
         run: bun run security:scan --semgrep-only --sarif-dir sarif
