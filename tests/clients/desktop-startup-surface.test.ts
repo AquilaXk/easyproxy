@@ -412,4 +412,16 @@ describe("the bootstrap page reports only what it was told", () => {
     }
     expect(page).toContain("withDeadline(listen(");
   });
+
+  test("all bundled desktop shell pages align on control radius, accent theming, and accessibility media queries", () => {
+    for (const rel of ["desktop/ui/index.html", "desktop/ui/cli.html", "desktop/ui/update.html"]) {
+      const html = readFileSync(repoPath(rel), "utf8");
+      expect(html).toContain("--radius-control: 8px;");
+      expect(html).toContain("accent-color: var(--accent);");
+      expect(html).toContain("@media (prefers-reduced-motion: reduce)");
+      expect(html).toContain("@media (prefers-contrast: more)");
+      expect(html).toContain("@media (forced-colors: active)");
+      expect(html).toContain("@media (pointer: coarse)");
+    }
+  });
 });

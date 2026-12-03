@@ -203,15 +203,15 @@ export default function Home({
         </div>
       </header>
 
-      <section aria-label={uxT(locale, "playground.endpoint")} className="endpoint-strip flex flex-col gap-2.5 rounded-card border border-line bg-surface px-4 py-2.5">
+      <section aria-label={uxT(locale, "playground.endpoint")} className="endpoint-strip flex flex-col gap-2.5 rounded-card border border-line bg-surface px-4 py-2.5 shadow-sm dark:shadow-none">
         <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
-          <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1.5">
+          <div className="flex min-w-0 flex-wrap items-center gap-x-2.5 gap-y-1.5">
             {endpoint && (
-              <div className="flex min-w-0 flex-wrap items-center gap-2">
+              <div className="flex min-w-0 max-w-full flex-wrap items-center gap-2">
                 <div
                   role="group"
                   aria-label={uxT(locale, "home.protocolToggleAria")}
-                  className="inline-flex items-center gap-0.5 rounded-[7px] bg-inset p-0.5 ring-1 ring-inset ring-line"
+                  className="inline-flex h-[var(--epx-control-h-sm)] items-center gap-0.5 rounded-control bg-inset p-0.5 ring-1 ring-inset ring-line"
                 >
                   {(["openai", "anthropic"] as const).map(mode => (
                     <button
@@ -220,30 +220,40 @@ export default function Home({
                       aria-pressed={protocolMode === mode}
                       onClick={() => setProtocolMode(mode)}
                       className={cn(
-                        "cursor-pointer rounded-[5px] px-2 py-0.5 text-xs font-medium transition-colors",
-                        protocolMode === mode ? "bg-raised text-fg shadow-sm ring-1 ring-inset ring-line" : "text-fg-subtle hover:text-fg",
+                        "inline-flex h-[calc(var(--epx-control-h-sm)-4px)] cursor-pointer items-center rounded-[calc(var(--radius-control)-2px)] px-2 text-xs font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-highlight",
+                        protocolMode === mode ? "bg-raised text-fg shadow-sm ring-1 ring-inset ring-line-strong" : "text-fg-subtle hover:text-fg",
                       )}
                     >
                       {uxT(locale, mode === "openai" ? "home.protocolOpenAI" : "home.protocolAnthropic")}
                     </button>
                   ))}
                 </div>
-                <code className="truncate font-mono text-[13px] text-fg">{endpoint}</code>
-                <button
-                  type="button"
-                  aria-label={uxT(locale, "cmd.copyEndpoint")}
-                  aria-pressed={copyOutcome === "copied"}
-                  data-copied={copyOutcome === "copied" ? "true" : undefined}
-                  onClick={() => endpointCopy.copy(endpoint, "endpoint")}
-                  className={cn(
-                    "inline-flex size-[26px] shrink-0 cursor-pointer items-center justify-center rounded-[6px] text-fg-muted transition-colors hover:bg-raised hover:text-fg focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-highlight",
-                    copyOutcome === "copied" && "text-success hover:text-success",
-                  )}
-                >
-                  {copyOutcome === "copied" ? <IconCheck size={14} strokeWidth={1.8} aria-hidden="true" /> : <IconCopy size={14} strokeWidth={1.8} aria-hidden="true" />}
-                </button>
-                <span role="status" aria-live="polite" className={cn("text-xs font-medium", copyOutcome === "unavailable" ? "text-warning" : "text-success")}>
-                  {copyOutcome === "copied" ? uxT(locale, "playground.copied") : copyOutcome === "unavailable" ? uxT(locale, "playground.copyFailed") : ""}
+                <span className="inline-flex h-[var(--epx-control-h-sm)] min-w-0 max-w-full items-center rounded-control bg-inset pr-0.5 pl-2.5 ring-1 ring-inset ring-line">
+                  <code className="mr-1 min-w-0 truncate font-mono text-[13px] text-fg">{endpoint}</code>
+                  <button
+                    type="button"
+                    aria-label={uxT(locale, "cmd.copyEndpoint")}
+                    aria-pressed={copyOutcome === "copied"}
+                    data-copied={copyOutcome === "copied" ? "true" : undefined}
+                    onClick={() => endpointCopy.copy(endpoint, "endpoint")}
+                    className={cn(
+                      "inline-flex size-[calc(var(--epx-control-h-sm)-4px)] shrink-0 cursor-pointer items-center justify-center rounded-[calc(var(--radius-control)-2px)] text-fg-muted transition-colors hover:bg-raised hover:text-fg focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-highlight",
+                      copyOutcome === "copied" && "text-success hover:text-success",
+                    )}
+                  >
+                    {copyOutcome === "copied" ? <IconCheck size={14} strokeWidth={1.8} aria-hidden="true" /> : <IconCopy size={14} strokeWidth={1.8} aria-hidden="true" />}
+                  </button>
+                  <span
+                    role="status"
+                    aria-live="polite"
+                    className={cn(
+                      "shrink-0 text-xs font-medium",
+                      copyOutcome ? "pr-1.5 pl-1" : "",
+                      copyOutcome === "unavailable" ? "text-warning" : "text-success",
+                    )}
+                  >
+                    {copyOutcome === "copied" ? uxT(locale, "playground.copied") : copyOutcome === "unavailable" ? uxT(locale, "playground.copyFailed") : ""}
+                  </span>
                 </span>
               </div>
             )}
@@ -253,12 +263,12 @@ export default function Home({
               aria-controls={quickstartId}
               onClick={() => setQuickstartOpen(open => !open)}
               className={cn(
-                "inline-flex h-[var(--epx-control-h-sm)] cursor-pointer items-center gap-1 rounded-control border border-line bg-inset px-2.5 text-xs font-medium text-fg-muted transition-colors hover:border-line-strong hover:text-fg",
+                "inline-flex h-[var(--epx-control-h-sm)] cursor-pointer items-center gap-1 rounded-control border border-line bg-inset px-2.5 text-xs font-medium text-fg-muted transition-colors hover:border-line-strong hover:text-fg focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-highlight",
                 quickstartOpen && "border-line-strong bg-raised text-fg",
               )}
             >
               <span>{uxT(locale, "home.quickstart")}</span>
-              <span className={cn("inline-flex transition-transform", quickstartOpen ? "rotate-90" : "")} aria-hidden>
+              <span className={cn("inline-flex transition-transform motion-reduce:transition-none", quickstartOpen ? "rotate-90" : "")} aria-hidden>
                 <IconChevron size={12} />
               </span>
             </button>
@@ -266,7 +276,7 @@ export default function Home({
               <button
                 type="button"
                 onClick={() => navigate("providers")}
-                className="inline-flex h-6 cursor-pointer items-center gap-1.5 rounded-full bg-raised px-2.5 text-xs text-fg-muted ring-1 ring-inset ring-line transition-colors hover:text-fg"
+                className="inline-flex h-6 cursor-pointer items-center gap-1.5 rounded-full bg-raised px-2.5 text-xs text-fg-muted ring-1 ring-inset ring-line transition-colors hover:ring-line-strong hover:text-fg focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-highlight"
               >
                 <span>{uxT(locale, "home.defaultRoute", { provider: formatProviderDisplayName(defaultProvider, t) })}</span>
               </button>
@@ -275,7 +285,7 @@ export default function Home({
               <button
                 type="button"
                 onClick={() => navigate("dashboard", "proxy-guardrails")}
-                className="inline-flex h-6 cursor-pointer items-center gap-1 rounded-full bg-raised px-2.5 text-xs text-fg-muted ring-1 ring-inset ring-line transition-colors hover:text-fg"
+                className="inline-flex h-6 cursor-pointer items-center gap-1 rounded-full bg-raised px-2.5 text-xs text-fg-muted ring-1 ring-inset ring-line transition-colors hover:ring-line-strong hover:text-fg focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-highlight"
               >
                 {uxT(locale, "guardrails.homePill", {
                   mode: uxT(
@@ -293,7 +303,7 @@ export default function Home({
               <button
                 type="button"
                 onClick={() => navigate("dashboard", "proxy-guardrails")}
-                className="inline-flex h-6 cursor-pointer items-center gap-1 rounded-full bg-success-soft px-2.5 text-xs font-medium text-success transition-opacity hover:opacity-90 tabular-nums"
+                className="inline-flex h-6 cursor-pointer items-center gap-1 rounded-full bg-success-soft px-2.5 text-xs font-medium text-success transition-opacity hover:opacity-90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-highlight tabular-nums"
               >
                 {uxT(locale, "home.tokenSavingsPill", {
                   tokens: compact.format(guardrails.data?.stats?.estimatedSavedTokens ?? 0),
@@ -304,7 +314,7 @@ export default function Home({
           <div className="ml-auto flex items-center gap-3 text-xs text-fg-muted">
             <span>{t("shellV2.tileVersion")} <b className="font-semibold text-fg tabular-nums">{health.data?.version ? `v${health.data.version}` : "—"}</b></span>
             <button type="button" onClick={() => navigate("dashboard", "update")}
-              className="cursor-pointer font-medium text-highlight hover:underline">{t("shellV2.checkUpdate")}</button>
+              className="cursor-pointer rounded-[4px] font-medium text-highlight hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-highlight">{t("shellV2.checkUpdate")}</button>
           </div>
         </div>
         {quickstartOpen && (
@@ -313,7 +323,7 @@ export default function Home({
               <div
                 role="group"
                 aria-label={uxT(locale, "home.quickstartLangAria")}
-                className="inline-flex items-center gap-0.5 rounded-[7px] bg-inset p-0.5 ring-1 ring-inset ring-line"
+                className="inline-flex h-[var(--epx-control-h-sm)] items-center gap-0.5 rounded-control bg-inset p-0.5 ring-1 ring-inset ring-line"
               >
                 {([
                   ["curl", "home.langCurl"],
@@ -326,8 +336,8 @@ export default function Home({
                     aria-pressed={snippetLang === lang}
                     onClick={() => setSnippetLang(lang)}
                     className={cn(
-                      "cursor-pointer rounded-[5px] px-2.5 py-0.5 text-xs font-medium transition-colors",
-                      snippetLang === lang ? "bg-raised text-fg shadow-sm ring-1 ring-inset ring-line" : "text-fg-subtle hover:text-fg",
+                      "inline-flex h-[calc(var(--epx-control-h-sm)-4px)] cursor-pointer items-center rounded-[calc(var(--radius-control)-2px)] px-2.5 text-xs font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-highlight",
+                      snippetLang === lang ? "bg-raised text-fg shadow-sm ring-1 ring-inset ring-line-strong" : "text-fg-subtle hover:text-fg",
                     )}
                   >
                     {uxT(locale, key)}
@@ -338,7 +348,7 @@ export default function Home({
                 <button
                   type="button"
                   onClick={() => endpointCopy.copy(snippetCode, "snippet")}
-                  className="inline-flex h-[var(--epx-control-h-sm)] cursor-pointer items-center gap-1.5 rounded-control border border-line bg-inset px-2.5 text-xs font-medium text-fg-muted transition-colors hover:border-line-strong hover:text-fg"
+                  className="inline-flex h-[var(--epx-control-h-sm)] cursor-pointer items-center gap-1.5 rounded-control border border-line bg-inset px-2.5 text-xs font-medium text-fg-muted transition-colors hover:border-line-strong hover:text-fg focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-highlight"
                 >
                   {snippetCopyOutcome === "copied" ? <IconCheck size={13} aria-hidden="true" /> : <IconCopy size={13} aria-hidden="true" />}
                   <span>{uxT(locale, snippetCopyOutcome === "copied" ? "playground.copied" : "home.copySnippet")}</span>
@@ -389,42 +399,56 @@ export default function Home({
       )}
 
       <div className={cn("grid gap-4", !gettingStarted.hidden && "lg:grid-cols-[minmax(0,1.15fr)_minmax(0,1fr)]")}>
-        {!gettingStarted.hidden && <section className="flex flex-col gap-4 rounded-card border border-line bg-surface p-5">
+        {!gettingStarted.hidden && <section className="flex flex-col gap-4 rounded-card border border-line bg-surface p-5 shadow-sm dark:shadow-none">
           <div className="flex items-baseline justify-between gap-3">
             <h2 className="m-0 text-[14px] font-semibold">{t("shellV2.checklistTitle")}</h2>
             <div className="flex items-baseline gap-3">
               <span className="text-[13px] text-fg-muted tabular-nums">{t("shellV2.checklistProgress", { done: String(doneCount), total: String(steps.length) })}</span>
               <button type="button" ref={focusWhenMounted("hide")} onClick={hideChecklist}
                 aria-label={t("gettingStarted.hideLabel")} title={t("gettingStarted.hideHint", { place: restorePlace })}
-                className="cursor-pointer text-[13px] font-medium text-fg-muted hover:text-fg hover:underline">{t("gettingStarted.hide")}</button>
+                className="cursor-pointer rounded-[4px] text-[13px] font-medium text-fg-muted hover:text-fg hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-highlight">{t("gettingStarted.hide")}</button>
             </div>
           </div>
-          <div className="h-1.5 overflow-hidden rounded-full bg-surface-2" aria-hidden>
-            <div className="h-full origin-left rounded-full bg-accent transition-transform duration-[600ms] ease-soft"
+          <div
+            className="h-1.5 overflow-hidden rounded-full bg-surface-2"
+            role="progressbar"
+            aria-label={t("shellV2.checklistTitle")}
+            aria-valuenow={doneCount}
+            aria-valuemin={0}
+            aria-valuemax={steps.length}
+          >
+            <div className="h-full origin-left rounded-full bg-accent transition-transform duration-[600ms] ease-soft motion-reduce:transition-none"
               style={{ transform: `scaleX(${doneCount / steps.length})` }} />
           </div>
           {allDone ? (
             <p className="m-0 text-[13px] leading-5 text-fg-muted">{t("shellV2.checklistAllDone")}</p>
           ) : (
-            <ol className="m-0 flex list-none flex-col gap-1 p-0">
+            <ol className="m-0 flex list-none flex-col gap-1.5 p-0">
               {steps.map((step, index) => {
                 const current = step.done === false && steps.findIndex(s => s.done === false) === index;
                 return (
                   <li key={step.key} data-step={step.key}>
                     <button type="button" onClick={step.go}
                       className={cn(
-                        "group flex w-full cursor-pointer items-center gap-3 rounded-control p-2.5 text-left transition-colors hover:bg-raised",
-                        current && "bg-raised shadow-sm ring-1 ring-line",
+                        "group flex w-full cursor-pointer items-center gap-3 rounded-control p-2.5 text-left transition-[background-color,box-shadow] duration-150 hover:bg-raised focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-highlight",
+                        current && "bg-raised shadow-sm ring-1 ring-inset ring-line-strong",
                       )}>
                       <span className={cn(
-                        "grid size-6 shrink-0 place-items-center rounded-full text-xs font-semibold",
+                        "grid size-6 shrink-0 place-items-center rounded-full text-xs font-semibold tabular-nums",
                         step.done ? "bg-success-soft text-success ring-1 ring-inset ring-success/30" : current ? "bg-accent text-on-accent" : "bg-surface-2 text-fg-muted",
                       )} aria-hidden>{step.done ? "✓" : index + 1}</span>
                       <span className="flex min-w-0 flex-1 flex-col">
                         <span className={cn("text-[13px] leading-5", step.done ? "font-normal text-fg-subtle" : current ? "font-medium text-fg" : "font-medium text-fg-muted")}>{step.title}</span>
                         {(step.done === false || step.showHint) && <span className="text-[12px] leading-4 text-fg-muted">{step.hint}</span>}
                       </span>
-                      {step.done === false && <span className="text-[13px] font-medium text-highlight opacity-0 transition-opacity group-hover:opacity-100">{t("shellV2.stepOpen")} →</span>}
+                      {step.done === false && (
+                        <span className={cn(
+                          "shrink-0 text-[13px] font-medium text-highlight transition-opacity group-hover:opacity-100 group-focus-visible:opacity-100 [@media(hover:none)]:opacity-100",
+                          current ? "opacity-100" : "opacity-0",
+                        )}>
+                          {t("shellV2.stepOpen")} →
+                        </span>
+                      )}
                     </button>
                   </li>
                 );
@@ -433,16 +457,21 @@ export default function Home({
           )}
         </section>}
 
-        <section className="flex flex-col gap-3 rounded-card border border-line bg-surface p-5">
+        <section className="flex flex-col gap-3 rounded-card border border-line bg-surface p-5 shadow-sm dark:shadow-none">
           <div className="flex items-baseline justify-between gap-3">
             <h2 className="m-0 text-[14px] font-semibold">{t("shellV2.recentErrors")}</h2>
             <button type="button" onClick={() => navigate("logs")}
-              className="cursor-pointer text-[13px] font-medium text-highlight hover:underline">{t("shellV2.viewAll")}</button>
+              className="cursor-pointer rounded-[4px] text-[13px] font-medium text-highlight hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-highlight">{t("shellV2.viewAll")}</button>
           </div>
           {!failuresKnown ? (
             <p className="m-0 text-[13px] leading-5 text-fg-muted">{t("shellV2.homeErrorsUnavailable")}</p>
           ) : failures.length === 0 ? (
-            <p className="m-0 text-[13px] leading-5 text-fg-muted">{t("shellV2.noErrors")}</p>
+            <div className="flex flex-1 flex-col items-center justify-center gap-2.5 rounded-control bg-inset px-4 py-8 text-center ring-1 ring-inset ring-line">
+              <span className="grid size-8 place-items-center rounded-full bg-success-soft text-success ring-1 ring-inset ring-success/25" aria-hidden="true">
+                <IconCheck size={16} strokeWidth={2} />
+              </span>
+              <p className="m-0 max-w-[34ch] text-[13px] leading-5 text-fg-muted">{t("shellV2.noErrors")}</p>
+            </div>
           ) : (
             <ul className="m-0 flex list-none flex-col gap-1 p-0">
               {(() => {
@@ -495,7 +524,7 @@ function renderStatValue(value: string) {
 
 function Stat({ label, value, foot }: { label: string; value: string; foot?: string }) {
   return (
-    <div className="flex min-w-0 flex-col gap-1 rounded-card border border-line bg-surface px-4 py-3.5">
+    <div className="flex min-w-0 flex-col gap-1 rounded-card border border-line bg-surface px-4 py-3.5 shadow-sm dark:shadow-none">
       <span className="text-xs font-medium text-fg-subtle">{label}</span>
       <span className="truncate text-stat font-semibold tracking-[-0.02em] tabular-nums">{renderStatValue(value)}</span>
       {foot && <span className="truncate text-xs text-fg-subtle tabular-nums">{foot}</span>}

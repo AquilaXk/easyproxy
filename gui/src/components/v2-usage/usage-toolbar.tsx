@@ -141,8 +141,8 @@ export function UsageRangePanel({
           onChange={since => onDraft({ since })} />
         <RangeField label={t("usage.range.end")} value={draft.until} invalid={error !== null} describedBy={describedBy}
           onChange={until => onDraft({ until })} />
-        <Button type="submit" variant="primary" size="sm" className="usage-range-action h-9">{t("usage.range.apply")}</Button>
-        <Button type="button" variant="ghost" size="sm" className="usage-range-action h-9" onClick={onClear}>{t("usage.range.clear")}</Button>
+        <Button type="submit" variant="primary" size="md" className="usage-range-action">{t("usage.range.apply")}</Button>
+        <Button type="button" variant="ghost" size="md" className="usage-range-action" onClick={onClear}>{t("usage.range.clear")}</Button>
       </div>
       <p id="usage-range-help" className="m-0 text-xs text-fg-subtle">{t("usage.range.help")}</p>
       {error && <p id="usage-range-error" role="alert" className="notice notice-err m-0">{t(`usage.range.${error}`)}</p>}

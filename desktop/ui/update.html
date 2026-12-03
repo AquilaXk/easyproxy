@@ -47,10 +47,18 @@
         --accent-soft: rgb(37 99 235 / 0.10);
         --on-accent: #ffffff;
         --highlight: #2563eb;
+        --highlight-soft: rgb(37 99 235 / 0.14);
         --danger: #dc2626;
         --danger-soft: rgb(220 38 38 / 0.10);
         --control-h: 34px;
+        --radius-control: 8px;
+        --shadow-sm: 0 1px 2px rgb(16 24 40 / 0.06);
+        --shadow-md: 0 1px 2px rgb(16 24 40 / 0.05), 0 12px 32px -16px rgb(16 42 67 / 0.22);
+        --glow: inset 0 1px 0 0 rgb(255 255 255 / 0.18), 0 1px 2px rgb(0 0 0 / 0.18);
+        --glow-hover: inset 0 1px 0 0 rgb(255 255 255 / 0.30), 0 1px 3px rgb(0 0 0 / 0.24);
+        accent-color: var(--accent);
         font: 14px/1.5 "Geist", -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif;
+        font-variant-numeric: tabular-nums;
         -webkit-font-smoothing: antialiased;
       }
       :root[data-theme="light"] { color-scheme: light; }
@@ -69,8 +77,10 @@
         --accent-soft: rgb(96 165 250 / 0.16);
         --on-accent: #ffffff;
         --highlight: #60a5fa;
+        --highlight-soft: rgb(96 165 250 / 0.20);
         --danger: #f87171;
         --danger-soft: rgb(248 113 113 / 0.14);
+        --shadow-md: 0 1px 2px rgb(0 0 0 / 0.24), 0 16px 36px -16px rgb(0 0 0 / 0.56);
       }
       @media (prefers-color-scheme: dark) {
         :root:not([data-theme]) {
@@ -87,32 +97,64 @@
           --accent-soft: rgb(96 165 250 / 0.16);
           --on-accent: #ffffff;
           --highlight: #60a5fa;
+          --highlight-soft: rgb(96 165 250 / 0.20);
           --danger: #f87171;
           --danger-soft: rgb(248 113 113 / 0.14);
+          --shadow-md: 0 1px 2px rgb(0 0 0 / 0.24), 0 16px 36px -16px rgb(0 0 0 / 0.56);
         }
       }
+      @media (prefers-contrast: more) {
+        :root {
+          --line: rgb(15 23 42 / 0.30);
+          --line-strong: rgb(15 23 42 / 0.50);
+        }
+        :root[data-theme="dark"] {
+          --line: rgb(203 213 225 / 0.34);
+          --line-strong: rgb(226 232 240 / 0.52);
+        }
+        @media (prefers-color-scheme: dark) {
+          :root:not([data-theme]) {
+            --line: rgb(203 213 225 / 0.34);
+            --line-strong: rgb(226 232 240 / 0.52);
+          }
+        }
+      }
+      ::selection { background: var(--highlight-soft); color: var(--fg); }
       * { box-sizing: border-box; }
-      body { display: grid; min-height: 100vh; place-items: center; margin: 0; padding: 40px 16px; background: var(--bg); color: var(--fg); }
-      main { width: min(34rem, 100%); padding: 4px; border-radius: 12px; background: var(--surface); box-shadow: inset 0 0 0 1px var(--line); }
+      body { display: grid; min-height: 100vh; place-items: center; margin: 0; padding: 52px 20px 36px; background: var(--bg); color: var(--fg); }
+      main { width: min(34rem, 100%); padding: 4px; border-radius: 12px; background: var(--surface); box-shadow: inset 0 0 0 1px var(--line), var(--shadow-md); }
       header { display: flex; align-items: center; gap: 10px; padding: 10px 12px 12px; }
-      .brand-mark { display: block; width: 24px; height: auto; flex: none; color: var(--fg); }
-      h1 { margin: 0; font-size: 14px; font-weight: 600; letter-spacing: -0.005em; }
-      .body { display: grid; gap: 14px; padding: 18px; border-radius: 8px; background: var(--raised); box-shadow: inset 0 0 0 1px var(--line); }
-      p { margin: 0; }
-      #state { min-height: 1.5em; font-size: 15px; font-weight: 500; letter-spacing: -0.005em; }
-      #error { padding: 10px 12px; border-radius: 8px; background: var(--danger-soft); color: var(--danger); font-size: 13px; overflow-wrap: anywhere; }
+      .brand-mark { display: block; width: 22px; height: auto; flex: none; color: var(--fg); }
+      h1 { margin: 0; font-size: 14px; font-weight: 600; letter-spacing: -0.01em; }
+      .body { display: grid; gap: 14px; padding: 18px; border-radius: var(--radius-control); background: var(--raised); box-shadow: inset 0 0 0 1px var(--line); }
+      p { margin: 0; text-wrap: pretty; }
+      #state { min-height: 1.5em; font-size: 15px; font-weight: 500; letter-spacing: -0.01em; }
+      #error { padding: 10px 12px; border-radius: var(--radius-control); border-inline-start: 3px solid var(--danger); background: var(--danger-soft); color: var(--danger); font-size: 13px; overflow-wrap: anywhere; }
       #error[hidden], #manual[hidden] { display: none; }
-      #manual { font-size: 13px; }
-      a { color: var(--highlight); text-underline-offset: 2px; }
-      .actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; padding-top: 2px; }
-      button { display: inline-flex; align-items: center; justify-content: center; height: var(--control-h); border: 0; border-radius: 10px; padding: 0 14px; background: var(--raised); color: var(--fg); box-shadow: inset 0 0 0 1px var(--line-strong); cursor: pointer; font: inherit; font-size: 13px; font-weight: 500; transition: background-color .15s, opacity .15s; }
-      button:hover:not([disabled]) { background: var(--surface-2); }
-      button.primary { background: var(--accent); color: var(--on-accent); box-shadow: none; }
-      button.primary:hover:not([disabled]) { background: var(--accent-hover); }
+      #manual { padding: 10px 12px; border-radius: var(--radius-control); background: var(--surface); box-shadow: inset 0 0 0 1px var(--line); font-size: 13px; }
+      a { color: var(--highlight); font-weight: 500; text-underline-offset: 2px; }
+      a:hover { text-decoration-thickness: 2px; }
+      .actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; padding-top: 4px; }
+      button { display: inline-flex; align-items: center; justify-content: center; height: var(--control-h); border: 0; border-radius: var(--radius-control); padding: 0 14px; background: var(--raised); color: var(--fg); box-shadow: inset 0 0 0 1px var(--line-strong), var(--shadow-sm); cursor: pointer; font: inherit; font-size: 13px; font-weight: 500; transition: background-color .15s, box-shadow .15s, opacity .15s, scale .12s; }
+      button:hover:not([disabled]) { background: var(--surface-2); box-shadow: inset 0 0 0 1px var(--line-strong); }
+      button:active:not([disabled]) { scale: 0.97; }
+      button.primary { background: var(--accent); color: var(--on-accent); box-shadow: var(--glow); }
+      button.primary:hover:not([disabled]) { background: var(--accent-hover); box-shadow: var(--glow-hover); }
       button.ghost { margin-left: auto; background: transparent; box-shadow: none; color: var(--fg-muted); }
-      button.ghost:hover:not([disabled]) { background: var(--accent-soft); color: var(--fg); }
+      button.ghost:hover:not([disabled]) { background: var(--accent-soft); box-shadow: none; color: var(--fg); }
       button[disabled] { opacity: .5; cursor: default; }
       button:focus-visible, a:focus-visible { outline: 2px solid var(--highlight); outline-offset: 2px; }
+      @media (pointer: coarse) {
+        :root { --control-h: 44px; }
+      }
+      @media (prefers-reduced-motion: reduce) {
+        button { transition: none; }
+        button:active:not([disabled]) { scale: none; }
+      }
+      @media (forced-colors: active) {
+        main, .body, #error, #manual, button { border: 1px solid CanvasText; }
+        #error { border-inline-start: 3px solid Highlight; }
+      }
       /* Overlay title bar grip on macOS; hidden everywhere else (native decorations). */
       #titlebar { position: fixed; top: 0; left: 0; right: 0; height: 40px; z-index: 1; user-select: none; -webkit-user-select: none; }
       #titlebar[hidden] { display: none; }

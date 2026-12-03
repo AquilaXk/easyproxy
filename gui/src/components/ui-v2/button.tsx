@@ -9,12 +9,12 @@ import { cn } from "@/lib/utils";
  */
 const VARIANTS = {
   primary:
-    "bg-accent text-on-accent shadow-sm hover:bg-accent/88",
+    "bg-accent text-on-accent shadow-glow hover:bg-accent/90 hover:shadow-glow-hover",
   outline:
-    "bg-raised text-fg ring-1 ring-inset ring-line-strong hover:bg-surface",
-  ghost: "bg-transparent text-fg-muted hover:bg-surface hover:text-fg",
+    "bg-raised text-fg shadow-sm ring-1 ring-inset ring-line-strong hover:bg-surface-2 hover:ring-fg-subtle/40",
+  ghost: "bg-transparent text-fg-muted hover:bg-surface-2 hover:text-fg",
   danger:
-    "bg-danger-soft text-danger ring-1 ring-inset ring-danger/20 hover:bg-danger-solid hover:text-on-accent",
+    "bg-danger-soft text-danger ring-1 ring-inset ring-danger/25 hover:bg-danger-solid hover:text-on-accent hover:ring-danger-solid",
 } as const;
 
 const SIZES = {

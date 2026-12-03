@@ -204,3 +204,59 @@ test("Home toggles OpenAI (/v1) vs Anthropic root URL and updates Quickstart SDK
   await act(async () => { tsBtn!.click(); });
   expect(snippetPre?.textContent).toContain('baseURL: "http://127.0.0.1:19191/v1"');
 });
+
+test("Home groups endpoint URL with its copy button and exposes checklist progressbar and non-hover-only action cues", async () => {
+  globalThis.fetch = (async (input: RequestInfo | URL) => {
+    const url = String(input);
+    if (url.includes("/api/logs")) return Response.json({ logs: [] });
+    if (url.includes("/api/system/health")) return Response.json({ status: "ok", version: "2.1.0", uptime: 60 });
+    if (url.includes("/api/providers/workspace")) return Response.json({ providers: [{ id: "openai", active: true }] });
+    return Response.json({});
+  }) as typeof fetch;
+
+  const host = document.createElement("div");
+  document.body.append(host);
+  const { createRoot } = await import("react-dom/client");
+  await act(async () => {
+    root = createRoot(host);
+    root.render(
+      <LanguageProvider>
+        <Home
+          apiBase="http://home-a11y-test"
+          endpointUrl="http://127.0.0.1:19191/v1"
+          navigate={() => {}}
+          onReloadCodex={() => {}}
+          reloadingCodex={false}
+        />
+      </LanguageProvider>,
+    );
+    await new Promise(resolve => setTimeout(resolve, 25));
+  });
+
+  const endpointCode = host.querySelector<HTMLElement>(".endpoint-strip code");
+  const copyBtn = host.querySelector<HTMLButtonElement>('button[aria-label="Copy Proxy Endpoint URL"]');
+  expect(endpointCode).not.toBeNull();
+  expect(copyBtn).not.toBeNull();
+  expect(endpointCode!.parentElement).toBe(copyBtn!.parentElement);
+
+  const progress = host.querySelector<HTMLElement>('[role="progressbar"]');
+  expect(progress).not.toBeNull();
+  expect(progress!.getAttribute("aria-valuemin")).toBe("0");
+  expect(progress!.getAttribute("aria-valuemax")).toBe("3");
+  expect(Number(progress!.getAttribute("aria-valuenow"))).toBeGreaterThanOrEqual(0);
+
+  const checklistButtons = [...host.querySelectorAll<HTMLButtonElement>("li button")];
+  expect(checklistButtons.length).toBe(3);
+  const openCues = checklistButtons
+    .map(btn => btn.lastElementChild as HTMLElement | null)
+    .filter((el): el is HTMLElement => Boolean(el?.textContent?.includes("→")));
+  expect(openCues.length).toBeGreaterThan(0);
+  expect(openCues.some(el => el.className.split(/\s+/).includes("opacity-100"))).toBe(true);
+  expect(
+    openCues.every(
+      el =>
+        el.className.includes("group-focus-visible:opacity-100") &&
+        el.className.includes("[@media(hover:none)]:opacity-100"),
+    ),
+  ).toBe(true);
+});

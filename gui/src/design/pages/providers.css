@@ -67,8 +67,15 @@
   background: var(--epx-accent-soft);
 }
 .pws-shell-container .pws-dashboard-row--attention {
-  box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--epx-warning) 35%, transparent);
-  background: color-mix(in oklab, var(--epx-warning) 8%, var(--epx-inset));
+  border: 1px solid color-mix(in oklab, var(--epx-warning) 28%, var(--epx-line));
+  border-inline-start: 3px solid var(--epx-warning);
+  box-shadow: none;
+  background: color-mix(in oklab, var(--epx-warning) 9%, var(--epx-raised));
+}
+.pws-shell-container .pws-dashboard-row--attention:hover {
+  border-color: color-mix(in oklab, var(--epx-warning) 44%, var(--epx-line-strong));
+  border-inline-start-color: var(--epx-warning);
+  background: color-mix(in oklab, var(--epx-warning) 14%, var(--epx-raised));
 }
 
 .pws-shell-container .pws-section-title {

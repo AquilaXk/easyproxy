@@ -62,10 +62,10 @@ export function SectionIndex({ items, label, className }: { items: readonly Sect
                 aria-current={current ? "location" : undefined}
                 onClick={() => go(item.id)}
                 className={cn(
-                  "flex h-[var(--epx-control-h-sm)] w-full cursor-pointer items-center rounded-[8px] border-0 bg-transparent px-2.5 text-left text-[13px] font-medium whitespace-nowrap text-fg-muted",
+                  "relative flex h-[var(--epx-control-h-sm)] w-full cursor-pointer items-center rounded-[8px] border-0 bg-transparent px-2.5 text-left text-[13px] font-medium whitespace-nowrap text-fg-muted",
                   "transition-colors duration-150 hover:bg-surface hover:text-fg",
                   "focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-highlight",
-                  current && "bg-surface text-fg shadow-[inset_0_0_0_1px_var(--epx-line)]",
+                  current && "bg-surface text-fg shadow-[inset_0_0_0_1px_var(--epx-line)] before:hidden lg:before:block lg:before:absolute lg:before:left-0 lg:before:top-1.5 lg:before:bottom-1.5 lg:before:w-[2.5px] lg:before:rounded-full lg:before:bg-accent",
                 )}
               >
                 {item.label}

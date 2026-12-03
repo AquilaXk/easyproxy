@@ -56,7 +56,7 @@ export function SegmentedControl<V extends string>({
       aria-disabled={disabled || undefined}
       onKeyDown={onKeyDown}
       className={cn(
-        "ui-v2 relative inline-flex items-center gap-0.5 rounded-control bg-surface p-0.5 ring-1 ring-inset ring-line",
+        "ui-v2 relative inline-flex items-center gap-0.5 rounded-control bg-inset p-0.5 ring-1 ring-inset ring-line",
         disabled && "opacity-60",
         className,
       )}

@@ -86,3 +86,20 @@ test("foundations.md documents the Obsidian-Slate and Cobalt tokens from theme.c
     expect(foundations).toContain(darkHex);
   }
 });
+
+test("segmented controls keep distinct dark-mode track/thumb surfaces and accessibility media guards exist", async () => {
+  const [theme, bridge, segCtrl, segThumb] = await Promise.all([
+    read("../src/design/theme.css"),
+    read("../src/design/bridge.css"),
+    read("../src/components/ui-v2/segmented-control.tsx"),
+    read("../src/components/ui-v2/segment-thumb.tsx"),
+  ]);
+  expect(segCtrl).toContain("bg-inset");
+  expect(segCtrl).toContain("ring-line");
+  expect(segThumb).toContain("bg-raised");
+  expect(segThumb).toContain("ring-line-strong");
+  expect(theme).toContain("accent-color: var(--epx-accent);");
+  expect(theme).toContain("@media (prefers-contrast: more)");
+  expect(bridge).toContain("@media (forced-colors: active)");
+  expect(bridge).toContain("@media (prefers-contrast: more)");
+});

@@ -30,6 +30,14 @@
 
 .logs-page .logs-table-wrap { container-type: inline-size; }
 .logs-page .logs-table { min-width: 960px; }
+.logs-page .logs-table tbody tr[tabindex="0"] {
+  transition: background-color 0.12s ease;
+}
+.logs-page .logs-table tbody tr[tabindex="0"]:focus-visible {
+  outline: 2px solid var(--epx-highlight);
+  outline-offset: -2px;
+  background: var(--epx-accent-soft);
+}
 .logs-page .logs-table th,
 .logs-page .logs-table td { padding-inline: 12px; }
 .logs-page col.logs-col-client { width: 48px; }

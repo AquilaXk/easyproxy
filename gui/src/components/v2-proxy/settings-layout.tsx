@@ -22,7 +22,7 @@ export function SettingsSection({ id, title, lede, children, className }: {
 }) {
   const headingId = useId();
   return (
-    <section id={id} aria-labelledby={headingId} className={cn("pv2-section min-w-0 scroll-mt-6 rounded-card bg-surface p-1", className)}>
+    <section id={id} aria-labelledby={headingId} className={cn("pv2-section min-w-0 scroll-mt-6 rounded-card bg-surface p-1 ring-1 ring-inset ring-line shadow-sm dark:shadow-none", className)}>
       <header className="flex flex-col gap-0.5 px-4 pt-3 pb-3">
         <h3 id={headingId} className="m-0 text-[15px] leading-5 font-semibold tracking-[-0.01em] text-fg">{title}</h3>
         {lede && <p className="m-0 max-w-[70ch] text-[13px] leading-[18px] text-fg-muted">{lede}</p>}

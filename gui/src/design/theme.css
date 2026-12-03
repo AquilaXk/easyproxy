@@ -116,6 +116,7 @@
   --epx-scrollbar-track: transparent;
   --epx-scrollbar-thumb: light-dark(rgb(71 85 105 / 0.56), rgb(148 163 184 / 0.46));
   scrollbar-color: var(--epx-scrollbar-thumb) var(--epx-scrollbar-track);
+  accent-color: var(--epx-accent);
 
   --epx-shadow-sm: 0 1px 2px rgb(16 24 40 / 0.06);
   --epx-shadow-md: 0 1px 2px rgb(16 24 40 / 0.05), 0 12px 32px -16px rgb(16 42 67 / 0.25);
@@ -123,6 +124,19 @@
   /* Subtle top edge sheen for primary actions */
   --epx-glow: inset 0 1px 0 0 rgb(255 255 255 / 0.18), 0 1px 2px rgb(0 0 0 / 0.2);
   --epx-glow-hover: inset 0 1px 0 0 rgb(255 255 255 / 0.3), 0 1px 3px rgb(0 0 0 / 0.24);
+}
+@media (prefers-contrast: more) {
+  :root {
+    --epx-line: light-dark(rgb(15 23 42 / 0.3), rgb(203 213 225 / 0.34));
+    --epx-line-strong: light-dark(rgb(15 23 42 / 0.5), rgb(226 232 240 / 0.52));
+    --epx-fg-subtle: light-dark(#334155, #cbd5e1);
+    --epx-scrollbar-track: light-dark(#e2e8f0, #161d2a);
+    --epx-scrollbar-thumb: light-dark(#0f172a, #e2e8f0);
+  }
+}
+::selection {
+  background: var(--epx-highlight-soft);
+  color: var(--epx-fg);
 }
 @media (min-resolution: 1.5dppx) {
   :root {
