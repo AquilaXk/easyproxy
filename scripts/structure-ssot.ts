@@ -27,9 +27,11 @@
 import { existsSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
 import { dirname, join, relative, resolve } from "node:path";
 import { withoutGitRepositoryEnv } from "./git-repository-env";
-import { compareCodeUnits } from "../src/lib/code-unit-order.mjs";
 
 const BT = "\u0060";
+
+/** Code-unit order, what a bare sort() does. Local because tests run this script from a copy that has no src/. */
+const compareCodeUnits = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 0);
 
 export type Manifest = {
   version: number;
