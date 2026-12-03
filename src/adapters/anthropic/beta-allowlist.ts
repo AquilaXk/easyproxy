@@ -131,7 +131,7 @@ const NATIVE_CLIENT_ALLOWLIST = new Map(NATIVE_CLIENT_BETAS.map(beta => [beta.to
 
 const ALLOWLISTS: Readonly<Record<AnthropicProviderClass, ReadonlyMap<string, string>>> = {
   "first-party": new Map(FIRST_PARTY_BETAS.map(beta => [beta.toLowerCase(), beta])),
-  compatible: new Map(COMPATIBLE_BETAS.map(beta => [beta.toLowerCase(), beta])),
+  compatible: new Map(COMPATIBLE_BETAS.map(beta => [beta.toLowerCase(), beta])), // NOSONAR: COMPATIBLE_BETAS is empty by design: a compatible third party gets no forwarded betas
 };
 
 /** A caller header longer than this is not parsed at all and counts as dropped. */

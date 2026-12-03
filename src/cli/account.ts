@@ -276,7 +276,7 @@ async function cmdList(rest: string[], deps: AccountDeps): Promise<number> {
         notes.push("openai is in direct mode — the selection takes effect when pool mode is enabled");
       }
     }
-    if (t.type === "oauth" && REPLACEMENT_STYLE_OAUTH.has(t.name)) {
+    if (t.type === "oauth" && REPLACEMENT_STYLE_OAUTH.has(t.name)) { // NOSONAR: REPLACEMENT_STYLE_OAUTH is an intentionally empty seam until a provider needs a single login slot
       notes.push(`${t.name}: single login slot — re-login replaces the current account`);
     }
   }

@@ -15,16 +15,16 @@ export const quotaRefreshAfterByAccount = new Map<string, CodexQuotaRetry>();
 
 /** Drop every activation record when its account is removed. */
 export function forgetCodexQuotaAutoRefreshAccount(accountId: string): void {
-  completedByAccount.delete(accountId);
-  retryAfterByAccount.delete(accountId);
-  scheduledByAccount.delete(accountId);
-  quotaRefreshAfterByAccount.delete(accountId);
+  completedByAccount.delete(accountId); // NOSONAR: exported map; quota-auto-refresh.ts fills it
+  retryAfterByAccount.delete(accountId); // NOSONAR: exported map; quota-auto-refresh.ts fills it
+  scheduledByAccount.delete(accountId); // NOSONAR: exported map; quota-auto-refresh.ts fills it
+  quotaRefreshAfterByAccount.delete(accountId); // NOSONAR: exported map; quota-auto-refresh.ts fills it
 }
 
 /** Clear the dependency-free activation bookkeeping for isolated tests. */
 export function resetCodexQuotaAutoRefreshStateForTests(): void {
-  completedByAccount.clear();
-  retryAfterByAccount.clear();
-  scheduledByAccount.clear();
-  quotaRefreshAfterByAccount.clear();
+  completedByAccount.clear(); // NOSONAR: exported map; quota-auto-refresh.ts fills it
+  retryAfterByAccount.clear(); // NOSONAR: exported map; quota-auto-refresh.ts fills it
+  scheduledByAccount.clear(); // NOSONAR: exported map; quota-auto-refresh.ts fills it
+  quotaRefreshAfterByAccount.clear(); // NOSONAR: exported map; quota-auto-refresh.ts fills it
 }

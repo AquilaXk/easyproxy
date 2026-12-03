@@ -467,7 +467,7 @@ export function publishKeyReportForTests(
 export function isProviderQuotaReportCurrent(value: ProviderQuotaReport): boolean {
   const generation = nativeMainReportGenerations.get(value);
   return (generation === undefined || isMainAccountIdentityGenerationLive(generation))
-    && (accountReportCurrent.get(value)?.() ?? true);
+    && (accountReportCurrent.get(value)?.() ?? true); // NOSONAR: exported weak map; providers/quota.ts and vendor-probes-oauth.ts fill it
 }
 
 /** Called only by an accepted collector/cache publication, never the JEV read path. */

@@ -7,7 +7,7 @@ export const sealedCredentialRefusals = new WeakSet<PersistedUsageAttempt>();
 /** Selection can stage a different account for spend admission before an executor uses it. */
 export function retainRefusedAccount(logCtx: RequestLogContext): boolean {
   const attempt = logCtx.activeAttempt;
-  if (!attempt || !sealedCredentialRefusals.has(attempt)) return false;
+  if (!attempt || !sealedCredentialRefusals.has(attempt)) return false; // NOSONAR: exported set; credential-recovery-attempt.ts fills it
   logCtx.provider = attempt.provider;
   logCtx.accountLogLabel = attempt.accountLogLabel;
   return true;
@@ -33,7 +33,7 @@ export function noteAttemptRecoveryWithheld(
   attempt: PersistedUsageAttempt | undefined,
   reason: AttemptRecoveryWithheld,
 ): void {
-  if (!attempt || sealedCredentialRefusals.has(attempt)) return;
+  if (!attempt || sealedCredentialRefusals.has(attempt)) return; // NOSONAR: exported set; credential-recovery-attempt.ts fills it
   if (!attempt.recoveryWithheld) attempt.recoveryWithheld = [];
   if (!attempt.recoveryWithheld.includes(reason)) attempt.recoveryWithheld.push(reason);
 }

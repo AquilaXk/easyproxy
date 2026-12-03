@@ -110,8 +110,8 @@ const MAX_LOGIN_FLOWS_PER_PROVIDER = 64;
 
 /** Abort a flow, drop its paste slot, and record a terminal outcome for anything awaiting it. */
 export function abandonLoginFlow(flowKey: string, outcome: { error: string; errorCode: LoginCodeError }): void {
-  loginAbort.get(flowKey)?.controller.abort("cancelled");
-  loginAbort.delete(flowKey);
+  loginAbort.get(flowKey)?.controller.abort("cancelled"); // NOSONAR: exported collection; oauth/index.ts fills it
+  loginAbort.delete(flowKey); // NOSONAR: exported collection; oauth/index.ts fills it
   clearManualCodeSlot(flowKey);
   settleLoginFlow(flowKey, outcome);
 }
@@ -129,7 +129,7 @@ export function admitLoginFlow(provider: string, codeMode: boolean): void {
     .map(key => loginState.get(key))
     .filter(state => state?.done === false);
   const overlapAllowed = codeMode && inFlight.every(state => state?.mode === "code");
-  if ((inFlight.length > 0 && !overlapAllowed) || (provider === "kiro" && kiroLoginSettling.has(provider))) {
+  if ((inFlight.length > 0 && !overlapAllowed) || (provider === "kiro" && kiroLoginSettling.has(provider))) { // NOSONAR: exported collection; oauth/index.ts fills it
     throw new Error(`A login for ${provider} is already in progress`);
   }
   if (loginFlowKeys(provider).length >= MAX_LOGIN_FLOWS_PER_PROVIDER) {
@@ -316,8 +316,8 @@ export function waitForLoginSettled(provider: string, timeoutMs: number, flowId?
  */
 export function clearLoginState(provider: string): void {
   for (const flowKey of loginFlowKeys(provider)) {
-    loginAbort.get(flowKey)?.controller.abort("cleared");
-    loginAbort.delete(flowKey);
+    loginAbort.get(flowKey)?.controller.abort("cleared"); // NOSONAR: exported collection; oauth/index.ts fills it
+    loginAbort.delete(flowKey); // NOSONAR: exported collection; oauth/index.ts fills it
     clearManualCodeSlot(flowKey);
     dropLoginFlow(flowKey);
   }
@@ -333,7 +333,7 @@ export function clearLoginState(provider: string): void {
 export function cancelLoginFlow(provider: string, flowId?: string, options?: { dismissSettledFailure?: boolean }): boolean {
   const flowKey = flowId ?? latestLoginFlowKey(provider);
   if (flowKey === undefined) return false;
-  const active = loginAbort.get(flowKey);
+  const active = loginAbort.get(flowKey); // NOSONAR: exported collection; oauth/index.ts fills it
   const existing = loginState.get(flowKey);
   if ((active?.provider ?? loginFlowProvider(flowKey)) !== provider) return false;
   if (options?.dismissSettledFailure && !active && existing?.done && existing.error) {
@@ -366,10 +366,10 @@ export function reconcileOAuthFlowState(context: GenerationContext): number {
   let removed = 0;
   for (const [flowKey, state] of loginState) {
     const provider = state.provider ?? flowKey!;
-    if (context.providerNames.has(provider) || !state.done || loginAbort.has(flowKey) || state.retainOutcome?.()) continue;
+    if (context.providerNames.has(provider) || !state.done || loginAbort.has(flowKey) || state.retainOutcome?.()) continue; // NOSONAR: exported collection; oauth/index.ts fills it
     if (loginState.delete(flowKey)) removed += 1;
     if (loginManual.delete(flowKey)) removed += 1;
-    if (loginAbort.delete(flowKey)) removed += 1;
+    if (loginAbort.delete(flowKey)) removed += 1; // NOSONAR: exported collection; oauth/index.ts fills it
   }
   lastOAuthFlowReconciledGeneration = context.generation;
   return removed;

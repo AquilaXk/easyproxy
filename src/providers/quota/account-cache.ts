@@ -636,7 +636,7 @@ export function clearAccountQuotaCache(provider?: string): void {
     allAccountQuotaEpoch += 1;
     accountQuotaCache.clear();
     anthropicQuotaObservations.clear();
-    accountQuotaInflight.clear();
+    accountQuotaInflight.clear(); // NOSONAR: exported map; providers/quota.ts fills it
     clearKiroAccountUsageState();
     // A cleared cache must not be re-seeded from the file it was just cleared of, and any
     // pending write of the old rows is abandoned.
@@ -655,8 +655,8 @@ export function clearAccountQuotaCache(provider?: string): void {
   }
   clearKiroAccountUsageState(prefix);
   // Drop in-flight probes too so a late resolve cannot repopulate after logout/remove.
-  for (const key of [...accountQuotaInflight.keys()]) {
-    if (key.startsWith(prefix)) accountQuotaInflight.delete(key);
+  for (const key of [...accountQuotaInflight.keys()]) { // NOSONAR: exported map; providers/quota.ts fills it
+    if (key.startsWith(prefix)) accountQuotaInflight.delete(key); // NOSONAR: exported map; providers/quota.ts fills it
   }
   persistAccountQuotaCache();
 }
@@ -669,8 +669,8 @@ export function forgetCachedProviderAccountQuota(provider: string, accountId: st
   hydrateAccountQuotaCache();
   const key = accountCacheKey(provider, accountId);
   accountQuotaCache.delete(key);
-  for (const flight of [...accountQuotaInflight.keys()]) {
-    if (flight === key || flight.startsWith(key + "\u0000")) accountQuotaInflight.delete(flight);
+  for (const flight of [...accountQuotaInflight.keys()]) { // NOSONAR: exported map; providers/quota.ts fills it
+    if (flight === key || flight.startsWith(key + "\u0000")) accountQuotaInflight.delete(flight); // NOSONAR: exported map; providers/quota.ts fills it
   }
   persistAccountQuotaCache();
 }
