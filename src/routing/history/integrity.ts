@@ -108,7 +108,7 @@ export class RequestHistoryIntegrityMonitor {
 
   inspect(handle: object, path: string): RequestHistoryIntegrityState {
     if (this.current?.handle !== handle || this.current.path !== path) {
-      this.quiesce();
+      this.quiesce()?.catch(() => undefined);
       this.current = {
         handle, path, verified: false, corrupt: false, nextCheckAt: -Infinity, failure: null,
         timeoutMs: this.generationTimeoutMs(path),
@@ -168,7 +168,7 @@ export class RequestHistoryIntegrityMonitor {
   }
 
   reset(): void {
-    this.quiesce();
+    this.quiesce()?.catch(() => undefined);
   }
 
   private start(generation: Generation): ActiveCheck | null {

@@ -720,7 +720,7 @@ export function closeRequestHistoryIndex(): void {
     clearTimeout(asyncCatchUpTimer);
     asyncCatchUpTimer = null;
   }
-  stopIntegrityScan();
+  stopIntegrityScan()?.catch(() => undefined);
   corruptHandle = null;
   validatedBuildPath = null;
   const rebuild = workerRebuild;

@@ -101,9 +101,9 @@ export function useProvidersCrud({
           ? t("prov.removedDefault", { name, defaultProvider })
           : t("prov.removed", { name }), true);
         if (workspaceSelected === name) setWorkspaceSelected(null);
-        fetchConfig();
-        fetchOauth();
-        fetchProviderQuotas(true);
+        void fetchConfig();
+        void fetchOauth();
+        void fetchProviderQuotas(true);
       } else {
         const data = await res.json().catch(() => ({})) as ProviderError;
         notify(providerErrorMessage(data, t, fallback), false);
@@ -135,9 +135,9 @@ export function useProvidersCrud({
     const shadow = activeShadowDependency(data);
     if (shadow) notify(t("prov.disabledShadowTarget", { name, model: shadow.model }), false, "warn");
     else notify(disabled ? t("prov.disabled", { name }) : t("prov.enabled", { name }), true);
-    fetchConfig();
-    fetchOauth();
-    fetchProviderQuotas(true);
+    void fetchConfig();
+    void fetchOauth();
+    void fetchProviderQuotas(true);
   }, [apiBase, fetchConfig, fetchOauth, fetchProviderQuotas, notify, renderCapture, t]);
 
   const updateProvider = useCallback(async (

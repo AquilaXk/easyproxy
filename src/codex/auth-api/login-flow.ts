@@ -291,7 +291,7 @@ export async function handleCodexAuthLoginStart(req: Request, config: EpxConfig,
       browserLaunch = (await openUrl(result.url)).status === "started" ? "started" : "failed";
     }
 
-    (async () => {
+    void (async () => {
       try {
         let completed = false;
         // The device grant lives 15 minutes and the whole point is that the

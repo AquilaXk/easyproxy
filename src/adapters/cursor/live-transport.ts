@@ -976,6 +976,11 @@ class LiveCursorTransport implements CursorTransport {
     await shellCleanup;
   }
 
+  /** Abort paths fail the request themselves, so a cleanup failure from close() has no one to report to. */
+  private closeQuietly(): void {
+    this.close().catch(() => undefined);
+  }
+
   private cancelCursorRun(): void {
     void this.startShellCleanup();
     this.expectedClose = true;
@@ -1516,13 +1521,13 @@ class LiveCursorTransport implements CursorTransport {
     }
 
     signal?.addEventListener("abort", () => {
-      this.close();
+      this.closeQuietly();
       failAndClear(new Error("Cursor request was aborted"));
     }, { once: true });
     // Close the race between the preflight above and listener installation. No request payload is
     // written until after this check.
     if (signal?.aborted) {
-      this.close();
+      this.closeQuietly();
       failAndClear(signal.reason instanceof Error ? signal.reason : new Error("Cursor request was aborted"));
       return;
     }

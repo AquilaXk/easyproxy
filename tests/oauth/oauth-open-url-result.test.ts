@@ -26,6 +26,14 @@ describe("browser launch is reported, not swallowed (#5261)", () => {
     }
   });
 
+  test("a URL carrying a NUL byte resolves as a spawn failure instead of rejecting", async () => {
+    // spawn refuses the argument synchronously, before any launcher starts, so no browser can open.
+    // The companion open-in-browser route discards the promise, where a rejection is unhandled.
+    for (const url of ["http://127.0.0.1:1/a\u0000b", "https://example.test/\u0000"]) {
+      expect(await openUrl(url)).toEqual({ status: "failed", reason: "spawn-error" });
+    }
+  });
+
   test.skipIf(process.platform !== "linux")("a launcher that cannot be resolved reports a failure", async () => {
     // Linux only, and on purpose: this empties PATH so the launcher cannot be found, and on a
     // developer machine with a real browser any weaker setup risks actually opening one.

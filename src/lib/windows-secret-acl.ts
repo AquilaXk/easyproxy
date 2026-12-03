@@ -532,7 +532,7 @@ function awaitAsyncIcaclsRunner(args: string[], timeoutMs: number): Promise<Icac
     );
     // Capture and register ownership before the child can start or mutate its alias.
     const tracked = args[0] ? startTrackedAsyncAclWork(args[0], run) : undefined;
-    if (!tracked) run();
+    if (!tracked) void run();
     // The belt has to outlast the runner it is guarding, or it is not a belt -- it is the
     // deadline. The runner may now legitimately outlive it while a killed child is reaped. The
     // caller is still released, but the target is registered so removal can wait for the distinct

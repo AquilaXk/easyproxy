@@ -156,8 +156,8 @@ export function useJsonConfigEditor(deps: {
       // announcing it on another target would claim a save the operator cannot see.
       if (apiBaseRef.current !== saveApiBase || targetKeyRef.current !== saveTargetKey) return true;
       notify(t("prov.saved"), true);
-      fetchConfig();
-      fetchProviderQuotas(true);
+      void fetchConfig();
+      void fetchProviderQuotas(true);
       const addedProviders = Object.keys((parsed as ProviderEditorConfig).providers)
         .filter(name => !Object.hasOwn((baseline as ProviderEditorConfig).providers, name));
       onSaved(addedProviders);

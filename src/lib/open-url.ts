@@ -51,7 +51,14 @@ export function openUrl(url: string): Promise<OpenUrlResult> {
       if (timer) clearTimeout(timer);
       resolve(result);
     };
-    const child = spawn(cmd, args, { detached: true, stdio: "ignore", shell: false });
+    let child: ReturnType<typeof spawn>;
+    try {
+      child = spawn(cmd, args, { detached: true, stdio: "ignore", shell: false });
+    } catch {
+      // spawn throws synchronously for an argument it refuses, such as a URL carrying a NUL byte.
+      settle({ status: "failed", reason: "spawn-error" });
+      return;
+    }
     // Headless hosts (no xdg-open) emit ENOENT as an async 'error' event; without a
     // listener that is an uncaught exception that kills the whole proxy/login flow.
     // It is also the signal itself: on Windows this is how a missing rundll32 arrives.

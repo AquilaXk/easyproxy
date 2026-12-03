@@ -46,7 +46,7 @@ export async function handleCompanionRoutes(ctx: ManagementContext): Promise<Res
       return jsonResponse({ error: "invalid path" }, 400, ctx.req, ctx.config);
     }
     const url = `http://127.0.0.1:${ctx.config.port}${path}`;
-    openUrl(url);
+    void openUrl(url);
     return jsonResponse({ ok: true, url }, 200, ctx.req, ctx.config);
   }
   if (ctx.url.pathname === "/api/companion/settings" && ctx.req.method === "GET") {
