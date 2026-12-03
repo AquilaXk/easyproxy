@@ -65,7 +65,7 @@ export function linkChildProviderChangeRefusal(operation: string): string | null
 
 /** Can this management request be answered by reading the Home? */
 export function linkChildReadable(method: string, path: string): boolean {
-  const url = new URL(path.startsWith("/") ? path : `/${path}`, "http://cli.invalid");
+  const url = new URL(path.startsWith("/") ? path : `/${path}`, "https://cli.invalid");
   return linkManagementReadAllowed(method, url.pathname, url.searchParams);
 }
 

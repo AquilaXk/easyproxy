@@ -226,8 +226,8 @@ export async function fetchLinkHomeManagement(
   deps: LinkHomeDeps = {},
 ): Promise<Response> {
   const method = init.method ?? "GET";
-  const local = new URL(path, "http://link.invalid");
-  if (local.origin !== "http://link.invalid" || !linkManagementReadAllowed(method, local.pathname, local.searchParams)) {
+  const local = new URL(path, "https://link.invalid");
+  if (local.origin !== "https://link.invalid" || !linkManagementReadAllowed(method, local.pathname, local.searchParams)) {
     throw new Error("path is not readable over the Remote Link");
   }
   const target = linkTarget(connection, admissionKey);

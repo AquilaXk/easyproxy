@@ -198,7 +198,7 @@ async function linkHomeApiJson(deps: AccountDeps, method: string, path: string):
   const { readLinkChildContext, linkChildReadable, linkChildRefusal, readLinkHomeJson } = await import("./link-child");
   const link = readLinkChildContext();
   if (!link) return { status: 503, json: { error: "The Remote Link connection changed while the command ran; retry." } };
-  const pathname = new URL(path, "http://cli.invalid").pathname;
+  const pathname = new URL(path, "https://cli.invalid").pathname;
   if (!linkChildReadable(method, path)) {
     return { status: 403, json: { error: linkChildRefusal(link, `${method} ${pathname}`) } };
   }

@@ -127,7 +127,7 @@ function integrationRecoveryMessage(reason: string | undefined): string | undefi
 function isIntegrationRoute(path: string, response: Response): boolean {
   if (response.redirected) return false;
   let pathname: string;
-  try { pathname = new URL(path.startsWith("/") ? path : "/" + path, "http://cli.invalid").pathname; }
+  try { pathname = new URL(path.startsWith("/") ? path : "/" + path, "https://cli.invalid").pathname; }
   catch { return false; }
   return /^\/api\/client-integrations(?:\/|$)/.test(pathname);
 }
@@ -203,7 +203,7 @@ export async function runtimeRequest<T = unknown>(
     const { readLinkChildContext, linkChildReadable, linkChildRefusal, readLinkHomeJson } = await import("./link-child");
     const link = readLinkChildContext();
     if (!link) throw error;
-    const pathname = new URL(path.startsWith("/") ? path : `/${path}`, "http://cli.invalid").pathname;
+    const pathname = new URL(path.startsWith("/") ? path : `/${path}`, "https://cli.invalid").pathname;
     if (!linkChildReadable(method, path)) {
       throw new RuntimeApiError(linkChildRefusal(link, `${method} ${pathname}`), 503, null, "link_child_management_unavailable");
     }
