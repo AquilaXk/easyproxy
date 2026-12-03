@@ -34,12 +34,15 @@ export interface WindowsSigningOutcome {
   files: Record<WindowsSignedFileKind, WindowsFileSigning>;
 }
 
-export const CODE_SIGNING_ATTRIBUTION = [
+const CODE_SIGNING_HEADER = [
   "## Code signing",
   "",
   "Windows binaries follow the [code signing policy](https://aquilaxk.github.io/easyproxy/reference/code-signing/).",
-  "Free code signing provided by [SignPath.io](https://about.signpath.io/), certificate by [SignPath Foundation](https://signpath.org/).",
 ].join("\n");
+
+/** SignPath attribution: only stated when at least one Windows file was actually signed through SignPath. */
+export const SIGNPATH_ATTRIBUTION =
+  "Free code signing provided by [SignPath.io](https://about.signpath.io/), certificate by [SignPath Foundation](https://signpath.org/).";
 
 /** What the release states when no Windows leg left a record: nothing is claimed. */
 export const UNRECORDED_WINDOWS_SIGNING: WindowsSigningOutcome = Object.freeze({
@@ -121,5 +124,7 @@ export function codeSigningFooter(outcome: WindowsSigningOutcome = UNRECORDED_WI
     statement = ["**Not every Windows file in this release is code-signed.**", "",
       ...WINDOWS_SIGNED_FILES.map(file => `- ${file.label}: ${FILE_STATE_TEXT[outcome.files[file.kind]]}`)].join("\n");
   }
-  return CODE_SIGNING_ATTRIBUTION + "\n\n" + statement;
+  const usedSignPath = outcome.status === "signed" || outcome.status === "partial";
+  const header = usedSignPath ? `${CODE_SIGNING_HEADER}\n${SIGNPATH_ATTRIBUTION}` : CODE_SIGNING_HEADER;
+  return header + "\n\n" + statement;
 }

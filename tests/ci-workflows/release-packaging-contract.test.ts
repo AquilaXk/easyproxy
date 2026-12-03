@@ -21,6 +21,7 @@ import {
 } from "../../scripts/standalone-targets";
 import {
   codeSigningFooter,
+  SIGNPATH_ATTRIBUTION,
   readPublishedWindowsDigests,
   readWindowsSigningOutcomes,
   WINDOWS_SIGNING_OUTCOME_SCHEMA,
@@ -264,6 +265,13 @@ describe("release workflow and per-arch macOS packaging contracts", () => {
       files: { standalone: "signed", desktop: "signed" },
     });
     expect(codeSigningFooter(outcome)).toContain("Authenticode-signed");
+    expect(codeSigningFooter(outcome)).toContain(SIGNPATH_ATTRIBUTION);
+    for (const status of ["unsigned", "unknown"] as const) {
+      const footer = codeSigningFooter({ status, files: { standalone: status, desktop: status } });
+      expect(footer).toContain("not code-signed");
+      expect(footer).not.toContain("SignPath.io");
+    }
+    expect(codeSigningFooter({ status: "partial", files: { standalone: "signed", desktop: "unsigned" } })).toContain(SIGNPATH_ATTRIBUTION);
 
     const missingConvenience = setupMockReleaseBundle({ version, requireSignatures: true, includeConvenience: false });
     expect(() =>
