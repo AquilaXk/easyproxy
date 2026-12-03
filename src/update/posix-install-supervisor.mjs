@@ -35,7 +35,7 @@ function publish(path, pid) {
     renameSync(temp, path);
     created = false;
   } finally {
-    if (created) try { unlinkSync(temp); } catch (error) { if (error.code !== "ENOENT") throw error; }
+    if (created) try { unlinkSync(temp); } catch (error) { if (error.code !== "ENOENT") throw error; } // NOSONAR: a temporary marker that cannot be removed is surfaced; only ENOENT is tolerated
   }
 }
 

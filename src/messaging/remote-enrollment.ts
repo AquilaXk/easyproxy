@@ -201,7 +201,7 @@ export async function enrollRemoteHost(store: RemoteMessageStore, alias: string,
     try {
       if (readRemoteFile(hostsPath) !== null) removeRemoteFile(hostsPath);
     } catch {
-      throw remoteError("remote_storage_unknown", "Enrollment scratch cleanup could not be confirmed. Inspect local state before recovery; the remote enrollment may have committed.");
+      throw remoteError("remote_storage_unknown", "Enrollment scratch cleanup could not be confirmed. Inspect local state before recovery; the remote enrollment may have committed."); // NOSONAR: unconfirmed scratch cleanup must surface as remote_storage_unknown so recovery is not attempted blind
     }
   }
 }

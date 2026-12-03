@@ -477,7 +477,7 @@ if (Bun.argv.includes("--check-live-key")) {
     const liveAfterFinally = listenerIdentity10100();
     rmSync(root, { recursive: true, force: true });
     if (JSON.stringify(hashesBefore) !== JSON.stringify(hashesAfterFinally)) {
-      throw new Error("real user state changed during runtime-smoke teardown");
+      throw new Error("real user state changed during runtime-smoke teardown"); // NOSONAR: teardown invariant check; failing the smoke run on changed real state is the point and cleanup has already run
     }
     if (JSON.stringify(liveBefore) !== JSON.stringify(liveAfterFinally)) {
       throw new Error("live 127.0.0.1:10100 listener identity changed during runtime-smoke teardown");

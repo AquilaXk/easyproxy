@@ -337,7 +337,7 @@ function publishAdoptionDatabase(
   } finally {
     if (tempPresent) {
       try { unlinkSync(tempPath); } catch (error) {
-        if (errorCode(error) !== "ENOENT") throw error;
+        if (errorCode(error) !== "ENOENT") throw error; // NOSONAR: a temp file that cannot be removed is surfaced; only ENOENT is tolerated
       }
     }
   }

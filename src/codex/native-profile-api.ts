@@ -116,12 +116,12 @@ async function withRecoveryGateTransition<T>(
       try { block(context.homeId); } catch { /* preserve the operation/probe failure */ }
     }
     if (!afterProbed) {
-      if (!operationFailed) throw transitionError;
+      if (!operationFailed) throw transitionError; // NOSONAR: thrown only when the operation itself did not fail, so the operation error is preserved
     } else if (after !== "none") {
       try {
         block(context.homeId, after);
       } catch (error) {
-        if (!operationFailed) throw error;
+        if (!operationFailed) throw error; // NOSONAR: thrown only when the operation itself did not fail, so the operation error is preserved
       }
     } else {
       const gate = nativeMainStartupGateSnapshot();
@@ -135,7 +135,7 @@ async function withRecoveryGateTransition<T>(
         } catch (transitionError) {
           // Preserve the operation's typed/public error. A post-operation probe or
           // completion failure must not replace it; the gate remains fail closed.
-          if (!operationFailed) throw transitionError;
+          if (!operationFailed) throw transitionError; // NOSONAR: thrown only when the operation itself did not fail, so the operation error is preserved
         }
       }
     }

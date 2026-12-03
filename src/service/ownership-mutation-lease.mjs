@@ -209,7 +209,7 @@ function createLeaseHandle(path, generation, token, options) {
         if (!updated || updated.record.token !== token || updated.record.delegatePid !== pid) throw new Error("mutation lease delegate could not be verified");
         current.snapshot = updated;
       } finally {
-        if (created) { try { unlinkSync(temporary); } catch (error) { if (error?.code !== "ENOENT") throw error; } }
+        if (created) { try { unlinkSync(temporary); } catch (error) { if (error?.code !== "ENOENT") throw error; } } // NOSONAR: a temporary owner file that cannot be removed is surfaced; only ENOENT is tolerated
       }
     },
     release: () => {

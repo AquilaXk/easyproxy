@@ -311,7 +311,7 @@ export function runConfigWriteChild(
       // Even a failed child can replace config.toml. Observe only after it entered.
       finally {
         try { if (readyToSpawn) hooks.afterRename?.(canonical); }
-        catch { throw new ConfigWriteDestinationChanged(); }
+        catch { throw new ConfigWriteDestinationChanged(); } // NOSONAR: a destination that changed after the child ran must fail the write even when the child itself failed
       }
     });
   }, { refreshBeforeSpawn: true, preimage: transitionPreimage });

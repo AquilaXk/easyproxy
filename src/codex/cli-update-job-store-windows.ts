@@ -1025,7 +1025,7 @@ export async function openWindowsCliToolchainAuthority(node: string, npmRoot: st
     } };
   } finally { if (!transferred) {
     pins.closeAll(kernel);
-    if (pins.remaining) throw new WindowsCliToolchainCleanupError(acquisition);
+    if (pins.remaining) throw new WindowsCliToolchainCleanupError(acquisition); // NOSONAR: pins that cannot be closed must surface as an error; the toolchain stays retained so nothing is lost silently
     retainedToolchains.delete(acquisition);
   } }
 }

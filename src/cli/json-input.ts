@@ -93,7 +93,7 @@ async function fileBytes(path: string, timeoutMs: number): Promise<Uint8Array> {
     try { await handle?.close(); }
     catch {
       bytes?.fill(0);
-      throw new JsonInputFailure("Unable to close JSON input file");
+      throw new JsonInputFailure("Unable to close JSON input file"); // NOSONAR: a failed close must fail the read with a fixed label that never echoes input; the buffer is zeroed first
     }
   }
 }

@@ -157,7 +157,7 @@ function scrubOne(
   } finally {
     if (fd !== undefined) {
       try { closeSync(fd); }
-      catch (error) { if (!failed) throw error; }
+      catch (error) { if (!failed) throw error; } // NOSONAR: a failed close is thrown only when the body did not fail, so the original error is preserved
     }
   }
 }

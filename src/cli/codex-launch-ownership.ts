@@ -237,6 +237,7 @@ function macHasNoManagedCodexPreferences(paths: ReadonlyMap<string, OwnershipSta
           if (!errno || !darwinAclDescriptorIsAbsent(descriptor, read.i32(errno))) return false;
           continue;
         }
+        let freed = false;
         try {
           const valid = acl.symbols.acl_valid(descriptor);
           if (valid !== 0) return false;
@@ -262,7 +263,8 @@ function macHasNoManagedCodexPreferences(paths: ReadonlyMap<string, OwnershipSta
             entries.push({ tag: tag.readInt32LE(), perms });
           }
           if (!darwinAclEntriesAreSafe(entries)) return false;
-        } finally { if (acl.symbols.acl_free(descriptor) !== 0) return false; }
+        } finally { freed = acl.symbols.acl_free(descriptor) === 0; }
+        if (!freed) return false;
       } finally { closeSync(fd); }
     }
     const core = dlopen("/System/Library/Frameworks/CoreFoundation.framework/CoreFoundation", {

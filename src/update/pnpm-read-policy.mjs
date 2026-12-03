@@ -23,12 +23,12 @@ export function withPnpmCommandCwd(args, run) {
     try {
       const now = lstatSync(cwd);
       if (!now.isDirectory() || now.isSymbolicLink() || now.dev !== created.dev || now.ino !== created.ino) {
-        throw new Error("temporary directory identity changed");
+        throw new Error("temporary directory identity changed"); // NOSONAR: caught by the catch of the enclosing try in this same finally, which only warns
       }
       // Never recursively remove pnpm-created or replacement contents.
       for (const name of files) {
         try { ownedArtifactUnlink(join(cwd, name)); }
-        catch (error) { if (error?.code !== "ENOENT") throw error; }
+        catch (error) { if (error?.code !== "ENOENT") throw error; } // NOSONAR: caught by the catch of the enclosing try in this same finally, which only warns
       }
       rmdirSync(cwd);
     } catch {
