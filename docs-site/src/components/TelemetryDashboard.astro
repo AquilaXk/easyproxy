@@ -763,9 +763,10 @@ const skeletonCells = Array.from({ length: 53 * 7 }, (_, idx) => idx);
   }
 
   .td-panel {
-    border: 1px solid var(--sl-color-gray-5);
-    border-radius: var(--epx-radius, 12px);
-    background-color: var(--epx-surface, #262626);
+    border: 1px solid var(--cl-border, var(--sl-color-gray-5));
+    border-radius: 1.25rem;
+    background-color: var(--cl-bg, var(--epx-surface, #262626));
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.04);
     overflow: hidden;
     min-width: 0;
   }
@@ -802,13 +803,13 @@ const skeletonCells = Array.from({ length: 53 * 7 }, (_, idx) => idx);
   .td-badge {
     display: inline-flex;
     align-items: center;
-    padding: 0.2rem 0.625rem;
+    padding: 0.22rem 0.65rem;
     border-radius: var(--epx-radius-pill, 999px);
-    border: 1px solid color-mix(in srgb, #388bfd 45%, var(--sl-color-gray-5));
-    background-color: color-mix(in srgb, #388bfd 12%, transparent);
-    color: var(--sl-color-white);
+    border: 1px solid var(--cl-border, var(--sl-color-gray-5));
+    background-color: var(--cl-surface, var(--epx-raised));
+    color: var(--cl-muted-fg, var(--sl-color-gray-2));
     font-size: 0.75rem;
-    font-weight: 600;
+    font-weight: 500;
     line-height: 1.2;
   }
 
@@ -990,8 +991,12 @@ const skeletonCells = Array.from({ length: 53 * 7 }, (_, idx) => idx);
     border: 2px solid var(--sl-color-gray-4);
     border-top-color: var(--sl-color-white);
     border-radius: 50%;
-    animation: td-spin 0.8s linear infinite;
     flex: none;
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    .td-spinner {
+      animation: td-spin 0.8s linear infinite;
+    }
   }
 
   @keyframes td-spin {
@@ -1011,6 +1016,17 @@ const skeletonCells = Array.from({ length: 53 * 7 }, (_, idx) => idx);
     font-size: 0.78rem;
     font-weight: 600;
     cursor: pointer;
+    transition: background-color 0.15s ease, border-color 0.15s ease;
+  }
+  .td-retry-btn:hover {
+    border-color: var(--sl-color-white);
+    background-color: var(--epx-hover);
+  }
+  @media (pointer: coarse) {
+    .td-pill,
+    .td-retry-btn {
+      min-height: 44px;
+    }
   }
 
   /* KPI Summary Strip */
@@ -1507,7 +1523,7 @@ const skeletonCells = Array.from({ length: 53 * 7 }, (_, idx) => idx);
     padding: 0;
     margin: -1px;
     overflow: hidden;
-    clip: rect(0, 0, 0, 0);
+    clip-path: inset(50%);
     white-space: nowrap;
     border: 0;
   }

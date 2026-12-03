@@ -721,6 +721,52 @@ try {
   assert.notEqual(mobileTocBg, 'rgba(0, 0, 0, 0)', `mobile TOC bar is not transparent: ${mobileTocBg}`);
   await tablePage.close();
 
+  // Regression guard: WCAG 1.4.13 Escape dismissal persists across scroll/pointerleave
+  // while focus remains on the trigger, ArrowDown/Escape keyboard nav inside desktop
+  // header dropdowns, inline Download CLI copy button, and Benchmarks wrapped table.
+  const navDismiss = await browser.newPage({ viewport: { width: 1440, height: 900 }, reducedMotion: 'reduce' });
+  await navDismiss.route('https://api.github.com/**', route => route.abort());
+  await open(navDismiss);
+  const guidesTrigger = navDismiss.locator('[aria-controls="nav-drop-1"]');
+  const guidesDrop = navDismiss.locator('#nav-drop-1');
+  await guidesTrigger.click();
+  assert.equal(await guidesTrigger.getAttribute('aria-expanded'), 'true', 'Guides trigger opens dropdown');
+  assert.equal(await guidesDrop.evaluate(el => getComputedStyle(el).visibility), 'visible', 'Guides dropdown is visible when opened');
+  await navDismiss.keyboard.press('Escape');
+  assert.equal(await guidesTrigger.getAttribute('aria-expanded'), 'false', 'Escape collapses Guides trigger');
+  assert.equal(await guidesDrop.evaluate(el => getComputedStyle(el).visibility), 'hidden', 'Escape hides Guides dropdown even while focused');
+  await navDismiss.locator('.lp-bento').scrollIntoViewIfNeeded();
+  await pause(navDismiss, 200);
+  assert.equal(
+    await guidesDrop.evaluate(el => getComputedStyle(el).visibility),
+    'hidden',
+    'Dismissed Guides dropdown stays hidden after scrolling and pointerleave',
+  );
+  await navDismiss.mouse.move(10, 400);
+  await guidesTrigger.hover();
+  await navDismiss.waitForFunction(() => getComputedStyle(document.querySelector('#nav-drop-1')).visibility === 'visible', null, { timeout: 2000 });
+  await navDismiss.mouse.move(10, 400);
+  await guidesTrigger.focus();
+  await navDismiss.keyboard.press('ArrowDown');
+  await navDismiss.waitForFunction(() => document.activeElement?.closest('#nav-drop-1 .nav-panel') !== null, null, { timeout: 2000 });
+  await navDismiss.keyboard.press('Escape');
+  assert.equal(await guidesTrigger.evaluate(el => document.activeElement === el), true, 'Escape inside dropdown restores focus to trigger');
+  assert.equal(await guidesDrop.evaluate(el => getComputedStyle(el).visibility), 'hidden', 'Escape inside dropdown closes menu');
+  const dlCopyCmd = await navDismiss.locator('#download .lp-dl-cmd .lp-copy-btn').getAttribute('data-copy');
+  assert.equal(dlCopyCmd, 'npm install -g --allow-scripts=bun easyproxy', 'Download CLI copy button carries install command');
+  await navDismiss.goto(new URL('benchmarks/coding/', url).href, { waitUntil: 'load' });
+  const benchTable = await navDismiss.locator('.frontier-board .epx-table-wrap').first().evaluate(w => ({
+    tabIndex: w.getAttribute('tabindex'),
+    role: w.getAttribute('role'),
+    labelledBy: w.getAttribute('aria-labelledby'),
+    numNoWrap: Array.from(w.querySelectorAll('td.frontier-num')).every(td => getComputedStyle(td).whiteSpace === 'nowrap'),
+  }));
+  assert.equal(benchTable.tabIndex, '0', 'benchmark table wrapper is keyboard focusable');
+  assert.equal(benchTable.role, 'region', 'benchmark table wrapper has region role');
+  assert.ok(benchTable.labelledBy, 'benchmark table wrapper links heading via aria-labelledby');
+  assert.equal(benchTable.numNoWrap, true, 'benchmark numeric cells keep nowrap');
+  await navDismiss.close();
+
   console.log('landing motion and keyboard checks passed');
 } finally {
   await browser.close();

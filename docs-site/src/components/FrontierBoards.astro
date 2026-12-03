@@ -70,39 +70,41 @@ const boards = data.benchmarks.filter(board => !include || include.has(board.id)
         <p class="frontier-note">{t(`frontier.board.${board.id}.sourceNote`)}</p>
         {!board.allMeasured && <p class="frontier-honesty">{t("frontier.costKindEstimated")}</p>}
         <div class="frontier-chart" aria-label={t("frontier.chartAria")} data-chart={JSON.stringify(board.chart)} />
-        <table>
-          <thead>
-            <tr>
-              <th>{t("frontier.col.model")}</th>
-              <th>{t("frontier.col.effort")}</th>
-              <th>{SCORE_HEADER[locale] ?? SCORE_HEADER.en}</th>
-              <th>{board.chart.xLabel}</th>
-              {board.allMeasured && <th>{t("frontier.col.efficiency")}</th>}
-              <th>{t("frontier.col.tags")}</th>
-            </tr>
-          </thead>
-          <tbody>
-            {board.rows.map(row => (
-              <tr class={board.bestValue && row.id === board.bestValue.id ? "frontier-best" : undefined}>
-                <td>
-                  {row.model}
-                  {board.bestValue && row.id === board.bestValue.id && (
-                    <span class="frontier-best-badge">{t("frontier.bestValue")}</span>
-                  )}
-                </td>
-                <td>{row.effort ?? "—"}</td>
-                <td>
-                  {row.score}
-                  {board.axes.yUnit === "%" ? "%" : ""}
-                  {row.scoreCi ? ` ±${row.scoreCi}` : ""}
-                </td>
-                <td>${row.avgCostUsd}</td>
-                {board.allMeasured && <td>{(row.score / row.avgCostUsd).toFixed(1)}</td>}
-                <td>{(row.tags ?? []).map(tag => t(`frontier.tag.${tagKey(tag)}`)).join(", ") || "—"}</td>
+        <div class="epx-table-wrap" tabindex="0" role="region" aria-labelledby={`board-${board.id}`}>
+          <table>
+            <thead>
+              <tr>
+                <th scope="col">{t("frontier.col.model")}</th>
+                <th scope="col">{t("frontier.col.effort")}</th>
+                <th scope="col">{SCORE_HEADER[locale] ?? SCORE_HEADER.en}</th>
+                <th scope="col">{board.chart.xLabel}</th>
+                {board.allMeasured && <th scope="col">{t("frontier.col.efficiency")}</th>}
+                <th scope="col">{t("frontier.col.tags")}</th>
               </tr>
-            ))}
-          </tbody>
-        </table>
+            </thead>
+            <tbody>
+              {board.rows.map(row => (
+                <tr class={board.bestValue && row.id === board.bestValue.id ? "frontier-best" : undefined}>
+                  <td>
+                    {row.model}
+                    {board.bestValue && row.id === board.bestValue.id && (
+                      <span class="frontier-best-badge">{t("frontier.bestValue")}</span>
+                    )}
+                  </td>
+                  <td>{row.effort ?? "—"}</td>
+                  <td class="frontier-num">
+                    {row.score}
+                    {board.axes.yUnit === "%" ? "%" : ""}
+                    {row.scoreCi ? ` ±${row.scoreCi}` : ""}
+                  </td>
+                  <td class="frontier-num">${row.avgCostUsd}</td>
+                  {board.allMeasured && <td class="frontier-num">{(row.score / row.avgCostUsd).toFixed(1)}</td>}
+                  <td>{(row.tags ?? []).map(tag => t(`frontier.tag.${tagKey(tag)}`)).join(", ") || "—"}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
       </section>
     ))
   }
@@ -123,26 +125,40 @@ const boards = data.benchmarks.filter(board => !include || include.has(board.id)
   }
   .frontier-honesty {
     font-size: var(--sl-text-sm);
-    border-left: 3px solid var(--sl-color-orange);
-    padding-left: 0.75rem;
+    border: 1px solid var(--cl-border, var(--sl-color-gray-5));
+    border-inline-start: 3px solid var(--sl-color-orange);
+    border-radius: 0.75rem;
+    background: var(--cl-surface, var(--epx-surface));
+    padding: 0.625rem 0.875rem;
     color: var(--sl-color-gray-2);
   }
   .frontier-chart {
     width: 100%;
     min-height: 340px;
     margin: 1rem 0;
+    padding: 0.875rem;
+    border: 1px solid var(--cl-border, var(--sl-color-gray-5));
+    border-radius: 1rem;
+    background: var(--cl-surface, var(--epx-surface));
   }
   .frontier-best td {
     font-weight: 600;
   }
+  .frontier-num {
+    white-space: nowrap;
+    font-variant-numeric: tabular-nums;
+  }
   .frontier-best-badge {
-    margin-left: 0.5rem;
+    display: inline-flex;
+    align-items: center;
+    margin-inline-start: 0.5rem;
     font-size: var(--sl-text-xs);
     font-weight: 600;
-    color: var(--sl-color-accent);
-    border: 1px solid var(--sl-color-accent);
+    color: var(--cl-ring, var(--sl-color-accent));
+    border: 1px solid color-mix(in oklab, var(--cl-ring, var(--sl-color-accent)) 38%, transparent);
+    background: color-mix(in oklab, var(--cl-ring, var(--sl-color-accent)) 10%, transparent);
     border-radius: 999px;
-    padding: 0 0.5rem;
+    padding: 0.05rem 0.5rem;
   }
 </style>
 

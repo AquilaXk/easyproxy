@@ -424,6 +424,7 @@ const docsMap = [
 		</div>
 		<div class="lp-hero-copy">
 			<a class="lp-announce" href="#download">
+				<span class="lp-announce-dot" aria-hidden="true"></span>
 				<span class="lp-announce-text">{t('Desktop beta', '데스크톱 베타', '桌面版 Beta', 'Бета для десктопа', 'デスクトップ版ベータ', '桌面版 Beta', 'Masaüstü beta')}</span>
 				<svg viewBox="0 0 16 16" width="13" height="13" fill="none" aria-hidden="true"><path d="M3.5 8H12.5M9 4.5L12.5 8L9 11.5" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
 			</a>
@@ -519,11 +520,23 @@ const docsMap = [
 			<div class="lp-dl-more-grid"></div>
 		</details>
 		<p class="lp-dl-foot">
-			{t('Prefer the terminal?', '터미널이 더 편하다면', '更喜欢终端？', 'Предпочитаете терминал?', 'ターミナル派ですか？', '更喜歡用終端機？', 'Terminali mi tercih edersiniz?')}
-			<code>npm install -g --allow-scripts=bun easyproxy</code>
-			<a href={`${prefix}getting-started/installation/`}>{t('Installation guide', '설치 가이드', '安装指南', 'Руководство по установке', 'インストールガイド', '安裝指南', 'Kurulum kılavuzu')}</a>
-			<a href="https://github.com/AquilaXk/easyproxy/releases/latest">{t('All releases and checksums', '전체 릴리스와 체크섬', '所有版本与校验和', 'Все релизы и контрольные суммы', 'すべてのリリースとチェックサム', '所有版本與校驗碼', 'Tüm sürümler ve sağlama toplamları')}</a>
-			<a href={`${prefix}guides/desktop-app/`}>{t('Desktop app guide', '데스크톱 앱 가이드', '桌面应用指南', 'Руководство по десктопному приложению', 'デスクトップアプリガイド', '桌面應用程式指南', 'Masaüstü uygulaması kılavuzu')}</a>
+			<span>{t('Prefer the terminal?', '터미널이 더 편하다면', '更喜欢终端？', 'Предпочитаете терминал?', 'ターミナル派ですか？', '更喜歡用終端機？', 'Terminali mi tercih edersiniz?')}</span>
+			<span class="lp-dl-cmd">
+				<code>npm install -g --allow-scripts=bun easyproxy</code>
+				<span class="lp-copy-wrap">
+					<button type="button" class="lp-copy-btn lp-copy-btn-inline" data-copy="npm install -g --allow-scripts=bun easyproxy" data-label-copy={copyText} data-label-copied={copiedText} data-label-failed={copyFailedText}>
+						<svg class="lp-copy-ico lp-copy-ico-idle" viewBox="0 0 16 16" width="12" height="12" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5.5" y="5.5" width="8" height="8" rx="1.5" /><path d="M10.5 5.5V3.5A1.5 1.5 0 0 0 9 2H3.5A1.5 1.5 0 0 0 2 3.5V9a1.5 1.5 0 0 0 1.5 1.5h2" /></svg>
+						<svg class="lp-copy-ico lp-copy-ico-ok" viewBox="0 0 16 16" width="12" height="12" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 8.5l3 3 7-7" /></svg>
+						<span class="lp-copy-label">{copyText}</span>
+					</button>
+					<span class="lp-copy-status" role="status"></span>
+				</span>
+			</span>
+			<span class="lp-dl-links">
+				<a href={`${prefix}getting-started/installation/`}>{t('Installation guide', '설치 가이드', '安装指南', 'Руководство по установке', 'インストールガイド', '安裝指南', 'Kurulum kılavuzu')}</a>
+				<a href="https://github.com/AquilaXk/easyproxy/releases/latest">{t('All releases and checksums', '전체 릴리스와 체크섬', '所有版本与校验和', 'Все релизы и контрольные суммы', 'すべてのリリースとチェックサム', '所有版本與校驗碼', 'Tüm sürümler ve sağlama toplamları')}</a>
+				<a href={`${prefix}guides/desktop-app/`}>{t('Desktop app guide', '데스크톱 앱 가이드', '桌面应用指南', 'Руководство по десктопному приложению', 'デスクトップアプリガイド', '桌面應用程式指南', 'Masaüstü uygulaması kılavuzu')}</a>
+			</span>
 		</p>
 		<!-- SignPath Foundation's terms require this attribution, verbatim, and the code signing
 		     policy link on the download page; use a translation when that page exists. -->
@@ -556,8 +569,10 @@ const docsMap = [
 				</div>
 				<pre>{quickstartMini.map((line) => (<code><span class="lp-prompt">$ </span>{line.cmd}<span class="lp-note">  # {line.note}</span>{'\n'}</code>))}</pre>
 			</div>
-			<a class="lp-inline-link" href={`${prefix}getting-started/quickstart/`}>{t('Full quickstart', '빠른 시작 전체 보기', '完整快速开始', 'Полный быстрый старт', '完全なクイックスタート', '完整快速入門', 'Tam hızlı başlangıç')} →</a>
-			<a class="lp-inline-link" href={`${prefix}reference/client-support/`}>{t('See supported tools', '지원 도구 보기', '查看支持的工具', 'Поддерживаемые инструменты', '対応ツールを見る', '查看支援的工具', 'Desteklenen araçları görün')} →</a>
+			<div class="lp-quick-links">
+				<a class="lp-inline-link" href={`${prefix}getting-started/quickstart/`}>{t('Full quickstart', '빠른 시작 전체 보기', '完整快速开始', 'Полный быстрый старт', '完全なクイックスタート', '完整快速入門', 'Tam hızlı başlangıç')} <span class="lp-link-arrow" aria-hidden="true">→</span></a>
+				<a class="lp-inline-link" href={`${prefix}reference/client-support/`}>{t('See supported tools', '지원 도구 보기', '查看支持的工具', 'Поддерживаемые инструменты', '対応ツールを見る', '查看支援的工具', 'Desteklenen araçları görün')} <span class="lp-link-arrow" aria-hidden="true">→</span></a>
+			</div>
 		</div>
 	</div>
 	</section>
@@ -625,7 +640,9 @@ const docsMap = [
 						data-label-pause={pauseLabel}
 						data-label-play={playLabel}
 					>
-						{pauseLabel}
+						<svg class="lp-demo-ico lp-demo-ico-pause" viewBox="0 0 16 16" width="13" height="13" fill="currentColor" aria-hidden="true"><rect x="3.5" y="2.75" width="3" height="10.5" rx="0.8" /><rect x="9.5" y="2.75" width="3" height="10.5" rx="0.8" /></svg>
+						<svg class="lp-demo-ico lp-demo-ico-play" viewBox="0 0 16 16" width="13" height="13" fill="currentColor" aria-hidden="true"><path d="M4.5 3.1c0-.62.68-1 1.2-.67l7.15 4.9a.8.8 0 0 1 0 1.34l-7.15 4.9c-.52.34-1.2-.05-1.2-.67V3.1Z" /></svg>
+						<span class="lp-demo-pause-label">{pauseLabel}</span>
 					</button>
 				</div>
 				{clientDemos.map((demo, i) => (
@@ -1297,12 +1314,15 @@ const docsMap = [
 	const demoMotion = matchMedia('(prefers-reduced-motion: reduce)');
 	if (pauseBtn) {
 		const demoImages = Array.from(document.querySelectorAll<HTMLImageElement>('.lp-demo-panel img[data-gif]'));
+		const pauseLabelEl = pauseBtn.querySelector<HTMLElement>('.lp-demo-pause-label');
 		let paused = demoMotion.matches;
 		const syncPaused = () => {
 			pauseBtn.toggleAttribute('data-paused', paused);
-			pauseBtn.textContent = paused
+			const nextText = paused
 				? (pauseBtn.dataset.labelPlay ?? 'Play animation')
 				: (pauseBtn.dataset.labelPause ?? 'Pause animation');
+			if (pauseLabelEl) pauseLabelEl.textContent = nextText;
+			else pauseBtn.textContent = nextText;
 			for (const img of demoImages) {
 				const targetSrc = paused ? img.dataset.poster : img.dataset.gif;
 				if (targetSrc && img.getAttribute('src') !== targetSrc) img.setAttribute('src', targetSrc);

@@ -97,9 +97,9 @@ const metrics = [
     margin-top: 0;
   }
   .tl-panel {
-    border: 1px solid var(--sl-color-gray-5);
-    border-radius: var(--epx-radius, 12px);
-    background-color: var(--epx-surface, #262626);
+    border: 1px solid var(--cl-border, var(--sl-color-gray-5));
+    border-radius: 1.25rem;
+    background-color: var(--cl-bg, var(--epx-surface, #262626));
     overflow: hidden;
   }
   .tl-header {
@@ -113,17 +113,43 @@ const metrics = [
   .tl-title { margin: 0; font-size: 1.125rem; font-weight: 650; }
   .tl-subtitle { margin: 0.25rem 0 0; font-size: 0.875rem; color: var(--sl-color-gray-3); }
   .tl-controls { display: flex; flex-wrap: wrap; gap: 0.5rem; align-items: flex-start; }
-  .tl-segment { display: inline-flex; border: 1px solid var(--sl-color-gray-5); border-radius: 999px; overflow: hidden; }
+  .tl-segment {
+    display: inline-flex;
+    padding: 0.175rem;
+    gap: 0.125rem;
+    border: 1px solid var(--cl-border, var(--sl-color-gray-5));
+    border-radius: 999px;
+    background: var(--cl-surface, var(--epx-raised));
+  }
   .tl-segment button {
     border: 0;
+    border-radius: 999px;
     background: transparent;
     color: var(--sl-color-gray-2);
     font: inherit;
     font-size: 0.8125rem;
-    padding: 0.3rem 0.8rem;
+    font-weight: 500;
+    min-height: 30px;
+    padding: 0.25rem 0.75rem;
     cursor: pointer;
+    transition: background-color 0.14s ease, color 0.14s ease;
   }
-  .tl-segment button[aria-pressed="true"] { background: var(--sl-color-gray-5); color: var(--sl-color-white); }
+  .tl-segment button:hover:not([aria-pressed="true"]) { color: var(--sl-color-white); }
+  .tl-segment button[aria-pressed="true"] { background: var(--cl-fg, var(--sl-color-white)); color: var(--cl-bg, var(--sl-color-black)); }
+  .tl-segment button:focus-visible,
+  .tl-retry:focus-visible,
+  .tl-find button:focus-visible,
+  .tl-find input:focus-visible,
+  .tl-root :global(.tl-who:focus-visible) {
+    outline: 2px solid var(--cl-ring, var(--sl-color-accent));
+    outline-offset: 2px;
+  }
+  @media (pointer: coarse) {
+    .tl-segment button,
+    .tl-retry,
+    .tl-find button,
+    .tl-find input { min-height: 44px; }
+  }
   .tl-table-wrap { padding: 0 1.375rem 1rem; overflow-x: auto; }
   .tl-table { width: 100%; border-collapse: collapse; font-size: 0.875rem; }
   .tl-table th { text-align: left; font-weight: 600; color: var(--sl-color-gray-3); padding: 0.5rem 0.5rem; border-bottom: 1px solid var(--sl-color-gray-5); }
