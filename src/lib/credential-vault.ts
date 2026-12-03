@@ -623,7 +623,7 @@ function sealSecretPayload(
   const nonceBuf = randomBytes(VAULT_NONCE_BYTES);
   const plaintext = Buffer.from(JSON.stringify(secrets), "utf8");
   try {
-    const cipher = createCipheriv("aes-256-gcm", key.keyBytes, nonceBuf);
+    const cipher = createCipheriv("aes-256-gcm", key.keyBytes, nonceBuf, { authTagLength: VAULT_TAG_BYTES });
     cipher.setAAD(aad);
     const encrypted = Buffer.concat([cipher.update(plaintext), cipher.final()]);
     const tagBuf = cipher.getAuthTag();

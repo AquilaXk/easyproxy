@@ -47,14 +47,6 @@ jobs:
           version: v0.76.2
           cache: true
 
-      - name: Cache Trivy database
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: ~/.cache/trivy
-          key: trivy-db-${{ runner.os }}-${{ github.run_id }}
-          restore-keys: |
-            trivy-db-${{ runner.os }}-
-
       - name: Trivy scan (HIGH and CRITICAL fail)
         run: bun run security:scan --trivy-only --sarif-dir sarif
 
