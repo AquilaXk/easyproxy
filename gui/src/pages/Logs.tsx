@@ -64,6 +64,7 @@ import {
   type RequestOutcomeClass,
 } from "../../../src/usage/request-outcome";
 import { LogDetailTokenEfficiencyBar, LogsTelemetryStrip } from "../components/v2-logs/logs-telemetry-strip";
+import { modalCardClickGuard } from "../components/ui-v2/modal-card-guard";
 
 function logsCacheKey(apiBase: string): string {
   return `epx.logs.list.v1:${apiBase}`;
@@ -1327,7 +1328,7 @@ function LogDetailDialog({
       onClose={() => { if (!switchingRef.current) onClose(); }}
     >
       <button type="button" className="modal-backdrop-dismiss" aria-label={t("common.close")} tabIndex={-1} onClick={onClose} />
-      <div className="modal-card log-detail-card" onClick={event => event.stopPropagation()} role="document">
+      <div className="modal-card log-detail-card" {...modalCardClickGuard} role="document">
         <div className="modal-head">
           <h3 id="log-detail-title" className="flex min-w-0 flex-wrap items-center gap-2.5">
             <StatusPill status={detail.status} outcome={classifyRequestOutcome(detail)} label={t(outcomeKey(detail))} announce={false} className="h-6 text-[13px]" />

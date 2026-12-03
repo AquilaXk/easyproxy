@@ -3,6 +3,7 @@ import { useT } from "../../i18n/shared";
 import { navigateHash } from "../../hash-routing";
 import type { LayerDescriptorDto, PromptProbeDto, ToggleStateDto } from "../../pages/codex-set-prompt";
 import { CLASS_LABEL_KEYS, LAYER_ABOUT_KEYS, LAYER_CONDITION_KEYS, LAYER_LABEL_KEYS } from "./prompt-layer-copy";
+import { modalCardClickGuard } from "../ui-v2/modal-card-guard";
 
 /**
  * Read-only detail for a built-in layer (ask item 8).
@@ -75,7 +76,7 @@ export default function PromptLayerDialog({
   return (
     <dialog ref={dialogRef} className="modal-overlay" aria-labelledby={titleId} onCancel={handleCancel}>
       <button type="button" className="modal-backdrop-dismiss" aria-label={t("common.close")} tabIndex={-1} onClick={onClose} />
-      <div className="modal-card codex-set-layer-dialog" onClick={event => event.stopPropagation()} role="document">
+      <div className="modal-card codex-set-layer-dialog" {...modalCardClickGuard} role="document">
         <div className="modal-head">
           <h3 id={titleId}>{labelKey ? t(labelKey) : descriptor.id}</h3>
           {/*

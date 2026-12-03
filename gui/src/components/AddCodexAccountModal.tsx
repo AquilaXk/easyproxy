@@ -8,6 +8,7 @@ import { AddCodexAccountPickStep } from "./add-codex-account-pick-step";
 import { AddCodexAccountWaitingStep } from "./add-codex-account-waiting-step";
 import { useAddCodexAccountOAuth } from "./use-add-codex-account-oauth";
 import type { CodexAccountMutationCompletion } from "../codex-account-mutation";
+import { modalCardClickGuard } from "./ui-v2/modal-card-guard";
 
 export default function AddCodexAccountModal({
   apiBase, targetKey, onClose, onAdded, reauthAccountId,
@@ -60,7 +61,7 @@ export default function AddCodexAccountModal({
       onCancel={handleCancel}
     >
       <button type="button" className="modal-backdrop-dismiss" aria-label={t("common.close")} tabIndex={-1} onClick={closeModal} />
-      <div className="modal-card" style={{ maxWidth: 440 }} onClick={e => e.stopPropagation()}>
+      <div className="modal-card" style={{ maxWidth: 440 }} {...modalCardClickGuard}>
         {ui.step === "pick" && (
           <AddCodexAccountPickStep
             id={ui.id}

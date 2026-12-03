@@ -4,6 +4,7 @@ import { IconAlert } from "../icons";
 import type { CodexAccountEntry } from "./codex-account-pool-types";
 import type { CodexAccountModeState } from "../codex-multi-state";
 import { computeCodexUsageScore } from "../codex-quota-utils";
+import { modalCardClickGuard } from "./ui-v2/modal-card-guard";
 
 /**
  * Modal dialog confirming manual switch to a specific Codex pool account.
@@ -66,7 +67,7 @@ export function CodexAccountSwitchModal({
      
     >
       <button type="button" className="modal-backdrop-dismiss" aria-label={t("common.close")} tabIndex={-1} onClick={onCancel} />
-      <div className="modal-card" onClick={e => e.stopPropagation()} role="document">
+      <div className="modal-card" {...modalCardClickGuard} role="document">
         <h3 id="codex-switch-title">{unpin
           ? t("codexAuth.unpinTitle")
           : accountModeState === "direct"

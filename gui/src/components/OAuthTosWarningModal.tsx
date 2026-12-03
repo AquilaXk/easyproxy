@@ -6,6 +6,7 @@ import { useCallback, useEffect, useId, useRef, useState } from "react";
 import { useT } from "../i18n/shared";
 import { IconAlert } from "../icons";
 import { oauthTosCopyKeys, oauthTosRisk } from "../oauth-tos-risk";
+import { modalCardClickGuard } from "./ui-v2/modal-card-guard";
 
 export default function OAuthTosWarningModal({
   providerId,
@@ -66,7 +67,7 @@ export default function OAuthTosWarningModal({
       <button type="button" className="modal-backdrop-dismiss" aria-label={t("common.close")} tabIndex={-1} onClick={onCancel} />
       <div
         className={danger ? "modal-card oauth-tos-card oauth-tos-card--danger" : "modal-card"}
-        onClick={e => e.stopPropagation()}
+        {...modalCardClickGuard}
         style={{ maxWidth: danger ? 520 : 460 }}
       >
         {danger ? (

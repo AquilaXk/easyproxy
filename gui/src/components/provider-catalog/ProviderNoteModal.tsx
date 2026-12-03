@@ -16,6 +16,7 @@ import { useCallback, useEffect, useId, useRef } from "react";
 import { useT } from "../../i18n/shared";
 import { IconX } from "../../icons";
 import { ProviderIcon } from "../provider-workspace/ProviderRail";
+import { modalCardClickGuard } from "../ui-v2/modal-card-guard";
 
 export default function ProviderNoteModal({
   providerId,
@@ -61,7 +62,7 @@ export default function ProviderNoteModal({
       onCancel={handleCancel}
     >
       <button type="button" className="modal-backdrop-dismiss" aria-label={t("common.close")} tabIndex={-1} onClick={onClose} />
-      <div className="modal-card provider-note-card" onClick={e => e.stopPropagation()}>
+      <div className="modal-card provider-note-card" {...modalCardClickGuard}>
         <div className="modal-head">
           <h3 id={titleId} className="provider-note-title">
             <ProviderIcon name={providerId} adapter={adapter} cls="provider-icon provider-icon-sm" />

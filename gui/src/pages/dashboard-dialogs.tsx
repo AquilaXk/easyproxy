@@ -9,6 +9,7 @@ import { shadowSourceModelLabel } from "./shadow-call-source";
 import SubagentSurfaceWarningModal from "../components/SubagentSurfaceWarningModal";
 import PlaintextV2ConsentModal from "../components/PlaintextV2ConsentModal";
 import { SUBAGENT_SURFACE_GUIDE_URL } from "../subagent-surface";
+import { modalCardClickGuard } from "../components/ui-v2/modal-card-guard";
 
 type Dash = ReturnType<typeof useDashboardData>;
 
@@ -36,7 +37,7 @@ export function DashboardDialogs(d: Dash) {
         onCancel={event => { event.preventDefault(); closeUpdateDialog(); }}
       >
         <button type="button" className="modal-backdrop-dismiss" aria-label={t("common.close")} tabIndex={-1} onClick={closeUpdateDialog} />
-        <div className="modal-card" onClick={e => e.stopPropagation()}>
+        <div className="modal-card" {...modalCardClickGuard}>
           <div className="modal-head">
             <h3 id="update-title">{t("dash.updateTitle")}</h3>
             <button type="button" className="btn btn-ghost btn-icon" onClick={closeUpdateDialog} aria-label={t("common.close")}>
@@ -156,7 +157,7 @@ export function DashboardDialogs(d: Dash) {
         onCancel={event => { event.preventDefault(); setMaHelpOpen(false); }}
       >
         <button type="button" className="modal-backdrop-dismiss" aria-label={t("common.close")} tabIndex={-1} onClick={() => setMaHelpOpen(false)} />
-        <div className="modal-card" onClick={e => e.stopPropagation()}>
+        <div className="modal-card" {...modalCardClickGuard}>
           <div className="modal-head">
             <h3 id="multi-agent-help-title">{t("dash.multiAgent")}</h3>
             <button type="button" className="btn btn-ghost btn-icon" onClick={() => setMaHelpOpen(false)} aria-label={t("common.close")}><IconX /></button>
@@ -184,7 +185,7 @@ export function DashboardDialogs(d: Dash) {
         onCancel={event => { event.preventDefault(); setEffortCapHelpOpen(false); }}
       >
         <button type="button" className="modal-backdrop-dismiss" aria-label={t("common.close")} tabIndex={-1} onClick={() => setEffortCapHelpOpen(false)} />
-        <div className="modal-card" onClick={e => e.stopPropagation()}>
+        <div className="modal-card" {...modalCardClickGuard}>
           <div className="modal-head">
             <h3 id="effort-cap-help-title">{t("dash.effortCapLabel")}</h3>
             <button type="button" className="btn btn-ghost btn-icon" onClick={() => setEffortCapHelpOpen(false)} aria-label={t("common.close")}><IconX /></button>
@@ -207,7 +208,7 @@ export function DashboardDialogs(d: Dash) {
         onCancel={event => { event.preventDefault(); setShadowCallHelpOpen(false); }}
       >
         <button type="button" className="modal-backdrop-dismiss" aria-label={t("common.close")} tabIndex={-1} onClick={() => setShadowCallHelpOpen(false)} />
-        <div className="modal-card" onClick={e => e.stopPropagation()}>
+        <div className="modal-card" {...modalCardClickGuard}>
           <div className="modal-head">
             <h3 id="shadow-call-help-title">{t("dash.shadowCallIntercept")}</h3>
             <button type="button" className="btn btn-ghost btn-icon" onClick={() => setShadowCallHelpOpen(false)} aria-label={t("common.close")}><IconX /></button>

@@ -7,6 +7,7 @@ import {
   normalizeBody,
   utf8Length,
 } from "./custom-layer-state";
+import { modalCardClickGuard } from "../ui-v2/modal-card-guard";
 
 export interface BaseVariantDto {
   id: string;
@@ -399,7 +400,7 @@ export default function BaseVariantDialog({
         onPointerUp={e => e.stopPropagation()}
         onClick={requestClose}
       />
-      <div className="modal-card" onClick={e => e.stopPropagation()}>
+      <div className="modal-card" {...modalCardClickGuard}>
         <div className="row">
           <strong>{t("codexSet.base.title")}</strong>
           <span className="codex-set-base-dialog__nav">

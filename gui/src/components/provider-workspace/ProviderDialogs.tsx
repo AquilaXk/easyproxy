@@ -5,6 +5,7 @@
 import { useEffect, useRef, type RefObject } from "react";
 import { useT } from "../../i18n/shared";
 import { collectFocusableElements, isTopmostOverlayLayer } from "../overlay-layers";
+import { modalCardClickGuard } from "../ui-v2/modal-card-guard";
 
 /**
  * Escape cancels a confirmation (#8849). These are plain alertdialogs, not native <dialog>s, so
@@ -77,8 +78,9 @@ export function RemoveConfirmDialog({
   useEscapeToCancel(layer, onCancel);
   useAlertDialogFocus(layer);
   return (
-    <div ref={layer} className="dialog-backdrop" onClick={onCancel}>
-      <div className="dialog" role="alertdialog" aria-modal="true" aria-label={t("pws.removeConfirmTitle")} onClick={e => e.stopPropagation()}>
+    <div // NOSONAR: the backdrop click is a mouse shortcut; Escape cancels through useEscapeToCancel and Cancel is a button
+      ref={layer} className="dialog-backdrop" onClick={onCancel}>
+      <div className="dialog" role="alertdialog" aria-modal="true" aria-label={t("pws.removeConfirmTitle")} {...modalCardClickGuard}>
         <h3>{t("pws.removeConfirmTitle")}</h3>
         <p>{defaultProviderName
           ? t("pws.removeDefaultConfirmBody", { name: providerName, defaultProvider: defaultProviderName })
@@ -106,8 +108,9 @@ export function UnsavedLeaveDialog({
   useEscapeToCancel(layer, onCancel, !saving);
   useAlertDialogFocus(layer);
   return (
-    <div ref={layer} className="dialog-backdrop" onClick={onCancel}>
-      <div className="dialog" role="alertdialog" aria-modal="true" aria-label={t("pws.unsavedLeaveTitle")} onClick={e => e.stopPropagation()}>
+    <div // NOSONAR: the backdrop click is a mouse shortcut; Escape cancels through useEscapeToCancel and Cancel is a button
+      ref={layer} className="dialog-backdrop" onClick={onCancel}>
+      <div className="dialog" role="alertdialog" aria-modal="true" aria-label={t("pws.unsavedLeaveTitle")} {...modalCardClickGuard}>
         <h3>{t("pws.unsavedLeaveTitle")}</h3>
         <p>{t("pws.unsavedLeaveBody")}</p>
         <div className="dialog-actions">

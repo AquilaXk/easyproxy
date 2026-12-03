@@ -13,6 +13,7 @@ import { useI18n, type Locale, type TFn, type TKey } from "../../i18n/shared";
 import { IconAlert, IconTicket } from "../../icons";
 import { daysUntil, formatCreditDate, formatCreditDateTime } from "../codex-account-pool-utils";
 import type { GrokCouponEntry, GrokResetCoupon, GrokResetCouponController } from "../../hooks/useGrokResetCoupons";
+import { modalCardClickGuard } from "../ui-v2/modal-card-guard";
 
 function couponsOf(entry: GrokCouponEntry | undefined): GrokResetCoupon[] {
   return entry?.status === "ready" ? entry.coupons : [];
@@ -307,7 +308,7 @@ export function GrokResetCouponModal({ accountId, accountLabel, entry, controlle
       onCancel={handleCancel}
     >
       <button type="button" className="modal-backdrop-dismiss" aria-label={t("common.close")} tabIndex={-1} onClick={onClose} />
-      <div className="modal-card" onClick={event => event.stopPropagation()} role="document">
+      <div className="modal-card" {...modalCardClickGuard} role="document">
         {unknown ? (
           <>
             <div style={{ textAlign: "center", padding: "12px 0" }}>

@@ -5,6 +5,7 @@ import { IconAlert, IconTicket } from "../icons";
 import type { CodexAccountEntry } from "./codex-account-pool-types";
 import { CodexCreditItem } from "./codex-account-pool-helpers";
 import { formatCreditDate } from "./codex-account-pool-utils";
+import { modalCardClickGuard } from "./ui-v2/modal-card-guard";
 
 function keyedCreditDetails(
   credits: ReadonlyArray<{ granted_at: string; expires_at: string | null }>,
@@ -61,7 +62,7 @@ export function CodexAccountResetModal({
      
     >
       <button type="button" className="modal-backdrop-dismiss" aria-label={t("common.close")} tabIndex={-1} onClick={onClose} disabled={redeeming} />
-      <div className="modal-card" onClick={e => e.stopPropagation()} role="document">
+      <div className="modal-card" {...modalCardClickGuard} role="document">
         {!resetConfirm ? (
           <>
             <h3 id="codex-reset-title"><IconTicket width={16} /> {t("codexAuth.resetCreditsTitle")}</h3>

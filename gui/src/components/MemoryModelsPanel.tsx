@@ -5,6 +5,7 @@ import { Select } from "../ui";
 import { createBoundedFetch } from "../bounded-fetch";
 import { requireJson, useModalDialog, type ModelInfo } from "../pages/dashboard-shared";
 import { formatNamespacedModelId } from "../provider-icons";
+import { modalCardClickGuard } from "./ui-v2/modal-card-guard";
 
 type Phase = "extract" | "consolidation";
 interface PhaseSetting { model?: string; reasoningEffort?: string }
@@ -208,7 +209,7 @@ function MemoryModelsControls({ apiBase, models }: { apiBase: string; models: Mo
         onCancel={event => { event.preventDefault(); setInfoOpen(false); }}
       >
         <button type="button" className="modal-backdrop-dismiss" aria-label={t("common.close")} tabIndex={-1} onClick={() => setInfoOpen(false)} />
-        <div className="modal-card" onClick={e => e.stopPropagation()}>
+        <div className="modal-card" {...modalCardClickGuard}>
           <div className="modal-head">
             <h3 id="memory-models-help-title">{t("memoryModels.title")}</h3>
             <button type="button" className="btn btn-ghost btn-icon" onClick={() => setInfoOpen(false)} aria-label={t("common.close")}><IconX /></button>

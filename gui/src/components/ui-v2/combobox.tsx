@@ -267,7 +267,7 @@ export function Combobox({
               const selected = opt.value === value;
               const active = idx === activeIndex;
               return (
-                <li
+                <li // NOSONAR: focus stays on the input; ArrowUp/ArrowDown/Enter select options through aria-activedescendant (ARIA combobox pattern)
                   key={opt.value}
                   ref={el => { optionRefs.current[idx] = el; }}
                   id={optionIdPrefix + String(idx)}

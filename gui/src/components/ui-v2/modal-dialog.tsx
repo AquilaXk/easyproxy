@@ -10,6 +10,7 @@ import {
   type RefObject,
   type SyntheticEvent,
 } from "react";
+import { modalCardClickGuard } from "./modal-card-guard";
 import { useT } from "../../i18n/shared";
 import { cn } from "@/lib/utils";
 
@@ -143,7 +144,7 @@ export function ModalDialog({
     role: cardRole ?? (surfaceTag === "div" ? "document" : undefined),
     tabIndex: -1,
     "aria-busy": ariaBusy,
-    onClick: (event: SyntheticEvent) => event.stopPropagation(),
+    ...modalCardClickGuard,
   };
 
   return (

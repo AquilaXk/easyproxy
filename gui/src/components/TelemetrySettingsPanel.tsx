@@ -16,6 +16,7 @@ import {
 import { Notice, Switch } from "../ui";
 import { startVisibilityPoll } from "../visibility-poll";
 import { SettingsRow } from "./v2-proxy/settings-layout";
+import { modalCardClickGuard } from "./ui-v2/modal-card-guard";
 
 const PREVIEW_DIALOG_SELECTOR = "dialog.telemetry-preview-overlay";
 
@@ -272,7 +273,7 @@ export function TelemetrySettingsPanel({
             tabIndex={-1}
             onClick={closePreview}
           />
-          <div className="modal-card telemetry-preview-dialog flex flex-col gap-3" onClick={e => e.stopPropagation()}>
+          <div className="modal-card telemetry-preview-dialog flex flex-col gap-3" {...modalCardClickGuard}>
             <div className="modal-head">
               <h3 id={previewTitleId} className="m-0">
                 {t("proxyV2.telemetryWhatIsSent")}

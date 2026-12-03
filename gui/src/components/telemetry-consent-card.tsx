@@ -15,6 +15,7 @@ import {
 } from "../telemetry-api";
 import { Notice } from "../ui";
 import { IconSpinner } from "../icons";
+import { modalCardClickGuard } from "./ui-v2/modal-card-guard";
 
 const CONSENT_DIALOG_SELECTOR = "dialog.telemetry-consent-overlay";
 
@@ -199,7 +200,7 @@ function TelemetryConsentDialog({
         tabIndex={-1}
         onClick={handleDismiss}
       />
-      <div className="modal-card telemetry-consent-card flex flex-col gap-3" onClick={e => e.stopPropagation()}>
+      <div className="modal-card telemetry-consent-card flex flex-col gap-3" {...modalCardClickGuard}>
         <div className="modal-head">
           <h3 ref={headingRef} id={titleId} className="m-0" tabIndex={-1}>
             {t("proxyV2.telemetryConsentTitle")}

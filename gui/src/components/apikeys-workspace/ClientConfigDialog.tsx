@@ -16,6 +16,7 @@ import { useT } from "../../i18n/shared";
 import { CopyableExample } from "../../pages/api-keys-copy";
 import type { ClientConfigEnvelope, ExportClientId } from "./client-config-clients";
 import { CLIENT_LABEL_KEYS } from "./client-config-clients";
+import { modalCardClickGuard } from "../ui-v2/modal-card-guard";
 
 export default function ClientConfigDialog({
   client,
@@ -57,7 +58,7 @@ export default function ClientConfigDialog({
   return (
     <dialog ref={dialogRef} className="modal-overlay" aria-labelledby={titleId} onCancel={handleCancel}>
       <button type="button" className="modal-backdrop-dismiss" aria-label={t("common.close")} tabIndex={-1} onClick={onClose} />
-      <div className="modal-card awi-clientconfig-dialog" onClick={event => event.stopPropagation()} role="document">
+      <div className="modal-card awi-clientconfig-dialog" {...modalCardClickGuard} role="document">
         <div className="modal-head">
           <h3 id={titleId}>{t(CLIENT_LABEL_KEYS[client])}</h3>
           <button type="button" className="btn btn-ghost btn-sm" onClick={onClose}>{t("common.close")}</button>
