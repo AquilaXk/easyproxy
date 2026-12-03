@@ -1,4 +1,8 @@
 import type { EpxClaudeCodeConfig } from "../../types";
+import { compareCodeUnits } from "../../lib/code-unit-order.mjs";
+
+/** Entries of one record, so the keys are unique and the key alone orders them. */
+const compareEntries = ([a]: [string, string], [b]: [string, string]): number => compareCodeUnits(a, b);
 
 /**
  * First-party model bindings for Claude Code traffic that reaches easyproxy through the local
@@ -143,6 +147,6 @@ export function applyInterceptBindingPatch(
     next[id] = route;
   }
   for (const id of patch.remove ?? []) delete next[id];
-  const changed = JSON.stringify(Object.entries(next).sort()) !== JSON.stringify(Object.entries(current).sort());
+  const changed = JSON.stringify(Object.entries(next).sort(compareEntries)) !== JSON.stringify(Object.entries(current).sort(compareEntries));
   return { ok: true, bindings: next, changed };
 }

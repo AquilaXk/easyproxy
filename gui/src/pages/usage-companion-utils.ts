@@ -1,3 +1,5 @@
+import { compareCodeUnits } from "../../../src/lib/code-unit-order.mjs";
+
 export type TimelineMetric = "total" | "input" | "output" | "cached";
 export type TimelineAggregation = "sum" | "average" | "max";
 export type TimelineGrouping = "model" | "modelAccount";
@@ -58,7 +60,7 @@ export function companionTimelineQuery(settings: TimelineSettings): URLSearchPar
 
 function canonicalFilter(value: unknown): string | undefined {
   return Array.isArray(value) && value.length <= 100 && value.every(item => typeof item === 'string')
-    ? JSON.stringify([...new Set(value)].sort()) : undefined;
+    ? JSON.stringify([...new Set(value)].sort(compareCodeUnits)) : undefined;
 }
 
 /** Older servers cannot attest that hidden traffic was removed before their series fold. */

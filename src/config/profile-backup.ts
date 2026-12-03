@@ -29,6 +29,7 @@ import { getConfigDir, getConfigPath, withConfigDirHardeningSettled } from "./pa
 import { ConfigWritePublishedError, persistConfigUnlocked } from "./persist-unlocked";
 import { projectPersistedConfigMigrations } from "./persisted-projections";
 import { projectConfigRebaseProvenance } from "./rebase-provenance";
+import { compareCodeUnits } from "../lib/code-unit-order.mjs";
 
 export const PROFILE_BACKUP_SCHEMA = "epx.profile.backup/1" as const;
 export const MAX_PROFILE_BACKUP_BYTES = 32 * 1024 * 1024;
@@ -185,7 +186,7 @@ function canonicalJsonString(value: unknown): string {
     return `[${value.map(item => canonicalJsonString(item)).join(",")}]`;
   }
   if (isPlainRecord(value)) {
-    const keys = Object.keys(value).sort();
+    const keys = Object.keys(value).sort(compareCodeUnits);
     return `{${keys.map(k => `${JSON.stringify(k)}:${canonicalJsonString(value[k])}`).join(",")}}`;
   }
   return JSON.stringify(value);

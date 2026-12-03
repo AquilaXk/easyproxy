@@ -1,5 +1,6 @@
 import { readFileSync, realpathSync } from "node:fs";
 import { posix, win32 } from "node:path";
+import { compareCodeUnits } from "../lib/code-unit-order.mjs";
 
 export const SERVICE_OWNERSHIP_PROTOCOL_VERSION = 1;
 export const SERVICE_OWNERSHIP_MINIMUM_CLI_VERSION = "2.61.0";
@@ -78,7 +79,7 @@ export function inspectServiceStateRecords(paths, read = path => readFileSync(pa
 function canonical(value) {
   if (Array.isArray(value)) return `[${value.map(canonical).join(",")}]`;
   if (!isObject(value)) return JSON.stringify(value);
-  return `{${Object.keys(value).sort().map(key => `${JSON.stringify(key)}:${canonical(value[key])}`).join(",")}}`;
+  return `{${Object.keys(value).sort(compareCodeUnits).map(key => `${JSON.stringify(key)}:${canonical(value[key])}`).join(",")}}`;
 }
 
 export function serviceStateFingerprint(value) {

@@ -4,6 +4,7 @@ import { withoutGitRepositoryEnv } from "../git-repository-env";
 import { LAYOUT_PATH, loadLayout, rewriteMetaDirEscapes, rewriteSource, scanEscapes, seedsPathFor, type Layout } from "./schema";
 import { parseDomainArgs, planMoves, repoRootFromHere, type Move } from "./plan";
 import { filesNamingAny, runVerify } from "./verify";
+import { compareCodeUnits } from "../../src/lib/code-unit-order.mjs";
 
 /**
  * Move one slice of test files into their domain directories.
@@ -168,7 +169,7 @@ export function runMove(options: MoveOptions): MoveReport {
   const migrated = new Set(layout.migrated);
   for (const domain of domains) migrated.add(domain);
   const seeds = JSON.parse(readFileSync(seedsPath, "utf8")) as Pick<Layout, "keepAtRoot" | "domains" | "migrated">;
-  seeds.migrated = [...migrated].sort();
+  seeds.migrated = [...migrated].sort(compareCodeUnits);
   const tempSeedsPath = `${seedsPath}.tmp-${process.pid}`;
   try {
     writeFileSync(tempSeedsPath, JSON.stringify(seeds, null, 2) + "\n");

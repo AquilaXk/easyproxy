@@ -4,6 +4,7 @@ import { createHash } from "node:crypto";
 import { CODEX_WS_ID_MAX_BYTES, CodexWsCorrelation } from "./codex-ws-correlation";
 import { codexWsCreateFrameExceedsLimit } from "./codex-ws-wire";
 import { checkOutboundBodySize } from "./outbound-body-guard";
+import { compareCodeUnits } from "../../lib/code-unit-order.mjs";
 
 export const MAX_NATIVE_STEERS = 32;
 export const MAX_NATIVE_STEERING_RESPONSES = 128;
@@ -25,7 +26,7 @@ function validId(value: unknown): value is string {
 /** Serialize JSON settings deterministically so key order cannot change equality. */
 function stable(value: unknown): string {
   if (Array.isArray(value)) return `[${value.map(stable).join(",")}]`;
-  if (record(value)) return `{${Object.keys(value).sort().map(key => `${JSON.stringify(key)}:${stable(value[key])}`).join(",")}}`;
+  if (record(value)) return `{${Object.keys(value).sort(compareCodeUnits).map(key => `${JSON.stringify(key)}:${stable(value[key])}`).join(",")}}`;
   return JSON.stringify(value) ?? "null";
 }
 /** Retain only a digest of pinned settings instead of their request payloads. */

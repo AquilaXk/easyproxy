@@ -20,6 +20,7 @@ import {
   newestObservationByScenario,
   type ScenarioRequirements,
 } from "./verification";
+import { compareCodeUnits } from "../../lib/code-unit-order.mjs";
 
 export interface ProjectionKey {
   subjectId: string;
@@ -173,7 +174,7 @@ function supportedClaimsForSubject(claimStates: Map<string, ClaimState>, subject
     if (!claim || state.corruption || state.unusable) continue;
     if (claim.subjectId === subjectId && claim.polarity === "supported") supported.add(claim.capability);
   }
-  return [...supported].sort();
+  return [...supported].sort(compareCodeUnits);
 }
 
 /**
@@ -458,7 +459,7 @@ function projectObservationGroup(
     key,
     verdict,
     asOf,
-    scenarioManifestDigests: [...digests].sort(),
+    scenarioManifestDigests: [...digests].sort(compareCodeUnits),
     contributingEventIds: contributing,
     contradictingEventIds: contradicting,
     notes,

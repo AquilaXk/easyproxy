@@ -3,6 +3,7 @@ import { chmodSync, closeSync, fsyncSync, mkdirSync, openSync, readFileSync, ren
 import { join } from "node:path";
 import { isMissingPathError } from "../config/atomic-write";
 import { linkDir } from "./paths";
+import { compareCodeUnits } from "../lib/code-unit-order.mjs";
 
 /**
  * Durable activity holds for Remote Link WebSockets (design T4 section 5).
@@ -70,7 +71,7 @@ function canonical(value: unknown): string {
     if (seen.has(input)) throw new Error("cycle");
     seen.add(input);
     const out = Array.isArray(input) ? input.map(sort)
-      : Object.fromEntries(Object.keys(input as Record<string, unknown>).sort()
+      : Object.fromEntries(Object.keys(input as Record<string, unknown>).sort(compareCodeUnits)
         .filter(key => (input as Record<string, unknown>)[key] !== undefined)
         .map(key => [key, sort((input as Record<string, unknown>)[key])]));
     seen.delete(input);

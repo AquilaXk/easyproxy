@@ -877,6 +877,7 @@
   "docs-github-mark.test.ts": "ci-workflows",
   "mcp-protocol.test.ts": "lib",
   "mcp-protocol-sse-bounds.test.ts": "lib",
+  "code-unit-order.test.ts": "lib",
   "rust-lint-policy.test.ts": "ci-workflows",
   "package-version-parity.test.ts": "ci-workflows",
   "test-runner-zero-selection.test.ts": "ci-workflows",

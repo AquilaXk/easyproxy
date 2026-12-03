@@ -8,6 +8,7 @@ import type { RouteResult } from "../router";
 import type { EpxConfig } from "../types";
 import { routeAllowedByScope, type AdmissionModelScope } from "./admission-model-scope";
 import { preflightOllamaRoute } from "./ollama-route-policy";
+import { compareCodeUnits } from "../lib/code-unit-order.mjs";
 
 const PROVIDER = "google-antigravity";
 const GEMINI_MODEL = /^gemini-[A-Za-z0-9._-]{1,120}$/;
@@ -85,5 +86,5 @@ export function geminiNativeCatalogAliases(
 ): CatalogRow[] {
   if (!resolveProtocolSettings(config).rollout.geminiNativeAntigravity) return [];
   const aliases = new Set(rows.flatMap(({ route }) => advertisedWireModels(config, route)));
-  return [...aliases].sort().flatMap(alias => allowedWireAlias(config, req, alias, scope) ?? []);
+  return [...aliases].sort(compareCodeUnits).flatMap(alias => allowedWireAlias(config, req, alias, scope) ?? []);
 }

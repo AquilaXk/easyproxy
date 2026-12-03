@@ -109,6 +109,7 @@ import { Button } from "@/components/ui-v2/button";
 import { ModelsAbout } from "../components/v2-models/models-about";
 import { ModelsProviderRail } from "../components/v2-models/models-provider-rail";
 import { ProviderMark } from "../components/v2-models/provider-mark";
+import { compareCodeUnits } from "../../../src/lib/code-unit-order.mjs";
 
 type CachedModelsPage = {
   models: ModelRow[];
@@ -792,7 +793,7 @@ export default function Models({ apiBase, restartEpoch = 0, connected = false, c
       // A model that vanished from live discovery can still hold an override. Without this it
       // would sit in the drafts map, invisible in the picker, with no way to inspect or clear it.
       ...Object.keys(group.modelContextWindows ?? {}),
-    ])].sort();
+    ])].sort(compareCodeUnits);
     const modelId = modelIds[0] ?? "";
     setContextModalProvider(group.provider);
     setContextModalModels(modelIds);

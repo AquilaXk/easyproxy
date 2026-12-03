@@ -16,6 +16,7 @@ import { canConfigureResponsesReasoningReplay } from "../responses-reasoning-rep
 import { isCatalogProviderId } from "../provider-icons";
 import { isVertexProvider, providerSupportsLiveModelDiscovery, type WorkspaceItem } from "./catalog";
 import type { ProviderUpdatePatch } from "../components/provider-workspace/types";
+import { compareCodeUnits } from "../../../src/lib/code-unit-order.mjs";
 
 export type ProviderSettingsPacingRule = {
   requestsPerMinute?: number;
@@ -188,7 +189,7 @@ export function providerSettingsDraftFromItem(item: WorkspaceItem): ProviderSett
 function stableValue(value: unknown): unknown {
   if (Array.isArray(value)) return value.map(stableValue);
   if (value && typeof value === "object") {
-    return Object.fromEntries(Object.keys(value as Record<string, unknown>).sort()
+    return Object.fromEntries(Object.keys(value as Record<string, unknown>).sort(compareCodeUnits)
       .map(key => [key, stableValue((value as Record<string, unknown>)[key])]));
   }
   return value;

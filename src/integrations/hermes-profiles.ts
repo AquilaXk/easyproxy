@@ -22,6 +22,7 @@ import { basename, dirname, isAbsolute, join, relative, resolve } from "node:pat
 import { hermesHomeDir } from "../clients/config-export";
 import { createIntegrationStateStore, type IntegrationStateStore } from "./store";
 import type { ResolvedIntegrationPaths } from "./registry";
+import { compareCodeUnits } from "../lib/code-unit-order.mjs";
 
 export const HERMES_DEFAULT_PROFILE = "default";
 /** Hermes `PROFILE_ID_RE`: the only names Hermes itself creates or lists. */
@@ -98,7 +99,7 @@ export function listHermesProfiles(env: NodeJS.ProcessEnv = process.env, home: s
   let names: string[];
   try { names = readdirSync(profilesDir); }
   catch { throw new HermesProfileError("hermes_profiles_unavailable", 409, "Hermes profiles cannot be read"); }
-  for (const name of names.sort()) {
+  for (const name of names.sort(compareCodeUnits)) {
     if (name === HERMES_DEFAULT_PROFILE || !HERMES_PROFILE_ID_RE.test(name)) continue;
     const profileHome = join(profilesDir, name);
     const stat = lstatOrNull(profileHome);
@@ -241,7 +242,7 @@ export function listHermesProfileStores(root: IntegrationStateStore): Array<{ na
   let names: string[];
   try { names = readdirSync(directory); }
   catch { throw new HermesProfileError("hermes_profile_store_unsafe", 409, "Hermes profile ownership storage cannot be read"); }
-  return names.sort().map(name => {
+  return names.sort(compareCodeUnits).map(name => {
     if (name === HERMES_DEFAULT_PROFILE || !HERMES_PROFILE_ID_RE.test(name)) {
       throw new HermesProfileError("hermes_profile_store_unsafe", 409, "Hermes profile ownership storage names an invalid profile");
     }

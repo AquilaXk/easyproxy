@@ -3,6 +3,7 @@ import { lstatSync } from "node:fs";
 import { PARSE_FAILED, parseConfig } from "../integrations/config-io";
 import { serializeDocument, type ConfigFormat } from "../integrations/serialize";
 import { readBoundedRegularFileSync } from "../lib/bounded-file-read";
+import { compareCodeUnits } from "../lib/code-unit-order.mjs";
 
 export const ECOSYSTEM_CLI_IDS = ["claude", "codex", "gemini", "opencode"] as const;
 export type EcosystemCliId = (typeof ECOSYSTEM_CLI_IDS)[number];
@@ -76,7 +77,7 @@ function toStringRecord(value: unknown): Record<string, string> | null {
   if (value === undefined) return {};
   if (!isPlainRecord(value)) return null;
   const out: Record<string, string> = {};
-  for (const key of Object.keys(value).sort()) {
+  for (const key of Object.keys(value).sort(compareCodeUnits)) {
     const val = value[key];
     if (typeof val !== "string") return null;
     out[key] = val;
@@ -413,7 +414,7 @@ export function readCliMcpConfig(
           "ecosystem_limit_exceeded",
         );
       }
-      for (const name of names.sort()) {
+      for (const name of names.sort(compareCodeUnits)) {
         const result = normalizeServerEntry(cli, name, rawMap[name]);
         if ("server" in result) {
           servers.set(name, result.server);

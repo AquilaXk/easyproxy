@@ -18,6 +18,7 @@ import { clearProviderApiKeyQuotaCache } from "../quota-key-accounts";
 import { QUOTA_JSON_READ_FAILURE, readQuotaJson } from "../quota-wire";
 import type { EpxConfig, EpxProviderConfig } from "../../types";
 import type { ProviderQuota, ProviderRoutingQuota } from "../quota-types";
+import { compareCodeUnits } from "../../lib/code-unit-order.mjs";
 
 /** Keep a failed probe's previous row at most this long before dropping it. */
 export const LAST_GOOD_MAX_AGE_MS = CODEX_CAPACITY_MAX_QUOTA_AGE_MS;
@@ -236,7 +237,7 @@ function cacheKey(config: EpxConfig): string {
       const activeKeyId = resolvedKey ? apiKeyPoolEntryId(resolvedKey) : "none";
       return `${name}:${provider.adapter}:${provider.authMode ?? "key"}:${providerCodexAccountMode(name, provider) ?? "none"}:${provider.disabled === true ? "off" : "on"}:${provider.baseUrl}:${activeKeyId}`;
     })
-    .sort()
+    .sort(compareCodeUnits)
     .join("|");
   return `${config.defaultProvider}|${providers}`;
 }
@@ -322,7 +323,7 @@ export function cacheKeyWithAggregationState(
         needsReauth: account.needsReauth === true,
         quota: quotaSignatureValue(providerQuotaFromCodexQuota(account.quota), now),
       }));
-      const canonicalRows = rows.map(row => JSON.stringify(row)).sort();
+      const canonicalRows = rows.map(row => JSON.stringify(row)).sort(compareCodeUnits);
       const digest = createHash("sha256").update(JSON.stringify(canonicalRows)).digest("hex").slice(0, 24);
       return `${base}|codex-pool:${digest}`;
     } catch {

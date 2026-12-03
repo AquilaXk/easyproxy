@@ -1,6 +1,7 @@
 import type { RawEntry } from "./parsing";
 import { trustedAccountBoundNativeCatalogSlug } from "./account-models";
 import { NATIVE_GPT6_ASTRA_MODEL, NATIVE_GPT61_SOL_MODEL, NATIVE_GPT62_ASTRA_MODEL, NATIVE_GPT62_SOL_MODEL } from "./native-models";
+import { compareCodeUnits } from "../../lib/code-unit-order.mjs";
 
 /**
  * The Ultrafast speed choice OpenAI documents for GPT-6 Astra, GPT-6.1 Sol and GPT-6.2 Astra/Sol
@@ -91,7 +92,7 @@ export function applyNativeUltraFastTier(entry: RawEntry, enabled: boolean): voi
       entry.additional_speed_tiers = [...(speeds ?? []), NATIVE_ULTRAFAST_SERVICE_TIER.id];
       owned.add("additional_speed_tiers");
     }
-    if (owned.size > 0) entry[NATIVE_ULTRAFAST_PROVENANCE_FIELD] = [...owned].sort();
+    if (owned.size > 0) entry[NATIVE_ULTRAFAST_PROVENANCE_FIELD] = [...owned].sort(compareCodeUnits);
     return;
   }
   delete entry[NATIVE_ULTRAFAST_PROVENANCE_FIELD];

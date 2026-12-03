@@ -14,6 +14,7 @@ import {
   exchangeJevDecision,
   JEV_PROVIDER_ID,
 } from "./jev-service-exchange";
+import { compareCodeUnits } from "../lib/code-unit-order.mjs";
 export {
   JEV_API_URL,
   JEV_MODEL,
@@ -622,8 +623,8 @@ function parseJevDecisionWithDistribution(
     } else {
       throw new Error("invalid JEV route probabilities");
     }
-    const expected = [...options.keys()].sort();
-    const actual = Object.keys(probabilities).sort();
+    const expected = [...options.keys()].sort(compareCodeUnits);
+    const actual = Object.keys(probabilities).sort(compareCodeUnits);
     if (expected.length !== actual.length || expected.some((key, index) => key !== actual[index])) {
       throw new Error("incomplete JEV route distribution");
     }

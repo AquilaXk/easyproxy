@@ -7,6 +7,8 @@
  * move rules the Advanced lanes use, so both surfaces produce the same profile.
  */
 
+import { compareCodeUnits } from "../../../src/lib/code-unit-order.mjs";
+
 export const FAMILIES = ["opus", "fable", "sonnet", "haiku"] as const;
 export type Family = typeof FAMILIES[number];
 
@@ -47,7 +49,7 @@ export function assignFamily(profile: DesktopProfile, route: string, family: Fam
   if (defaults[previous.family] === route) {
     defaults[previous.family] = Object.keys(assignments)
       .filter(key => key !== route && assignments[key]!.family === previous.family)
-      .sort()[0] ?? null;
+      .sort(compareCodeUnits)[0] ?? null;
   }
   if (makeDefault || defaults[family] === null) defaults[family] = route;
   return { ...profile, assignments, defaults };
@@ -61,7 +63,7 @@ export function effectiveFamilyDefaults(models: readonly RoleModel[], profile: D
   }
   const result = {} as Record<Family, string | null>;
   for (const family of FAMILIES) {
-    const active = activeByFamily[family].toSorted();
+    const active = activeByFamily[family].toSorted(compareCodeUnits);
     const stored = profile.defaults[family];
     result[family] = stored && active.includes(stored) ? stored : (active[0] ?? null);
   }
@@ -121,7 +123,7 @@ export function removalRoutes(profile: DesktopProfile, routes: readonly string[]
     if (rest.some(route => available.has(route))) continue;
     for (const route of rest) dropped.add(route);
   }
-  return [...dropped].sort();
+  return [...dropped].sort(compareCodeUnits);
 }
 
 /**
@@ -139,7 +141,7 @@ export function removeAssignments(profile: DesktopProfile, routes: readonly stri
   for (const family of FAMILIES) {
     const current = defaults[family];
     if (current === null || !dropped.has(current)) continue;
-    const members = Object.keys(assignments).filter(route => assignments[route]!.family === family).sort();
+    const members = Object.keys(assignments).filter(route => assignments[route]!.family === family).sort(compareCodeUnits);
     defaults[family] = members.find(route => available.has(route)) ?? members[0] ?? null;
   }
   return { ...profile, assignments, defaults };

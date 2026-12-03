@@ -3,6 +3,7 @@ import { lstatSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { shouldInjectApiAuthHeader } from "../../codex/loopback-target";
 import { isExportModelNames, supportsAliasModelNames } from "../../clients/config-export/model-names";
+import { compareCodeUnits } from "../../lib/code-unit-order.mjs";
 
 /**
  * Codex parses a catalog entry's `input_modalities` as a closed enum, and one out-of-enum
@@ -280,7 +281,7 @@ export async function handleModelRoutes(ctx: ManagementContext): Promise<Respons
         const known = config.modelDiscovery.knownModels ??= {};
         const at = new Date().toISOString();
         for (const name of Object.keys(config.providers)) {
-          known[name] ??= { ids: [...new Set(models.filter(m => m.provider === name).map(m => m.id))].sort(), removed: [], updatedAt: at };
+          known[name] ??= { ids: [...new Set(models.filter(m => m.provider === name).map(m => m.id))].sort(compareCodeUnits), removed: [], updatedAt: at };
         }
         baselineBootstrapped = true;
       }

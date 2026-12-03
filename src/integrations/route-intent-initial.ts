@@ -6,6 +6,7 @@ import { readBoundedRegularFileSync } from "../lib/bounded-file-read";
 import { assertNotRealHomeUnderTest } from "../lib/test-home-guard";
 import { isRouteClientId, ROUTE_CLIENT_IDS, type HomeRouteIntentDocument, type RouteClientId, type RouteClientOutcome } from "../link/route-intent";
 import { routeIntentStatePath } from "./route-intent-state";
+import { compareCodeUnits } from "../lib/code-unit-order.mjs";
 
 type InitialSelection = Partial<Record<RouteClientId, { enabled: boolean; revision: number }>>;
 function recordPath(linkId: string, root: string): string {
@@ -23,7 +24,7 @@ export function readInitialRouteIntent(linkId: string, root = routeIntentStatePa
   const clients: InitialSelection = {};
   for (const [id, entry] of Object.entries(raw.clients)) {
     if (!isRouteClientId(id) || !entry || typeof entry !== "object" || Array.isArray(entry)
-      || Object.keys(entry).sort().join(",") !== "enabled,revision" || !("enabled" in entry) || typeof entry.enabled !== "boolean"
+      || Object.keys(entry).sort(compareCodeUnits).join(",") !== "enabled,revision" || !("enabled" in entry) || typeof entry.enabled !== "boolean"
       || !("revision" in entry) || !Number.isSafeInteger(entry.revision) || Number(entry.revision) < 0) throw new Error("Invalid initial route selection client");
     clients[id] = { enabled: entry.enabled, revision: Number(entry.revision) };
   }

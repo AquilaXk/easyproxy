@@ -20,6 +20,7 @@ import { configuredAnthropicInstance } from "../../providers/anthropic-instance"
 import { pickerVisibleSidecarCandidates, type SidecarCandidate } from "../../sidecar/candidates";
 import { WEB_SEARCH_BACKENDS, webSearchSidecarCandidates } from "../../web-search/backends";
 import type { WebSearchBackendId } from "../../web-search/index";
+import { compareCodeUnits } from "../../lib/code-unit-order.mjs";
 
 // The full configured union. Rows only ever materialize for backends whose
 // executor admits the candidate, so inert arms (gemini/exa without config)
@@ -164,6 +165,6 @@ export function webSearchModelRejection(
   return {
     error: `${field}: backend/model pair "${backend}/${requested}" is not a web-search sidecar candidate — ` +
       "the model must be picker-visible and runnable by that executor-backed backend (or its auth-slot model)",
-    allowedModels: [...allowed].sort(),
+    allowedModels: [...allowed].sort(compareCodeUnits),
   };
 }

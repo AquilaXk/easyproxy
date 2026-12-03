@@ -8,6 +8,7 @@ import { withFetchDeadline } from "../../bounded-fetch";
 import { clientIconClass } from "../../client-icon";
 import { denyUsageSession, usageSessionSnapshot, USAGE_SESSION_CHANGED, USAGE_SOURCE_INVENTORY_CHANGED, sourceInventoryEventMatches } from "../../api";
 import { matchesFacetWindow, matchesSource, noStore, sourceQuery, SOURCE_CLIENTS, type SourceClient, type SourceDevice, type SourceFilter } from "./usage-source";
+import { compareCodeUnits } from "../../../../src/lib/code-unit-order.mjs";
 
 type Facets = { sourceFilter: unknown; window: { since: number; until: number; timeZone: string }; apps: Record<SourceClient, number>;
   devices: { device: SourceDevice; requests: number }[]; legacyUnclassifiedRequests: number; usageIncomplete: boolean; unavailableConfiguredKeys?: number };
@@ -45,7 +46,7 @@ function validFacets(value: Facets, filter: SourceFilter): boolean {
     if (!row || !validCount(row.requests) || !row.device || typeof row.device !== "object") return false;
     const device = row.device;
     if (device.kind === "key") {
-      if (typeof device.id !== "string" || !device.id || device.id !== device.id.trim() || device.id.length > 256 || (total += device.id.length) > 65536 || Object.keys(device).sort().join(",") !== "id,kind") return false;
+      if (typeof device.id !== "string" || !device.id || device.id !== device.id.trim() || device.id.length > 256 || (total += device.id.length) > 65536 || Object.keys(device).sort(compareCodeUnits).join(",") !== "id,kind") return false;
       if (keyIds.has(device.id)) return false;
       keyIds.add(device.id);
     } else {

@@ -1,4 +1,5 @@
 import { createHash, randomBytes } from "node:crypto";
+import { compareCodeUnits } from "../lib/code-unit-order.mjs";
 
 const MAX_CURSOR_LENGTH = 512;
 const MAX_WINDOW_ROWS = 2000;
@@ -30,7 +31,7 @@ export function decodeRequestLogCursor(raw: string): RequestLogCursor | null {
     const value: unknown = JSON.parse(bytes.toString("utf8"));
     if (!value || typeof value !== "object" || Array.isArray(value)) return null;
     const row = value as Record<string, unknown>;
-    const keys = Object.keys(row).sort().join(",");
+    const keys = Object.keys(row).sort(compareCodeUnits).join(",");
     if (row.v === 1 && keys === "id,t,v"
       && typeof row.t === "number" && Number.isFinite(row.t) && row.t >= 0
       && typeof row.id === "string" && row.id.length > 0 && row.id.length <= 256) {

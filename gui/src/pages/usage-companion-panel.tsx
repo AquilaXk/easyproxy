@@ -15,6 +15,7 @@ import {
   type CompanionSettingsResponse,
   type UsageTimeline,
 } from "./usage-companion-utils";
+import { compareCodeUnits } from "../../../src/lib/code-unit-order.mjs";
 
 interface CompanionProvider {
   provider: string;
@@ -272,7 +273,7 @@ export default function UsageCompanionPanel({
       </section>
     );
   }
-  const providerNames = providers.map(provider => provider.provider).filter((provider, index, all) => all.indexOf(provider) === index).toSorted();
+  const providerNames = providers.map(provider => provider.provider).filter((provider, index, all) => all.indexOf(provider) === index).toSorted(compareCodeUnits);
   const modelGroups = groupCompanionModels(availableModels, knownTotals);
   const saveMessage = saveState === "saved" && response?.updatedAt
     ? t("usage.companion.saved", { time: formatSaveTime(response.updatedAt, locale) })

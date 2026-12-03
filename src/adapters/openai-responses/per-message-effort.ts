@@ -8,6 +8,7 @@ import type { EpxParsedRequest, EpxProviderConfig } from "../../types";
 import type { IncomingMeta } from "../base";
 import { destinationHostOfUrl, isConfigurationUpdateUnsupportedMemoized } from "./config-update-fallback";
 import { isPlainObject } from "./internal";
+import { compareCodeUnits } from "../../lib/code-unit-order.mjs";
 
 export const MAX_OPENAI_EFFORT_SESSIONS = 128;
 export const MAX_OPENAI_EFFORT_TRANSITIONS = 64;
@@ -112,7 +113,7 @@ function serializeCanonicalItem(value: unknown, depth = 0): string {
   const rec = value as Record<string, unknown>;
   const keys = Object.keys(rec)
     .filter(k => !(depth === 0 && (k === "id" || k === "status")))
-    .sort();
+    .sort(compareCodeUnits);
   const pairs: string[] = [];
   for (const key of keys) {
     if (rec[key] === undefined) continue;

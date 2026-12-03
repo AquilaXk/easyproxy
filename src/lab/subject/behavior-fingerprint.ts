@@ -1,6 +1,7 @@
 import { createHash } from "node:crypto";
 import { jcsStringify } from "../digest";
 import type { LabBehaviorSource, LabBehaviorValues } from "../live/types";
+import { compareCodeUnits } from "../../lib/code-unit-order.mjs";
 
 const CLOSED_KEYS = new Set([
   "wire.adapter", "wire.upstreamProtocol", "wire.responsesPath", "wire.chatCompletionsPath", "wire.commandCodeVersion", "wire.modelSuffixMode",
@@ -56,7 +57,7 @@ export function normalizeBehaviorValues(values: LabBehaviorValues): LabBehaviorV
     if (!(key in values)) throw new Error(`harness_failure: unclassified_behavior_input missing ${key}`);
   }
   const normalized: LabBehaviorValues = {};
-  for (const key of Object.keys(values).sort()) {
+  for (const key of Object.keys(values).sort(compareCodeUnits)) {
     if (!CLOSED_KEYS.has(key as never)) throw new Error(`harness_failure: unclassified_behavior_input ${key}`);
     const row = values[key];
     if (!row || typeof row !== "object" || Array.isArray(row) || !SOURCES.has(row.source)) {

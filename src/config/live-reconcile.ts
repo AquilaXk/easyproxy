@@ -23,6 +23,7 @@ import { configDiagnosticsFromRaw, readConfigDiagnostics, validateConfigCandidat
 import { normalizePersistedClaudeCode } from "./load-degrade";
 import { reconcileApiKeys } from "./api-key-reconcile";
 import { captureLiveTopologyBaseline, LIVE_TOPOLOGY_KEYS, projectLiveTopology } from "./live-topology";
+import { compareCodeUnits } from "../lib/code-unit-order.mjs";
 
 // ---------------------------------------------------------------------------
 // Hand-edit protection for the `claudeCode` subtree (devlog 260726_claude_auth_auto/040 H1).
@@ -654,7 +655,7 @@ export function saveConfigPreservingClaudeCode(config: EpxConfig): void {
       delete (durableProjection as unknown as Record<string, unknown>)[key];
     }
     if (diskDeletedKeys.size) durableProjection.configRebaseProvenance = { version: 1,
-      deletedTopLevelKeys: [...new Set([...configRebaseDeletionKeys(durableProjection), ...diskDeletedKeys])].sort() };
+      deletedTopLevelKeys: [...new Set([...configRebaseDeletionKeys(durableProjection), ...diskDeletedKeys])].sort(compareCodeUnits) };
     const provenanceProjection = projectConfigRebaseProvenance(durableProjection);
     const projectedConfig = projectPersistedConfigMigrations(
       onDisk,

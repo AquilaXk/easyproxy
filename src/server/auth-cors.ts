@@ -63,6 +63,7 @@ import { xaiResponsesOptInState } from "../providers/xai-responses-opt-in";
 import { authorizationCredential } from "../lib/authorization-scheme";
 import { noteTurnStateCaller } from "./turn-state-handles";
 import { providerModelDiscoveryConfigError } from "../providers/model-discovery-config";
+import { compareCodeUnits } from "../lib/code-unit-order.mjs";
 
 let _corsOrigin = "http://localhost:10100";
 // Listener identity is process-local. Never infer this trust from forwarded headers: the
@@ -1090,8 +1091,8 @@ const FORBIDDEN_PROVIDER_RUNTIME_FIELDS = [
 ] as const;
 
 function sameCanonicalProviderSeed(actual: Record<string, unknown>, expected: EpxProviderConfig): boolean {
-  const actualKeys = Object.keys(actual).sort();
-  const expectedKeys = Object.keys(expected).sort();
+  const actualKeys = Object.keys(actual).sort(compareCodeUnits);
+  const expectedKeys = Object.keys(expected).sort(compareCodeUnits);
   if (actualKeys.length !== expectedKeys.length || actualKeys.some((key, i) => key !== expectedKeys[i])) return false;
   return actualKeys.every(key => JSON.stringify(actual[key]) === JSON.stringify((expected as unknown as Record<string, unknown>)[key]));
 }

@@ -35,6 +35,7 @@ import {
   writeSync,
 } from "node:fs";
 import { dirname, join } from "node:path";
+import { compareCodeUnits } from "../../lib/code-unit-order.mjs";
  
 export class PurgeError extends Error {
   readonly code: string;
@@ -168,7 +169,7 @@ function buildPurgeTombstone(
     recordedAt: req.recordedAt ?? Date.now(),
     producer: LAB_PRODUCER,
     producerVersion: req.producerVersion ?? LAB_PRODUCER_VERSION,
-    targetEventIds: [...removeIds].sort(),
+    targetEventIds: [...removeIds].sort(compareCodeUnits),
     targetArtifactDigests,
     reason: "sensitive_evidence" as const,
     purgeActions,
@@ -182,9 +183,9 @@ function buildPurgeTombstone(
  */
 export function purgeSensitiveEvidence(req: SensitivePurgeRequest): PurgeTombstoneEvent {
   const paths = ensureLabDirs(req.configDir);
-  const targetEventIds = [...(req.targetEventIds ?? [])].sort();
-  const targetArtifactDigests = [...(req.targetArtifactDigests ?? [])].sort();
-  const purgeActions = [...(req.purgeActions ?? PURGE_ACTIONS)].sort();
+  const targetEventIds = [...(req.targetEventIds ?? [])].sort(compareCodeUnits);
+  const targetArtifactDigests = [...(req.targetArtifactDigests ?? [])].sort(compareCodeUnits);
+  const purgeActions = [...(req.purgeActions ?? PURGE_ACTIONS)].sort(compareCodeUnits);
   const explicitSensitive = new Set(targetArtifactDigests);
   const completed: string[] = [];
   // Cell object: the mutation callback assigns through the property, which keeps

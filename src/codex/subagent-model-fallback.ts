@@ -49,6 +49,7 @@ import {
   normalizeUpstreamHostCircuitThreshold,
   upstreamHostHealthKey,
 } from "./upstream-host-health";
+import { compareCodeUnits } from "../lib/code-unit-order.mjs";
 export const DEFAULT_SUBAGENT_MODEL_FALLBACK_POLL_MS = 60_000;
 
 const CODEX_FORWARD_ORIGIN = new URL(CODEX_FORWARD_BASE_URL).origin.toLowerCase();
@@ -1106,7 +1107,7 @@ export function scanEasyproxyDerivedCodexAgentRolesWithoutModelPin(
     if (parseTomlModelPin(content) !== null) continue;
     findings.push(role);
   }
-  return findings.sort();
+  return findings.sort(compareCodeUnits);
 }
 
 export function listCodexAgentRoles(codexHome = CODEX_HOME): string[] {

@@ -22,6 +22,7 @@ import {
   locateTomlReasoningEffortKey,
   type TomlModelKeyLocation,
 } from "./subagent-model-fallback";
+import { compareCodeUnits } from "../lib/code-unit-order.mjs";
 
 export type AgentRoleModelErrorCode =
   | "unknown_role"
@@ -135,7 +136,7 @@ function requireKnownRole(role: string, codexHome: string): void {
 }
 
 export function listCodexAgentRoleModels(codexHome: string): CodexAgentRoleModel[] {
-  return listCodexAgentRoles(codexHome).sort().map(role => {
+  return listCodexAgentRoles(codexHome).sort(compareCodeUnits).map(role => {
     let model: string | null = null;
     try {
       const location = locateTomlModelKey(readFileSync(roleFile(role, codexHome), "utf8"));

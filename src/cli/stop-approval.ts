@@ -5,6 +5,7 @@ import { probeEndpointLiveness, probeHostname } from "../server/proxy-liveness";
 import type { GuardedManagerTarget } from "../service/guarded-manager-target";
 import type { ResolveJson } from "./resolve";
 import { STOP_SUMMARY_SCHEMA, stopReasonFields, type StopOutcome, type StopRunRecord, type StopServiceOutcome, type StopServiceReason } from "./stop-report";
+import { compareCodeUnits } from "../lib/code-unit-order.mjs";
 
 type MaybePromise<T> = T | Promise<T>;
 
@@ -42,7 +43,7 @@ function sameGuardedManager(
     // The bound wrapper set is the identity (#7771): same PIDs with the same creation times.
     if (current.kind !== "bound-stray" || current.pid !== expected.pid) return false;
     const key = (set: { pid: number; startTime: number }[]) =>
-      set.map(wrapper => `${wrapper.pid}@${wrapper.startTime}`).sort().join(",");
+      set.map(wrapper => `${wrapper.pid}@${wrapper.startTime}`).sort(compareCodeUnits).join(",");
     return key(current.wrappers) === key(expected.wrappers);
   }
   return current.kind === "bound" && current.pid === expected.pid

@@ -6,6 +6,7 @@ import { OPERATION_JOURNAL_MAX_RECENT_SETTLED, OPERATION_JOURNAL_MAX_UNSETTLED }
 import { residualRecovery, type ResidualChild } from "../link/residual-recovery";
 import { CliUsageError, RuntimeApiError, runtimeBaseUrl, rejectArgs, takeFlag, takeJsonFlag, takeOption, printData } from "./runtime-api";
 import type { LinkCliDeps } from "./link";
+import { compareCodeUnits } from "../lib/code-unit-order.mjs";
 
 const FINGERPRINT = /^SHA256:[A-Za-z0-9+/]{16,88}={0,2}$/;
 const SEMVER = /^\d+\.\d+\.\d+(?:[-+][0-9A-Za-z.+-]{1,128})?$/;
@@ -113,7 +114,7 @@ function parseOffered(value: unknown, allowMissing: boolean): ParsedProbeOffer {
     || typeof value.keyType !== "string" || !/^[A-Za-z0-9@._+-]{1,64}$/.test(value.keyType)) {
     throw new Error("Invalid host probe response");
   }
-  const legacyExact = keys.slice().sort().join(",") === "alias,epxVersion,fingerprint,keyType";
+  const legacyExact = keys.slice().sort(compareCodeUnits).join(",") === "alias,epxVersion,fingerprint,keyType";
   if (!allowMissing && !legacyExact) throw new Error("Invalid host probe response");
   if (value.epxVersion === null) {
     if (!allowMissing || value.runtimeKind !== "missing") throw new Error("Invalid host version response");
@@ -152,7 +153,7 @@ function validateConfirmed(value: unknown, alias: string, fingerprint: string, a
   const keys = Object.keys(value);
   if (keys.some(k => !CONFIRM_ALLOWED_KEYS.has(k))) throw new Error("Invalid host confirmation response");
   if (value.alias !== alias || value.fingerprint !== fingerprint) throw new Error("Invalid host confirmation response");
-  const legacyExact = keys.slice().sort().join(",") === "alias,epxVersion,fingerprint";
+  const legacyExact = keys.slice().sort(compareCodeUnits).join(",") === "alias,epxVersion,fingerprint";
   if (!allowMissing && !legacyExact) throw new Error("Invalid host confirmation response");
   if (value.epxVersion === null) {
     if (!allowMissing || value.runtimeKind !== "missing") throw new Error("Invalid host confirmation response");
@@ -250,7 +251,7 @@ export async function runLinkEnrollment(command: "probe" | "add", args: string[]
     return result;
   };
   const applied = (result: unknown, planted: boolean): void => {
-    const keys = record(result) ? Object.keys(result).sort().join(",") : "";
+    const keys = record(result) ? Object.keys(result).sort(compareCodeUnits).join(",") : "";
     const shaped = operationId === undefined ? keys === "linkId"
       : (keys === "linkId,operationId,outcome" || (keys === "linkId,operationId,outcome,planted" && record(result) && result.planted === true))
         && record(result) && result.operationId === operationId && result.outcome === "committed";

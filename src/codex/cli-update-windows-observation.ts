@@ -5,6 +5,7 @@ import { verifyWindowsEntriesAclAsync, type WindowsAclEntry } from "../lib/windo
 import { MAX_CODEX_MEMBER_BYTES, MAX_CODEX_UNPACKED_BYTES } from "./cli-update-artifacts";
 import { windowsArchivePathValidator } from "./cli-update-windows-paths";
 import type { WindowsCodexExpectedFile } from "./cli-update-windows-layout";
+import { compareCodeUnits } from "../lib/code-unit-order.mjs";
 
 export interface WindowsInstallSnapshot {
   readonly files: readonly (WindowsCodexExpectedFile & { readonly identity: string })[];
@@ -77,7 +78,7 @@ export async function observeWindowsInstall(prefix: string): Promise<WindowsInst
   const again = inventory(prefix);
   if (JSON.stringify([...again.directories, ...again.paths].sort()) !== JSON.stringify([...directories, ...paths].sort())
     || JSON.stringify(absent) !== JSON.stringify(again.absent)) throw new Error("installation_changed");
-  return { files: files.sort((a, b) => a.relativePath.localeCompare(b.relativePath)), directories: directories.sort(), absent: absent.sort() };
+  return { files: files.sort((a, b) => a.relativePath.localeCompare(b.relativePath)), directories: directories.sort(compareCodeUnits), absent: absent.sort(compareCodeUnits) };
 }
 export const sameWindowsInstall = (left: WindowsInstallSnapshot, right: WindowsInstallSnapshot): boolean =>
   JSON.stringify(left) === JSON.stringify(right);

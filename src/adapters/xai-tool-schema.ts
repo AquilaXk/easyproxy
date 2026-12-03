@@ -1,4 +1,5 @@
 import type { EpxProviderConfig } from "../types";
+import { compareCodeUnits } from "../lib/code-unit-order.mjs";
 export { lookupLocalJsonPointer } from "./xai-schema-analysis";
 import { isSchemaObject, lookupLocalJsonPointer, xaiSchemasArePairwiseDisjoint } from "./xai-schema-analysis";
 
@@ -146,7 +147,7 @@ function xaiPropertyMergeIsLossless(variants: Record<string, unknown>[]): boolea
 }
 
 function xaiRequiredSetsMatch(variants: Record<string, unknown>[]): boolean {
-  const serialized = variants.map(variant => [...stringRequiredFields(variant.required)].sort().join("\0"));
+  const serialized = variants.map(variant => [...stringRequiredFields(variant.required)].sort(compareCodeUnits).join("\0"));
   return serialized.every(value => value === serialized[0]);
 }
 

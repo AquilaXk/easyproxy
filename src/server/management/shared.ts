@@ -65,6 +65,7 @@ import type { PersistedUsageAttempt } from "../../usage/log";
 import { usageModelPriceOptions } from "../../usage/model-identity";
 import { isAllowedRequestOrigin, jsonResponse, providerManagementConfigError, publicProviderBaseUrl, safeConfigDTO } from "../auth-cors";
 import { applySystemEnvToggle } from "../system-env";
+import { compareCodeUnits } from "../../lib/code-unit-order.mjs";
 
 
 export function isPlainRecord(v: unknown): v is Record<string, unknown> {
@@ -498,7 +499,7 @@ export async function buildClaudeDesktopState(config: EpxConfig, stored?: EpxCla
       if (current?.startsWith("native/")) {
         profile.defaults[family] = Object.keys(profile.assignments)
           .filter(route => profile.assignments[route]?.family === family)
-          .sort()[0] ?? null;
+          .sort(compareCodeUnits)[0] ?? null;
       }
     }
   }
@@ -515,7 +516,7 @@ export async function buildClaudeDesktopState(config: EpxConfig, stored?: EpxCla
   }
   const { desktopRouteVisible, filterDesktopModelsByVisibility, readDesktopModelVisibility } = await import("../../claude/desktop-model-visibility");
   const visibility = readDesktopModelVisibility(config.claudeCode);
-  const models = Object.keys(profile.assignments).sort().map(route => ({
+  const models = Object.keys(profile.assignments).sort(compareCodeUnits).map(route => ({
     route,
     label: modelByRoute.get(route)?.label ?? route,
     available: available.has(route),

@@ -12,6 +12,7 @@ import { fingerprint } from "./ownership";
 import { createIntegrationStateStore, type IntegrationStateStore } from "./store";
 import type { IntegrationWriteInput, WriteOutcome } from "./writer";
 import type { IntegrationWriterLockSeams } from "./writer-lock";
+import { compareCodeUnits } from "../lib/code-unit-order.mjs";
 
 export interface AsideProfilesInput {
   config: EpxConfig;
@@ -141,7 +142,7 @@ export function listAsideProfileStores(rootStore: IntegrationStateStore): Array<
     if ((error as NodeJS.ErrnoException).code === "ENOENT") return [];
     return storeUnsafe();
   }
-  return names.sort().map(name => {
+  return names.sort(compareCodeUnits).map(name => {
     const profileId = Number(name);
     if (!Number.isSafeInteger(profileId) || profileId < 0 || String(profileId) !== name) storeUnsafe();
     return { profileId, store: guardedStore(createIntegrationStateStore(join(directory, name)), rootStore.root) };

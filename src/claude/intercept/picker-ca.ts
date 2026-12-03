@@ -16,6 +16,7 @@ import {
   type LocalInterceptCa,
   type PemKeyPair,
 } from "./local-ca";
+import { compareCodeUnits } from "../../lib/code-unit-order.mjs";
 
 /** Separate root for Desktop traffic: its critical DNS constraint is checked on every reload. */
 export const PICKER_HOST = "claude.ai";
@@ -39,7 +40,7 @@ function pickerCaLockPath(configDir: string): string { return join(pickerStateDi
 function linuxTrustStorePath(configDir: string): string { return join(pickerStateDir(configDir), "linux-trust-store.json"); }
 
 function isLinuxPickerTrustStore(value: unknown): value is LinuxPickerTrustStore {
-  if (!value || typeof value !== "object" || Object.keys(value).sort().join(",") !== "certDbId,dir,directoryId") return false;
+  if (!value || typeof value !== "object" || Object.keys(value).sort(compareCodeUnits).join(",") !== "certDbId,dir,directoryId") return false;
   const store = value as Partial<LinuxPickerTrustStore>;
   const validIdentity = (id: unknown) => typeof id === "string" && /^\d+:[1-9]\d*$/.test(id);
   return typeof store.dir === "string" && (isAbsolute(store.dir) || posix.isAbsolute(store.dir))
@@ -385,7 +386,7 @@ export function readPendingPickerCaUntrust(configDir: string, platform = process
   if (value === null) return null;
   const pending = value as Partial<PendingPickerCaUntrust>;
   const keys = pending.linuxStore === undefined ? "certPem,sha1,sha256" : "certPem,linuxStore,sha1,sha256";
-  if (Object.keys(pending).sort().join(",") !== keys
+  if (Object.keys(pending).sort(compareCodeUnits).join(",") !== keys
     || (pending.linuxStore !== undefined && !isLinuxPickerTrustStore(pending.linuxStore))
     || typeof pending.certPem !== "string" || typeof pending.sha1 !== "string" || typeof pending.sha256 !== "string") {
     throw new Error("picker_ca_pending_untrust_invalid");
@@ -413,7 +414,7 @@ function readLinuxTrustStore(configDir: string, sha256: string): LinuxPickerTrus
   const value = readPublicTrustState(linuxTrustStorePath(configDir), true);
   if (value === null) return undefined;
   const record = value as { sha256?: string; store?: LinuxPickerTrustStore };
-  if (Object.keys(record).sort().join(",") !== "sha256,store"
+  if (Object.keys(record).sort(compareCodeUnits).join(",") !== "sha256,store"
     || typeof record.sha256 !== "string" || !/^[0-9A-F]{64}$/.test(record.sha256)
     || !isLinuxPickerTrustStore(record.store)) throw new Error("picker_ca_linux_store_invalid");
   return record.sha256 === sha256 ? record.store : undefined;

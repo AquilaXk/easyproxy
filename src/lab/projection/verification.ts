@@ -3,6 +3,7 @@ import { EVIDENCE_LAYERS, type ExecutionMode } from "../constants";
 import type { SuiteManifestV1 } from "../conformance/suite-manifest";
 import type { VerificationRole } from "../conformance/types";
 import { isSha256Hex } from "../digest";
+import { compareCodeUnits } from "../../lib/code-unit-order.mjs";
 
 export interface VerificationEvaluation {
   applicableRequiredScenarioIds: string[];
@@ -281,13 +282,13 @@ export function evaluateAllApplicableRequiredPassV1(
     applicableRequired.push(s.id);
     scenarioMaxAgeById.set(s.id, requirements.freshness?.maxAgeMs ?? null);
   }
-  applicableRequired.sort();
+  applicableRequired.sort(compareCodeUnits);
 
   if (unavailableManifests.length > 0) {
     return {
       applicableRequiredScenarioIds: applicableRequired,
       passingRequiredScenarioIds: [],
-      missingRequiredScenarioIds: [...new Set([...applicableRequired, ...unavailableManifests])].sort(),
+      missingRequiredScenarioIds: [...new Set([...applicableRequired, ...unavailableManifests])].sort(compareCodeUnits),
       canVerify: false,
       notes: unavailableManifests.map((id) => `scenario_manifest_unavailable:${id}`),
     };

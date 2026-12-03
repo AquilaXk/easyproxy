@@ -26,6 +26,9 @@ import type {
 
 const DEFAULT_MAX_CHART_SERIES = 6;
 
+// ISO day keys order the same by code unit as by date. The docs site builds on its own, so it does not import src/lib.
+const compareDays = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 0);
+
 function isRecord(value: unknown): value is Record<string, unknown> {
   return Boolean(value) && typeof value === "object" && !Array.isArray(value);
 }
@@ -57,7 +60,7 @@ export function buildDailyProviderChart(
   for (const row of dailyByProvider ?? []) {
     if (row && typeof row.day === "string") daySet.add(row.day);
   }
-  const days = [...daySet].sort();
+  const days = [...daySet].sort(compareDays);
   const dayIndexByKey = new Map<string, number>(days.map((d, i) => [d, i]));
 
   const byProvider = new Map<string, { total: number; values: number[] }>();

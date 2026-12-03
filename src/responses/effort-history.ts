@@ -18,6 +18,7 @@
  * src/adapters/anthropic/per-message-effort.ts.
  */
 import { createHmac, randomBytes } from "node:crypto";
+import { compareCodeUnits } from "../lib/code-unit-order.mjs";
 
 // Per-process key: fingerprints are not reproducible outside this process.
 const hashKey = randomBytes(32);
@@ -232,7 +233,7 @@ function canonical(value: unknown): unknown {
   if (Array.isArray(value)) return value.map(canonical);
   if (value && typeof value === "object") {
     const rec = value as Rec;
-    return Object.fromEntries(Object.keys(rec).filter(k => rec[k] !== null).sort().map(k => [k, canonical(rec[k])]));
+    return Object.fromEntries(Object.keys(rec).filter(k => rec[k] !== null).sort(compareCodeUnits).map(k => [k, canonical(rec[k])]));
   }
   return value;
 }

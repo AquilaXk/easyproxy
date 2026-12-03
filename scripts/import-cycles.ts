@@ -1,5 +1,6 @@
 import { readdirSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
 import { dirname, join, relative, resolve, sep } from "node:path";
+import { compareCodeUnits } from "../src/lib/code-unit-order.mjs";
 
 /**
  * Import-cycle ratchet for the proxy runtime (issue #6386, INV-LAYER-01).
@@ -77,13 +78,13 @@ export function scanGraph(root: string, sourceRoot = SOURCE_ROOT): ImportGraph {
   // Bun resolves imports to physical paths; graph keys must use the same root (e.g. /var on macOS).
   root = realpathSync(root);
   const graph: ImportGraph = new Map();
-  for (const abs of listSources(join(root, sourceRoot)).sort()) {
+  for (const abs of listSources(join(root, sourceRoot)).sort(compareCodeUnits)) {
     const targets = new Set<string>();
     for (const spec of staticImports(readFileSync(abs, "utf8"), abs.endsWith(".tsx"))) {
       const hit = resolveSpecifier(spec, abs);
       if (hit) targets.add(toRepoPath(root, hit));
     }
-    graph.set(toRepoPath(root, abs), [...targets].sort());
+    graph.set(toRepoPath(root, abs), [...targets].sort(compareCodeUnits));
   }
   return graph;
 }
@@ -133,29 +134,29 @@ export function cyclicComponents(graph: ImportGraph): string[][] {
         component.push(member);
       } while (member !== frame.node);
       const selfLoop = component.length === 1 && (graph.get(member) ?? []).includes(member);
-      if (component.length > 1 || selfLoop) components.push(component.sort());
+      if (component.length > 1 || selfLoop) components.push(component.sort(compareCodeUnits));
     }
   }
   return components.sort((a, b) => b.length - a.length || a[0]!.localeCompare(b[0]!));
 }
 
 export function cyclicModules(graph: ImportGraph): string[] {
-  return cyclicComponents(graph).flat().sort();
+  return cyclicComponents(graph).flat().sort(compareCodeUnits);
 }
 
 export function evaluate(current: readonly string[], baseline: CycleBaseline): CycleVerdict {
   const listed = new Set(baseline.cyclic);
   const now = new Set(current);
   return {
-    added: current.filter((path) => !listed.has(path)).sort(),
-    resolved: baseline.cyclic.filter((path) => !now.has(path)).sort(),
+    added: current.filter((path) => !listed.has(path)).sort(compareCodeUnits),
+    resolved: baseline.cyclic.filter((path) => !now.has(path)).sort(compareCodeUnits),
   };
 }
 
 /** Never adds a member: a new cycle is fixed in the source, not admitted into the list. */
 export function updateBaseline(current: readonly string[], baseline: CycleBaseline): CycleBaseline {
   const now = new Set(current);
-  return { cyclic: baseline.cyclic.filter((path) => now.has(path)).sort() };
+  return { cyclic: baseline.cyclic.filter((path) => now.has(path)).sort(compareCodeUnits) };
 }
 
 export function loadBaseline(root: string): CycleBaseline {
@@ -165,7 +166,7 @@ export function loadBaseline(root: string): CycleBaseline {
 if (import.meta.main) {
   const root = resolve(import.meta.dir, "..");
   const components = cyclicComponents(scanGraph(root));
-  const current = components.flat().sort();
+  const current = components.flat().sort(compareCodeUnits);
   const sizes = components.map((component) => component.length).join(", ");
   console.log(current.length + " modules on static import cycles in " + components.length + " components (" + sizes + ")");
   if (process.argv.includes("--seed")) {

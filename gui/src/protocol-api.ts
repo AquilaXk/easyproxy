@@ -15,6 +15,7 @@ import {
   type ProtocolProviderSummaryV1,
 } from "../../src/protocols/dto";
 import { isProtocolFeature, type ProtocolFeature } from "../../src/protocols/features";
+import { compareCodeUnits } from "../../src/lib/code-unit-order.mjs";
 
 export interface ProtocolPlanQuery {
   model: string;
@@ -38,7 +39,7 @@ const CACHE_LIMIT = 32;
 const planCache = new Map<string, ProtocolPlanV1>();
 
 export function protocolPlanCacheKey(apiBase: string, query: ProtocolPlanQuery, policyRevision: string): string {
-  return JSON.stringify([apiBase, query.model, query.inbound, [...new Set(query.features)].sort(), policyRevision]);
+  return JSON.stringify([apiBase, query.model, query.inbound, [...new Set(query.features)].sort(compareCodeUnits), policyRevision]);
 }
 
 function remember(key: string, plan: ProtocolPlanV1): void {

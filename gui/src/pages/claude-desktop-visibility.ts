@@ -6,6 +6,8 @@
  * without mounting the page.
  */
 
+import { compareCodeUnits } from "../../../src/lib/code-unit-order.mjs";
+
 export interface DesktopVisibility {
   mode: "include" | "exclude";
   routes: string[];
@@ -40,7 +42,7 @@ export function isDesktopVisibility(value: unknown): value is DesktopVisibility 
 /** Canonical form: sorted unique routes, and "exclude nothing" is the same as unset. */
 export function normalizeVisibility(visibility: DesktopVisibility | null): DesktopVisibility | null {
   if (!visibility) return null;
-  const routes = [...new Set(visibility.routes)].sort();
+  const routes = [...new Set(visibility.routes)].sort(compareCodeUnits);
   if (visibility.mode === "exclude" && routes.length === 0) return null;
   return { mode: visibility.mode, routes };
 }
@@ -85,7 +87,7 @@ export function setNewModelPolicy(
   const routes = knownRoutes.filter(route => routeVisible(visibility, route) === (mode === "include"));
   // An include list must keep its entries even when it names nothing yet; only an empty
   // exclude list collapses to unset.
-  return mode === "include" ? { mode, routes: [...new Set(routes)].sort() } : normalizeVisibility({ mode, routes });
+  return mode === "include" ? { mode, routes: [...new Set(routes)].sort(compareCodeUnits) } : normalizeVisibility({ mode, routes });
 }
 
 export function providerOf(route: string): string {
@@ -94,7 +96,7 @@ export function providerOf(route: string): string {
 }
 
 export function providersOf(models: readonly VisibilityModel[]): string[] {
-  return [...new Set(models.map(model => providerOf(model.route)))].sort();
+  return [...new Set(models.map(model => providerOf(model.route)))].sort(compareCodeUnits);
 }
 
 /** Search matches route or label, case-insensitively; an empty provider means every provider. */

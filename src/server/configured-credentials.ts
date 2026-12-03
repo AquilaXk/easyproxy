@@ -42,6 +42,7 @@ import {
   credentialContainmentIndex,
 } from "../lib/outbound-credential-registry";
 import { SENSITIVE_KEY_PATTERN } from "../lib/redact";
+import { compareCodeUnits } from "../lib/code-unit-order.mjs";
 
 const CREDENTIAL_FIELD = /(?:key|token|secret|password|passwd|credential|cookie|authorization)$/i;
 /** How long an incomplete set is trusted before its sources are read again. */
@@ -201,7 +202,7 @@ function build(configRead: StoreRead, authRead: StoreRead, signature: string, no
     if (complete) walkAuth(authDocument, 0);
   }
 
-  const names = [...envNames].sort();
+  const names = [...envNames].sort(compareCodeUnits);
   const containment = credentialContainmentIndex(values);
   const view: ConfiguredCredentials = Object.freeze({
     complete,

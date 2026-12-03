@@ -4,6 +4,7 @@ import {
   antigravityEffortFamilyIds, antigravityFamilyDisabled,
   type AntigravityEffortFamilyRow,
 } from "./antigravity-effort-families";
+import { compareCodeUnits } from "../lib/code-unit-order.mjs";
 
 export const MODEL_REMOVAL_GRACE_FETCHES = 3;
 export const MAX_KNOWN_MODELS_PER_PROVIDER = 2_000;
@@ -72,7 +73,7 @@ export function applyNewModelPolicy(options: {
   /** See {@link NewModelPolicyMode}; defaults to `converge`. */
   mode?: NewModelPolicyMode;
 }): NewModelPolicyResult {
-  const discovered = [...new Set(options.discoveredIds)].sort();
+  const discovered = [...new Set(options.discoveredIds)].sort(compareCodeUnits);
   const prior = options.baseline;
   if (!prior) {
     return {
@@ -111,7 +112,7 @@ export function applyNewModelPolicy(options: {
   return {
     newIds,
     nextBaseline: {
-      ids: [...active].sort(), removed: [...removed].sort(), updatedAt: options.now,
+      ids: [...active].sort(compareCodeUnits), removed: [...removed].sort(compareCodeUnits), updatedAt: options.now,
       ...(Object.keys(missing).length ? { missing } : {}),
     },
     // A non-empty preset/custom allowlist already excludes arrivals. This explicit no-op is
@@ -145,7 +146,7 @@ function normalizeEffortFamilies(config: EpxConfig, provider: string, rows: Anti
     }
   }
   const normalize = (id: string) => aliases.get(id) ?? id;
-  const normalizeIds = (ids: string[]) => [...new Set(ids.map(normalize))].sort();
+  const normalizeIds = (ids: string[]) => [...new Set(ids.map(normalize))].sort(compareCodeUnits);
   const prior = config.modelDiscovery?.knownModels?.[provider];
   let baseline = prior;
   if (prior && aliases.size) {

@@ -21,6 +21,7 @@ import { decodeOverlayState } from "./shim-state-file";
 import { redactSecretString, redactUserPath } from "../lib/redact";
 import { SUBPROCESS_KILL_GRACE_MS, waitForSubprocessExit } from "../lib/bounded-subprocess";
 import { isPassiveRead } from "../lib/passive-read";
+import { compareCodeUnits } from "../lib/code-unit-order.mjs";
 
 export type CodexRuntimeSource =
   | "environment"
@@ -278,7 +279,7 @@ export function persistEffortClamp(
   // This is an observation, not a heartbeat: rewriting updatedAt on every sync both churns disk
   // and makes identical clamps look new after restart. Compare sets, not catalog enumeration order.
   const previous = loadLastEffortClamp(deps);
-  const setKey = (values: readonly string[]) => JSON.stringify([...new Set(values)].sort());
+  const setKey = (values: readonly string[]) => JSON.stringify([...new Set(values)].sort(compareCodeUnits));
   if (previous && previous.runtimePath === diagnostic.runtimePath
     && previous.runtimeVersion === diagnostic.runtimeVersion
     && setKey(previous.removedEfforts) === setKey(diagnostic.removedEfforts)

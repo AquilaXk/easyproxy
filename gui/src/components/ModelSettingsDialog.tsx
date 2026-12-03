@@ -6,6 +6,7 @@ import { useT, type TKey } from "../i18n/shared";
 import { Notice, Select } from "../ui";
 import { CUSTOM_OPTION, REASONING_EFFORT_LEVELS, type ModelRow } from "../pages/models-shared";
 import { ModalDialog } from "./ui-v2/modal-dialog";
+import { compareCodeUnits } from "../../../src/lib/code-unit-order.mjs";
 
 /**
  * The per-model overrides on ONE routed row, in the shape the row already reports them.
@@ -61,7 +62,7 @@ function baselineOf(row: ModelRow): SettingsBaseline {
 }
 
 function sortedKey(values: readonly string[]): string {
-  return values.toSorted().join(",");
+  return values.toSorted(compareCodeUnits).join(",");
 }
 
 /** undefined when the draft is not a usable window, null when the operator cleared it. */

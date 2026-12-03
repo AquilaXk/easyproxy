@@ -23,9 +23,11 @@
  *   bun scripts/structure-ssot.ts            # report findings, exit 1 on failure
  *   bun scripts/structure-ssot.ts --fix      # rewrite structure/INDEX.md from the manifest
  */
+
 import { existsSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
 import { dirname, join, relative, resolve } from "node:path";
 import { withoutGitRepositoryEnv } from "./git-repository-env";
+import { compareCodeUnits } from "../src/lib/code-unit-order.mjs";
 
 const BT = "\u0060";
 
@@ -159,7 +161,7 @@ function listMarkdown(dir: string, root: string, out: string[] = []): string[] {
     if (entry.isDirectory()) listMarkdown(full, root, out);
     else if (entry.name.endsWith(".md")) out.push(toPosix(relative(root, full)));
   }
-  return out.sort();
+  return out.sort(compareCodeUnits);
 }
 
 /** Tracked files plus every directory on their way up, read once from the git index. */
@@ -255,7 +257,7 @@ export function renderIndex(manifest: Manifest): string {
   for (const doc of manifest.docs) {
     for (const area of doc.documents) byPath.set(area, [...(byPath.get(area) ?? []), doc.path]);
   }
-  for (const area of [...byPath.keys()].sort()) {
+  for (const area of [...byPath.keys()].sort(compareCodeUnits)) {
     const docs = byPath.get(area)!.map((d) => "[" + BT + d + BT + "](" + d + ")").join("<br>");
     lines.push("| " + BT + area + BT + " | " + docs + " |");
   }
@@ -624,7 +626,7 @@ export function runStructureChecks(repoRoot: string): string[] {
       else if (entry.name.endsWith(".ts")) srcAreas.add("src/" + entry.name);
     }
   }
-  for (const area of [...srcAreas].sort()) {
+  for (const area of [...srcAreas].sort(compareCodeUnits)) {
     // A claim on one file inside a directory does not cover the directory.
     if (described.has(area) || graced.has(area)) continue;
     fail(area + " is described by no doc; add it to a doc's " + BT + "documents" + BT + " list or record it in grace.undocumentedSourceAreas with a reason");

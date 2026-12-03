@@ -1,3 +1,5 @@
+import { compareCodeUnits } from "../../lib/code-unit-order.mjs";
+
 /** Hard cap for canonicalizing ANY item. Past it, the item is not comparable. */
 const REPLAY_FINGERPRINT_MAX_BYTES = 8 * 1024;
 /** Depth ceiling so a pathologically nested item cannot blow the canonicalizer. */
@@ -37,7 +39,7 @@ function replayItemFingerprint(item: unknown): string | null {
       return push("]");
     }
     if (!push("{")) return false;
-    for (const key of Object.keys(value as Record<string, unknown>).sort()) {
+    for (const key of Object.keys(value as Record<string, unknown>).sort(compareCodeUnits)) {
       if (!push(JSON.stringify(key))) return false;
       if (!walk((value as Record<string, unknown>)[key], depth + 1)) return false;
       if (!push(",")) return false;

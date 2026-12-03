@@ -1,4 +1,5 @@
 import type { EpxConfig } from "../types";
+import { compareCodeUnits } from "../lib/code-unit-order.mjs";
 
 // Object provenance survives disk drift without adding serializable config fields.
 const fileBackedConfigs = new WeakMap<EpxConfig, string>();
@@ -70,7 +71,7 @@ export function projectConfigRebaseProvenance(config: EpxConfig): EpxConfig {
   if (deleted.size === 0) delete projected.configRebaseProvenance;
   else projected.configRebaseProvenance = {
     version: 1,
-    deletedTopLevelKeys: [...deleted].sort(),
+    deletedTopLevelKeys: [...deleted].sort(compareCodeUnits),
   };
   return projected;
 }
@@ -149,7 +150,7 @@ export function clearConfigTopLevelDeletionIntent(config: EpxConfig, keys: reado
   if (parsed === null) return;
   for (const key of keys) parsed.delete(key);
   if (parsed.size === 0) delete config.configRebaseProvenance;
-  else config.configRebaseProvenance = { version: 1, deletedTopLevelKeys: [...parsed].sort() };
+  else config.configRebaseProvenance = { version: 1, deletedTopLevelKeys: [...parsed].sort(compareCodeUnits) };
 }
 
 export function clearPendingConfigObjectChildDeletions(config: EpxConfig): void {

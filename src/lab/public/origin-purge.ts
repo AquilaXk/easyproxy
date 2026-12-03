@@ -4,6 +4,7 @@ import { ensureLabDirs, labPublicOriginDir } from "../paths";
 import { readPrivateRegularFile } from "./file-safety";
 import { cleanupStalePrivateFileStagesInDir, isPrivateFileStageName } from "./private-file";
 import { parseStrictPublicJson } from "./strict-json";
+import { compareCodeUnits } from "../../lib/code-unit-order.mjs";
 
 const MAX_ORIGIN_BYTES = 1024;
 const ORIGIN_RE = /^origin-([0-9a-f]{64})-([0-9a-f]{64})\.json$/;
@@ -57,7 +58,7 @@ export function recoverPublicOriginsForPurge(configDir?: string): PurgeOriginRec
       }
       const row = raw as Record<string, unknown>;
       if (
-        Object.keys(row).sort().join(",") !== "bundleId,publisherKeyId,schemaVersion"
+        Object.keys(row).sort(compareCodeUnits).join(",") !== "bundleId,publisherKeyId,schemaVersion"
         || row.schemaVersion !== "public_origin_v1"
         || row.publisherKeyId !== expected.publisherKeyId
         || row.bundleId !== expected.bundleId

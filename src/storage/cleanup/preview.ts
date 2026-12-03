@@ -7,6 +7,7 @@ import { columnExists, discoverRuntimeDbPaths, tableExists } from "./db";
 import { ARCHIVED_SESSIONS_DIR, isSafeArchiveFileName, logicalRolloutRelPath, normalizeArchivedRolloutPath } from "./paths";
 import { collectRestorePendingAcceptedDestRels } from "./pending";
 import type { ArchivedCandidate, CleanupPreview } from "./types";
+import { compareCodeUnits } from "../../lib/code-unit-order.mjs";
 
 export function clampPercent(percent: unknown): number {
   if (typeof percent !== "number" || !Number.isFinite(percent)) return 0;
@@ -22,7 +23,7 @@ function candidateDigestLines(candidates: ArchivedCandidate[]): string[] {
         .join(",");
       return `${c.relPath}|${c.bytes}|${Math.trunc(c.mtimeMs)}|${physical}`;
     })
-    .sort();
+    .sort(compareCodeUnits);
 }
 
 /** Content digest of the exact previewed candidate set (paths + size + mtime). */

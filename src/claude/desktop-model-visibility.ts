@@ -15,6 +15,7 @@
  */
 import type { EpxClaudeDesktopModelVisibility } from "../types";
 import { readDesktopLibraryText } from "./desktop-3p-library";
+import { compareCodeUnits } from "../lib/code-unit-order.mjs";
 
 export type DesktopModelVisibility = EpxClaudeDesktopModelVisibility;
 
@@ -52,7 +53,7 @@ export function parseDesktopModelVisibility(value: unknown): DesktopModelVisibil
     }
     routes.add(route);
   }
-  return { mode: value.mode, routes: [...routes].sort() };
+  return { mode: value.mode, routes: [...routes].sort(compareCodeUnits) };
 }
 
 /** Whether Desktop lists this route under the given visibility (unset lists everything). */

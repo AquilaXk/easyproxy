@@ -26,6 +26,7 @@ import { userInfo } from "node:os";
 import { getConfigDir } from "../config/paths";
 import { registerOptionalShutdownHook } from "../lib/optional-shutdown-hooks";
 import { registerUpstreamRewriter, type UpstreamRewriter } from "./upstream-hooks";
+import { compareCodeUnits } from "../lib/code-unit-order.mjs";
 
 export type { UpstreamRewriter, UpstreamTarget, UpstreamTransport } from "./upstream-hooks";
 
@@ -171,7 +172,7 @@ function listPluginFiles(dir: string): string[] {
   return entries
     .filter(entry => !entry.startsWith(".") && !entry.startsWith("_") && !entry.endsWith(".d.ts"))
     .filter(entry => PLUGIN_EXTENSIONS.some(extension => entry.endsWith(extension)))
-    .sort()
+    .sort(compareCodeUnits)
     .map(entry => join(dir, entry));
 }
 

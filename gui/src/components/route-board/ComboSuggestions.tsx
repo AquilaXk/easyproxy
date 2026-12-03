@@ -14,6 +14,7 @@ import { isValidComboId, type ComboDraftError, type ComboItem } from "../../comb
 import { useT, type TKey } from "../../i18n/shared";
 import { makeCollapseStore } from "../../pages/collapse-store";
 import { formatProviderDisplayName } from "../../provider-icons";
+import { compareCodeUnits } from "../../../../src/lib/code-unit-order.mjs";
 function moveChannel<T>(list: readonly T[], from: number, to: number): T[] {
   const next = [...list];
   const [moved] = next.splice(from, 1);
@@ -222,7 +223,7 @@ function SuggestionCard({
         <SuggestionDraft
           // A provider excluded while the draft is open changes the members; start the draft over.
           // Sorted, so quota reordering the same members keeps the operator's edits.
-          key={suggestion.members.map((member) => `${member.provider}/${member.model}`).sort().join("|")}
+          key={suggestion.members.map((member) => `${member.provider}/${member.model}`).sort(compareCodeUnits).join("|")}
           suggestion={suggestion}
           busy={busy}
           onSave={(item) => void save(item, true)}

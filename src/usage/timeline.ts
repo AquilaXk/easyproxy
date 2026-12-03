@@ -2,6 +2,7 @@ import { baseProviderLabel } from "../providers/label";
 import { cacheTokensFromUsage, usageAttributions } from "./summary";
 import type { PersistedUsageEntry } from "./log";
 import { usageDisplayTotalTokens } from "./totals";
+import { compareCodeUnits } from "../lib/code-unit-order.mjs";
 
 export type TimelineMetric = "total" | "input" | "output" | "cached";
 export type TimelineAggregation = "sum" | "average" | "max";
@@ -122,7 +123,7 @@ export function parseTimelineQuery(params: URLSearchParams, now: number): Timeli
     aggregation,
     grouping,
     models: models as string[] | null,
-    hiddenProviders: [...new Set(hiddenProviders)].sort(),
+    hiddenProviders: [...new Set(hiddenProviders)].sort(compareCodeUnits),
     now,
   };
 }
@@ -253,8 +254,8 @@ export function createTimelineAccumulator(query: TimelineQuery): { add(entry: Pe
     }
     return {
       appliedFilters: {
-        models: query.models === null ? null : [...new Set(query.models)].sort(),
-        hiddenProviders: [...hiddenProviders].sort(),
+        models: query.models === null ? null : [...new Set(query.models)].sort(compareCodeUnits),
+        hiddenProviders: [...hiddenProviders].sort(compareCodeUnits),
       },
       start,
       end,
@@ -264,7 +265,7 @@ export function createTimelineAccumulator(query: TimelineQuery): { add(entry: Pe
       aggregation: query.aggregation,
       grouping: query.grouping,
       series: kept,
-      availableModels: [...availableModels].sort(),
+      availableModels: [...availableModels].sort(compareCodeUnits),
       missingMeasurements,
       truncated: false,
     };

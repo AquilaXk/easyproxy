@@ -1,3 +1,5 @@
+import { compareCodeUnits } from "../lib/code-unit-order.mjs";
+
 export const REMOTE_CONTROL_PROTOCOL_VERSION = 1 as const;
 export const REMOTE_CONTROL_RELAY_HEADER_BYTES = 18;
 export const REMOTE_CONTROL_MAX_RELAY_PAYLOAD_BYTES = 64 * 1024;
@@ -103,7 +105,7 @@ export function normalizeRemoteControlCapabilities(value: unknown): RemoteContro
     return capability as RemoteControlCapability;
   });
   if (new Set(result).size !== result.length) throw new Error("duplicate remote control capability");
-  return result.sort();
+  return result.sort(compareCodeUnits);
 }
 
 export function encodeRemoteControlRelayFrame(frame: RemoteControlRelayFrame): Uint8Array {

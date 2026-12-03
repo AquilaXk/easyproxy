@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { maskNonCode, specifierSites, tokenize } from "./tokens";
+import { compareCodeUnits } from "../../src/lib/code-unit-order.mjs";
 
 /**
  * The tests/ layout map merges layout.json's authoritative basename -> directory table with
@@ -253,7 +254,7 @@ export function rewriteMetaDirEscapes(source: string, depth: number): { source: 
     // Augment a partial import rather than adding a second one.
     const names = new Set(existing[1]!.split(",").map(s => s.trim()).filter(Boolean));
     for (const name of used) names.add(name);
-    const line = `import { ${[...names].sort().join(", ")} } from ${existing[2]}${existing[3]}${existing[2]};`;
+    const line = `import { ${[...names].sort(compareCodeUnits).join(", ")} } from ${existing[2]}${existing[3]}${existing[2]};`;
     out = out.slice(0, existing.index) + line + out.slice(existing.index + existing[0].length);
   } else {
     const { toTests } = anchors(depth);

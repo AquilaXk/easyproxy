@@ -8,6 +8,7 @@ import {
   type EpxToolChoice,
 } from "../../types";
 import { stripResponsesOnlyEncryptedMarker } from "../responses-tool-schema";
+import { compareCodeUnits } from "../../lib/code-unit-order.mjs";
 
 export const CODEBUDDY_MCP_SERVER_NAME = "easyproxy";
 export const CODEBUDDY_MCP_TOOL_PREFIX = `mcp__${CODEBUDDY_MCP_SERVER_NAME}__`;
@@ -471,7 +472,7 @@ function codeBuddyToolAliases(wireNames: readonly string[]): Map<string, string>
       used.add(direct);
     }
   }
-  const hashedNames = wireNames.filter(wireName => !aliases.has(wireName)).sort();
+  const hashedNames = wireNames.filter(wireName => !aliases.has(wireName)).sort(compareCodeUnits);
   for (const wireName of hashedNames) aliases.set(wireName, codeBuddyToolAlias(wireName, used));
   return aliases;
 }

@@ -2,6 +2,7 @@
 import { isTimelineModelId, normalizeTimelineModelId, parseTimelineQuery, type TimelineQuery, type TimelineSeries, type UsageTimeline } from "../usage/timeline";
 import { runCatalogAction } from "./catalog-command-result";
 import { CliUsageError, printData, runtimeRequest, takeFlag, takeOptionWithSyntax, type RuntimeApiDeps } from "./runtime-api";
+import { compareCodeUnits } from "../lib/code-unit-order.mjs";
 
 const USAGE = `Usage: epx companion timeline [--hours <6|24|72|168>] [--bucket-minutes <1..1440>]
   [--metric <total|input|output|cached>] [--aggregation <sum|average|max>]
@@ -75,7 +76,7 @@ function sameStrings(left: string[], right: string[]): boolean {
 function timelineDto(raw: unknown, query: TimelineQuery): UsageTimeline {
   const value = record(raw), filters = record(value.appliedFilters);
   const models = filters.models === null ? null : strings(filters.models);
-  const hiddenProviders = strings(filters.hiddenProviders), expectedModels = query.models === null ? null : [...query.models].sort();
+  const hiddenProviders = strings(filters.hiddenProviders), expectedModels = query.models === null ? null : [...query.models].sort(compareCodeUnits);
   if ((models === null) !== (expectedModels === null)
     || (models !== null && expectedModels !== null && !sameStrings(models, expectedModels))
     || !sameStrings(hiddenProviders, query.hiddenProviders)) throw new Error("Timeline filters were not acknowledged");

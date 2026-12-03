@@ -1,5 +1,6 @@
 import { createHash } from "node:crypto";
 import { EASYPROXY_DESKTOP_PROFILE_KEYS, SAFE_DESKTOP_PROFILE_ID, isRecord } from "./desktop-3p-library";
+import { compareCodeUnits } from "../lib/code-unit-order.mjs";
 
 export type DesktopRemoteOwner = { serverUrl: string; apiKeyId: string; connectedAt: string };
 export type DesktopStoreResult =
@@ -39,7 +40,7 @@ export interface DesktopDisconnectReceipt {
 export const DISCONNECT_PHASES = ["prepared", "desktop_restored", "catalog_settled", "removing_token", "token_removed", "clearing_connection", "connection_cleared", "complete"] as const;
 export function canonical(value: unknown): string {
   const sort = (v: unknown): unknown => Array.isArray(v) ? v.map(sort) : isRecord(v)
-    ? Object.fromEntries(Object.keys(v).sort().map(k => [k, sort(v[k])])) : v;
+    ? Object.fromEntries(Object.keys(v).sort(compareCodeUnits).map(k => [k, sort(v[k])])) : v;
   const text = JSON.stringify(sort(value));
   if (text === undefined) throw new DesktopStoreError("unsafe");
   return text;

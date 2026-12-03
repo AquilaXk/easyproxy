@@ -22,6 +22,7 @@ import {
   PROVIDER_REGISTRY,
   providerCodexAccountMode,
 } from "./providers/registry";
+import { compareCodeUnits } from "./lib/code-unit-order.mjs";
 const PROVIDER_REGISTRY_BY_ID = new Map(PROVIDER_REGISTRY.map((entry, index) => [entry.id, { index, entry }]));
 let cachedRegistryLength = PROVIDER_REGISTRY.length;
 
@@ -729,7 +730,7 @@ function routeModelInternal(
       if (configuredMatches.length === 1) {
         provName = configuredMatches[0]![0];
       } else if (configuredMatches.length > 1) {
-        throw new Error("provider alias '" + requestedProvider + "' is ambiguous: " + configuredMatches.map(([n]) => n).sort().join(", "));
+        throw new Error("provider alias '" + requestedProvider + "' is ambiguous: " + configuredMatches.map(([n]) => n).sort(compareCodeUnits).join(", "));
       } else {
         // Pass 2: built-in registry aliases, only for providers that do NOT have an explicit alias override
         // and whose registry alias has not been claimed by another configured provider name or alias
@@ -751,7 +752,7 @@ function routeModelInternal(
         if (registryMatches.length === 1) {
           provName = registryMatches[0]![0];
         } else if (registryMatches.length > 1) {
-          throw new Error("provider alias '" + requestedProvider + "' is ambiguous across registry fallbacks: " + registryMatches.map(([n]) => n).sort().join(", "));
+          throw new Error("provider alias '" + requestedProvider + "' is ambiguous across registry fallbacks: " + registryMatches.map(([n]) => n).sort(compareCodeUnits).join(", "));
         }
       }
     }
@@ -858,7 +859,7 @@ function routeModelInternal(
     });
   }
   if (aliasMatches.length > 1) {
-    throw new Error(`model alias '${modelId}' is ambiguous: ${aliasMatches.map(match => match.qualified).sort().join(", ")}`);
+    throw new Error(`model alias '${modelId}' is ambiguous: ${aliasMatches.map(match => match.qualified).sort(compareCodeUnits).join(", ")}`);
   }
   if (aliasMatches[0]) {
     const match = aliasMatches[0];

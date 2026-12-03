@@ -1,4 +1,5 @@
 import { createHash } from "node:crypto";
+import { compareCodeUnits } from "../../lib/code-unit-order.mjs";
 
 /** Narrow JSON object envelopes independently of either native control owner. */
 export function nativeResponseRecord(value: unknown): value is Record<string, unknown> {
@@ -6,7 +7,7 @@ export function nativeResponseRecord(value: unknown): value is Record<string, un
 }
 
 const canonical = (item: unknown): string => Array.isArray(item) ? `[${item.map(canonical).join(",")}]`
-  : nativeResponseRecord(item) ? `{${Object.keys(item).sort().map(key => `${JSON.stringify(key)}:${canonical(item[key])}`).join(",")}}`
+  : nativeResponseRecord(item) ? `{${Object.keys(item).sort(compareCodeUnits).map(key => `${JSON.stringify(key)}:${canonical(item[key])}`).join(",")}}`
   : JSON.stringify(item) ?? "null";
 const fingerprint = (json: string): string => createHash("sha256").update(json).digest("hex");
 

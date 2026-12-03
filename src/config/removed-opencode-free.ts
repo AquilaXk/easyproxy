@@ -1,5 +1,6 @@
 import { getDefaultConfig } from "./proxy-env";
 import { DESKTOP_FAMILIES } from "../claude/desktop-profile";
+import { compareCodeUnits } from "../lib/code-unit-order.mjs";
 
 const REMOVED_PROVIDER = "opencode-free";
 
@@ -118,7 +119,7 @@ export function sanitizeRemovedOpenCodeFreeForLoad(parsed: unknown): boolean {
       const current = desktopDefaults[family];
       if (typeof current === "string" && record(desktopAssignments[current])?.family === family) continue;
       desktopDefaults[family] = Object.keys(desktopAssignments)
-        .filter(route => record(desktopAssignments[route])?.family === family).sort()[0] ?? null;
+        .filter(route => record(desktopAssignments[route])?.family === family).sort(compareCodeUnits)[0] ?? null;
     }
   }
   if (providers) {

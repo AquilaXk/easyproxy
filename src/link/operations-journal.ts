@@ -20,6 +20,7 @@ import { isLinkPort } from "./ports";
 import { linkDir } from "./paths";
 import { ALIAS_LOCK_WAIT_MS } from "./alias-lock";
 import { isSshAlias } from "./ssh-argv";
+import { compareCodeUnits } from "../lib/code-unit-order.mjs";
 
 export type OperationKind = "enroll" | "revoke";
 export type OperationState = "open" | "committed" | "failed_clean" | "residual" | "unknown";
@@ -142,7 +143,7 @@ export function operationDigest(params: Record<string, unknown>): string {
   const canonical = (value: unknown): unknown => {
     if (Array.isArray(value)) return value.map(canonical);
     if (value && typeof value === "object") {
-      return Object.fromEntries(Object.keys(value).sort().filter(key => (value as Record<string, unknown>)[key] !== undefined)
+      return Object.fromEntries(Object.keys(value).sort(compareCodeUnits).filter(key => (value as Record<string, unknown>)[key] !== undefined)
         .map(key => [key, canonical((value as Record<string, unknown>)[key])]));
     }
     return value;
@@ -193,21 +194,21 @@ function parseEntry(value: unknown, index: number): LinkOperation {
   const effects = (raw.effects as unknown[]).map((mark, at): EffectMark => {
     if (!mark || typeof mark !== "object" || Array.isArray(mark)) fail("effects[" + at + "]");
     const m = mark as Record<string, unknown>;
-    if (Object.keys(m).sort().join(",") !== "at,effect,phase" || !EFFECTS[kind].includes(m.effect as OperationEffect)
+    if (Object.keys(m).sort(compareCodeUnits).join(",") !== "at,effect,phase" || !EFFECTS[kind].includes(m.effect as OperationEffect)
       || (m.phase !== "intent" && m.phase !== "done") || !isTime(m.at)) fail("effects[" + at + "]");
     return { effect: m.effect as OperationEffect, phase: m.phase as "intent" | "done", at: m.at as string };
   });
   let error: LinkOperation["error"];
   if (raw.error !== undefined) {
     const e = raw.error as Record<string, unknown> | null;
-    if (!e || typeof e !== "object" || Object.keys(e).sort().join(",") !== "code,status" || typeof e.code !== "string" || !CODE.test(e.code)
+    if (!e || typeof e !== "object" || Object.keys(e).sort(compareCodeUnits).join(",") !== "code,status" || typeof e.code !== "string" || !CODE.test(e.code)
       || typeof e.status !== "number" || !Number.isInteger(e.status) || e.status < 400 || e.status > 599) fail("error");
     error = { code: e!.code as string, status: e!.status as number };
   }
   let receipt: LinkOperation["receipt"];
   if (raw.receipt !== undefined) {
     const p = raw.receipt as Record<string, unknown> | null;
-    if (!p || typeof p !== "object" || Object.keys(p).sort().join(",") !== "linkId,purged" || p.purged !== true || p.linkId !== raw.linkId) fail("receipt");
+    if (!p || typeof p !== "object" || Object.keys(p).sort(compareCodeUnits).join(",") !== "linkId,purged" || p.purged !== true || p.linkId !== raw.linkId) fail("receipt");
     receipt = { purged: true, linkId: p!.linkId as string };
   }
   if (raw.finishedAt !== undefined && !isTime(raw.finishedAt)) fail("finishedAt");
@@ -230,7 +231,7 @@ export function parseOperationsJournal(text: string): OperationsJournal {
   try { raw = JSON.parse(text); } catch { throw new OperationsJournalError("operations.json is not valid JSON"); }
   if (!raw || typeof raw !== "object" || Array.isArray(raw)) throw new OperationsJournalError("operations.json is not an object");
   const body = raw as Record<string, unknown>;
-  if (Object.keys(body).sort().join(",") !== "operations,version" || body.version !== 1 || !Array.isArray(body.operations)) {
+  if (Object.keys(body).sort(compareCodeUnits).join(",") !== "operations,version" || body.version !== 1 || !Array.isArray(body.operations)) {
     throw new OperationsJournalError("operations.json has an unsupported shape");
   }
   const operations = body.operations.map(parseEntry);

@@ -4,6 +4,7 @@ import { homedir } from "node:os";
 import { dirname, isAbsolute, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { npmInvocation } from "./npm-invocation.mjs";
+import { compareCodeUnits } from "../lib/code-unit-order.mjs";
 
 const WORKER_ARG = "--epx-npm-cache-preflight-worker";
 const ROOT_ONLY_ARG = "--root-only";
@@ -243,7 +244,7 @@ function parseWorkerOutput(stdout) {
     if (!parsed || parsed.protocol !== PROTOCOL_VERSION || typeof parsed.ok !== "boolean") return null;
     if (typeof parsed.reason !== "string" || !RESULT_REASONS.has(parsed.reason)) return null;
     if (parsed.ok !== OK_REASONS.has(parsed.reason)) return null;
-    if (Object.keys(parsed).sort().join(",") !== "ok,protocol,reason") return null;
+    if (Object.keys(parsed).sort(compareCodeUnits).join(",") !== "ok,protocol,reason") return null;
     return { ok: parsed.ok, reason: parsed.reason };
   } catch {
     return null;

@@ -2,6 +2,7 @@ import type { PersistedUsageEntry } from "./log";
 import { isLegacyCodexUsage, matchesUsageSource, snapshotConfiguredKeyIds, USAGE_SOURCE_CLIENTS,
   type UsageDeviceFilter, type UsageSourceClient, type UsageSourceFilter } from "./source-filter";
 import type { UsageTimeWindow } from "./time-range";
+import { compareCodeUnits } from "../lib/code-unit-order.mjs";
 
 /** Fold request rows once. Only currently configured IDs get individual counters. */
 export function createSourceFacetAccumulator(filter: UsageSourceFilter, ids: readonly string[], window: UsageTimeWindow) {
@@ -9,7 +10,7 @@ export function createSourceFacetAccumulator(filter: UsageSourceFilter, ids: rea
   const apps = Object.fromEntries(USAGE_SOURCE_CLIENTS.map(client => [client, 0])) as Record<UsageSourceClient, number>;
   // Preserve every exact ID in `configured` for filtering, but do not advertise an
   // ID the wire contract cannot select (a padded ID cannot be safely trimmed).
-  const selectable = [...configured].filter(id => id === id.trim()).sort();
+  const selectable = [...configured].filter(id => id === id.trim()).sort(compareCodeUnits);
   const unavailableConfiguredKeys = configured.size - selectable.length;
   const keys = new Map(selectable.map(id => [id, 0]));
   let all = 0;

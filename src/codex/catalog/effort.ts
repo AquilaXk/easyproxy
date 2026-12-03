@@ -52,6 +52,7 @@ import {
   UNCLAMPABLE_REASONING_EFFORTS,
   type EffortClampDiagnostic,
 } from "../runtime";
+import { compareCodeUnits } from "../../lib/code-unit-order.mjs";
 
 export function nativeEffortClamp(slug: string, effort: string | undefined): string | null {
   if (!effort) return null;
@@ -543,7 +544,7 @@ export function catalogEffortCompatibility(
   }
   return {
     compatible: unsupported.size === 0,
-    unsupportedEfforts: [...unsupported].sort(),
+    unsupportedEfforts: [...unsupported].sort(compareCodeUnits),
     affectedModels: affected,
   };
 }
@@ -604,7 +605,7 @@ export function clampCatalogModelsToObservedCodexSupport(
   }
 
   return {
-    removedEfforts: [...removed].sort(),
+    removedEfforts: [...removed].sort(compareCodeUnits),
     affectedModels: affected,
   };
 }

@@ -8,6 +8,7 @@
  * verification receipt, and clears the draft flag via the release ID only
  * after the exact asset set is confirmed on GitHub.
  */
+
 import { createHash } from "node:crypto";
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { join, resolve } from "node:path";
@@ -25,6 +26,7 @@ import {
   type GitHubReleaseAssetSummary,
   type GitHubReleaseSummary,
 } from "./release-guard";
+import { compareCodeUnits } from "../../src/lib/code-unit-order.mjs";
 
 export interface LocalReleaseAsset {
   name: string;
@@ -87,8 +89,8 @@ export function loadVerifiedLocalBundle(options: {
       if (manifest.version !== options.version) {
         throw new Error(`latest.json version ${manifest.version} != ${options.version}`);
       }
-      const actualPlatforms = Object.keys(manifest.platforms ?? {}).sort();
-      const expectedPlatforms = [...receipt.manifestPlatforms].sort();
+      const actualPlatforms = Object.keys(manifest.platforms ?? {}).sort(compareCodeUnits);
+      const expectedPlatforms = [...receipt.manifestPlatforms].sort(compareCodeUnits);
       if (JSON.stringify(actualPlatforms) !== JSON.stringify(expectedPlatforms)) {
         throw new Error(
           `latest.json platforms (${actualPlatforms.join(", ")}) != verified (${expectedPlatforms.join(", ")})`,

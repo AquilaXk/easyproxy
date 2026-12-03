@@ -5,6 +5,7 @@ import type {
   EpxClaudeDesktopFamily,
   EpxClaudeDesktopProfile,
 } from "../types";
+import { compareCodeUnits } from "../lib/code-unit-order.mjs";
 
 export const DESKTOP_FAMILIES = ["opus", "fable", "sonnet", "haiku"] as const;
 export type DesktopFamily = EpxClaudeDesktopFamily;
@@ -190,7 +191,7 @@ export function parseDesktopProfile(value: unknown): DesktopProfile {
   for (const family of DESKTOP_FAMILIES) {
     const route = value.defaults[family];
     if (route !== null && typeof route !== "string") throw new DesktopProfileError("must be a route or null", `profile.defaults.${family}`);
-    const members = Object.keys(assignments).filter(key => assignments[key]!.family === family).sort();
+    const members = Object.keys(assignments).filter(key => assignments[key]!.family === family).sort(compareCodeUnits);
     if (members.length === 0) {
       if (route !== null) throw new DesktopProfileError("must be null for an empty family", `profile.defaults.${family}`);
       defaults[family] = null;
@@ -271,7 +272,7 @@ export function reconcileDesktopProfile(
   const displacedRoutes = Object.entries(assignments)
     .filter(([route, assignment]) => !isRealAnthropicRoute(route) && activeRealAliases.has(assignment.alias))
     .map(([route]) => route)
-    .sort();
+    .sort(compareCodeUnits);
   const displaced = new Set(displacedRoutes);
   const used = new Set(Object.entries(assignments)
     .filter(([route]) => !displaced.has(route))
@@ -291,7 +292,7 @@ export function reconcileDesktopProfile(
   }
   const defaults = { ...profile.defaults };
   for (const family of DESKTOP_FAMILIES) {
-    const members = Object.keys(assignments).filter(route => assignments[route]!.family === family).sort();
+    const members = Object.keys(assignments).filter(route => assignments[route]!.family === family).sort(compareCodeUnits);
     const current = defaults[family];
     defaults[family] = current && assignments[current]?.family === family ? current : (members[0] ?? null);
   }
@@ -315,9 +316,9 @@ export function moveDesktopRoute(
   const assignments = { ...parsed.assignments, [route]: { ...current, family } };
   const defaults = { ...parsed.defaults };
   if (defaults[oldFamily] === route) {
-    defaults[oldFamily] = Object.keys(assignments).filter(key => key !== route && assignments[key]!.family === oldFamily).sort()[0] ?? null;
+    defaults[oldFamily] = Object.keys(assignments).filter(key => key !== route && assignments[key]!.family === oldFamily).sort(compareCodeUnits)[0] ?? null;
   }
-  const destinationMembers = Object.keys(assignments).filter(key => assignments[key]!.family === family).sort();
+  const destinationMembers = Object.keys(assignments).filter(key => assignments[key]!.family === family).sort(compareCodeUnits);
   if (makeDefault || !defaults[family] || assignments[defaults[family]!]?.family !== family) defaults[family] = route;
   if (!defaults[family] && destinationMembers.length > 0) defaults[family] = destinationMembers[0]!;
   return parseDesktopProfile({ version: 1, assignments, defaults });
@@ -351,7 +352,7 @@ export function renderDesktopProfile(
   for (const [route, assignment] of Object.entries(parsed.assignments)) {
     if (modelByRoute.has(route)) activeByFamily.get(assignment.family)!.push(route);
   }
-  for (const routes of activeByFamily.values()) routes.sort();
+  for (const routes of activeByFamily.values()) routes.sort(compareCodeUnits);
   const effectiveDefaults = {} as Record<DesktopFamily, string | null>;
   for (const family of DESKTOP_FAMILIES) {
     const active = activeByFamily.get(family)!;
@@ -360,7 +361,7 @@ export function renderDesktopProfile(
   }
   const defaultOrder = DESKTOP_FAMILIES.map(family => effectiveDefaults[family]).filter((route): route is string => !!route);
   const defaultSet = new Set(defaultOrder);
-  const rest = Object.keys(parsed.assignments).filter(route => modelByRoute.has(route) && !defaultSet.has(route)).sort();
+  const rest = Object.keys(parsed.assignments).filter(route => modelByRoute.has(route) && !defaultSet.has(route)).sort(compareCodeUnits);
   return [...defaultOrder, ...rest].map(route => {
     const model = modelByRoute.get(route)!;
     const assignment = parsed.assignments[route]!;

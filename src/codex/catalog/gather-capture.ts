@@ -108,6 +108,7 @@ import type {
 import { modelCapabilities, modelInputModalities } from "./model-hints";
 import { configuredComboTargetModelsByProvider } from "./combo-member";
 import { resolveModelPolicy } from "../../providers/resolved-model-policy";
+import { compareCodeUnits } from "../../lib/code-unit-order.mjs";
 
 /** Concurrent gatherRoutedModels callers with the same catalog identity share one live discovery.
  *  Keyed by gatherFlightKey so a different config cannot join or evict the wrong flight. */
@@ -526,7 +527,7 @@ export function captureGatherFlight(
         fastPolicyAuthority: provider.fastPolicyAuthority,
         // Combo retention is capture-time state, not a provider-row field. Two
         // gathers that share providers but differ in combo targets must not join.
-        retainConfiguredModelIds: [...(provider.retainConfiguredModelIds ?? [])].sort(),
+        retainConfiguredModelIds: [...(provider.retainConfiguredModelIds ?? [])].sort(compareCodeUnits),
       }))),
     discoveryPolicySnapshots,
     providers: Object.freeze(providers),
@@ -569,9 +570,9 @@ function providerCatalogFingerprint(name: string, prov: EpxProviderConfig): Reco
     base: prov.baseUrl ?? "",
     adapter: prov.adapter ?? "",
     instance: prov.anthropicOAuthInstance ?? null,
-    models: [...(prov.models ?? [])].sort(),
-    retain: [...(prov.retainModels ?? [])].sort(),
-    selected: [...(prov.selectedModels ?? [])].sort(),
+    models: [...(prov.models ?? [])].sort(compareCodeUnits),
+    retain: [...(prov.retainModels ?? [])].sort(compareCodeUnits),
+    selected: [...(prov.selectedModels ?? [])].sort(compareCodeUnits),
     displayNames: prov.modelDisplayNames ?? null,
     defaultModel: prov.defaultModel ?? null,
     ctx: prov.contextWindow ?? null,
@@ -590,7 +591,7 @@ function providerCatalogFingerprint(name: string, prov: EpxProviderConfig): Reco
     verbosity: prov.modelSupportsVerbosity ?? null,
     rsDel: prov.modelReasoningSummaryDelivery ?? null,
     serviceTier: prov.modelSupportsServiceTier ?? null,
-    noVis: [...(prov.noVisionModels ?? [])].sort(),
+    noVis: [...(prov.noVisionModels ?? [])].sort(compareCodeUnits),
     ptc: prov.parallelToolCalls ?? null,
     gMode: prov.googleMode ?? null,
   };
@@ -605,7 +606,7 @@ export function gatherFlightKey(config: EpxConfig): string {
   const assembly = stableJson({
     providers,
     visionSidecarEnabled: config.visionSidecar?.enabled !== false,
-    disabledModels: [...(config.disabledModels ?? [])].sort(),
+    disabledModels: [...(config.disabledModels ?? [])].sort(compareCodeUnits),
     combos: config.combos ?? {},
     customModels: (config.customModels ?? []).map((cm) => ({
       p: cm.provider,

@@ -10,6 +10,7 @@ import { readServiceApiTokenState } from "../lib/service-secrets";
 import { hubRelayEnrollmentProof, isHubRelayToken } from "../remote/hub-management-relay";
 import type { EpxClientConnectionConfig } from "../types";
 import { assertNoClientDisconnectPending, isLinkConnection, readClientConnectionState, sameClientConnectionOwner } from "./state";
+import { compareCodeUnits } from "../lib/code-unit-order.mjs";
 
 const MAX_HUB_SESSION_BYTES = 4096;
 
@@ -31,7 +32,7 @@ function fingerprint({ managementUrl, apiKeyId, connectedAt, tokenFingerprint }:
 export function parseHubCredential(value: unknown): HubRelayCredential | null {
   if (!value || typeof value !== "object" || Array.isArray(value)) return null;
   const record = value as Record<string, unknown>;
-  return Object.keys(record).sort().join(",") === "kind,token" && record.kind === "relay" && isHubRelayToken(record.token)
+  return Object.keys(record).sort(compareCodeUnits).join(",") === "kind,token" && record.kind === "relay" && isHubRelayToken(record.token)
     ? { kind: "relay", token: record.token }
     : null;
 }
@@ -59,7 +60,7 @@ export function readHubCredential(owner: HubCredentialOwner): HubCredentialState
     const current = lstatSync(path, { bigint: true });
     if (!sameFileIdentity(current, initial) || current.ctimeNs !== initial.ctimeNs) return { kind: "unsafe" };
     const record: unknown = JSON.parse(raw.toString("utf8"));
-    if (!record || typeof record !== "object" || Object.keys(record).sort().join(",") !== "credential,owner") return { kind: "unsafe" };
+    if (!record || typeof record !== "object" || Object.keys(record).sort(compareCodeUnits).join(",") !== "credential,owner") return { kind: "unsafe" };
     const { owner: ownerFingerprint, credential: stored } = record as Record<string, unknown>;
     const credential = parseHubCredential(stored);
     return credential && ownerFingerprint === fingerprint(owner)

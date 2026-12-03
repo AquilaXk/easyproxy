@@ -18,6 +18,7 @@
  */
 
 import { ANTHROPIC_BETA_BODY_PAIRS } from "./beta-body-pairs";
+import { compareCodeUnits } from "../../lib/code-unit-order.mjs";
 export { CONTEXT_MANAGEMENT_BETA, THINKING_BINDING_BETA } from "./beta-body-pairs";
 
 /** Where the native lane sends: Anthropic's own API, or an Anthropic-compatible third party. */
@@ -204,7 +205,7 @@ export function logDroppedAnthropicBetas(
   warn: (line: string) => void = console.warn,
 ): void {
   if (result.droppedNames.length === 0 && result.droppedUnrecognized === 0) return;
-  const names = [...result.droppedNames].sort().join(",");
+  const names = [...result.droppedNames].sort(compareCodeUnits).join(",");
   const key = `${names}|${result.droppedUnrecognized > 0 ? "u" : ""}`;
   if (loggedDropSets.has(key) || loggedDropSets.size >= MAX_LOGGED_DROP_SETS) return;
   loggedDropSets.add(key);

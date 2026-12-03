@@ -6,6 +6,7 @@
 import { isSshAlias } from "../link/ssh-argv";
 import { CliUsageError, printData, rejectArgs, RuntimeApiError, takeIntegerOption, takeJsonFlag, takeOption } from "./runtime-api";
 import type { LinkCliDeps } from "./link";
+import { compareCodeUnits } from "../lib/code-unit-order.mjs";
 
 type LinkRequest = <T>(path: string, init: RequestInit, deps: LinkCliDeps) => Promise<T>;
 
@@ -29,7 +30,7 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 export function validateRoutesDocument(value: unknown, linkId: string): LinkRoutesDocument {
   const fail = (): never => { throw new Error("invalid link API response: routes"); };
   if (!isRecord(value)) return fail();
-  const keys = Object.keys(value).sort().join(",");
+  const keys = Object.keys(value).sort(compareCodeUnits).join(",");
   if (keys !== "linkId,pin,routes" && keys !== "exclusive,linkId,pin,routes") fail();
   const { pin, routes } = value;
   // An exclusive link (structure/remote-link.md, "Explicit route") lists exactly its pin.

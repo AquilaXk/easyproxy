@@ -20,6 +20,7 @@ import {
   type JournaledCodexRouting,
 } from "./routing-drift";
 import { siblingOfLivePort } from "./sibling-start";
+import { compareCodeUnits } from "../lib/code-unit-order.mjs";
 
 /**
  * The live owner re-points Codex routing that a dead instance left on another loopback port.
@@ -393,7 +394,7 @@ export function startCodexRoutingHealer(options: {
     if (probed.verdict !== "dead") { recheckAt = clock() + ROUTING_HEAL_RECHECK_MS; return; }
     recheckAt = 0;
     const probedAt = clock();
-    const key = JSON.stringify([...new Set(drift.targets.map(endpointKey))].sort());
+    const key = JSON.stringify([...new Set(drift.targets.map(endpointKey))].sort(compareCodeUnits));
     if (!streak || streak.key !== key) {
       streak = { key, firstDeadAt: probedAt, probes: 1 };
       return;

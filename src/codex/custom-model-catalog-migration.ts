@@ -1,5 +1,6 @@
 import { routedSlug, slugEquivalenceKey } from "../providers/slug-codec";
 import type { EpxConfig } from "../types";
+import { compareCodeUnits } from "../lib/code-unit-order.mjs";
 
 const MIGRATION_FIELD = "customModelCatalogMigration";
 const MIGRATION_VERSION = 1;
@@ -61,7 +62,7 @@ function parseMigrationState(config: unknown): ParsedMigrationState {
     kind: "supported",
     state: {
       record: state,
-      legacyOwnedSlugs: [...slugs.values()].sort(),
+      legacyOwnedSlugs: [...slugs.values()].sort(compareCodeUnits),
     },
   };
 }
@@ -156,7 +157,7 @@ export function projectCustomModelCatalogMigration(
     ...structuredClone(priorRecord),
     ...structuredClone(nextRecord),
     version: MIGRATION_VERSION,
-    legacyOwnedSlugs: [...legacyByKey.values()].sort(),
+    legacyOwnedSlugs: [...legacyByKey.values()].sort(compareCodeUnits),
   };
   return projected;
 }

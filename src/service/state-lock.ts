@@ -16,6 +16,7 @@ import {
 } from "node:fs";
 import { basename, dirname, join } from "node:path";
 import { statTimeMs } from "../lib/file-identity";
+import { compareCodeUnits } from "../lib/code-unit-order.mjs";
 
 const SERVICE_STATE_LOCK_WAIT_MS = 2_000;
 const SERVICE_STATE_LOCK_POLL_MS = 20;
@@ -256,7 +257,7 @@ export function withServiceStateLocks<T>(
   options: { readonly waitMs?: number; readonly hooks?: ServiceStateLockHooks } = {},
 ): T {
   const hooks = options.hooks ?? {};
-  const lockPaths = [...new Set(statePaths.map(lockPathForStatePath))].sort();
+  const lockPaths = [...new Set(statePaths.map(lockPathForStatePath))].sort(compareCodeUnits);
   const acquired: string[] = [];
   try {
     for (const lockPath of lockPaths) {

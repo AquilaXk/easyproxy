@@ -1,6 +1,7 @@
 // Send only new input on acknowledged, account-bound native Codex WebSocket continuations.
 // Only an explicit cache-miss refusal of a proxy delta permits full-create recovery.
 import { codexWsIncrementalUploadEnabled, onCodexWsIncrementalUploadDisabled } from "../../config/codex-ws-incremental-setting";
+import { compareCodeUnits } from "../../lib/code-unit-order.mjs";
 export { codexWsIncrementalUploadEnabled, setCodexWsIncrementalUpload } from "../../config/codex-ws-incremental-setting";
 export const CODEX_WS_INCREMENTAL_IDLE_MS = 600_000;
 export const CODEX_WS_INCREMENTAL_MAX_AGE_MS = 3_000_000;
@@ -17,7 +18,7 @@ const counters = { fullCreates: 0, deltaCreates: 0, fullFrameBytes: 0, sentFrame
 const record = (v: unknown): v is Obj => !!v && typeof v === 'object' && !Array.isArray(v);
 function stable(v: unknown): string {
   if (Array.isArray(v)) return '[' + v.map(stable).join(',') + ']';
-  if (record(v)) return '{' + Object.keys(v).filter(k => v[k] !== undefined).sort()
+  if (record(v)) return '{' + Object.keys(v).filter(k => v[k] !== undefined).sort(compareCodeUnits)
     .map(k => JSON.stringify(k) + ':' + stable(v[k])).join(',') + '}';
   return JSON.stringify(v) ?? "null";
 }

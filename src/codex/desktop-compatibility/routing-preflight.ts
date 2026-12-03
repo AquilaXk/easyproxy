@@ -3,6 +3,7 @@ import { createHash } from "node:crypto";
 import { join } from "node:path";
 import type { EpxConfig } from "../../types";
 import { nativeCompatibilityOwner, type NativeCompatibilityOwner } from "./routing-binding";
+import { compareCodeUnits } from "../../lib/code-unit-order.mjs";
 
 const record = (value: unknown): value is Record<string, unknown> => !!value && typeof value === "object" && !Array.isArray(value);
 // These are routing inputs, not proof of a conversation's final provider. Their
@@ -18,7 +19,7 @@ function routingDigest(text: string, owner: NativeCompatibilityOwner): string {
   const { mcp_servers: _mcpServers, ...nativeContext } = native;
   const projection = Object.fromEntries(ROUTING_KEYS.map(key => [key, owner.config[key]]));
   const serialized = JSON.stringify([nativeContext, owner.hostname, owner.port, owner.loopbackPort, projection], (_key, value) =>
-    record(value) ? Object.fromEntries(Object.keys(value).sort().map(key => [key, value[key]])) : value);
+    record(value) ? Object.fromEntries(Object.keys(value).sort(compareCodeUnits).map(key => [key, value[key]])) : value);
   if (Buffer.byteLength(serialized) > 1048576) throw new Error("Routing snapshot too large");
   return createHash("sha256").update(serialized).digest("hex");
 }

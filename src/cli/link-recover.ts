@@ -13,6 +13,7 @@ import { forgetTombstone, tombstonesPath } from "../link/tombstones";
 import { isAgentDriven } from "./agent-driven";
 import { CliUsageError, printData, rejectArgs, RuntimeApiError, takeFlag, takeJsonFlag, takeOption } from "./runtime-api";
 import type { LinkCliDeps } from "./link";
+import { compareCodeUnits } from "../lib/code-unit-order.mjs";
 
 type LinkRequest = <T>(path: string, init: RequestInit, deps: LinkCliDeps) => Promise<T>;
 
@@ -81,7 +82,7 @@ function recoverRefusal(error: RuntimeApiError, target: RecoverTarget): RuntimeA
 }
 
 function validateReceipt(value: unknown, linkId: string | null): RecoverReceipt {
-  if (!isObject(value) || Object.keys(value).sort().join(",") !== "linkId,outcome,purged") return invalid("recover");
+  if (!isObject(value) || Object.keys(value).sort(compareCodeUnits).join(",") !== "linkId,outcome,purged") return invalid("recover");
   if (typeof value.linkId !== "string" || !LINK_ID.test(value.linkId) || (linkId !== null && value.linkId !== linkId)) invalid("recover");
   if (value.outcome !== "clean" || typeof value.purged !== "boolean") invalid("recover");
   return { linkId: value.linkId as string, outcome: "clean", purged: value.purged as boolean };

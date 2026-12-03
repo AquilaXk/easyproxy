@@ -9,6 +9,7 @@
  */
 import type { PinnedAddress } from "../../lib/pinned-http";
 import { getCachedCatalog, type CacheEntry, type ModelCatalogEntry } from "./cloud-direct";
+import { compareCodeUnits } from "../../lib/code-unit-order.mjs";
 
 const DEFAULT_HOST = "https://server.codeium.com";
 
@@ -443,7 +444,7 @@ export async function fetchDevinUsableModels(opts: {
       if (votes.sawTrue && votes.sawFalse) continue;
       inputModalities[base] = votes.sawTrue ? ["text", "image"] : ["text"];
     }
-    return { ok: true, models: [...bases].sort(), contextWindows, efforts, defaultEfforts, inputModalities };
+    return { ok: true, models: [...bases].sort(compareCodeUnits), contextWindows, efforts, defaultEfforts, inputModalities };
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
     if (/unauth|401|invalid token|login/i.test(message)) return { ok: false, error: "auth", detail: message };

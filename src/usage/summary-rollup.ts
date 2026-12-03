@@ -43,6 +43,7 @@ import {
   activeCreditPrices,
   activeUserCostOverlays,
 } from "./user-cost-overlays";
+import { compareCodeUnits } from "../lib/code-unit-order.mjs";
 
 export const HOUR_MS = 3_600_000;
 /** Sentinel hour bucket stored for entries whose timestamp is missing or unrepresentable in Date. */
@@ -479,7 +480,7 @@ export function createHourlyRollupBatchAccumulator(): HourlyRollupAccumulator {
 
 /** Deterministic cross-process pricing signature hashed from all active pricing inputs. */
 export function computeUsageOverlaySignature(): string {
-  const configured = [...activeConfiguredProviders()].sort();
+  const configured = [...activeConfiguredProviders()].sort(compareCodeUnits);
   const overlays = [...activeUserCostOverlays()]
     .map(row => ({
       provider: row.provider,
@@ -1321,8 +1322,8 @@ export async function queryTimelineFromRollup(options: {
 
     return {
       appliedFilters: {
-        models: query.models === null ? null : [...new Set(query.models)].sort(),
-        hiddenProviders: [...hiddenProviders].sort(),
+        models: query.models === null ? null : [...new Set(query.models)].sort(compareCodeUnits),
+        hiddenProviders: [...hiddenProviders].sort(compareCodeUnits),
       },
       start,
       end,
@@ -1332,7 +1333,7 @@ export async function queryTimelineFromRollup(options: {
       aggregation: query.aggregation,
       grouping: query.grouping,
       series: kept,
-      availableModels: [...availableModels].sort(),
+      availableModels: [...availableModels].sort(compareCodeUnits),
       missingMeasurements,
       truncated: false,
     };

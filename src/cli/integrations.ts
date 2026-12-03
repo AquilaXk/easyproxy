@@ -17,6 +17,7 @@ import { clientIntegrationPath, validateAsideProfile } from "./integration-input
 import { asideProfileRecoveryLines } from "./aside-profile-recovery";
 import type { IntegrationClientId } from "../integrations/registry";
 import type { RouteToDeps } from "./route-to";
+import { compareCodeUnits } from "../lib/code-unit-order.mjs";
 
 const CLAUDE_USAGE = `Usage:
   epx claude config [status] [--json]
@@ -190,7 +191,7 @@ export async function handleGrokCommand(argv: string[], deps: RuntimeApiDeps = {
         const state = await runtimeRequest<GrokState>("/api/grok", {}, deps);
         const current = new Set(state.excluded ?? []);
         for (const model of requested) action === "exclude" ? current.add(model) : current.delete(model);
-        excluded = [...current].sort();
+        excluded = [...current].sort(compareCodeUnits);
       }
     } else throw new CliUsageError(`unknown Grok command ${action}`, GROK_USAGE);
     rejectArgs(args, GROK_USAGE);

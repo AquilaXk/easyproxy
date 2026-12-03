@@ -32,6 +32,7 @@ import {
   readCatalogGatherSource,
   sealCatalogGatherEvidenceSession,
 } from "./catalog/filesystem-evidence";
+import { compareCodeUnits } from "../lib/code-unit-order.mjs";
 
 /**
  * Construct the one request shape permitted for management catalog refreshes.
@@ -94,7 +95,7 @@ function canonicalConfigEncoding(value: unknown, ancestors = new Set<object>()):
       ));
       return `array:${value.length}:${items.map(encodeLengthPrefixed).join("")}`;
     }
-    const keys = Object.keys(value).sort();
+    const keys = Object.keys(value).sort(compareCodeUnits);
     const entries = keys.map(key => {
       const descriptor = Object.getOwnPropertyDescriptor(value, key);
       if (!descriptor || !("value" in descriptor)) {

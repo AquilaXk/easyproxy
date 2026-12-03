@@ -15,6 +15,7 @@ import {
 import { canonicalContribution, fingerprint, semanticContribution, type OwnershipRecord } from "./ownership";
 import { readPath } from "./merge";
 import { serializeDocument } from "./serialize";
+import { compareCodeUnits } from "../lib/code-unit-order.mjs";
 
 type JsonObject = Record<string, unknown>;
 
@@ -173,7 +174,7 @@ export function refreshablePathsOf(
   if (!fragment || !isObject(fragment.value) || !isObject(fragment.value.models)) return [];
 
   const paths: string[][] = [];
-  for (const modelId of Object.keys(fragment.value.models).sort()) {
+  for (const modelId of Object.keys(fragment.value.models).sort(compareCodeUnits)) {
     const entry = fragment.value.models[modelId];
     if (!isObject(entry)) continue;
     const base = [...fragment.path, "models", modelId];

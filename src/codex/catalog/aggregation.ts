@@ -37,6 +37,7 @@ import upstreamModelsSnapshot from "../data/upstream-models.json";
 
 import { catalogModelSlug } from "./parsing";
 import type { CatalogModel, RawEntry } from "./parsing";
+import { compareCodeUnits } from "../../lib/code-unit-order.mjs";
 
 export const openAiApiCollisionWarnings = new Set<string>();
 
@@ -331,8 +332,8 @@ export function comboCatalogWarningSignature(
       contextWindow: member?.contextWindow ?? null,
       maxInputTokens: member?.maxInputTokens ?? null,
       autoCompactTokenLimit: member?.autoCompactTokenLimit ?? null,
-      inputModalities: [...new Set(member?.inputModalities ?? [])].sort(),
-      reasoningEfforts: [...new Set(member?.reasoningEfforts ?? [])].sort(),
+      inputModalities: [...new Set(member?.inputModalities ?? [])].sort(compareCodeUnits),
+      reasoningEfforts: [...new Set(member?.reasoningEfforts ?? [])].sort(compareCodeUnits),
       parallelToolCalls: member?.parallelToolCalls === true,
       supportsReasoningSummaries: member?.supportsReasoningSummaries !== false,
     };
@@ -436,8 +437,8 @@ export function normalizedOpenAiApiSignature(model: CatalogModel): string {
     maxInputTokens: model.maxInputTokens ?? null,
     maxOutputTokens: model.maxOutputTokens ?? null,
     autoCompactTokenLimit: model.autoCompactTokenLimit ?? null,
-    inputModalities: [...new Set(model.inputModalities ?? [])].sort(),
-    reasoningEfforts: [...new Set(model.reasoningEfforts ?? [])].sort(),
+    inputModalities: [...new Set(model.inputModalities ?? [])].sort(compareCodeUnits),
+    reasoningEfforts: [...new Set(model.reasoningEfforts ?? [])].sort(compareCodeUnits),
     ownedBy: model.owned_by ?? null,
   };
   return JSON.stringify(normalized);

@@ -33,6 +33,7 @@ import { projectLocalSyncResult, type LocalSyncResult } from "./local-sync-resul
 import { providerManagementConfigError } from "../server/auth-cors";
 import { readClientConnectionState, type ClientConnectionState } from "../client/state";
 import { SENSITIVE_KEY_PATTERN } from "../lib/redact";
+import { compareCodeUnits } from "../lib/code-unit-order.mjs";
 
 export interface ProviderCommandDeps extends RuntimeApiDeps {
   syncModels?: typeof syncModelsToCodex;
@@ -505,7 +506,7 @@ function handleRemove(args: string[]): void {
   const dependentCombos = Object.entries(config.combos ?? {})
     .filter(([, combo]) => combo.targets.some(target => target.provider === name))
     .map(([id]) => id)
-    .sort();
+    .sort(compareCodeUnits);
   if (dependentCombos.length > 0) {
     console.error(`Cannot remove "${name}" — combo(s) depend on it: ${dependentCombos.join(", ")}`);
     process.exit(1);

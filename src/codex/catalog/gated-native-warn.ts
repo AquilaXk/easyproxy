@@ -2,6 +2,7 @@ import type { EpxConfig } from "../../types";
 import { codexModelEntitlementStateForAccount, type CodexModelEntitlementSnapshot } from "../model-entitlements";
 import { codexAccountLogLabel, fallbackCodexAccountLogLabel } from "../account-label";
 import { MAIN_CODEX_ACCOUNT_ID } from "../main-account";
+import { compareCodeUnits } from "../../lib/code-unit-order.mjs";
 
 export function gatedNativeReauthSuppressionReason(args: {
   snapshot: CodexModelEntitlementSnapshot;
@@ -22,7 +23,7 @@ export function gatedNativeReauthSuppressionReason(args: {
     ));
   const stuck = observed.filter(accountId => args.needsReauth(accountId));
   if (stuck.length === 0) return undefined;
-  const names = stuck.map(accountId => args.label(accountId)).sort().join(", ");
+  const names = stuck.map(accountId => args.label(accountId)).sort(compareCodeUnits).join(", ");
   return stuck.length === observed.length
     ? `every Codex account that could serve it needs reauthentication (${names})`
     : `${stuck.length} of ${observed.length} Codex accounts that could serve it need reauthentication (${names})`;

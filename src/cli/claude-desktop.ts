@@ -46,6 +46,7 @@ import { findLiveProxy } from "../server/proxy-liveness";
 import { CliUsageError, RuntimeApiError, runtimeRequest, takeJsonFlag, type RuntimeApiDeps } from "./runtime-api";
 import { OPENAI_CODEX_PROVIDER_ID } from "../providers/openai-tiers";
 import type { EpxConfig } from "../types";
+import { compareCodeUnits } from "../lib/code-unit-order.mjs";
 
 const APPLY_FLAGS = ["--first-party", "--gateway", "--static", "--hybrid", "--discovery-only"];
 
@@ -871,7 +872,7 @@ export async function handleClaudeDesktopCommand(argv: string[], deps: ApplyProf
       console.log(command === "bind"
         ? `Code 탭 피커의 ${pickerId}를 ${route}로 연결했습니다. 다음 요청부터 적용됩니다.`
         : `${pickerId} 연결을 해제했습니다.`);
-      const ids = Object.keys(bindings).sort();
+      const ids = Object.keys(bindings).sort(compareCodeUnits);
       if (ids.length === 0) console.log("현재 연결된 피커 모델이 없습니다.");
       for (const id of ids) console.log(`  ${id} -> ${bindings[id]}`);
       if (resolveClaudeDesktopMode(config, observeClaudeDesktopMode(config)) === "gateway") {

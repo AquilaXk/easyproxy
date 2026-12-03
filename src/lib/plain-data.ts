@@ -16,6 +16,8 @@
  * convention here, and none of it is the data a consumer is being given a copy of.
  */
 
+import { compareCodeUnits } from "./code-unit-order.mjs";
+
 /** A copy, or a refusal. A union rather than a nullable value, because null is copyable data. */
 export type PlainDataCopy<T> = { readonly ok: true; readonly value: T } | { readonly ok: false };
 
@@ -98,7 +100,7 @@ function sorted(value: unknown): unknown {
   if (Array.isArray(value)) return ["array", value.map(sorted)];
   if (value !== null && typeof value === "object") {
     return ["object", Object.keys(value as Record<string, unknown>)
-      .sort()
+      .sort(compareCodeUnits)
       .map(key => [key, sorted((value as Record<string, unknown>)[key])])];
   }
   return value;

@@ -30,6 +30,7 @@ import {
 } from "../lib/windows-secret-acl";
 import { LINK_ID_PATTERN } from "./ssh-argv";
 import { sanitizeSshLine, type SanitizedSshLine } from "./ssh-capture-redact";
+import { compareCodeUnits } from "../lib/code-unit-order.mjs";
 
 export const SSH_CAPTURE_DEFAULT_MINUTES = 15;
 export const SSH_CAPTURE_MAX_MINUTES = 60;
@@ -130,7 +131,7 @@ export function readSshCaptureControl(dir: string, now: number): SshCaptureContr
     const raw: unknown = JSON.parse(readBoundedRegularFileSync(path, CONTROL_MAX_BYTES).toString("utf8"));
     if (!raw || typeof raw !== "object" || Array.isArray(raw)) return null;
     const body = raw as Record<string, unknown>;
-    const keys = Object.keys(body).sort().join(",");
+    const keys = Object.keys(body).sort(compareCodeUnits).join(",");
     if (keys !== "expiresAt,startedAt,version" || body.version !== 1 || !isSafeEpoch(body.startedAt) || !isSafeEpoch(body.expiresAt)) return null;
     // A window further out than the hard maximum (a wrong clock or a hand edit) reads as off.
     if (body.expiresAt <= body.startedAt || now >= body.expiresAt || body.expiresAt - now > SSH_CAPTURE_MAX_MINUTES * 60_000) return null;

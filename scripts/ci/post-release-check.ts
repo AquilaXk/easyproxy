@@ -6,6 +6,7 @@
  * non-prerelease), complete uploaded asset set, and updater manifest payload
  * URLs/signatures after publication completes.
  */
+
 import { appendFileSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { platformFiles, type UpdaterManifest } from "../../desktop/scripts/updater-manifest";
@@ -20,6 +21,7 @@ import {
   type GitHubReleaseAssetSummary,
   type GitHubReleaseSummary,
 } from "./release-guard";
+import { compareCodeUnits } from "../../src/lib/code-unit-order.mjs";
 
 export interface PostReleaseCheckOptions {
   repo: string;
@@ -80,8 +82,8 @@ export function verifyPublishedManifest(options: {
     problems.push(`latest.json version ${options.manifest.version} != ${options.version}`);
   }
   const assetNames = new Set(options.assets.map(asset => asset.name));
-  const expectedPlatforms = Object.keys(platformFiles).sort();
-  const actualPlatforms = Object.keys(options.manifest.platforms ?? {}).sort();
+  const expectedPlatforms = Object.keys(platformFiles).sort(compareCodeUnits);
+  const actualPlatforms = Object.keys(options.manifest.platforms ?? {}).sort(compareCodeUnits);
   if (JSON.stringify(actualPlatforms) !== JSON.stringify(expectedPlatforms)) {
     problems.push(`latest.json platforms (${actualPlatforms.join(", ")}) != expected (${expectedPlatforms.join(", ")})`);
   }

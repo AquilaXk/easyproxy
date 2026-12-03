@@ -21,6 +21,7 @@ import {
 } from "../../scripts/standalone-targets";
 import { bundlesByTarget } from "./collect-release-assets";
 import { platformFiles, writeUpdaterManifest, type UpdaterManifest } from "./updater-manifest";
+import { compareCodeUnits } from "../../src/lib/code-unit-order.mjs";
 
 export interface VerifyReleaseAssetsOptions {
   version: string;
@@ -205,8 +206,8 @@ function parseBackManifest(manifestPath: string, options: VerifyReleaseAssetsOpt
   if (manifest.version !== options.version) {
     throw new Error(`Manifest version ${manifest.version} != ${options.version}`);
   }
-  const platforms = Object.keys(manifest.platforms).sort();
-  const expectedPlatforms = Object.keys(platformFiles).sort();
+  const platforms = Object.keys(manifest.platforms).sort(compareCodeUnits);
+  const expectedPlatforms = Object.keys(platformFiles).sort(compareCodeUnits);
   if (JSON.stringify(platforms) !== JSON.stringify(expectedPlatforms)) {
     throw new Error(
       `Manifest platforms (${platforms.join(", ")}) do not match the updater platform set (${expectedPlatforms.join(", ")})`,
@@ -246,8 +247,8 @@ export function verifyReleaseAssets(options: VerifyReleaseAssetsOptions): Releas
   );
   // The workflow matrix must describe exactly the shared target set the builder
   // uses; a target added to one and not the other fails here, not at release time.
-  const workflowStandalone = [...standaloneTargets].sort();
-  const sharedStandalone = [...sharedStandaloneTargets].sort();
+  const workflowStandalone = [...standaloneTargets].sort(compareCodeUnits);
+  const sharedStandalone = [...sharedStandaloneTargets].sort(compareCodeUnits);
   if (JSON.stringify(workflowStandalone) !== JSON.stringify(sharedStandalone)) {
     throw new Error(
       `release.yml package-standalone matrix (${workflowStandalone.join(", ")})`

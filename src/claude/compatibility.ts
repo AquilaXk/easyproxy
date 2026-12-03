@@ -1,3 +1,5 @@
+import { compareCodeUnits } from "../lib/code-unit-order.mjs";
+
 /** Opt-in admission for the translated Messages path; no adapter or credential state. */
 export type ClaudeCompatibilityMode = "shadow" | "enforce";
 
@@ -48,7 +50,7 @@ export function normalizeClaudeFeatureCodes(value: unknown): ClaudeFeatureCode[]
   for (const code of value) {
     if (typeof code === "string" && Object.hasOwn(FEATURES, code)) codes.add(code as ClaudeFeatureCode);
   }
-  return FEATURE_CODES.filter(code => codes.has(code)).sort().slice(0, MAX_FEATURE_CODES);
+  return FEATURE_CODES.filter(code => codes.has(code)).sort(compareCodeUnits).slice(0, MAX_FEATURE_CODES);
 }
 
 /** Never accept a caller-supplied reason, header value, model name or tool name. */

@@ -5,6 +5,7 @@ import { closeSync, fsyncSync, linkSync, lstatSync, mkdirSync, openSync, readFil
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { detectInstallFromPath } from "../update/install-detection.mjs";
+import { compareCodeUnits } from "../lib/code-unit-order.mjs";
 
 /**
  * Fills $EASYPROXY_HOME/epx-child-builds/<version>/ when an updated Home of that version starts (lane
@@ -447,7 +448,7 @@ export async function fillChildBinaryCacheForVersion(options) {
     // An incomplete fill leaves the older record, so the next start of this version retries.
     if (verified.size === digests.size) record("filled");
     // Counted from what is verified on disk now, never from what was written.
-    const cached = [...verified.keys()].sort();
+    const cached = [...verified.keys()].sort(compareCodeUnits);
     return { kind: "filled", cached, fetched: fetched.filter(file => verified.has(file)), failed: failed.filter(file => !verified.has(file)) };
   } finally {
     releaseFillLock(lock);

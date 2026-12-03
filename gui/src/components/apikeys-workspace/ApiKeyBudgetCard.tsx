@@ -4,6 +4,7 @@ import { uxT } from "../../i18n/ux-overhaul-copy";
 import { formatProviderDisplayName } from "../../provider-icons";
 import type { ApiKeyEntry } from "../../pages/api-keys-utils";
 import { Combobox } from "../ui-v2/combobox";
+import { compareCodeUnits } from "../../../../src/lib/code-unit-order.mjs";
 
 export interface ApiKeyBudgetPatch {
   rpmLimit?: number | null;
@@ -107,7 +108,7 @@ export function ApiKeyBudgetCard({
     for (const p of savedProviders) {
       if (p) set.add(p);
     }
-    return Array.from(set).sort();
+    return Array.from(set).sort(compareCodeUnits);
   }, [availableProviders, savedProviders]);
 
   const usage = entry.budgetUsage ?? {
@@ -188,7 +189,7 @@ export function ApiKeyBudgetCard({
     const nextSet = new Set(providersDraft);
     if (nextSet.has(provider)) nextSet.delete(provider);
     else nextSet.add(provider);
-    setProvidersEdit(Array.from(nextSet).sort());
+    setProvidersEdit(Array.from(nextSet).sort(compareCodeUnits));
   };
 
   const removeModelTag = (modelId: string) => {

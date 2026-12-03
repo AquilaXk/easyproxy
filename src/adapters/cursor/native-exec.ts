@@ -58,6 +58,7 @@ import { CODEX_UNIFIED_EXEC_TOOL, cursorRequestHasExecutionPath, cursorRequestHa
 import { CODE_MODE_RESULT_ECHO_SENTENCE } from "../exec-tool-result-normalize";
 import type { EpxTool } from "../../types";
 import { CURSOR_DEFERRED_TOOL_FALLBACK, cursorPlainNativeExecFallback, cursorPlainNativeExecRedirectHint, cursorUsesPlainToolWording } from "./tool-wording";
+import { compareCodeUnits } from "../../lib/code-unit-order.mjs";
 
 export type CursorNativeExecDeps = CursorNativeNetworkDeps & CursorNativeToolDeps;
 
@@ -704,7 +705,7 @@ export function cursorBlobStoreDebugSnapshotForTests(): Array<{
     // Byte-for-byte content identity + exact pin-set membership so rollback
     // tests can deep-compare complete state (review C1-2).
     dataDigest: createHash("sha256").update(entry.data).digest("hex"),
-    pinTokens: [...entry.requestPins].map(scope => String(scope.description ?? "scope")).sort(),
+    pinTokens: [...entry.requestPins].map(scope => String(scope.description ?? "scope")).sort(compareCodeUnits),
   }));
 }
 

@@ -15,6 +15,7 @@ import { dirname, join } from "node:path";
 import type { ManagedContribution, ManagedFragment } from "../clients/config-export";
 import { atomicWriteFile, getConfigDir } from "../config";
 import type { IntegrationClientId } from "./registry";
+import { compareCodeUnits } from "../lib/code-unit-order.mjs";
 
 /** 16 hex chars — the same shape as the Claude Desktop applied fingerprint. */
 export function fingerprint(text: string): string {
@@ -32,7 +33,7 @@ function semanticJsonValue(value: unknown): unknown {
   const record = value as Record<string, unknown>;
   return Object.fromEntries(
     Object.keys(record)
-      .sort()
+      .sort(compareCodeUnits)
       .map(key => [key, semanticJsonValue(record[key])]),
   );
 }

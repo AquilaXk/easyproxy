@@ -1,6 +1,7 @@
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { extname, join, resolve } from "node:path";
 import { withoutGitRepositoryEnv } from "./git-repository-env";
+import { compareCodeUnits } from "../src/lib/code-unit-order.mjs";
 
 export const THRESHOLD = 2000;
 export const BASELINE_REL = "tests/fixtures/file-size-baseline.json";
@@ -79,7 +80,7 @@ export const EXEMPT_PATHS = [
   ...GENERATED_PATHS,
   ...I18N_CATALOG_PATHS,
   ...DATA_SNAPSHOT_PATHS,
-].sort() as readonly string[];
+].sort(compareCodeUnits) as readonly string[];
 
 export type Verdict =
   | "NEW_OVERSIZED"

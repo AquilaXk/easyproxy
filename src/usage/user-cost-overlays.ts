@@ -22,6 +22,7 @@ import type { EpxConfig, EpxProviderConfig, ProviderCostOverlay, PromptLengthPri
 import type { ExpectedPriceOverlay } from "./expected-prices";
 import { validCost4 } from "./user-cost-validation";
 import { isValidCreditPriceBound as isValidCreditPriceUsd } from "./credit-billing";
+import { compareCodeUnits } from "../lib/code-unit-order.mjs";
 export { COST4_RATE_KEYS, isValidCost4Rate, validCost4, isValidPromptLengthPricing } from "./user-cost-validation";
 import { redactSecretString } from "../lib/redact";
 import { isSelectableCodexPoolAccount, MAIN_CODEX_ACCOUNT_ID } from "../codex/account-id";
@@ -313,7 +314,7 @@ export function refreshUserCostOverlays(config: EpxConfig): void {
   // /api/usage summary cache must be invalidated on that change as well.
   // Sort effective account identities so account order, aliases and plan
   // metadata do not churn caches; add/remove/label changes still invalidate.
-  const configuredNames = Object.keys(providers ?? {}).sort();
+  const configuredNames = Object.keys(providers ?? {}).sort(compareCodeUnits);
   const accountProviders = codexAccountProviders(config.codexAccounts);
   const accountEntries = [...accountProviders].sort(([a], [b]) => a < b ? -1 : a > b ? 1 : 0);
   const creditEntries = [...creditPrices].sort(([a], [b]) => a < b ? -1 : a > b ? 1 : 0);

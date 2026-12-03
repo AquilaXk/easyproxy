@@ -58,6 +58,7 @@ import { captureInitialSelectionBaseline, finalizeInitialModelSelection } from "
 import { catalogFastRowEligible, fastRowId } from "../fast-row";
 import { knownEffortRowIds } from "../effort-row";
 import { visionSidecarConsumerClassifier } from "../../vision/eligibility";
+import { compareCodeUnits } from "../../lib/code-unit-order.mjs";
 
 /** Admit one manual discovery without joining work started by any caller. */
 export async function refreshProviderDiscovery(config: EpxConfig, name: string) {
@@ -795,7 +796,7 @@ function rosterIdentity(generation: number): string {
  */
 function modelCacheStamp(config: EpxConfig): string {
   return Object.keys(config.providers ?? {})
-    .sort()
+    .sort(compareCodeUnits)
     .map(provider => `${provider}=${observeModelCacheRevision(provider)}`)
     .join(",");
 }
@@ -809,7 +810,7 @@ function modelCacheStamp(config: EpxConfig): string {
  */
 function stampFrom(config: EpxConfig, gathered: ReadonlyMap<string, string>): string {
   return Object.keys(config.providers ?? {})
-    .sort()
+    .sort(compareCodeUnits)
     .map(provider => `${provider}=${gathered.get(provider) ?? observeModelCacheRevision(provider)}`)
     .join(",");
 }

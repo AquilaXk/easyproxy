@@ -92,6 +92,10 @@ import {
   hydratePresetUsageSummariesFromIndex,
 } from "./usage-aggregate-cache";
 import { normalizeJevStatsComboId } from "../../usage/jev-stats";
+import { compareCodeUnits } from "../../lib/code-unit-order.mjs";
+
+/** The order a default `sort()` gives joined rows: by their comma-joined text. */
+const compareRows = (a: readonly string[], b: readonly string[]): number => compareCodeUnits(String(a), String(b));
 
 function nextLocalMidnight(now: number): number {
   const next = new Date(now);
@@ -212,13 +216,13 @@ export async function handleLogsUsageRoutes(ctx: ManagementContext): Promise<Res
       if (parsed.filter.device.kind === "key" && !ids.includes(parsed.filter.device.id)) {
         return Response.json({ error: "unknown key" }, { status: 400, headers: { "cache-control": "no-store" } });
       }
-      const links = JSON.stringify(readStoreFor(ctx).links.map(({ apiKeyId, alias }) => [apiKeyId, alias]).sort());
+      const links = JSON.stringify(readStoreFor(ctx).links.map(({ apiKeyId, alias }) => [apiKeyId, alias]).sort(compareRows));
       const { getUsageSourceFacets } = await import("./usage-source-facets");
       const facets = await getUsageSourceFacets(parsed.filter, ids);
       const revoked = auth(ctx, "dashboard");
       if (revoked) return expiredUsageSession();
       const currentIds = configuredUsageKeyIds(config);
-      const currentLinks = JSON.stringify(readStoreFor(ctx).links.map(({ apiKeyId, alias }) => [apiKeyId, alias]).sort());
+      const currentLinks = JSON.stringify(readStoreFor(ctx).links.map(({ apiKeyId, alias }) => [apiKeyId, alias]).sort(compareRows));
       if (JSON.stringify(ids) !== JSON.stringify(currentIds) || links !== currentLinks) throw new Error("inventory changed");
       return Response.json(facets, { headers: { "cache-control": "no-store" } });
     } catch {

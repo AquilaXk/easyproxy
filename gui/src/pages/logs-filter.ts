@@ -1,6 +1,7 @@
 import { matchesLogConversationId } from "../log-conversation-id";
 import type { DeliveryMode } from "../../../src/protocols/contract";
 import { parseProtocolTraceV1 } from "../../../src/protocols/dto";
+import { compareCodeUnits } from "../../../src/lib/code-unit-order.mjs";
 
 export type LogTimeWindow = "all" | "15m" | "1h" | "24h";
 export type LogStatusFilter = "all" | "success" | "errors" | "429" | "auth" | "5xx";
@@ -201,8 +202,8 @@ export function extractLogFilterOptions(logs: readonly FilterableLogEntry[]): {
     }
   }
   return {
-    models: [...models.values()].sort(),
-    providers: [...providers.values()].sort(),
-    ...(apiKeys.size > 0 ? { apiKeys: [...apiKeys].sort() } : {}),
+    models: [...models.values()].sort(compareCodeUnits),
+    providers: [...providers.values()].sort(compareCodeUnits),
+    ...(apiKeys.size > 0 ? { apiKeys: [...apiKeys].sort(compareCodeUnits) } : {}),
   };
 }

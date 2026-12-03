@@ -5,6 +5,7 @@ import { tmpdir } from "node:os";
 import { basename, dirname, isAbsolute, join } from "node:path";
 import { inspectUpdateMarker, tryAcquireUpdateSyncMutex } from "./sync-update-mutex.mjs";
 import { assertNotRealHomeUnderTest } from "./test-home-guard.mjs";
+import { compareCodeUnits } from "../lib/code-unit-order.mjs";
 
 function atomicJson(path, value) {
   const temp = join(dirname(path), `.${basename(path)}.${process.pid}.${randomUUID()}.tmp`);
@@ -139,13 +140,13 @@ function publishResult(fd, value) {
 }
 
 function validateExpect(value) {
-  const keys = Object.keys(value ?? {}).sort().join(",");
+  const keys = Object.keys(value ?? {}).sort(compareCodeUnits).join(",");
   const owner = value?.pnpmOwner;
   if (!value || typeof value !== "object" || Array.isArray(value)
     || !["cliRoot,home,planToken,runtimePid,servingRoot", "cliRoot,home,planToken,pnpmOwner,runtimePid,servingRoot"].includes(keys)
     || (keys.includes(",pnpmOwner,") && (!owner || typeof owner !== "object" || Array.isArray(owner)
       || !["commandPath,globalBinDir,globalDir,globalRoot,packagePath", "commandPath,globalBinDir,globalDir,globalRoot,packagePath,store,storePath,virtualStoreDirs"]
-        .includes(Object.keys(owner).sort().join(","))
+        .includes(Object.keys(owner).sort(compareCodeUnits).join(","))
       || [owner.commandPath, owner.globalBinDir, owner.globalDir, owner.globalRoot, owner.packagePath].some(path => typeof path !== "string" || !isAbsolute(path))
       || ("store" in owner && ([owner.store, owner.storePath].some(path => typeof path !== "string" || !isAbsolute(path))
         || !Array.isArray(owner.virtualStoreDirs) || owner.virtualStoreDirs.length > 2

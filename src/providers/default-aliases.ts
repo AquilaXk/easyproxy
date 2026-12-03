@@ -1,5 +1,6 @@
 
 import { PROVIDER_REGISTRY } from "./registry";
+import { compareCodeUnits } from "../lib/code-unit-order.mjs";
 
 export function effectiveProviderAlias(
   providerName: string,
@@ -159,7 +160,7 @@ export function templateAliasPlan(
   }
   for (const [id, combo] of Object.entries(config.combos ?? {})) { reserve(id); reserve((combo as { alias?: unknown }).alias); }
   const candidates = new Map<string, Array<{ id: string; alias: string }>>();
-  for (const id of [...new Set(knownIds)].sort()) {
+  for (const id of [...new Set(knownIds)].sort(compareCodeUnits)) {
     if (existing.has(id)) continue;
     const expanded = expandAliasTemplate(template, providerAlias, id);
     if ("skip" in expanded) { plan.skipped.push({ id, reason: expanded.skip }); continue; }

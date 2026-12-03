@@ -1,3 +1,5 @@
+import { compareCodeUnits } from "../lib/code-unit-order.mjs";
+
 export const COMPATIBILITY_MANIFEST_SCHEMA_VERSION = 1 as const;
 
 export const COMPATIBILITY_DISPOSITIONS = [
@@ -132,7 +134,7 @@ function checkSortedUniqueStrings(
   }
   const strings = value as string[];
   if (new Set(strings).size !== strings.length) issues.push(`${path} must not contain duplicates`);
-  const sorted = [...strings].sort();
+  const sorted = [...strings].sort(compareCodeUnits);
   if (strings.some((item, index) => item !== sorted[index])) issues.push(`${path} must be sorted`);
   return true;
 }

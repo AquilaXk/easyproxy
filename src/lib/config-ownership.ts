@@ -23,6 +23,7 @@ import {
   uninstallRunsElevated,
   type RootIdentity,
 } from "./config-ownership-removal";
+import { compareCodeUnits } from "./code-unit-order.mjs";
 
 export const CONFIG_OWNER_FILE = ".easyproxy-owner.json";
 export const CONFIG_UNINSTALL_MANIFEST = ".easyproxy-uninstall.json";
@@ -720,7 +721,7 @@ export function registerOwnedConfigPath(configDir: string, candidatePath: string
       // about to create, so its remover takes that path too, and never adopts an existing entry the
       // snapshot does not list (with or without the owner marker).
       if (tombstoned && entryExists(join(configDir, ...rel.split("/")))) return null;
-      const manifest = { ...current.manifest, paths: [...current.manifest.paths, rel].sort() };
+      const manifest = { ...current.manifest, paths: [...current.manifest.paths, rel].sort(compareCodeUnits) };
       // A manifest over either cap would fail validation and strand every recorded path. The byte
       // check leaves room for the tombstone uninstall adds later. Under the tombstone, an initially
       // owned name may use the recovery reserve instead.

@@ -37,6 +37,7 @@ import {
   FOCUS_API_KEY_CREATE_EVENT,
   hasPendingApiKeyCreateFocus,
 } from "../../lib/quick-action-signals";
+import { compareCodeUnits } from "../../../../src/lib/code-unit-order.mjs";
 
 export interface ApiKeysWorkspaceProps {
   keys: ApiKeyEntry[];
@@ -186,7 +187,7 @@ export default function ApiKeysWorkspace({
     for (const provider of selected?.allowedProviders ?? []) {
       if (provider) set.add(provider);
     }
-    return Array.from(set).sort();
+    return Array.from(set).sort(compareCodeUnits);
   }, [budgetScopeCatalog, selected]);
   const availableModels = useMemo(() => {
     const set = new Set<string>();
@@ -196,7 +197,7 @@ export default function ApiKeysWorkspace({
     for (const model of selected?.allowedModels ?? []) {
       if (model) set.add(model);
     }
-    return Array.from(set).sort();
+    return Array.from(set).sort(compareCodeUnits);
   }, [budgetScopeCatalog, selected]);
   const selectedRotationId = selected
     ? (rotationSecret?.id === selected.id ? rotationSecret.rotationId : selected.pendingRotation?.id)

@@ -57,6 +57,7 @@ import {
 import { quotaPoolAccountRef, readQuotaPoolIdentity, type QuotaPoolIdentity } from "./identity";
 import { pooledWindows, type PooledAccountInput } from "./pooled";
 import { codexCapacityWeight } from "../providers/codex-capacity";
+import { compareCodeUnits } from "../lib/code-unit-order.mjs";
 
 const VERSION = packageVersion("0.0.0");
 const SHORT_BURST_MAX_SECONDS = 6 * 3600;
@@ -217,7 +218,7 @@ function accountState(input: { reauth: boolean; paused: boolean; windows: readon
 }
 
 function nextResetAt(windows: readonly QuotaPoolWindow[]): string | undefined {
-  const resets = windows.filter(window => window.scopeModel === undefined && window.resetsAt).map(window => window.resetsAt!).sort();
+  const resets = windows.filter(window => window.scopeModel === undefined && window.resetsAt).map(window => window.resetsAt!).sort(compareCodeUnits);
   return resets[0];
 }
 
@@ -313,7 +314,7 @@ function enabled(provider: EpxProviderConfig | undefined): provider is EpxProvid
 
 async function assemble(config: EpxConfig, identity: QuotaPoolIdentity, deps: QuotaPoolDeps): Promise<QuotaPool> {
   const now = (deps.now ?? Date.now)();
-  const names = Object.keys(config.providers).filter(name => enabled(config.providers[name])).sort();
+  const names = Object.keys(config.providers).filter(name => enabled(config.providers[name])).sort(compareCodeUnits);
   const reports = new Map(heldProviderQuotaReports(config).reports.map(report => [report.provider, report]));
   const codexPool = hasCodexPoolProvider(config);
   const codex = codexPool ? (await (deps.codexSnapshot ?? listCodexAuthAccountsSnapshot)(config)).accounts : [];

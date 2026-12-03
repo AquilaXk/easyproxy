@@ -46,6 +46,7 @@ import {
 import { readBaseImportSource } from "./prompt-layers/import-source";
 import { release, stillHeld, tryAcquire } from "./prompt-lock";
 import { configWriteLockFailureMessage, withConfigWriteLockHeld, publishConfigWrite, publishConfigWriteTarget, watchConfigWriteTargets, type LockHandle } from "./config-write-lock";
+import { compareCodeUnits } from "../lib/code-unit-order.mjs";
 
 // ---------------------------------------------------------------------------
 // Inventory — ONE definition, consumed by the route and the GUI alike.
@@ -413,7 +414,7 @@ export function readBaseVariants(opts?: Paths): BaseVariant[] {
     return [];
   }
   const out: BaseVariant[] = [];
-  for (const name of names.sort()) {
+  for (const name of names.sort(compareCodeUnits)) {
     if (!name.endsWith(".md")) continue;
     const id = name.slice(0, -3);
     if (!BASE_VARIANT_ID.test(id)) continue;
@@ -626,7 +627,7 @@ function probeSkillManifests(home: string): string[] {
     return [];
   }
   const manifests: string[] = [];
-  for (const entry of entries.sort()) {
+  for (const entry of entries.sort(compareCodeUnits)) {
     const manifest = join(root, entry, "SKILL.md");
     if (existsSync(manifest)) manifests.push(manifest);
   }

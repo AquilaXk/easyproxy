@@ -103,6 +103,7 @@ import type {
   CatalogTrustedOpenAiApiPolicySnapshot,
 } from "../convergence-types";
 import { CALLABLE_CONFIGURED_COMPATIBILITY_MODELS, applyProviderConfigHints, copyReasoningHintSource } from "./model-hints";
+import { compareCodeUnits } from "../../lib/code-unit-order.mjs";
 
 const DATED_VARIANT_YYYYMMDD = /^(\d{4})(\d{2})(\d{2})$/;
 const DATED_VARIANT_YYMMDD = /^(2\d)(\d{2})(\d{2})$/;
@@ -181,7 +182,7 @@ export function reconcileProviderFetchWarnings(generation: number): number {
   return removed;
 }
 export function warnDroppedConfiguredIdsOnce(name: string, droppedConfiguredIds: string[]): void {
-  const signature = [...droppedConfiguredIds].sort().join(",");
+  const signature = [...droppedConfiguredIds].sort(compareCodeUnits).join(",");
   if (lastDropWarnSignature.get(name) === signature) return;
   lastDropWarnSignature.set(name, signature);
   console.warn(

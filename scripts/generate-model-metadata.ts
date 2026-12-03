@@ -1,6 +1,7 @@
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { deriveJawcodeAliases } from "../src/providers/derive";
+import { compareCodeUnits } from "../src/lib/code-unit-order.mjs";
 
 const PROVIDER_ALIASES = deriveJawcodeAliases();
 
@@ -51,7 +52,7 @@ const CAPABILITY_ONLY_BUNDLES = ["openai-codex"];
 
 const allowedProviders = Array.from(
   new Set([...Object.values(PROVIDER_ALIASES), ...COST_VENDOR_BUNDLES, ...CAPABILITY_ONLY_BUNDLES]),
-).sort();
+).sort(compareCodeUnits);
 
 // Models the upstream catalogue lists but the provider rejects at request time. Issue #82:
 // `opencode-go/hy3-preview` returns `Provider error 400 ... model_not_supported` because it is not

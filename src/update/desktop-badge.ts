@@ -1,5 +1,6 @@
 import type { UpdateBadge } from "./badge";
 import { defaultUpdateTag } from "./index";
+import { compareCodeUnits } from "../lib/code-unit-order.mjs";
 
 export type DesktopPhase =
   | "idle" | "checking" | "available" | "current"
@@ -31,7 +32,7 @@ export function validDesktopSession(value: unknown): value is string {
 export function parseDesktopSnapshot(value: unknown, nowMs: number): DesktopSnapshot | null {
   if (!value || typeof value !== "object" || Array.isArray(value)) return null;
   const body = value as Record<string, unknown>;
-  const keys = Object.keys(body).sort();
+  const keys = Object.keys(body).sort(compareCodeUnits);
   if (keys.join(",") !== "available,checkedAtMs,currentVersion,latestVersion,phase,sessionId") return null;
   if (!validDesktopSession(body.sessionId)
     || typeof body.currentVersion !== "string" || !VERSION.test(body.currentVersion)

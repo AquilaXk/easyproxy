@@ -1,3 +1,5 @@
+import { compareCodeUnits } from "../../../../src/lib/code-unit-order.mjs";
+
 export const SOURCE_CLIENTS = ["all", "codex", "claude_code", "claude_desktop", "grok", "opencode", "aside", "other", "unknown"] as const;
 export type SourceClient = typeof SOURCE_CLIENTS[number];
 export type SourceDevice = { kind: "all" | "no-key" | "unconfigured" } | { kind: "key"; id: string };
@@ -13,10 +15,10 @@ export function matchesSource(value: unknown, expected: SourceFilter): boolean {
   if (!value || typeof value !== "object" || Array.isArray(value)) return false;
   const filter = value as Record<string, unknown>;
   const device = filter.device;
-  if (Object.keys(filter).sort().join(",") !== "client,device" || filter.client !== expected.client || !device || typeof device !== "object" || Array.isArray(device)) return false;
+  if (Object.keys(filter).sort(compareCodeUnits).join(",") !== "client,device" || filter.client !== expected.client || !device || typeof device !== "object" || Array.isArray(device)) return false;
   const actual = device as Record<string, unknown>;
   return actual.kind === expected.device.kind && (expected.device.kind === "key"
-    ? Object.keys(actual).sort().join(",") === "id,kind" && actual.id === expected.device.id
+    ? Object.keys(actual).sort(compareCodeUnits).join(",") === "id,kind" && actual.id === expected.device.id
     : Object.keys(actual).join(",") === "kind");
 }
 

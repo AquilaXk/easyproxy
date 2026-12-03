@@ -2,6 +2,7 @@ import { readFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { dirname, isAbsolute, join, resolve, sep } from "node:path";
 import { isSshAlias } from "./ssh-argv";
+import { compareCodeUnits } from "../lib/code-unit-order.mjs";
 
 /**
  * Host candidates from OpenSSH client configuration.
@@ -153,7 +154,7 @@ function defaultGlob(pattern: string): string[] {
   const base = dirname(pattern.slice(0, pattern.search(/[*?[]/) + 1));
   // Only native Windows separators become slashes; POSIX backslash escapes stay intact.
   const relative = pattern.slice(base.length + 1).split(sep).join("/");
-  return [...new Bun.Glob(normalizeIncludeGlob(relative)).scanSync({ cwd: base, absolute: true, onlyFiles: true })].sort();
+  return [...new Bun.Glob(normalizeIncludeGlob(relative)).scanSync({ cwd: base, absolute: true, onlyFiles: true })].sort(compareCodeUnits);
 }
 
 /**

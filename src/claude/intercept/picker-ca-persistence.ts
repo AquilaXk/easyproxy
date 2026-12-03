@@ -5,6 +5,7 @@ import {
   decodePickerCaCredential, openPickerCaCredential, pickerCaConfigId, readPickerCaCredential,
   writePickerCaCredential, type PickerCaStore, type StoredPickerCa,
 } from "./picker-ca-store";
+import { compareCodeUnits } from "../../lib/code-unit-order.mjs";
 
 const MAX_PUBLIC_STATE_BYTES = 64 * 1024;
 interface AuthorityMetadata { schema: 1; configId: string; fingerprint: string }
@@ -48,7 +49,7 @@ function readState(path: string, configId: string, initialization: boolean): Ini
     const value = JSON.parse(raw);
     const keys = initialization ? "configId,fingerprint,predecessor,schema" : "configId,fingerprint,schema";
     if (value === null || typeof value !== "object" || Array.isArray(value)
-      || Object.keys(value).sort().join(",") !== keys || value.schema !== 1 || value.configId !== configId
+      || Object.keys(value).sort(compareCodeUnits).join(",") !== keys || value.schema !== 1 || value.configId !== configId
       || typeof value.fingerprint !== "string" || !/^[A-F0-9]{64}$/.test(value.fingerprint)
       || (initialization && value.predecessor !== null && typeof value.predecessor !== "string")) throw new Error();
     if (initialization && value.predecessor !== null

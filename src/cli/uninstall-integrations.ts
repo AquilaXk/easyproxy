@@ -9,6 +9,7 @@ import { createIntegrationStateStore, type IntegrationStateStore } from "../inte
 import { disableIntegrationCoordinated, type CoordinatedIntegrationOptions, type WriteOutcome } from "../integrations/writer";
 import { loadExportModels } from "../server/management/model-rows";
 import type { EpxConfig } from "../types";
+import { compareCodeUnits } from "../lib/code-unit-order.mjs";
 
 export interface UninstallIntegrationCleanupDeps {
   createStore: () => IntegrationStateStore;
@@ -49,7 +50,7 @@ export async function cleanupOwnedIntegrationsBeforeUninstall(
   }
   type CleanupTarget = Pick<Parameters<typeof disableIntegrationCoordinated>[0], "clientId" | "store" | "io" | "resolvedPaths">
     & { store: IntegrationStateStore; profileId?: number; guard?: CoordinatedIntegrationOptions["guard"] };
-  const targets: CleanupTarget[] = (rawIds as IntegrationClientId[]).sort()
+  const targets: CleanupTarget[] = (rawIds as IntegrationClientId[]).sort(compareCodeUnits)
     .map(clientId => ({ clientId, store }));
   // Read every child before any mutation. A broken child must not look like no ownership.
   for (const child of listAsideProfileStores(store)) {

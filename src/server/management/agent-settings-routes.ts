@@ -105,6 +105,7 @@ import { applySystemEnvToggle } from "../system-env";
 import { isPlainRecord, parseDebugLogQuery, tokPerSecondResult, unavailableCostReason, costResult, requestLogDto, stripRegistryOnlyStaticHeaders, fetchInitializedModels as fetchAllModels, fetchGrokCandidateModels, buildClaudeDesktopState } from "./shared";
 import type { MetricUnavailableReason, TokPerSecondResult, CostEstimateReason, CostResult, MetricSource } from "./shared";
 import { readManagementJsonBody, readOptionalManagementJsonBody, rethrowManagementBodyTooLarge } from "./body";
+import { compareCodeUnits } from "../../lib/code-unit-order.mjs";
 
 const GROK_APPLY_JOIN_MS = 120_000;
 export const GROK_APPLY_TERMINAL_MS = 10 * 60_000;
@@ -977,7 +978,7 @@ async function handleAgentSettingsRoutesImpl(ctx: ManagementContext): Promise<Re
     }
     // Dedupe + sort so the stored list is stable, and cap it so a hostile client
     // cannot grow config.json without bound.
-    const excluded = [...new Set(raw as string[])].sort();
+    const excluded = [...new Set(raw as string[])].sort(compareCodeUnits);
     if (excluded.length > 2000) return jsonResponse({ error: "excluded list is too large" }, 400);
     await settleConfigRoot(configRoot(), () => {
       if (excluded.length === 0) deleteConfigTopLevelKey(config, "grokExcludedModels");

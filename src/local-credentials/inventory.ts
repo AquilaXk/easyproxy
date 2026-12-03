@@ -10,6 +10,7 @@ import {
   claimCredentialObservation, generationToken, observationAlive, readCredentialGeneration,
   registerCredentialObserver, updateCredentialObservation,
 } from "./generation";
+import { compareCodeUnits } from "../lib/code-unit-order.mjs";
 
 /**
  * This installation's stored provider credentials, counted passively: OAuth accounts (with the
@@ -291,7 +292,7 @@ export function scanLocalCredentials(accounts: readonly string[] = []): { count:
     if (readdirSync(shared).some(name => !expected.has(name))) throw new Error("Unknown native profile metadata");
   }
   if (!Number.isSafeInteger(count) || count < 0) throw new Error("Invalid credential count");
-  return { count, vector: JSON.stringify(vector.sort()), targets: [...targets].sort() };
+  return { count, vector: JSON.stringify(vector.sort(compareCodeUnits)), targets: [...targets].sort(compareCodeUnits) };
 }
 function snapshotOnce(home: string): LocalCredentialSnapshot | undefined {
   try {

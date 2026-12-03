@@ -1,5 +1,6 @@
 import { accessSync, constants, lstatSync, readlinkSync, type Stats } from "node:fs";
 import { dirname } from "node:path";
+import { compareCodeUnits } from "../lib/code-unit-order.mjs";
 /**
  * An explicit SSH route for a Home-initiated link (structure/remote-link.md, "Explicit route"): the
  * ProxyCommand, user and port ssh uses for the link's alias. ssh-argv passes them on the command line,
@@ -57,7 +58,7 @@ function isIdentityFile(value: unknown): value is string {
 export function checkExplicitRoute(value: unknown): { ok: true; route: ExplicitRoute } | { ok: false; reason: ExplicitRouteRefusal } {
   if (!value || typeof value !== "object" || Array.isArray(value)) return { ok: false, reason: "shape" };
   const raw = value as Record<string, unknown>;
-  const keys = Object.keys(raw).sort().join(",");
+  const keys = Object.keys(raw).sort(compareCodeUnits).join(",");
   if ((keys !== KEYS.join(",") && keys !== KEYS_WITH_IDENTITY.join(",")) || typeof raw.proxyCommand !== "string" || typeof raw.user !== "string") {
     return { ok: false, reason: "shape" };
   }

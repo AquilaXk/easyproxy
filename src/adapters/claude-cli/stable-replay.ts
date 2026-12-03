@@ -1,6 +1,7 @@
 import type { EpxMessage, EpxParsedRequest } from "../../types";
 import type { CodeBuddyToolBridge } from "../codebuddy/tool-bridge";
 import { formatMessageForHistory, imagePart, MAX_PROJECTED_HISTORY_CHARS } from "../coding-agent/protocol";
+import { compareCodeUnits } from "../../lib/code-unit-order.mjs";
 
 export const CLAUDE_REPLAY_SYSTEM_PROMPT = [
   "The conversation is replayed as ordered messages labelled USER, ASSISTANT, or TOOL RESULT.",
@@ -36,7 +37,7 @@ export function canonicalClaudeJson(value: unknown): unknown {
           return visit(descriptor.value, depth + 1);
         });
       }
-      return Object.fromEntries(Object.keys(entry).sort().map(key => {
+      return Object.fromEntries(Object.keys(entry).sort(compareCodeUnits).map(key => {
         const descriptor = Object.getOwnPropertyDescriptor(entry, key)!;
         if (!("value" in descriptor)) throw new Error("Claude replay rejects JSON accessors.");
         return [key, visit(descriptor.value, depth + 1)];

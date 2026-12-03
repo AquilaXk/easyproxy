@@ -3,6 +3,7 @@ import { createHash } from "node:crypto";
 import { hostname } from "node:os";
 import { EXPORT_CLIENT_IDS } from "../clients/client-ids";
 import type { EpxConfig } from "../types";
+import { compareCodeUnits } from "../lib/code-unit-order.mjs";
 
 export const ROUTE_CLIENT_IDS = ["codex", "claude", "claude-desktop", "grok", ...EXPORT_CLIENT_IDS] as const;
 export type RouteClientId = (typeof ROUTE_CLIENT_IDS)[number];
@@ -68,7 +69,7 @@ export function parseRouteClientIntent(value: unknown, client?: RouteClientId): 
       || new Set(a).size !== a.length)) return null;
   }
   return { enabled: value.enabled, ...(value.modelNames === undefined ? {} : { modelNames: value.modelNames as "alias" | "routed" }),
-    ...(a === undefined ? {} : { accounts: Array.isArray(a) ? [...a].sort() : a as "all" | "none" }) };
+    ...(a === undefined ? {} : { accounts: Array.isArray(a) ? [...a].sort(compareCodeUnits) : a as "all" | "none" }) };
 }
 export function emptyRouteIntentState(): RouteIntentState {
   return { version: 1, defaults: {}, devices: {} };
@@ -127,7 +128,7 @@ export function projectHomeRouteIntent(
     }
     const device = deviceId === undefined ? undefined : state.devices[deviceId]?.[client];
     const chosen = { enabled: client === "codex" || client === "claude", ...home, ...device };
-    clients[client] = { ...chosen, ...(Array.isArray(chosen.accounts) ? { accounts: [...chosen.accounts].sort() } : {}) };
+    clients[client] = { ...chosen, ...(Array.isArray(chosen.accounts) ? { accounts: [...chosen.accounts].sort(compareCodeUnits) } : {}) };
     sources[client] = device ? "device" : home ? "default" : "builtin";
   }
   const name = hostname();
@@ -166,7 +167,7 @@ export function routeIntentDigestPayload(document: HomeRouteIntentDocument): str
   const clients = Object.fromEntries(ROUTE_CLIENT_IDS.map(client => {
     const intent = document.clients[client];
     return [client, { enabled: intent.enabled, ...(intent.modelNames === undefined ? {} : { modelNames: intent.modelNames }),
-      ...(intent.accounts === undefined ? {} : { accounts: Array.isArray(intent.accounts) ? [...intent.accounts].sort() : intent.accounts }) }];
+      ...(intent.accounts === undefined ? {} : { accounts: Array.isArray(intent.accounts) ? [...intent.accounts].sort(compareCodeUnits) : intent.accounts }) }];
   }));
   return JSON.stringify({ version: 1, clients, sources: Object.fromEntries(ROUTE_CLIENT_IDS.map(client => [client, document.sources[client]])) });
 }

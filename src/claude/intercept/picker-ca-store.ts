@@ -1,6 +1,7 @@
 import { createHash, createPrivateKey, createPublicKey, X509Certificate } from "node:crypto";
 import { loadKeyringBinding } from "../../lib/keyring-native";
 import type { LocalInterceptCa } from "./local-ca";
+import { compareCodeUnits } from "../../lib/code-unit-order.mjs";
 
 export const PICKER_CA_STORE_SERVICE = "easyproxy.claude-desktop-picker.ca.v1";
 const MAX_PAYLOAD_BYTES = 16 * 1024;
@@ -43,7 +44,7 @@ export function decodePickerCaCredential(
     if (Buffer.byteLength(raw) > MAX_PAYLOAD_BYTES) throw new Error();
     const value = JSON.parse(raw);
     if (value === null || typeof value !== "object" || Array.isArray(value)
-      || Object.keys(value).sort().join(",") !== "certPem,configId,fingerprint,keyPem,schema"
+      || Object.keys(value).sort(compareCodeUnits).join(",") !== "certPem,configId,fingerprint,keyPem,schema"
       || value.schema !== 1 || value.configId !== configId
       || typeof value.certPem !== "string" || typeof value.keyPem !== "string"
       || typeof value.fingerprint !== "string" || !/^[A-F0-9]{64}$/.test(value.fingerprint)) throw new Error();

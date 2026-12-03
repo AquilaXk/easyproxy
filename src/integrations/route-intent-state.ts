@@ -6,6 +6,7 @@ import { readBoundedRegularFileSync } from "../lib/bounded-file-read";
 import { assertNotRealHomeUnderTest } from "../lib/test-home-guard";
 import { ROUTE_CLIENT_IDS, isRouteClientId, parseHomeRouteIntentDocument, parseRouteClientIntent, type HomeRouteIntentDocument, type RouteClientId } from "../link/route-intent";
 import type { RouteIntentReceipt } from "./route-intent-contract";
+import { compareCodeUnits } from "../lib/code-unit-order.mjs";
 
 export function routeIntentStatePath(): string { return join(getConfigDir(), "route-intent"); }
 
@@ -90,7 +91,7 @@ export function writeRouteIntentUnappliedProof(linkId: string, connectedAt: stri
 export function readRouteIntentUnappliedProof(statePath = routeIntentStatePath()): RouteIntentUnappliedProof | null {
   let raw: unknown;
   try { raw = readJson(join(statePath, UNAPPLIED_PROOF), 4 * 1024); } catch { return null; }
-  if (!raw || typeof raw !== "object" || Array.isArray(raw) || Object.keys(raw).sort().join(",") !== "connectedAt,linkId,version") return null;
+  if (!raw || typeof raw !== "object" || Array.isArray(raw) || Object.keys(raw).sort(compareCodeUnits).join(",") !== "connectedAt,linkId,version") return null;
   const value = raw as Record<string, unknown>;
   return value.version === 1 && typeof value.linkId === "string" && /^lnk_[0-9a-f]{16}$/.test(value.linkId)
     && typeof value.connectedAt === "string" ? { version: 1, linkId: value.linkId, connectedAt: value.connectedAt } : null;
@@ -113,5 +114,5 @@ export function setLocalRouteIntentOff(client: RouteClientId, off: boolean, stat
   const receipt = readRouteIntentReceiptStrict(statePath);
   if (receipt) writeRouteIntentReceipt({ ...receipt, appliedRouteIntentDigest: null,
     outcomes: receipt.outcomes.map(row => row.client === client ? { ...row, outcome: "stale" } : row) }, statePath);
-  atomicWriteFileNoFollow(join(statePath, "local-off.json"), JSON.stringify({ version: 1, clients: [...clients].sort() }));
+  atomicWriteFileNoFollow(join(statePath, "local-off.json"), JSON.stringify({ version: 1, clients: [...clients].sort(compareCodeUnits) }));
 }

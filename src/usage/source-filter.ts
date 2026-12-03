@@ -1,4 +1,5 @@
 import type { PersistedUsageEntry } from "./log";
+import { compareCodeUnits } from "../lib/code-unit-order.mjs";
 
 export const USAGE_SOURCE_CLIENTS = [
   "all", "codex", "claude_code", "claude_desktop", "grok", "opencode", "aside", "other", "unknown",
@@ -24,7 +25,7 @@ export function snapshotConfiguredKeyIds(ids: readonly string[]): string[] {
       throw new Error("configured key snapshot exceeds limit");
     }
   }
-  return [...new Set(ids)].sort();
+  return [...new Set(ids)].sort(compareCodeUnits);
 }
 
 /** Old rows in the historic Codex surface are disclosed as unclassified, never as a subtype. */

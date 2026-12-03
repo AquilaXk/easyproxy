@@ -1,3 +1,5 @@
+import { compareCodeUnits } from "../../lib/code-unit-order.mjs";
+
 /** RFC 8785 JSON Canonicalization Scheme (JCS) for deterministic equality. */
 
 function assertValidUnicodeScalarString(value: string): void {
@@ -53,7 +55,7 @@ export function jcsStringify(value: unknown): string {
       throw new TypeError("jcsStringify: only plain JSON objects are representable in JCS");
     }
     const obj = value as Record<string, unknown>;
-    const keys = Object.keys(obj).sort();
+    const keys = Object.keys(obj).sort(compareCodeUnits);
     return `{${keys.map((key) => `${stringifyJcsString(key)}:${jcsStringify(obj[key])}`).join(",")}}`;
   }
   throw new TypeError(`jcsStringify: unsupported value type ${typeof value}`);

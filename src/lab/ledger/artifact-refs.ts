@@ -1,5 +1,6 @@
 import type { ClaimSnapshotEvent, LabEvent, ObservationEvent } from "../events/types";
 import type { InvalidationIndex } from "./invalidation";
+import { compareCodeUnits } from "../../lib/code-unit-order.mjs";
 
 /** Collect artifacts that the frozen CL-00 retention rules still require. */
 export function collectReferencedArtifactDigests(
@@ -111,15 +112,15 @@ export function artifactDeletionPlan(
   }
 
   return {
-    deletable: [...candidates].filter((digest) => !stillRequired.has(digest)).sort(),
-    retainedExplicit: explicitArtifactDigests.filter((digest) => stillRequired.has(digest)).sort(),
+    deletable: [...candidates].filter((digest) => !stillRequired.has(digest)).sort(compareCodeUnits),
+    retainedExplicit: explicitArtifactDigests.filter((digest) => stillRequired.has(digest)).sort(compareCodeUnits),
   };
 }
 
 export function observationArtifactDigests(obs: ObservationEvent): string[] {
   const out = new Set<string>();
   addObservationArtifacts(obs, out);
-  return [...out].sort();
+  return [...out].sort(compareCodeUnits);
 }
 
 export function claimArtifactDigests(claim: ClaimSnapshotEvent): string[] {

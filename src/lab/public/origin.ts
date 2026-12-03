@@ -11,6 +11,7 @@ import {
 } from "./private-file";
 import { parseStrictPublicJson } from "./strict-json";
 import { PublicEvidenceValidationError } from "./validate";
+import { compareCodeUnits } from "../../lib/code-unit-order.mjs";
 
 // The community cache itself is capped at 512 files. Keeping twice that many origin
 // markers leaves headroom for in-flight/local exports while allowing unreferenced
@@ -56,7 +57,7 @@ function readOrigin(path: string, expected?: PublicOriginIdentityV1): PublicOrig
     throw new PublicEvidenceValidationError("public_origin_json", "public origin marker must be an object");
   }
   const row = raw as Record<string, unknown>;
-  if (Object.keys(row).sort().join(",") !== "bundleId,publisherKeyId,schemaVersion"
+  if (Object.keys(row).sort(compareCodeUnits).join(",") !== "bundleId,publisherKeyId,schemaVersion"
     || row.schemaVersion !== "public_origin_v1"
     || typeof row.publisherKeyId !== "string"
     || typeof row.bundleId !== "string"

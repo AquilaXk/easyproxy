@@ -10,6 +10,7 @@ import { withConfigMutationLockSync } from "../../config/mutation-lock";
 import { reconcileHomeRouteDevices } from "../../routing/home-route-intent";
 import type { ManagementContext } from "./context";
 import { issueApiKeyInProcess, revokeApiKeyInProcess, type IssuedApiKey } from "./oauth-account-routes";
+import { compareCodeUnits } from "../../lib/code-unit-order.mjs";
 
 export interface PendingLinkHost {
   alias: string;
@@ -81,8 +82,8 @@ export function isRecord(value: unknown): value is Record<string, unknown> {
 
 export function exactBody(body: unknown, keys: readonly string[]): Record<string, unknown> | null {
   if (!isRecord(body)) return null;
-  const actual = Object.keys(body).sort();
-  const expected = [...keys].sort();
+  const actual = Object.keys(body).sort(compareCodeUnits);
+  const expected = [...keys].sort(compareCodeUnits);
   return actual.length === expected.length && actual.every((key, index) => key === expected[index]) ? body : null;
 }
 

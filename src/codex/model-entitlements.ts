@@ -32,6 +32,7 @@ import {
   setObservedDenialGenerationCheck,
   resetObservedCodexModelDenialsForTests,
 } from "./observed-model-denials";
+import { compareCodeUnits } from "../lib/code-unit-order.mjs";
 
 const CODEX_MODELS_ENDPOINT = "https://chatgpt.com/backend-api/codex/models";
 
@@ -1060,7 +1061,7 @@ function candidateAccountIds(config: Pick<EpxConfig, "codexAccounts">): string[]
 }
 
 function normalizedCandidateAccountIds(config: Pick<EpxConfig, "codexAccounts">): string[] {
-  return [...new Set(candidateAccountIds(config))].sort();
+  return [...new Set(candidateAccountIds(config))].sort(compareCodeUnits);
 }
 
 function freshNegativeCredentialMemo(

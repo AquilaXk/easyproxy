@@ -6,6 +6,7 @@ import { isEpxAuthoredRoutedEntry } from "./build-entries";
 import { isNativeAliasCatalogEntry } from "./metadata";
 import { hasEpxRoutedAuthorship } from "./ownership";
 import type { RawCatalog, RawEntry } from "./parsing";
+import { compareCodeUnits } from "../../lib/code-unit-order.mjs";
 
 /**
  * Routed namespaces a candidate catalog empties of EasyProxy-authored rows only because the config
@@ -79,7 +80,7 @@ export function unconfiguredRoutedRemoval(
     const namespace = routedNamespace(entry);
     if (namespace !== null && !configEnablesRoutedNamespace(driving, namespace)) namespaces.add(namespace);
   }
-  return namespaces.size > 0 ? { namespaces: [...namespaces].sort() } : null;
+  return namespaces.size > 0 ? { namespaces: [...namespaces].sort(compareCodeUnits) } : null;
 }
 
 /**

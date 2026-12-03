@@ -1,5 +1,6 @@
 import { existsSync, readFileSync, statSync } from "node:fs";
 import { basename, join } from "node:path";
+import { compareCodeUnits } from "../src/lib/code-unit-order.mjs";
 
 const REQUIRED_ARTIFACTS = [
   "030_e2e.json",
@@ -37,8 +38,8 @@ function exactKeys(value: unknown, allowed: readonly string[], label: string, er
     errors.push(`${label}: expected object`);
     return false;
   }
-  const keys = Object.keys(value).sort();
-  const expected = [...allowed].sort();
+  const keys = Object.keys(value).sort(compareCodeUnits);
+  const expected = [...allowed].sort(compareCodeUnits);
   if (JSON.stringify(keys) !== JSON.stringify(expected)) errors.push(`${label}: unknown or missing keys`);
   return true;
 }

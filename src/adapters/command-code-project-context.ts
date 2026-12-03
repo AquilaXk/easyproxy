@@ -1,6 +1,7 @@
 import { constants } from "node:fs";
 import { lstat, open, opendir, realpath, stat } from "node:fs/promises";
 import { join, sep } from "node:path";
+import { compareCodeUnits } from "../lib/code-unit-order.mjs";
 
 export type CommandCodeProjectContext = {
   memory: string;
@@ -369,7 +370,7 @@ async function listSkillDirs(skillRoot: string, cwdCanonical: string, scanBudget
           }
           /* directory iteration is best-effort */
         }
-        names.sort();
+        names.sort(compareCodeUnits);
         return names;
       },
       deadline,

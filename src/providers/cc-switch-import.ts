@@ -84,6 +84,7 @@ import {
   type MetadataFieldKind,
   type RawExtractedRow,
 } from "./cc-switch-import-source";
+import { compareCodeUnits } from "../lib/code-unit-order.mjs";
 
 export {
   CcSwitchImportError,
@@ -164,7 +165,7 @@ function normalizeProviderSlug(raw: string): string {
 }
 
 function canonicalProviderJson(provider: EpxProviderConfig): string {
-  const keys = Object.keys(provider).sort();
+  const keys = Object.keys(provider).sort(compareCodeUnits);
   const ordered: Record<string, unknown> = {};
   for (const key of keys) {
     const val = (provider as unknown as Record<string, unknown>)[key];
