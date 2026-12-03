@@ -177,7 +177,7 @@ export function sanitizeCommitText(text: string): string {
   return text
     .replace(/\r?\n/g, " ")
     // Strip the ASCII unit separator so a subject can never forge a log field.
-    .replace(/[\u0000\u001f]/g, " ")
+    .replace(/[\u0000\u001f]/g, " ") // NOSONAR: the pattern strips NUL and the unit separator so a subject cannot forge a log field
     // Escape rather than delete: `Map<K, V> | CLI` must stay readable.
     .replace(/([`<>|[\]\\])/g, "\\$1")
     // `@name` -> `@\u200bname`: reads identically, never notifies.

@@ -2,7 +2,7 @@ import * as z from "zod/v4";
 import { assessUrlDestination, providerDestinationConfigError } from "../../lib/destination-policy";
 
 const VALID_HEADER_NAME_RE = /^[!#$%&'*+\-.^_`|~0-9A-Za-z]+$/;
-const CONTROL_OR_NEWLINE_RE = /[\r\n\u0000]/;
+const CONTROL_OR_NEWLINE_RE = /[\r\n\u0000]/; // NOSONAR: the pattern exists to reject header values carrying CR, LF or NUL
 export const MAX_OTLP_HEADERS = 16;
 export const MAX_OTLP_HEADER_VALUE_LEN = 1024;
 export const MAX_OTLP_SERVICE_NAME_LEN = 128;

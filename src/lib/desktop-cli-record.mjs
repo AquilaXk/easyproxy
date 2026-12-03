@@ -14,7 +14,7 @@ export function desktopCliRecordPath(options = {}) {
 
 // Keep these lexical rules aligned with Rust's absolute_for in cli_command_record.rs.
 function validTargetPath(path, platform) {
-  if ([...path].length > 4096 || /[\x00\r\n]/.test(path)) return false;
+  if ([...path].length > 4096 || /[\x00\r\n]/.test(path)) return false; // NOSONAR: the pattern exists to reject NUL, CR and LF in a recorded path
   const absolute = platform === "win32"
     ? /^[A-Za-z]:[/\\]/.test(path) || path.startsWith("\\\\") || path.startsWith("//")
     : path.startsWith("/");

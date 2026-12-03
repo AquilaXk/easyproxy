@@ -144,7 +144,7 @@ export function isOtlpTracingEnabled(config: Pick<EpxConfig, "otlp"> | null | un
 }
 
 function sanitizeAttrValue(value: string): string {
-  return value.replace(/[\r\n\u0000]/g, " ").slice(0, MAX_EXPORT_ATTR_STR_LEN);
+  return value.replace(/[\r\n\u0000]/g, " ").slice(0, MAX_EXPORT_ATTR_STR_LEN); // NOSONAR: the pattern exists to strip CR, LF and NUL from exported attribute values
 }
 
 function clampConfigNumber(value: number | undefined, fallback: number, min: number, max: number): number {

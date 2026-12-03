@@ -7,7 +7,7 @@ const TUNNEL_OUTPUT_EXIT_GRACE_MS = 250;
 const TAP_LINE_MAX_CHARS = 16 * 1024;
 const HINT_MAX_CHARS = 160;
 // Written as escapes on purpose: invisible and bidi controls must never sit literally in source.
-const ANSI_SEQUENCE = /\u001b\][^\u0007\u001b]*(?:\u0007|\u001b\\)|\u001b\[[0-?]*[ -/]*[@-~]|\u001b[@-_]/g;
+const ANSI_SEQUENCE = /\u001b\][^\u0007\u001b]*(?:\u0007|\u001b\\)|\u001b\[[0-?]*[ -/]*[@-~]|\u001b[@-_]/g; // NOSONAR: ESC and BEL are the ANSI sequence delimiters this pattern must match
 const HINT_CONTROL = /[\u0000-\u001f\u007f-\u009f\u200b-\u200f\u202a-\u202e\u2060-\u206f\ufeff]/g;
 const HINT_SECRET = /\bepx_(data|admin|session|pair)_[A-Za-z0-9_-]+/g;
 const HINT_URL_QUERY = /\b(https?:\/\/[^\s?#]*)[?#]\S*/g;

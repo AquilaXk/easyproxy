@@ -35,7 +35,7 @@ export function parseRecoveryAnswer(text: string, nonce: string, endpoint: Recov
   if (state === "unknown" && encoded === "-") return { pid: endpoint.pid, instance: fields[2]!, state, home: null };
   if (!/^(?:[0-9a-f]{2}){1,4096}$/.test(encoded)) throw new Error("invalid recovery scope");
   const home = new TextDecoder("utf-8", { fatal: true }).decode(Buffer.from(encoded, "hex"));
-  if (!isAbsolute(home) || /[\x00\r\n]/.test(home)) throw new Error("invalid recovery scope");
+  if (!isAbsolute(home) || /[\x00\r\n]/.test(home)) throw new Error("invalid recovery scope"); // NOSONAR: the pattern exists to reject NUL, CR and LF in a recovery scope path
   return { pid: endpoint.pid, instance: fields[2]!, state, home };
 }
 
