@@ -94,7 +94,8 @@ The 2026-12 triage of the first 105 vulnerabilities:
 | `typescript:S2245` `Math.random` | 13 | `// NOSONAR` per line. Retry jitter, sampling, User-Agent pick, file-name suffixes, in-memory flow handle; none is a secret |
 | `typescript:S5332` http | 7 | Six dummy base URLs for path parsing changed to `https://*.invalid`; one refusal message `// NOSONAR` |
 | `tssecurity:S8707` in the two MCP servers | 2 | Ignored. The path is the parent adapter's own temp catalog, never model or network input |
-| `tssecurity:S8707`, `pythonsecurity:S8705/S8707`, `tssecurity:S5145`, `jssecurity:S8476` in tooling | 18 | Ignored per file or directory. Operator-run scripts |
+| `tssecurity:S8707`, `pythonsecurity:S8705/S8707`, `jssecurity:S8476` in tooling | 17 | Ignored per file or directory. Operator-run scripts |
+| `tssecurity:S5145` `scripts/release-notes.ts` | 1 | Fixed: the error body is JSON-quoted before it reaches the CI log |
 | `typescript:S4036`, `javascript:S4036` PATH lookup | 30 | Ignored per file. Dev scripts, and the runtime's `ps`/`lsof`/`ss`/`netstat`/`systemctl` probes |
 | `*:S6505` install without `--ignore-scripts` | 14 | Ignored. bun skips dependency scripts unless trusted, and only `bun` is; `install.sh` allows exactly `bun` |
 | `githubactions:S8541` pip without `--only-binary` | 1 | Fixed: `--only-binary :all:` in `security-scan.yml` |

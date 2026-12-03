@@ -818,7 +818,8 @@ async function callChatCompletion(apiKey: string, baseUrl: string, model: string
   }
   if (!response.ok) {
     const detail = await response.text();
-    console.error(`✗ polish LLM request failed (HTTP ${response.status}): ${detail.slice(0, 500)}`);
+    // JSON-quoted so a hostile body cannot inject workflow commands (::error:: etc.) on new lines.
+    console.error(`✗ polish LLM request failed (HTTP ${response.status}): ${JSON.stringify(detail.slice(0, 500))}`);
     process.exit(1);
   }
   let data: { choices?: Array<{ message?: { content?: unknown } }> };
