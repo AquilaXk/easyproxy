@@ -581,7 +581,8 @@ const ANSI_ESCAPE_RE = /\x1b\[[0-9;]*[A-Za-z]/g;
 const TEST_FILE_HEADER_RE = /^([^\s].*\.test\.(?:ts|tsx|js|mjs)):$/;
 const TEST_LINE_TIMING_RE = /^(?:\((?:pass|fail|skip|todo)\)|[✓✗»-])\s+.*\[(\d+(?:\.\d+)?)(ms|s)\]\s*$/;
 const RAN_SUMMARY_RE = /^Ran\s+(\d+)\s+tests?\s+across\s+(\d+)\s+files?\b/i;
-const NO_MATCHING_FILES_RE = /^(?:The following filters did not match any test files:|No tests found!?$)/i;
+// Bun 1.4.x appends ` in --cwd="<dir>"` to the filter-miss line on some platforms.
+const NO_MATCHING_FILES_RE = /^(?:The following filters did not match any test files(?: in --cwd=".*")?:|No tests found!?$)/i;
 const REGEX_ZERO_MATCH_RE = /^error:\s+regex\s+.*\s+matched\s+0\s+tests?\b/i;
 const MAX_TRACKER_PARTIAL_CHARS = 16_384;
 

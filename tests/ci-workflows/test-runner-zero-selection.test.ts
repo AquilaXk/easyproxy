@@ -69,6 +69,18 @@ describe("test runner zero-selection refusal and flag guards", () => {
     noFileObs.flush();
     expect(zeroSelectionFailure(noFileObs.snapshot(), "suite")).toContain("did not match any test files");
 
+    // Bun 1.4.4 on macOS appends the working directory to the same line.
+    const noFileCwdObs = createTestSummaryObserver();
+    noFileCwdObs.feed("stderr", 'The following filters did not match any test files in --cwd="/tmp/some dir/repo":\n bogus\n');
+    noFileCwdObs.flush();
+    expect(zeroSelectionFailure(noFileCwdObs.snapshot(), "suite")).toContain("did not match any test files");
+
+    // Near-miss wording must not set the flag.
+    const nearMissObs = createTestSummaryObserver();
+    nearMissObs.feed("stderr", 'The following filters did not match any test files in somewhere:\nthe following filters did not match anything\n');
+    nearMissObs.flush();
+    expect(nearMissObs.snapshot().noFilesMatched).toBe(false);
+
     const regexMissObs = createTestSummaryObserver();
     regexMissObs.feed("stderr", 'error: regex "nope" matched 0 tests. Searched 1 file (skipping 2 tests) [12.00ms]\n');
     regexMissObs.flush();
