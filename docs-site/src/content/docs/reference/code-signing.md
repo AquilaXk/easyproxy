@@ -1,34 +1,39 @@
 ---
 title: Windows Code Signing
-description: How EasyProxy signs its Windows binaries through SignPath Foundation, how to verify a signature, and the project's code signing policy.
+description: Current signing status of EasyProxy downloads, how to verify a download, and the planned SignPath code signing policy.
 ---
 
-EasyProxy is moving its Windows downloads, the standalone `epx.exe` and the desktop installer
-`EasyProxy-<version>-windows-x64.msi`, to Authenticode code signing through
-[SignPath Foundation](https://signpath.org). A signed file tells Windows, SmartScreen and antivirus
-products who published it and that nobody changed it after the build. Signing can reduce
-unsigned-binary warnings and false positives like the one reported in
-[#7207](https://github.com/AquilaXk/easyproxy/issues/7207).
-It does not guarantee SmartScreen acceptance or prove that a file is safe:
-[Microsoft explains](https://learn.microsoft.com/windows/apps/package-and-deploy/smartscreen-reputation)
-that newly signed binaries can still trigger reputation warnings.
+EasyProxy release files are currently unsigned. The Windows files (the standalone `epx.exe` and the
+desktop installer `EasyProxy-<version>-windows-x64.msi`) have no Authenticode signature, and the macOS
+app is neither signed with an Apple Developer ID nor notarized. Windows signing through
+[SignPath Foundation](https://signpath.org) and macOS notarization are planned.
 
-Signing is rolling out. The release workflow is wired, and SignPath is validating it with a test
-certificate. Until the production certificate is issued, Windows release files stay unsigned, and
-SmartScreen may ask once (**More info → Run anyway**). After that switch, the workflow attempts
-production signing through **SignPath Foundation**. If signing or verification fails, the release
-can still contain the original unsigned file, as described below.
+## What you will see now
+
+- **Windows:** SmartScreen may ask once (**More info → Run anyway**).
+- **macOS:** Gatekeeper blocks the first launch. Open **System Settings → Privacy & Security**, click
+  **Open Anyway** next to EasyProxy, or run `xattr -dr com.apple.quarantine /Applications/EasyProxy.app` once.
+- **Verification still works:** every release file has a `.sha256` next to it on the release page, and the
+  desktop updater checks its minisign signature (`.msi.sig`, `latest.json`) before installing an update.
+
+## Why signing is planned
+
+A signed file tells Windows, SmartScreen and antivirus products who published it and that nobody
+changed it after the build. Signing can reduce unsigned-binary warnings and false positives like the
+one reported in [#7207](https://github.com/AquilaXk/easyproxy/issues/7207). It does not guarantee SmartScreen acceptance or prove that a file is
+safe: [Microsoft explains](https://learn.microsoft.com/windows/apps/package-and-deploy/smartscreen-reputation) that newly signed binaries can still trigger reputation warnings.
 
 ## Code signing policy
 
-Free code signing provided by [SignPath.io](https://about.signpath.io/), certificate by
-[SignPath Foundation](https://signpath.org/).
+<!-- The SignPath attribution ("Free code signing provided by SignPath.io, certificate by SignPath Foundation") must return here once SignPath signing is live. -->
+
+This policy applies once SignPath signing is live. Until then, no release file is signed.
 
 - Committers and reviewers: [AquilaXk](https://github.com/AquilaXk)
 - Approvers: [AquilaXk](https://github.com/AquilaXk)
 
-Every signing request for a release is approved by hand in SignPath before the certificate is
-used. Only binaries built from this repository's source by GitHub Actions are signed. Third-party
+Every signing request for a release will be approved by hand in SignPath before the certificate is
+used. Only binaries built from this repository's source by GitHub Actions will be signed. Third-party
 files bundled with a release, such as the prebuilt keyring addons, keep their upstream form; the
 SignPath Foundation policy forbids signing them with the project certificate.
 
@@ -38,7 +43,9 @@ easyproxy sends one anonymous daily usage summary (a per-day install hash that c
 
 ## Verifying a download
 
-In PowerShell, check the file you downloaded:
+Today, compare each file's SHA-256 with the `.sha256` next to it on the release page
+(`Get-FileHash <file> -Algorithm SHA256` in PowerShell). Once Windows signing is live, you can also check
+the signature:
 
 ```powershell
 Get-AuthenticodeSignature .\EasyProxy-<version>-windows-x64.msi | Format-List Status, SignerCertificate
@@ -47,10 +54,11 @@ Get-AuthenticodeSignature .\epx.exe | Format-List Status, SignerCertificate
 
 A signed release reports `Status : Valid` and a signer certificate whose subject names
 `SignPath Foundation`. In Explorer, the same information is under **Properties → Digital
-Signatures**. Every release file also has a `.sha256` next to it on the release page, which you can
-compare with `Get-FileHash <file> -Algorithm SHA256`.
+Signatures**.
 
 ## What gets signed
+
+These are the files planned for signing once SignPath signing is live.
 
 | File | Signed contents |
 |---|---|
@@ -66,8 +74,8 @@ counts as signed only when the run used the `release-signing` policy and the ver
 replaced the unsigned one, and only when the recorded SHA-256 matches the file the release
 publishes. A file without such a record, for example one rebuilt by a re-run whose record did
 not reach the release job, is listed as not recorded and treated as not code-signed. A release
-whose run recorded no outcome says its Windows files are not code-signed. The SignPath attribution
-and the policy link appear on every release either way.
+whose run recorded no outcome says its Windows files are not code-signed. The policy link
+appears on every release either way.
 
 ## For maintainers
 

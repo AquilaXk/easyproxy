@@ -1,22 +1,32 @@
 ---
 title: "Firma de código en Windows"
-description: "Cómo EasyProxy firma sus binarios de Windows mediante SignPath Foundation, cómo verificar las firmas y qué política aplica."
+description: "Estado actual de la firma de las descargas de EasyProxy, cómo verificar una descarga y la política de firma con SignPath prevista."
 ---
 
-EasyProxy está incorporando firmas Authenticode de [SignPath Foundation](https://signpath.org) en sus descargas de Windows: el ejecutable independiente `epx.exe` y el instalador de escritorio `EasyProxy-<version>-windows-x64.msi`. Una firma identifica al editor ante Windows, SmartScreen y los antivirus y permite comprobar que el archivo no cambió después de compilarlo. Puede reducir los avisos y falsos positivos por binarios sin firma como el de [#7207](https://github.com/AquilaXk/easyproxy/issues/7207). No garantiza que SmartScreen lo acepte ni demuestra que el archivo sea seguro: [Microsoft explica](https://learn.microsoft.com/windows/apps/package-and-deploy/smartscreen-reputation) que un binario recién firmado todavía puede mostrar avisos de reputación.
+Los archivos de las versiones de EasyProxy no están firmados por ahora. Los de Windows (el `epx.exe` independiente y el instalador de escritorio `EasyProxy-<version>-windows-x64.msi`) no tienen firma Authenticode, y la app de macOS no está firmada con un Apple Developer ID ni notarizada. Están previstas la firma en Windows mediante [SignPath Foundation](https://signpath.org) y la notarización en macOS.
 
-La incorporación está en curso. El flujo de publicación ya está preparado y SignPath lo valida con un certificado de prueba. Hasta que se emita el certificado de producción, los archivos de Windows se publican sin firma y SmartScreen puede pedir confirmación (**Más información → Ejecutar de todas formas**). Después de ese cambio, el flujo intentará firmarlos en producción mediante **SignPath Foundation**. Si la firma o su verificación falla, la versión puede incluir el archivo original sin firmar, como se explica más abajo.
+## Qué verás por ahora
+
+- **Windows:** SmartScreen puede pedir confirmación una vez (**Más información → Ejecutar de todas formas**).
+- **macOS:** Gatekeeper bloquea el primer inicio. Abre **Ajustes del Sistema → Privacidad y seguridad**, pulsa **Abrir igualmente** junto a EasyProxy o ejecuta una vez `xattr -dr com.apple.quarantine /Applications/EasyProxy.app`.
+- **La verificación sigue disponible:** cada archivo publicado tiene un `.sha256` a su lado en la página de versiones, y el actualizador de escritorio comprueba su firma minisign (`.msi.sig`, `latest.json`) antes de instalar una actualización.
+
+## Por qué se prevé firmar
+
+Un archivo firmado indica a Windows, SmartScreen y los antivirus quién lo publicó y que nadie lo modificó tras la compilación. Puede reducir los avisos y falsos positivos por binarios sin firma como el de [#7207](https://github.com/AquilaXk/easyproxy/issues/7207). No garantiza que SmartScreen lo acepte ni demuestra que el archivo sea seguro: [Microsoft explica](https://learn.microsoft.com/windows/apps/package-and-deploy/smartscreen-reputation) que un binario recién firmado todavía puede mostrar avisos de reputación.
 
 <a id="code-signing-policy"></a>
 
 ## Política de firma de código
 
-Firma gratuita proporcionada por [SignPath.io](https://about.signpath.io/), con certificado de [SignPath Foundation](https://signpath.org/).
+<!-- The SignPath attribution ("Free code signing provided by SignPath.io, certificate by SignPath Foundation") must return here once SignPath signing is live. -->
+
+Esta política se aplicará cuando la firma con SignPath esté activa. Hasta entonces, ningún archivo publicado está firmado.
 
 - Personas que realizan commits y revisiones: [AquilaXk](https://github.com/AquilaXk).
 - Aprobador: [AquilaXk](https://github.com/AquilaXk).
 
-Cada solicitud de firma de una versión se aprueba manualmente en SignPath antes de usar el certificado. Solo se firman los binarios compilados desde el código de este repositorio mediante GitHub Actions. Los archivos de terceros incluidos, como los módulos de llavero precompilados, conservan su forma original: la política de SignPath Foundation prohíbe firmarlos con el certificado del proyecto.
+Cada solicitud de firma de una versión se aprobará manualmente en SignPath antes de usar el certificado. Solo se firmarán los binarios compilados desde el código de este repositorio mediante GitHub Actions. Los archivos de terceros incluidos, como los módulos de llavero precompilados, conservan su forma original: la política de SignPath Foundation prohíbe firmarlos con el certificado del proyecto.
 
 <a id="privacy"></a>
 
@@ -28,18 +38,20 @@ EasyProxy envía un resumen de uso anónimo diario (un hash de instalación por 
 
 ## Verificar una descarga
 
-En PowerShell, comprueba el archivo descargado:
+Por ahora, compara el SHA-256 de cada archivo con el `.sha256` que lo acompaña en la página de versiones (`Get-FileHash <file> -Algorithm SHA256` en PowerShell). Cuando la firma de Windows esté activa, también podrás comprobar la firma:
 
 ```powershell
 Get-AuthenticodeSignature .\EasyProxy-<version>-windows-x64.msi | Format-List Status, SignerCertificate
 Get-AuthenticodeSignature .\epx.exe | Format-List Status, SignerCertificate
 ```
 
-Una versión firmada muestra `Status : Valid` y un certificado cuyo sujeto identifica a `SignPath Foundation`. En el Explorador puedes ver la misma información en **Propiedades → Firmas digitales**. Cada archivo publicado tiene un `.sha256` junto a él en la página de versiones; puedes compararlo con `Get-FileHash <file> -Algorithm SHA256`.
+Una versión firmada muestra `Status : Valid` y un certificado cuyo sujeto identifica a `SignPath Foundation`. En el Explorador puedes ver la misma información en **Propiedades → Firmas digitales**.
 
 <a id="what-gets-signed"></a>
 
 ## Qué archivos se firman
+
+Estos son los archivos que se firmarán cuando la firma con SignPath esté activa.
 
 | Archivo | Contenido firmado |
 |---|---|
@@ -48,7 +60,7 @@ Una versión firmada muestra `Status : Valid` y un certificado cuyo sujeto ident
 
 La firma del actualizador de escritorio (`.msi.sig`) y `latest.json` se generan a partir del instalador firmado. Así, las actualizaciones dentro de la aplicación instalan los mismos bytes que ofrece la página de versiones.
 
-Cada página de versión indica, en **Code signing**, si los archivos de Windows de esa versión se firmaron realmente. La indicación sale de lo que la ejecución de publicación registró para cada archivo: un archivo cuenta como firmado solo si la ejecución usó la política `release-signing`, el archivo firmado y verificado reemplazó al original sin firmar y el SHA-256 registrado coincide con el del archivo que publica la versión. Un archivo sin ese registro, por ejemplo uno que se volvió a generar en una nueva ejecución cuyo registro no llegó al paso de publicación, aparece como sin registro y se trata como no firmado. Si la ejecución no registró ningún resultado, la versión indica que sus archivos de Windows no están firmados. La atribución a SignPath y el enlace a la política aparecen en todas las versiones.
+Cada página de versión indica, en **Code signing**, si los archivos de Windows de esa versión se firmaron realmente. La indicación sale de lo que la ejecución de publicación registró para cada archivo: un archivo cuenta como firmado solo si la ejecución usó la política `release-signing`, el archivo firmado y verificado reemplazó al original sin firmar y el SHA-256 registrado coincide con el del archivo que publica la versión. Un archivo sin ese registro, por ejemplo uno que se volvió a generar en una nueva ejecución cuyo registro no llegó al paso de publicación, aparece como sin registro y se trata como no firmado. Si la ejecución no registró ningún resultado, la versión indica que sus archivos de Windows no están firmados. El enlace a la política aparece en todas las versiones.
 
 <a id="for-maintainers"></a>
 

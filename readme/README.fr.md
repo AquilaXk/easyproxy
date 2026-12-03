@@ -500,9 +500,7 @@ Votre nom ici : [devenir sponsor](https://github.com/sponsors/AquilaXk).
 
 ## Politique de signature du code (Code signing policy)
 
-Les binaires Windows passent à la signature Authenticode. Le [guide de signature du code Windows](https://aquilaxk.github.io/easyproxy/fr/reference/code-signing/) décrit le déploiement, la vérification d’une signature et la politique complète.
-
-Free code signing provided by [SignPath.io](https://about.signpath.io/), certificate by [SignPath Foundation](https://signpath.org/).
+Les binaires de publication ne sont pas encore signés. La signature Windows via SignPath et la notarisation macOS sont prévues. La [politique de signature du code](https://aquilaxk.github.io/easyproxy/fr/reference/code-signing/) décrit les étapes du premier lancement et la vérification d’un téléchargement.
 
 - Committers and reviewers: [AquilaXk](https://github.com/AquilaXk)
 - Approvers: [AquilaXk](https://github.com/AquilaXk)

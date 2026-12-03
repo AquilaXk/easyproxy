@@ -473,9 +473,7 @@ EasyProxy는 무료 오픈소스입니다. 후원금은 개발 시간과 테스�
 
 ## 코드 서명 정책 (Code signing policy)
 
-Windows 바이너리에 Authenticode 서명을 도입하고 있습니다. 도입 현황, 서명 확인 방법, 전체 정책은 [Windows 코드 서명 가이드](https://aquilaxk.github.io/easyproxy/ko/reference/code-signing/)에 있습니다.
-
-Free code signing provided by [SignPath.io](https://about.signpath.io/), certificate by [SignPath Foundation](https://signpath.org/).
+릴리스 바이너리는 현재 서명되어 있지 않습니다. SignPath를 통한 Windows 서명과 macOS 공증을 계획하고 있습니다. 첫 실행 방법과 다운로드 검증 방법은 [코드 서명 정책](https://aquilaxk.github.io/easyproxy/ko/reference/code-signing/)을 참고하세요.
 
 - Committers and reviewers: [AquilaXk](https://github.com/AquilaXk)
 - Approvers: [AquilaXk](https://github.com/AquilaXk)

@@ -473,9 +473,7 @@ EasyProxy 免费且开源。赞助将用于支持开发时间和测试所需的�
 
 ## 代码签名政策 (Code signing policy)
 
-Windows 二进制文件正在改用 Authenticode 签名。推出进度、签名验证方法和完整政策见 [Windows 代码签名指南](https://aquilaxk.github.io/easyproxy/zh-cn/reference/code-signing/)。
-
-Free code signing provided by [SignPath.io](https://about.signpath.io/), certificate by [SignPath Foundation](https://signpath.org/).
+发布的二进制文件目前未签名。计划通过 SignPath 为 Windows 签名，并为 macOS 做公证。首次启动步骤和下载校验方法见[代码签名政策](https://aquilaxk.github.io/easyproxy/zh-cn/reference/code-signing/)。
 
 - Committers and reviewers: [AquilaXk](https://github.com/AquilaXk)
 - Approvers: [AquilaXk](https://github.com/AquilaXk)

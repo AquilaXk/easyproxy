@@ -492,9 +492,7 @@ EasyProxy は無料でオープンソースです。スポンサー支援は開�
 
 ## コード署名ポリシー (Code signing policy)
 
-Windows バイナリは Authenticode 署名へ移行しています。移行状況、署名の検証方法、ポリシー全文は [Windows コード署名ガイド](https://aquilaxk.github.io/easyproxy/ja/reference/code-signing/)で案内しています。
-
-Free code signing provided by [SignPath.io](https://about.signpath.io/), certificate by [SignPath Foundation](https://signpath.org/).
+リリースのバイナリは現在、署名されていません。SignPath による Windows 署名と macOS の公証を予定しています。初回起動の手順とダウンロードの検証方法は[コード署名ポリシー](https://aquilaxk.github.io/easyproxy/ja/reference/code-signing/)をご覧ください。
 
 - Committers and reviewers: [AquilaXk](https://github.com/AquilaXk)
 - Approvers: [AquilaXk](https://github.com/AquilaXk)

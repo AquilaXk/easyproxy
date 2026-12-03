@@ -502,9 +502,7 @@ EasyProxy бесплатен и распространяется с открыт
 
 ## Политика подписи кода (Code signing policy)
 
-Исполняемые файлы Windows переходят на подпись Authenticode. В [руководстве по подписи кода Windows](https://aquilaxk.github.io/easyproxy/ru/reference/code-signing/) описаны ход внедрения, проверка подписи и полная политика.
-
-Free code signing provided by [SignPath.io](https://about.signpath.io/), certificate by [SignPath Foundation](https://signpath.org/).
+Бинарные файлы релизов сейчас не подписаны. Подпись Windows через SignPath и нотаризация macOS запланированы. Шаги первого запуска и проверку загрузки описывает [политика подписи кода](https://aquilaxk.github.io/easyproxy/ru/reference/code-signing/).
 
 - Committers and reviewers: [AquilaXk](https://github.com/AquilaXk)
 - Approvers: [AquilaXk](https://github.com/AquilaXk)

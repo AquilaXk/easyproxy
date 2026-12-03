@@ -503,9 +503,7 @@ Adınız burada yer alabilir: [sponsor olun](https://github.com/sponsors/AquilaX
 
 ## Kod imzalama politikası (Code signing policy)
 
-Windows ikili dosyaları Authenticode imzalamaya geçiyor. Geçiş durumu, imzanın nasıl doğrulanacağı ve politikanın tamamı [Windows kod imzalama kılavuzunda](https://aquilaxk.github.io/easyproxy/tr/reference/code-signing/) anlatılıyor.
-
-Free code signing provided by [SignPath.io](https://about.signpath.io/), certificate by [SignPath Foundation](https://signpath.org/).
+Sürüm ikili dosyaları şu anda imzasızdır. SignPath ile Windows imzalama ve macOS noter onayı planlanıyor. İlk açılış adımları ve indirmenin nasıl doğrulanacağı [kod imzalama politikasında](https://aquilaxk.github.io/easyproxy/tr/reference/code-signing/) anlatılıyor.
 
 - Committers and reviewers: [AquilaXk](https://github.com/AquilaXk)
 - Approvers: [AquilaXk](https://github.com/AquilaXk)

@@ -1,30 +1,40 @@
 ---
 title: Windows kod imzalama
-description: EasyProxy Windows dosyalarının SignPath Foundation ile imzalanması, imzaların doğrulanması ve projenin kod imzalama ilkesi.
+description: EasyProxy indirmelerinin güncel imza durumu, indirmenin nasıl doğrulanacağı ve planlanan SignPath kod imzalama ilkesi.
 ---
 
-EasyProxy, bağımsız `epx.exe` ve `EasyProxy-<version>-windows-x64.msi` masaüstü
-yükleyicisi için [SignPath Foundation](https://signpath.org) üzerinden Authenticode
-kod imzalamaya geçiyor. İmza, Windows'a, SmartScreen'e ve antivirüs ürünlerine
-dosyayı kimin yayımladığını ve derlemeden sonra değiştirilmediğini bildirir.
-Bu, [#7207](https://github.com/AquilaXk/easyproxy/issues/7207) gibi imzasız
-dosyalardan kaynaklanan yanlış alarmları önlemeye yardımcı olur.
+EasyProxy yayın dosyaları şu anda imzasızdır. Windows dosyalarında (bağımsız `epx.exe` ve
+`EasyProxy-<version>-windows-x64.msi` masaüstü yükleyicisi) Authenticode imzası yoktur; macOS uygulaması
+ise Apple Developer ID ile imzalı ve noter onaylı değildir. [SignPath Foundation](https://signpath.org)
+üzerinden Windows imzalama ve macOS noter onayı planlanıyor.
 
-Geçiş sürüyor. Yayın iş akışı hazır; SignPath bunu test sertifikasıyla doğruluyor.
-Üretim sertifikası verilene kadar Windows yayın dosyaları imzasız kalır ve
-SmartScreen bir kez **Ek bilgi → Yine de çalıştır** seçimini isteyebilir.
-Geçişten sonra iş akışı **SignPath Foundation** ile üretim imzalamayı dener. İmzalama veya doğrulama başarısız olursa, aşağıda açıklandığı gibi özgün imzasız dosya yine de yayımlanabilir.
+## Şu anda ne göreceksiniz
+
+- **Windows:** SmartScreen bir kez onay isteyebilir (**Ek bilgi → Yine de çalıştır**).
+- **macOS:** Gatekeeper ilk açılışı engeller. **Sistem Ayarları → Gizlilik ve Güvenlik** bölümünü açıp
+  EasyProxy yanındaki **Yine de Aç** düğmesine tıklayın ya da bir kez
+  `xattr -dr com.apple.quarantine /Applications/EasyProxy.app` çalıştırın.
+- **Doğrulama yine de çalışır:** yayın sayfasında her dosyanın yanında bir `.sha256` bulunur; masaüstü
+  güncelleyici de güncellemeyi kurmadan önce minisign imzasını (`.msi.sig`, `latest.json`) denetler.
+
+## İmzalama neden planlanıyor
+
+İmza, Windows'a, SmartScreen'e ve antivirüs ürünlerine dosyayı kimin yayımladığını ve derlemeden
+sonra değiştirilmediğini bildirir. [#7207](https://github.com/AquilaXk/easyproxy/issues/7207) gibi imzasız dosyalardan kaynaklanan yanlış
+alarmları azaltabilir. SmartScreen'in kabul edeceğini garanti etmez ve dosyanın güvenli olduğunu
+kanıtlamaz: [Microsoft](https://learn.microsoft.com/windows/apps/package-and-deploy/smartscreen-reputation) yeni imzalanan dosyaların da itibar uyarısı tetikleyebileceğini açıklar.
 
 ## Kod imzalama ilkesi
 
-Ücretsiz kod imzalama [SignPath.io](https://about.signpath.io/), sertifika ise
-[SignPath Foundation](https://signpath.org/) tarafından sağlanır.
+<!-- The SignPath attribution ("Free code signing provided by SignPath.io, certificate by SignPath Foundation") must return here once SignPath signing is live. -->
+
+Bu ilke, SignPath imzalama devreye girdiğinde geçerli olacak. O zamana kadar hiçbir yayın dosyası imzalı değildir.
 
 - Kod katkısı yapanlar ve inceleyenler: [AquilaXk](https://github.com/AquilaXk)
 - Onaylayanlar: [AquilaXk](https://github.com/AquilaXk)
 
-Sertifika kullanılmadan önce her yayın imzalama isteği SignPath'te elle onaylanır.
-Yalnızca bu deponun kaynaklarından GitHub Actions ile derlenen dosyalar imzalanır.
+Sertifika kullanılmadan önce her yayın imzalama isteği SignPath'te elle onaylanacak.
+Yalnızca bu deponun kaynaklarından GitHub Actions ile derlenen dosyalar imzalanacak.
 Önceden derlenmiş keyring eklentileri gibi sürüme eklenen üçüncü taraf dosyaları
 özgün hallerini korur; SignPath Foundation ilkesi bunların proje sertifikasıyla
 imzalanmasını yasaklar.
@@ -35,7 +45,9 @@ easyproxy, yalnızca kuran veya çalıştıran kişi kontrol panelinde ya da etk
 
 ## İndirmeyi doğrulama
 
-PowerShell'de indirdiğiniz dosyayı kontrol edin:
+Şimdilik her dosyanın SHA-256 değerini yayın sayfasında yanındaki `.sha256` ile karşılaştırın
+(PowerShell'de `Get-FileHash <file> -Algorithm SHA256`). Windows imzalama devreye girdiğinde imzayı da
+denetleyebilirsiniz:
 
 ```powershell
 Get-AuthenticodeSignature .\EasyProxy-<version>-windows-x64.msi | Format-List Status, SignerCertificate
@@ -44,10 +56,11 @@ Get-AuthenticodeSignature .\epx.exe | Format-List Status, SignerCertificate
 
 İmzalı sürüm `Status : Valid` ve konusunda `SignPath Foundation` bulunan bir
 imzalayan sertifikası gösterir. Aynı bilgi Dosya Gezgini'nde **Özellikler → Dijital
-İmzalar** altındadır. Yayın sayfasında her dosyanın yanında bir `.sha256` dosyası
-da bulunur; bunu `Get-FileHash <file> -Algorithm SHA256` çıktısıyla karşılaştırın.
+İmzalar** altındadır.
 
 ## İmzalanan dosyalar
+
+SignPath imzalama devreye girdiğinde imzalanması planlanan dosyalar şunlardır.
 
 | Dosya | İmzalanan içerik |
 | --- | --- |
@@ -65,7 +78,7 @@ SHA-256 değeri yayında yayımlanan dosyanınkiyle eşleşiyorsa imzalı sayıl
 kaydı olmayan dosya, örneğin kaydı yayın işine ulaşmayan bir yeniden çalıştırmada yeniden
 derlenmiş bir dosya, kaydedilmemiş olarak listelenir ve kod imzalı değil sayılır.
 Çalıştırma hiçbir sonuç kaydetmediyse yayın, Windows dosyalarının kod imzalı olmadığını
-belirtir. SignPath atfı ve ilke bağlantısı her yayında yer alır.
+belirtir. İlke bağlantısı her yayında yer alır.
 
 ## Proje bakımını yapanlar için
 
