@@ -175,3 +175,12 @@ describe("SonarCloud scope and suppressions", () => {
     }
   });
 });
+
+describe("scan workflow files", () => {
+  test("parse as YAML (a stray `: ` in a plain run scalar breaks the whole workflow)", () => {
+    for (const file of [".github/workflows/security-scan.yml", ".github/workflows/sonarcloud.yml"]) {
+      const parsed = Bun.YAML.parse(read(file)) as { jobs?: Record<string, unknown> };
+      expect(Object.keys(parsed.jobs ?? {}).length).toBeGreaterThan(0);
+    }
+  });
+});
