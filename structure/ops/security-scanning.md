@@ -56,6 +56,51 @@ SCM blame works. The `SONAR_TOKEN` repository secret is configured and Automatic
 analysis. When the secret is empty, which also holds for fork pull requests, the job passes and prints a notice instead of
 scanning.
 
+### Scope
+
+The scanner (CLI 8) uses SonarCloud's "new analysis scope": the whole checkout is analysed, and `sonar.sources`,
+`sonar.tests`, and `sonar.test.exclusions` have no effect (the log says so). `sonar-project.properties` therefore sets
+only `sonar.exclusions` and `sonar.cpd.exclusions`; `sonar.scanner.scanAll` belongs to the .NET scanner and does not
+apply. In scope: `src`, `gui/src`, `desktop`, `native`, `scripts`, `bin`, `docker`, `services`, `app` (Swift menu bar
+and widget code), `docs-site` components and libraries, the workflows, and the Dockerfile. Out of scope:
+
+- Build output, vendored trees, `src/generated`, tests, and fixtures.
+- Data and generated files: `scripts/model-metadata.source.json` (about 90k lines), the Cursor protobuf module, the
+  `structure/manifest.json` index, `docs-site/src/data`, and `docs-site/src/content`.
+- The eleven GUI locale tables, `gui/src/i18n/slices`, and `gui/src/i18n/v2-pages`. They are key/value text, they were
+  about 57k lines, and translated labels containing "credential" or "auth" trip the hard-coded-secret rules (S6418,
+  S2068). Logic in `gui/src/i18n` (loader, provider, shared helpers, label modules) stays in scope. A new locale file
+  must be added to `sonar.exclusions`; the config test fails when a table over 1000 lines is not excluded.
+- Swift test targets under `app/Sources/*Tests`.
+
+The first analysis counted 907,933 lines. The exclusions remove about 160k, which leaves roughly 745k lines of code that
+are all maintained product, tooling, and workflow code. No coverage report exists in CI, so no `reportPaths` property is set.
+
+### Suppressing a SonarCloud finding
+
+Fix first. A false positive or accepted risk gets one `sonar.issue.ignore.multicriteria` entry in
+`sonar-project.properties`: one rule key, the narrowest file or tooling directory, and a comment line directly above it
+that states why. Never ignore a rule across `src/`. For JS/TS analyzer rules on a single product-code line, put
+`// NOSONAR: <reason>` on that line instead (taint and secret rules, which have no reliable line comment, use
+the properties file). The config test rejects an entry without a rule, a path, or a reason, and a catch-all path.
+
+The 2026-12 triage of the first 105 vulnerabilities:
+
+| Rule | Count | Verdict |
+| --- | --- | --- |
+| `secrets:S6691` Google OAuth client secret, `src/oauth/google-antigravity.ts` | 1 | Resolved by removing the Antigravity OAuth provider (separate task); no ignore entry |
+| `typescript:S6418`, `typescript:S2068` in locale tables | 13 | Gone with the locale exclusion |
+| `typescript:S4790` SHA-1 in `link-ws-transport.ts`, `picker-ca.ts` | 2 | `// NOSONAR`. RFC 6455 handshake; OS trust-store thumbprint (SHA-256 kept alongside) |
+| `typescript:S2245` `Math.random` | 13 | `// NOSONAR` per line. Retry jitter, sampling, User-Agent pick, file-name suffixes, in-memory flow handle; none is a secret |
+| `typescript:S5332` http | 7 | Six dummy base URLs for path parsing changed to `https://*.invalid`; one refusal message `// NOSONAR` |
+| `tssecurity:S8707` in the two MCP servers | 2 | Ignored. The path is the parent adapter's own temp catalog, never model or network input |
+| `tssecurity:S8707`, `pythonsecurity:S8705/S8707`, `tssecurity:S5145`, `jssecurity:S8476` in tooling | 18 | Ignored per file or directory. Operator-run scripts |
+| `typescript:S4036`, `javascript:S4036` PATH lookup | 30 | Ignored per file. Dev scripts, and the runtime's `ps`/`lsof`/`ss`/`netstat`/`systemctl` probes |
+| `*:S6505` install without `--ignore-scripts` | 14 | Ignored. bun skips dependency scripts unless trusted, and only `bun` is; `install.sh` allows exactly `bun` |
+| `githubactions:S8541` pip without `--only-binary` | 1 | Fixed: `--only-binary :all:` in `security-scan.yml` |
+| `yaml:S2068` `APPLE_PASSWORD` | 2 | Ignored. Environment variable name filled from a secret |
+| `rust:S2612` mode 0644 on autostart files | 2 | Ignored. Standard modes, no secret content |
+
 To rotate the token, generate a new one on sonarcloud.io under My Account > Security, run `gh secret set SONAR_TOKEN`,
 and revoke the old one. A fresh project setup needs the same token, plus Administration > Analysis Method > Automatic
 Analysis turned off.

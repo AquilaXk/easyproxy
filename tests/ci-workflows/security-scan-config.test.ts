@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { readFileSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 import {
   SEMGREP_RULESETS,
   SEMGREP_VERSION,
@@ -108,5 +108,70 @@ describe("security-scan shared config", () => {
       const reasonAbove = lines.slice(0, i).reverse().find(prev => prev.trim() !== "");
       expect(reasonAbove?.startsWith("#")).toBe(true);
     });
+  });
+});
+
+describe("SonarCloud scope and suppressions", () => {
+  const raw = read("sonar-project.properties");
+  const lines = raw.split("\n");
+
+  // Java .properties semantics that matter here: a trailing backslash continues the value.
+  const props = new Map<string, string>();
+  for (let i = 0; i < lines.length; i++) {
+    const line = lines[i]!;
+    if (!line.trim() || line.startsWith("#")) continue;
+    let text = line;
+    while (text.endsWith("\\")) text = text.slice(0, -1) + (lines[++i] ?? "").trim();
+    const eq = text.indexOf("=");
+    props.set(text.slice(0, eq).trim(), text.slice(eq + 1).trim());
+  }
+  const list = (key: string) => (props.get(key) ?? "").split(",").map(item => item.trim()).filter(Boolean);
+  const globToRegExp = (glob: string) => new RegExp("^" + glob
+    .replace(/[.+^${}()|[\]\\]/g, "\\$&")
+    .replace(/\*\*\//g, "\u0000")
+    .replace(/\*\*/g, "\u0001")
+    .replace(/\*/g, "[^/]*")
+    .replace(/\?/g, "[^/]")
+    .replace(/\u0000/g, "(?:.*/)?")
+    .replace(/\u0001/g, ".*") + "$");
+  const excluded = (path: string) => list("sonar.exclusions").some(glob => globToRegExp(glob).test(path));
+
+  test("does not set the scope keys the new analysis scope ignores", () => {
+    for (const key of ["sonar.sources", "sonar.tests", "sonar.test.exclusions"]) expect(props.has(key)).toBe(false);
+  });
+
+  test("excludes data blobs and every locale string table but keeps code", () => {
+    expect(excluded("scripts/model-metadata.source.json")).toBe(true);
+    expect(excluded("src/adapters/cursor/gen/agent_pb.ts")).toBe(true);
+    const i18n = repoPath("gui/src/i18n");
+    for (const name of readdirSync(i18n).filter(file => file.endsWith(".ts"))) {
+      const lineCount = read(`gui/src/i18n/${name}`).split("\n").length;
+      expect({ name, excluded: excluded(`gui/src/i18n/${name}`), table: lineCount > 1000 })
+        .toEqual({ name, excluded: lineCount > 1000, table: lineCount > 1000 });
+    }
+    expect(excluded("gui/src/i18n/slices/ko.ts")).toBe(true);
+    for (const code of ["src/server/index.ts", "gui/src/App.tsx", "scripts/security-scan.ts", "desktop/src-tauri/src/startup.rs", ".github/workflows/ci.yml", "Dockerfile"]) {
+      expect(excluded(code)).toBe(false);
+    }
+  });
+
+  test("every ignore entry is rule-scoped, path-scoped, and carries a reason", () => {
+    const ids = list("sonar.issue.ignore.multicriteria");
+    expect(ids.length).toBeGreaterThan(0);
+    expect(new Set(ids).size).toBe(ids.length);
+    for (const id of ids) {
+      const rule = props.get(`sonar.issue.ignore.multicriteria.${id}.ruleKey`);
+      const resource = props.get(`sonar.issue.ignore.multicriteria.${id}.resourceKey`);
+      expect(rule).toMatch(/^[a-z]+:S\d+$/);
+      expect(resource).toBeTruthy();
+      expect(resource).not.toMatch(/^(\*\*|\*\*\/\*|src\/\*\*|gui\/src\/\*\*)$/);
+      const at = lines.findIndex(line => line.startsWith(`sonar.issue.ignore.multicriteria.${id}.ruleKey=`));
+      expect(lines[at - 1]?.startsWith("#")).toBe(true);
+    }
+    const declared = new Set(ids);
+    for (const key of props.keys()) {
+      const id = /^sonar\.issue\.ignore\.multicriteria\.([^.]+)\./.exec(key)?.[1];
+      if (id) expect(declared.has(id)).toBe(true);
+    }
   });
 });
