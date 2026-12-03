@@ -3,77 +3,6 @@
 import assert from 'node:assert/strict';
 import { pathToFileURL } from 'node:url';
 
-const MAX_IMAGE_BYTES = 32 * 1024 * 1024;
-const MAX_CHUNKS = 10_000;
-
-function readUint32LE(bytes, offset) {
-  return (
-    bytes[offset]
-    | (bytes[offset + 1] << 8)
-    | (bytes[offset + 2] << 16)
-    | ((bytes[offset + 3] << 24) >>> 0)
-  ) >>> 0;
-}
-
-function skipGifSubBlocks(bytes, start) {
-  let pos = start;
-  let guard = 0;
-  while (pos < bytes.length && guard < MAX_CHUNKS) {
-    guard += 1;
-    const len = bytes[pos];
-    pos += 1;
-    if (len === 0) return pos;
-    pos += len;
-  }
-  throw new Error('Malformed GIF sub-block chain');
-}
-
-function countImageFrames(rawBytes) {
-  const bytes = rawBytes instanceof Uint8Array ? rawBytes : new Uint8Array(rawBytes);
-  assert.ok(bytes.length >= 12 && bytes.length <= MAX_IMAGE_BYTES, 'image byte length within safe bounds');
-  const head4 = String.fromCharCode(bytes[0], bytes[1], bytes[2], bytes[3]);
-  if (head4 === 'RIFF' && String.fromCharCode(bytes[8], bytes[9], bytes[10], bytes[11]) === 'WEBP') {
-    let pos = 12;
-    let anmfCount = 0;
-    let chunks = 0;
-    while (pos + 8 <= bytes.length && chunks < MAX_CHUNKS) {
-      chunks += 1;
-      const fourcc = String.fromCharCode(bytes[pos], bytes[pos + 1], bytes[pos + 2], bytes[pos + 3]);
-      const chunkLen = readUint32LE(bytes, pos + 4);
-      const dataEnd = pos + 8 + chunkLen;
-      assert.ok(dataEnd <= bytes.length, 'truncated WebP chunk');
-      if (fourcc === 'ANMF') anmfCount += 1;
-      pos = dataEnd + (chunkLen & 1);
-    }
-    return Math.max(1, anmfCount);
-  }
-  const gifSig = String.fromCharCode(...bytes.slice(0, 6));
-  if (gifSig === 'GIF87a' || gifSig === 'GIF89a') {
-    assert.ok(bytes.length >= 13, 'truncated GIF header');
-    const packed = bytes[10];
-    let pos = 13 + ((packed & 0x80) ? 3 * (1 << ((packed & 0x07) + 1)) : 0);
-    let frames = 0;
-    let guard = 0;
-    while (pos < bytes.length && guard < MAX_CHUNKS) {
-      guard += 1;
-      const block = bytes[pos++];
-      if (block === 0x3b) break;
-      if (block === 0x21) { pos = skipGifSubBlocks(bytes, pos + 1); continue; }
-      if (block === 0x2c) {
-        assert.ok(pos + 9 <= bytes.length, 'truncated GIF image descriptor');
-        const imgPacked = bytes[pos + 8];
-        pos += 9 + ((imgPacked & 0x80) ? 3 * (1 << ((imgPacked & 0x07) + 1)) : 0);
-        pos = skipGifSubBlocks(bytes, pos + 1);
-        frames += 1;
-        continue;
-      }
-      throw new Error(`Unexpected GIF block byte: 0x${block.toString(16)}`);
-    }
-    return frames;
-  }
-  throw new Error('Unsupported poster image container format');
-}
-
 const { chromium } = await import(pathToFileURL(process.env.PLAYWRIGHT_CORE).href);
 const browser = await chromium.launch({ executablePath: process.env.CHROME_PATH, headless: true });
 const url = process.env.DOCS_URL ?? 'http://127.0.0.1:4317/easyproxy/';
@@ -97,55 +26,6 @@ const open = async (page, waitUntil = 'load') => {
     await route.fulfill({ response, body });
   });
   await page.goto(url, { waitUntil });
-};
-const readMotion = (page) => page.evaluate(() => {
-  const hero = document.querySelector('.lp-hero-field');
-  const button = document.querySelector('.lp-btn-primary');
-  return { px: hero.style.getPropertyValue('--px'), sy: hero.style.getPropertyValue('--sy'),
-    mx: button.style.getPropertyValue('--mgx'), my: button.style.getPropertyValue('--mgy') };
-});
-const move = async (page) => {
-  await page.locator('.lp-hero-field').dispatchEvent('pointermove', { clientX: 1100, clientY: 450 });
-  await page.locator('.lp-btn-primary').dispatchEvent('pointermove', { clientX: 1100, clientY: 450 });
-  await pause(page);
-};
-const assertStillPoster = async (page) => {
-  const poster = page.locator('.lp-scrub-poster');
-  await page.waitForFunction(() => getComputedStyle(document.querySelector('.lp-scrub-poster')).display !== 'none');
-  await poster.scrollIntoViewIfNeeded();
-  await page.waitForFunction(() => {
-    const image = document.querySelector('.lp-scrub-poster');
-    return image.complete && image.naturalWidth > 0;
-  });
-  await poster.evaluate(el => el.decode());
-  assert.equal(await poster.isVisible(), true, 'poster is visible');
-  const src = await poster.evaluate(el => el.currentSrc);
-  const response = await page.request.get(src);
-  assert.equal(response.ok(), true, 'poster asset is served');
-  const bytes = await response.body();
-  assert.equal(countImageFrames(bytes), 1, 'served poster has exactly one frame');
-  const base = await page.locator('.lp-scrub-canvas').getAttribute('data-base');
-  const firstFrame = await page.request.get(new URL(`${base}demo-frames/001.webp`, url).href);
-  assert.equal(firstFrame.ok(), true, 'first scrub frame is served');
-  assert.deepEqual(bytes, await firstFrame.body(), 'poster is the first scrub frame');
-};
-const assertScrubMoves = async (page) => {
-  const canvas = page.locator('.lp-scrub-canvas');
-  await page.waitForFunction(() => getComputedStyle(document.querySelector('.lp-scrub-canvas')).display !== 'none', null, { timeout: 5000 });
-  const section = page.locator('.lp-scene-scrub');
-  await section.evaluate(el => scrollTo(0, el.getBoundingClientRect().top + scrollY));
-  await page.waitForFunction(async () => {
-    const canvas = document.querySelector('.lp-scrub-canvas');
-    const image = document.querySelector('.lp-scrub-poster');
-    await image.decode();
-    const expected = document.createElement('canvas');
-    expected.width = canvas.width; expected.height = canvas.height;
-    expected.getContext('2d').drawImage(image, 0, 0, expected.width, expected.height);
-    return canvas.toDataURL() === expected.toDataURL();
-  }, null, { timeout: 5000 });
-  const first = await canvas.evaluate(el => el.toDataURL());
-  await section.evaluate(el => scrollTo(0, el.getBoundingClientRect().top + scrollY + (el.offsetHeight - innerHeight) * 0.8));
-  await page.waitForFunction(previous => document.querySelector('.lp-scrub-canvas').toDataURL() !== previous, first, { timeout: 5000 });
 };
 try {
   // On docs pages Starlight's fixed menu button must not cover the GitHub link.
@@ -262,61 +142,6 @@ try {
     }
   }
 
-  const switches = await browser.newPage({ viewport: { width: 1280, height: 800 }, reducedMotion: 'reduce' });
-  await open(switches);
-  await assertStillPoster(switches);
-  await switches.emulateMedia({ reducedMotion: 'no-preference' });
-  await switches.locator('.lp-scene-scrub').scrollIntoViewIfNeeded();
-  await assertScrubMoves(switches);
-  await switches.emulateMedia({ reducedMotion: 'reduce' });
-  await pause(switches, 250);
-  await assertStillPoster(switches);
-  await switches.waitForFunction(() => !document.querySelector('.lp-scene-scrub').hasAttribute('data-scrub-active'), null, { timeout: 5000 });
-  await switches.emulateMedia({ reducedMotion: 'no-preference' });
-  await assertScrubMoves(switches);
-  await switches.setViewportSize({ width: 390, height: 844 });
-  await assertStillPoster(switches);
-  assert.equal(await switches.locator('.lp-scrub-canvas').isVisible(), false, 'mobile hides the canvas');
-  await switches.waitForFunction(() => !document.querySelector('.lp-scene-scrub').hasAttribute('data-scrub-active'), null, { timeout: 5000 });
-  await switches.setViewportSize({ width: 1280, height: 800 });
-  await switches.locator('.lp-scene-scrub').scrollIntoViewIfNeeded();
-  await assertScrubMoves(switches);
-  await switches.close();
-
-  const mobileFirst = await browser.newPage({ viewport: { width: 390, height: 844 }, reducedMotion: 'no-preference' });
-  await open(mobileFirst);
-  await assertStillPoster(mobileFirst);
-  await mobileFirst.setViewportSize({ width: 1280, height: 800 });
-  await mobileFirst.locator('.lp-scene-scrub').scrollIntoViewIfNeeded();
-  await assertScrubMoves(mobileFirst);
-  await mobileFirst.close();
-
-  const noScript = await browser.newPage({ viewport: { width: 1280, height: 800 }, javaScriptEnabled: false });
-  await open(noScript);
-  await assertStillPoster(noScript);
-  assert.ok(await noScript.locator('.lp-scene-scrub').evaluate(el => el.offsetHeight < innerHeight * 2), 'static fallback has no long empty scroll');
-  await noScript.close();
-
-  const unsupported = await browser.newPage({ viewport: { width: 1280, height: 800 }, reducedMotion: 'no-preference' });
-  await unsupported.addInitScript(() => {
-    const supports = CSS.supports.bind(CSS);
-    CSS.supports = (...args) => args[0] === 'animation-timeline: view()' ? false : supports(...args);
-  });
-  await open(unsupported);
-  await assertStillPoster(unsupported);
-  assert.equal(await unsupported.locator('.lp-scrub-canvas').isVisible(), false, 'unsupported timeline keeps the poster');
-  assert.ok(await unsupported.locator('.lp-scene-scrub').evaluate(el => el.offsetHeight < innerHeight * 2), 'unsupported timeline has no long empty scroll');
-  await unsupported.close();
-
-  const missingFrames = await browser.newPage({ viewport: { width: 1280, height: 800 }, reducedMotion: 'no-preference' });
-  await missingFrames.route('**/demo-frames/*.webp', route => /\/001\.webp$/.test(route.request().url()) ? route.continue() : route.abort());
-  await open(missingFrames);
-  await assertStillPoster(missingFrames);
-  await pause(missingFrames, 500);
-  assert.equal(await missingFrames.locator('.lp-scrub-canvas').isVisible(), false, 'missing sequence keeps the poster');
-  assert.ok(await missingFrames.locator('.lp-scene-scrub').evaluate(el => el.offsetHeight < innerHeight * 2), 'missing sequence has no long empty scroll');
-  await missingFrames.close();
-
   const cssPage = await browser.newPage({ viewport: { width: 390, height: 844 }, reducedMotion: 'reduce' });
   await open(cssPage);
   await cssPage.locator('.lp-menu-btn').focus();
@@ -327,12 +152,6 @@ try {
   assert.equal(await summary.locator('..').getAttribute('open'), '', 'accordion opens by keyboard');
   assert.equal(await summary.locator('svg').evaluate(el => getComputedStyle(el).transitionDuration), '0s', 'accordion arrow does not animate');
   await cssPage.keyboard.press('Escape');
-  const glow = await cssPage.locator('.lp-cell').first().evaluate(el => getComputedStyle(el, '::before').transitionDuration);
-  assert.ok(glow.split(',').every(duration => parseFloat(duration) === 0), `card glow does not animate: ${glow}`);
-  const card = cssPage.locator('.lp-cell').first();
-  const beforeGlow = await card.evaluate(el => getComputedStyle(el, '::before').transform);
-  await card.hover();
-  assert.equal(await card.evaluate(el => getComputedStyle(el, '::before').transform), beforeGlow, 'card glow does not scale on hover');
   await cssPage.close();
   const headerPage = await browser.newPage({ viewport: { width: 1280, height: 800 }, reducedMotion: 'no-preference' });
   await open(headerPage, 'domcontentloaded');
@@ -346,84 +165,8 @@ try {
   assert.equal(await headerCount.textContent(), '18.3k', 'header counter stays final');
   await headerPage.close();
 
-  const page = await browser.newPage({ viewport: { width: 1280, height: 800 }, reducedMotion: 'no-preference' });
-  await open(page);
-  await move(page);
-  const moving = await readMotion(page);
-  assert.notEqual(Number(moving.px), 0, 'parallax starts');
-  assert.notEqual(parseFloat(moving.mx), 0, 'magnet starts');
-  await page.emulateMedia({ reducedMotion: 'reduce' });
-  await pause(page);
-  assert.equal(await page.locator('.lp-drum-static').isVisible(), true, 'static headline is visible');
-  const reset = await readMotion(page);
-  assert.ok(!parseFloat(reset.px) && !parseFloat(reset.sy) && !parseFloat(reset.mx) && !parseFloat(reset.my), `motion resets: ${JSON.stringify(reset)}`);
-  await move(page);
-  assert.deepEqual(await readMotion(page), reset, 'pointer cannot restart reduced motion');
-  await page.emulateMedia({ reducedMotion: 'no-preference' });
-  await move(page);
-  assert.notEqual(parseFloat((await readMotion(page)).mx), 0, 'motion resumes on new input');
-  await page.emulateMedia({ reducedMotion: 'reduce' });
-  const pendingStars = page.locator('.lp-github-cta [data-gh-stars]');
-  await pendingStars.scrollIntoViewIfNeeded();
-  await pause(page, 400);
-  assert.equal(await pendingStars.textContent(), '18.3k', 'counter cannot start after reduction');
-
-  await page.close();
-  const counterPage = await browser.newPage({ viewport: { width: 1280, height: 800 }, reducedMotion: 'no-preference' });
-  await open(counterPage);
-  const stars = counterPage.locator('.lp-github-cta [data-gh-stars]');
-  assert.equal(await stars.count(), 1, 'star fixture is present');
-  const final = await stars.textContent();
-  await stars.scrollIntoViewIfNeeded();
-  await counterPage.waitForFunction((expected) => {
-    const el = document.querySelector('.lp-github-cta [data-gh-stars]');
-    return el && el.textContent !== expected;
-  }, final, { timeout: 2000 });
-  await counterPage.emulateMedia({ reducedMotion: 'reduce' });
-  await pause(counterPage);
-  assert.equal(await stars.textContent(), final, 'counter finishes immediately');
-  await pause(counterPage, 400);
-  assert.equal(await stars.textContent(), final, 'counter stays final');
-  await counterPage.close();
-
-  const scrubPage = await browser.newPage({ viewport: { width: 1280, height: 800 }, reducedMotion: 'no-preference' });
-  await open(scrubPage);
-  await scrubPage.locator('.lp-scene-scrub').scrollIntoViewIfNeeded();
-  await scrubPage.waitForFunction(() => getComputedStyle(document.querySelector('.lp-scrub-canvas')).display !== 'none');
-  const initialFrame = await scrubPage.locator('.lp-scrub-canvas').evaluate(el => el.toDataURL());
-  await scrubPage.locator('.lp-scene-scrub').evaluate(el => {
-    const top = el.getBoundingClientRect().top + scrollY;
-    scrollTo(0, top + (el.offsetHeight - innerHeight) * 0.8);
-  });
-  await scrubPage.waitForFunction(previous => document.querySelector('.lp-scrub-canvas').toDataURL() !== previous, initialFrame);
-  await scrubPage.emulateMedia({ reducedMotion: 'reduce' });
-  await pause(scrubPage, 500);
-  assert.equal(await scrubPage.locator('.lp-scrub-canvas').isVisible(), false, 'scrub canvas stops');
-  await assertStillPoster(scrubPage);
-  await scrubPage.evaluate(() => scrollBy(0, 300));
-  await pause(scrubPage, 300);
-  assert.equal(await scrubPage.locator('.lp-scrub-canvas').isVisible(), false, 'scroll cannot restart scrub');
-  await scrubPage.close();
-
-  const reducedDesktop = await browser.newPage({ viewport: { width: 1280, height: 800 }, reducedMotion: 'reduce' });
-  await open(reducedDesktop);
-  await assertStillPoster(reducedDesktop);
-  assert.equal(await reducedDesktop.locator('.lp-scrub-canvas').isVisible(), false, 'initial reduction leaves canvas hidden');
-  const desktopBefore = await readMotion(reducedDesktop);
-  await move(reducedDesktop);
-  assert.deepEqual(await readMotion(reducedDesktop), desktopBefore, 'initial reduction blocks fine-pointer motion');
-  const staticStars = reducedDesktop.locator('.lp-github-cta [data-gh-stars]');
-  await staticStars.scrollIntoViewIfNeeded();
-  await pause(reducedDesktop, 400);
-  assert.equal(await staticStars.textContent(), '18.3k', 'initial reduction blocks counter');
-  await reducedDesktop.close();
-
   const reduced = await browser.newPage({ viewport: { width: 390, height: 844 }, reducedMotion: 'reduce' });
   await open(reduced);
-  await assertStillPoster(reduced);
-  const before = await readMotion(reduced);
-  await move(reduced);
-  assert.deepEqual(await readMotion(reduced), before, 'initial reduced preference blocks motion');
   const menu = reduced.locator('.lp-menu-btn');
   await menu.focus();
   await reduced.keyboard.press('Enter');
@@ -465,7 +208,10 @@ try {
   const uxContrast = (fgCss, bgCss) => {
     const parse = (s) => {
       const m = s.match(/rgba?\((\d+),\s*(\d+),\s*(\d+)/);
-      return m ? [+m[1], +m[2], +m[3]] : null;
+      if (m) return [+m[1], +m[2], +m[3]];
+      // color-mix() computes to color(srgb r g b) with 0-1 channels
+      const c = s.match(/color\(srgb\s+([\d.]+)\s+([\d.]+)\s+([\d.]+)/);
+      return c ? [+c[1] * 255, +c[2] * 255, +c[3] * 255] : null;
     };
     const lum = ([r, g, b]) => [r, g, b].reduce((acc, c, i) => {
       const v = c / 255;
@@ -490,29 +236,17 @@ try {
     const ratio = uxContrast(altColors.fg, altColors.bg);
     assert.ok(ratio >= 4.5, `download alt link meets WCAG AA in ${theme} (${ratio.toFixed(2)}:1)`);
 
-    // Quickstart kinetic headline finishes revealing by the sticky settle point (frac = 0).
-    const quickClips = await uxPage.evaluate(async () => {
-      const scene = document.querySelector('.lp-scene-quick');
-      window.scrollTo(0, window.scrollY + scene.getBoundingClientRect().top);
-      await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)));
-      return Array.from(document.querySelectorAll('.lp-kline')).map(el => getComputedStyle(el).clipPath);
-    });
-    for (const clip of quickClips) {
-      assert.ok(clip === 'none' || clip === 'inset(0px)' || clip === 'inset(0px 0% 0px 0px)',
-        `quickstart line fully revealed at sticky pin (${theme}): ${clip}`);
-    }
-
     // Demo tabs keyboard navigation, active panel tabindex, and Pause/Play poster toggle.
     const tab0 = uxPage.locator('.lp-demo-tab').nth(0);
     await tab0.focus();
     await uxPage.keyboard.press('ArrowRight');
-    assert.equal(await uxPage.locator('.lp-demo-heading').textContent(), 'Claude Desktop', 'ArrowRight selects Claude Desktop');
+    assert.equal((await uxPage.locator('.lp-demo-tab[aria-selected="true"]').textContent())?.trim(), 'Claude Code', 'ArrowRight selects the next tab');
     assert.equal(await uxPage.locator('.lp-demo-panel').nth(1).getAttribute('tabindex'), '0', 'active tabpanel is keyboard focusable');
     assert.equal(await uxPage.locator('.lp-demo-panel').nth(0).getAttribute('tabindex'), null, 'hidden tabpanel removes tabindex');
     await uxPage.keyboard.press('End');
-    assert.equal(await uxPage.locator('.lp-demo-heading').textContent(), 'Grok Build', 'End selects last tab');
+    assert.equal((await uxPage.locator('.lp-demo-tab[aria-selected="true"]').textContent())?.trim(), 'Grok Build', 'End selects last tab');
     await uxPage.keyboard.press('Home');
-    assert.equal(await uxPage.locator('.lp-demo-heading').textContent(), 'Claude Code', 'Home selects first tab');
+    assert.equal((await uxPage.locator('.lp-demo-tab[aria-selected="true"]').textContent())?.trim(), 'Codex App', 'Home selects first tab');
     await uxPage.locator('.lp-demo-pause').click();
     assert.equal(await uxPage.locator('.lp-demo-pause').getAttribute('aria-pressed'), null, 'Pause/Play label-swap button omits aria-pressed');
     assert.equal(await uxPage.locator('.lp-demo-pause').getAttribute('data-paused'), '', 'Pause sets data-paused');
@@ -556,20 +290,18 @@ try {
     await uxPage.close();
   }
 
-  // Regression guard: scroll reveal observer must settle elements near the viewport
-  // bottom (.lp-dl-foot, split headings, bento cells, expanded download cards, and
-  // .lp-disclaimer) to opacity: 1 and translate: 0 across desktop, short desktop,
-  // and mobile viewports, while preserving card hover transitions under cl-motion.
+  // Regression guard: the landing has no horizontal overflow, the download section
+  // hydrates release data (also when it arrives late), and "Other platforms" expands.
   for (const viewport of [
     { width: 1440, height: 900 },
     { width: 1280, height: 720 },
     { width: 1280, height: 600 },
     { width: 390, height: 844 },
   ]) {
-    const revealPage = await browser.newPage({ viewport, reducedMotion: 'no-preference' });
+    const downloadPage = await browser.newPage({ viewport, reducedMotion: 'no-preference' });
     let releaseResolve;
     const releaseReady = new Promise((r) => { releaseResolve = r; });
-    await revealPage.route('https://api.github.com/**', async route => {
+    await downloadPage.route('https://api.github.com/**', async route => {
       if (route.request().url().endsWith('/releases/latest')) {
         // Delay release hydration on the 1280x720 pass so we also cover late-arriving version copy.
         if (viewport.height === 720) await releaseReady;
@@ -581,111 +313,29 @@ try {
       }
       return route.abort();
     });
-    await open(revealPage);
-    if (viewport.height !== 720) {
-      await revealPage.waitForFunction(() => !document.querySelector('[data-lp-version-wrap]')?.hasAttribute('hidden'));
-    }
-    await revealPage.locator('#download').scrollIntoViewIfNeeded();
-    if (viewport.height === 720) {
-      releaseResolve();
-      await revealPage.waitForFunction(() => !document.querySelector('[data-lp-version-wrap]')?.hasAttribute('hidden'));
-    }
-    // On short desktop/mobile viewports where #download exceeds viewport height, scroll to the footer lines too.
-    if (viewport.height < 700 || viewport.width < 600) {
-      await revealPage.locator('#download .lp-dl-foot').last().scrollIntoViewIfNeeded();
-    }
-    await revealPage.waitForFunction(() => {
-      const settled = (el) => {
-        const cs = getComputedStyle(el);
-        return el.classList.contains('is-in')
-          && Number(cs.opacity) === 1
-          && (cs.translate === 'none' || cs.translate === '0px' || cs.translate === '0px 0px');
-      };
-      const foots = Array.from(document.querySelectorAll('#download .lp-dl-foot'));
-      const ver = document.querySelector('.lp-download-version');
-      const words = Array.from(document.querySelectorAll('.lp-download-title .cl-word'));
-      return foots.length >= 2
-        && foots.every(settled)
-        && !!ver && settled(ver)
-        && words.length >= 2
-        && words.every(w => Number(getComputedStyle(w).opacity) === 1 && getComputedStyle(w).filter === 'none');
-    }, null, { timeout: 3000 });
-
-    // Expanding "Other platforms" must reveal moved secondary download cards cleanly.
-    if (await revealPage.locator('.lp-dl-more').isVisible()) {
-      await revealPage.locator('.lp-dl-more > summary').click();
-      const movedCards = revealPage.locator('.lp-dl-more .lp-dl-card');
-      const movedCount = await movedCards.count();
-      assert.ok(movedCount > 0, `Other platforms contains secondary download cards (${viewport.width}x${viewport.height})`);
-      for (let i = 0; i < movedCount; i++) {
-        await movedCards.nth(i).scrollIntoViewIfNeeded();
-      }
-      await revealPage.waitForFunction(() => {
-        const settled = (el) => {
-          const cs = getComputedStyle(el);
-          return el.classList.contains('is-in')
-            && Number(cs.opacity) === 1
-            && (cs.translate === 'none' || cs.translate === '0px' || cs.translate === '0px 0px');
-        };
-        const cards = Array.from(document.querySelectorAll('.lp-dl-more .lp-dl-card'));
-        return cards.length > 0 && cards.every(settled);
-      }, null, { timeout: 3000 });
-      await revealPage.locator('.lp-dl-more > summary').click();
-    }
-
-    // Lower bento cards (including Search & vision sidecars beside the picker) must settle
-    // both opacity and translate (no stuck 24px vertical offset) and preserve hover transitions.
-    // On desktop viewports where the scrub scene expands to 480dvh once its checkpoint frames
-    // finish loading, let it settle before scrolling .lp-cell-picker into view so the viewport
-    // stays anchored on the bento grid.
-    await revealPage.locator('.lp-cell-picker').scrollIntoViewIfNeeded();
-    if (viewport.width >= 768) {
-      await revealPage.waitForFunction(
-        () => document.querySelector('.lp-scene-scrub')?.hasAttribute('data-scrub-active'),
-        null,
-        { timeout: 5000 },
-      );
-      await revealPage.locator('.lp-cell-picker').scrollIntoViewIfNeeded();
-    }
-    const minVisibleCells = viewport.width >= 1024 ? 2 : 1;
-    await revealPage.waitForFunction((minVisible) => {
-      const settled = (el) => {
-        const cs = getComputedStyle(el);
-        return el.classList.contains('is-in')
-          && Number(cs.opacity) === 1
-          && (cs.translate === 'none' || cs.translate === '0px' || cs.translate === '0px 0px');
-      };
-      const visibleCells = Array.from(document.querySelectorAll('.lp-grid > .lp-cell')).filter(el => {
-        const r = el.getBoundingClientRect();
-        return r.bottom > 0 && r.top < innerHeight;
-      });
-      return visibleCells.length >= minVisible && visibleCells.every(settled);
-    }, minVisibleCells, { timeout: 3000 });
-
-    const hoverTransitions = await revealPage.evaluate(() => ({
-      cell: getComputedStyle(document.querySelector('.lp-grid > .lp-cell')).transitionProperty,
-      dlCard: getComputedStyle(document.querySelector('.lp-dl-card')).transitionProperty,
-    }));
-    assert.ok(
-      hoverTransitions.cell.includes('transform') && hoverTransitions.cell.includes('box-shadow'),
-      `bento cell retains hover lift transition under cl-motion: ${hoverTransitions.cell}`,
+    await open(downloadPage);
+    assert.equal(
+      await downloadPage.evaluate(() => document.documentElement.scrollWidth - innerWidth),
+      0,
+      `landing has no horizontal overflow (${viewport.width}x${viewport.height})`,
     );
-    assert.ok(
-      hoverTransitions.dlCard.includes('transform') && hoverTransitions.dlCard.includes('box-shadow'),
-      `download card retains hover lift transition under cl-motion: ${hoverTransitions.dlCard}`,
-    );
+    await downloadPage.locator('#download').scrollIntoViewIfNeeded();
+    if (viewport.height === 720) releaseResolve();
+    await downloadPage.waitForFunction(() => !document.querySelector('[data-lp-version-wrap]')?.hasAttribute('hidden'));
 
-    // Page-bottom disclaimer must also reveal and settle when scrolled to the bottom.
-    await revealPage.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
-    await revealPage.waitForFunction(() => {
-      const disc = document.querySelector('.lp-disclaimer');
-      if (!disc) return false;
-      const cs = getComputedStyle(disc);
-      return disc.classList.contains('is-in')
-        && Number(cs.opacity) === 1
-        && (cs.translate === 'none' || cs.translate === '0px' || cs.translate === '0px 0px');
-    }, null, { timeout: 3000 });
-    await revealPage.close();
+    // Expanding "Other platforms" must show the moved secondary download cards.
+    if (await downloadPage.locator('.lp-dl-more').isVisible()) {
+      await downloadPage.locator('.lp-dl-more > summary').click();
+      const movedCards = downloadPage.locator('.lp-dl-more .lp-dl-card');
+      assert.ok(await movedCards.count() > 0, `Other platforms contains secondary download cards (${viewport.width}x${viewport.height})`);
+      assert.equal(await movedCards.first().isVisible(), true, 'moved download card is visible once expanded');
+      await downloadPage.locator('.lp-dl-more > summary').click();
+    }
+
+    // The macOS card keeps the unsigned first-launch hint next to the download.
+    const macNote = await downloadPage.locator('.lp-dl-card[data-platform="macos"], .lp-dl-more .lp-dl-card[data-platform="macos"]').first().textContent();
+    assert.ok(macNote.includes('xattr -dr com.apple.quarantine'), 'macOS card shows the quarantine command');
+    await downloadPage.close();
   }
 
   // Regression guard: docs tables wrap cleanly (no dead void on narrow tables, keyboard focusable,
@@ -724,7 +374,7 @@ try {
   // Regression guard: floating glass header keeps backdrop-filter unblocked,
   // WCAG 1.4.13 Escape dismissal persists across scroll/pointerleave without
   // poisoning sibling nav items, Tab-out / cross-hover never leave dual or stuck
-  // dropdowns, language menu closes on focusout, Download CLI copy works and keeps
+  // dropdowns, language menu closes on focusout, hero install copy works and keeps
   // mobile 44px touch targets, Starlight asides keep semantic border accents,
   // Benchmarks keep h1->h2 hierarchy, and populated Dashboard/Leaderboard align cleanly.
   const navDismiss = await browser.newPage({ viewport: { width: 1440, height: 900 }, reducedMotion: 'reduce' });
@@ -734,8 +384,6 @@ try {
     getComputedStyle(document.querySelector('header.header > .header')).isolation,
   );
   assert.equal(headerIsolation, 'auto', 'floating glass header does not create an isolation backdrop root');
-  const staticClaudeColor = await navDismiss.locator('.lp-drum-static .lp-drum-claude').evaluate(el => getComputedStyle(el).color);
-  assert.equal(staticClaudeColor, 'rgb(245, 164, 132)', 'reduced-motion static hero keeps Claude coral accent');
 
   const guidesTrigger = navDismiss.locator('[aria-controls="nav-drop-1"]');
   const guidesDrop = navDismiss.locator('#nav-drop-1');
@@ -747,7 +395,7 @@ try {
   await navDismiss.keyboard.press('Escape');
   assert.equal(await guidesTrigger.getAttribute('aria-expanded'), 'false', 'Escape collapses Guides trigger');
   assert.equal(await guidesDrop.evaluate(el => getComputedStyle(el).visibility), 'hidden', 'Escape hides Guides dropdown even while focused');
-  await navDismiss.locator('.lp-bento').scrollIntoViewIfNeeded();
+  await navDismiss.locator('.lp-features').scrollIntoViewIfNeeded();
   await pause(navDismiss, 200);
   assert.equal(
     await guidesDrop.evaluate(el => getComputedStyle(el).visibility),
@@ -787,9 +435,9 @@ try {
   await navDismiss.locator('.site-title').focus();
   assert.equal(await langTrigger.getAttribute('aria-expanded'), 'false', 'Language menu collapses when focus leaves');
 
-  // Inline Download CLI copy button actually copies and announces via live region.
+  // Hero install copy button actually copies and announces via live region.
   const dlCopyResult = await navDismiss.evaluate(async () => {
-    const btn = document.querySelector('#download .lp-dl-cmd .lp-copy-btn');
+    const btn = document.querySelector('.lp-install .lp-dl-cmd .lp-copy-btn');
     const cmd = btn?.getAttribute('data-copy');
     btn?.click();
     await new Promise(r => setTimeout(r, 80));
@@ -799,20 +447,18 @@ try {
       status: btn?.nextElementSibling?.textContent?.trim() ?? '',
     };
   });
-  assert.equal(dlCopyResult.cmd, 'npm install -g --allow-scripts=bun easyproxy', 'Download CLI copy button carries install command');
-  assert.equal(dlCopyResult.copied, true, 'Download CLI copy button enters copied state on click');
-  assert.ok(dlCopyResult.status.length > 0, 'Download CLI copy button announces status in live region');
+  assert.equal(dlCopyResult.cmd, 'npm install -g --allow-scripts=bun easyproxy', 'Hero install copy button carries install command');
+  assert.equal(dlCopyResult.copied, true, 'Hero install copy button enters copied state on click');
+  assert.ok(dlCopyResult.status.length > 0, 'Hero install copy button announces status in live region');
 
   // Mobile 390px touch targets preserved across site-theme cascade; 320px docs menu has >= 4px gap.
   await navDismiss.setViewportSize({ width: 390, height: 844 });
   const mobTargets = await navDismiss.evaluate(() => ({
-    announceH: document.querySelector('.lp-announce')?.getBoundingClientRect().height ?? 0,
-    copyInlineH: document.querySelector('#download .lp-dl-cmd .lp-copy-btn')?.getBoundingClientRect().height ?? 0,
+    copyInlineH: document.querySelector('.lp-install .lp-dl-cmd .lp-copy-btn')?.getBoundingClientRect().height ?? 0,
     nextLinkDisplay: getComputedStyle(document.querySelector('.lp-next-col a')).display,
     nextLinkH: document.querySelector('.lp-next-col a')?.getBoundingClientRect().height ?? 0,
     overflow: document.documentElement.scrollWidth > window.innerWidth,
   }));
-  assert.ok(mobTargets.announceH >= 44, `mobile announcement pill keeps 44px target: ${mobTargets.announceH}`);
   assert.ok(mobTargets.copyInlineH >= 44, `mobile inline CLI copy button keeps 44px target: ${mobTargets.copyInlineH}`);
   assert.equal(mobTargets.nextLinkDisplay, 'flex', 'mobile docs map links keep flex vertical centering');
   assert.ok(mobTargets.nextLinkH >= 44, `mobile docs map links keep 44px target: ${mobTargets.nextLinkH}`);
