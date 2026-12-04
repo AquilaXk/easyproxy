@@ -22,6 +22,7 @@ import {
 import { basename, dirname, join } from "node:path";
 import { runCleanup, unlinkIfPresent } from "../lib/cleanup-failure.mjs";
 import { fileIdentityKey } from "../lib/file-identity";
+import { sweepStaleAdoptionTemps } from "./adoption-temp-sweep";
 
 import { Database } from "bun:sqlite";
 
@@ -300,6 +301,7 @@ function publishAdoptionDatabase(
   options: CodexCoordinatorAdoptionOptions,
 ): void {
   const parent = dirname(finalDatabasePath);
+  sweepStaleAdoptionTemps(finalDatabasePath);
   const tempPath = join(parent, `.${basename(finalDatabasePath)}.adopt-${process.pid}-${randomUUID()}.tmp`);
   let tempPresent = false;
   let failure: { error: unknown } | undefined;
