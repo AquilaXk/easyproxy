@@ -88,7 +88,7 @@ The 2026-12 triage of the first 105 vulnerabilities:
 
 | Rule | Count | Verdict |
 | --- | --- | --- |
-| `secrets:S6691` Google OAuth client secret, `src/oauth/google-antigravity.ts` | 1 | Resolved by removing the Antigravity OAuth provider (separate task); no ignore entry |
+| `secrets:S6691` embedded Google OAuth client secret in the Antigravity OAuth provider | 1 | Resolved by removing that provider; no ignore entry |
 | `typescript:S6418`, `typescript:S2068` in locale tables | 13 | Gone with the locale exclusion |
 | `typescript:S4790` SHA-1 in `link-ws-transport.ts`, `picker-ca.ts` | 2 | `// NOSONAR`. RFC 6455 handshake; OS trust-store thumbprint (SHA-256 kept alongside) |
 | `typescript:S2245` `Math.random` | 13 | `// NOSONAR` per line. Retry jitter, sampling, User-Agent pick, file-name suffixes, in-memory flow handle; none is a secret |
