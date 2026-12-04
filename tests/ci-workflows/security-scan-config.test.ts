@@ -155,6 +155,27 @@ describe("SonarCloud scope and suppressions", () => {
     }
   });
 
+  test("reads the per-lane lcov reports and measures coverage on src/ only", () => {
+    expect(props.get("sonar.javascript.lcov.reportPaths")).toBe("coverage/*/lcov.info");
+    const uncovered = (path: string) => list("sonar.coverage.exclusions").some(glob => globToRegExp(glob).test(path));
+    for (const path of ["scripts/test.ts", "gui/src/App.tsx", "desktop/src-tauri/src/startup.rs", "src/lib/types.d.mts"]) {
+      expect(uncovered(path)).toBe(true);
+    }
+    for (const path of ["src/server/index.ts", "src/router.ts", "src/update/runtime-ownership.mjs"]) {
+      expect(uncovered(path)).toBe(false);
+    }
+  });
+
+  test("the SonarCloud workflow writes the lcov reports before the scan", () => {
+    const steps = (Bun.YAML.parse(read(".github/workflows/sonarcloud.yml")) as {
+      jobs: { sonarcloud: { steps: Array<{ name?: string; run?: string }> } };
+    }).jobs.sonarcloud.steps;
+    const coverageAt = steps.findIndex(step => step.run?.includes("--coverage-reporter=lcov") && step.run.includes("--coverage-dir=coverage"));
+    const scanAt = steps.findIndex(step => step.name === "SonarCloud scan");
+    expect(coverageAt).toBeGreaterThan(-1);
+    expect(coverageAt).toBeLessThan(scanAt);
+  });
+
   test("every ignore entry is rule-scoped, path-scoped, and carries a reason", () => {
     const ids = list("sonar.issue.ignore.multicriteria");
     expect(ids.length).toBeGreaterThan(0);

@@ -74,7 +74,31 @@ and widget code), `docs-site` components and libraries, the workflows, and the D
 - Swift test targets under `app/Sources/*Tests`.
 
 The first analysis counted 907,933 lines. The exclusions remove about 160k, which leaves roughly 745k lines of code that
-are all maintained product, tooling, and workflow code. No coverage report exists in CI, so no `reportPaths` property is set.
+are all maintained product, tooling, and workflow code.
+
+### Coverage
+
+"Coverage on new code" is a quality gate condition, and SonarCloud only has a value for it when a report is sent.
+`sonarcloud.yml` runs `bun scripts/test.ts --coverage --coverage-reporter=lcov --coverage-dir=coverage` after the
+install and before the scan, on the same Bun pin as `ci.yml`. That is the whole suite on one Linux runner, because
+`ci.yml` itself only runs the changed-file selection and has no full-suite report to hand over; reusing it through an
+artifact and `workflow_run` would add a second trigger and a version-matching problem for no saving.
+
+- One report per lane. `scripts/test.ts` splits the full suite into the parallel lane plus one fresh Bun process per
+  isolated serial file, and every process writes `lcov.info` into its `--coverage-dir`. `scripts/lib/coverage-lane-dirs.ts`
+  rewrites the directory to `coverage/<lane>/`, so no lane overwrites another (`tests/ci-workflows/test-runner-coverage-lanes.test.ts`).
+  `sonar.javascript.lcov.reportPaths=coverage/*/lcov.info` reads them all, and SonarCloud merges reports that name the
+  same file. `coverage/` is gitignored.
+- Paths. Bun writes `SF:` lines relative to the working directory (for example `src/router.ts`), which SonarCloud resolves from the project root.
+- Measured scope. `sonar.coverage.exclusions` leaves `src/` as the only measured code. Scripts, Rust, Swift, the docs
+  site, and `gui/` have no lcov producer in this job, so counting them would pin the new-code figure near zero. `gui/`
+  has its own Bun suite that runs from `gui/`, so its `SF:` paths are relative to that directory; merging it needs a
+  path rewrite and is not done. A source file no test imports has no lcov entry and counts as uncovered.
+- Platform. Tests that only run on macOS or Windows (the `tests/windows` suite, platform-gated cases) do not contribute on the
+  Linux runner.
+- The test step has `continue-on-error`. `ci.yml` is the pass/fail gate for tests, and a failing test here must not
+  hide the analysis; the scan uses whatever lcov files were written.
+- Do not change the quality gate to fit the number. The gate is a SonarCloud setting, not part of this repo.
 
 ### Suppressing a SonarCloud finding
 

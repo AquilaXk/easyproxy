@@ -21,7 +21,7 @@ jobs:
   sonarcloud:
     name: sonarcloud
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 60
     env:
       HAS_SONAR: ${{ secrets.SONAR_TOKEN != '' }}
     steps:
@@ -36,6 +36,39 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
           submodules: false
+
+      - name: Setup project Bun
+        if: ${{ env.HAS_SONAR == 'true' }}
+        uses: ./.github/actions/setup-project-bun
+        with:
+          role: runtime
+
+      - name: Cache Bun packages
+        if: ${{ env.HAS_SONAR == 'true' }}
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.bun/install/cache
+          key: bun-cache-${{ runner.os }}-${{ hashFiles('bun.lock', 'gui/bun.lock') }}
+          restore-keys: |
+            bun-cache-${{ runner.os }}-
+
+      - name: Install dependencies
+        if: ${{ env.HAS_SONAR == 'true' }}
+        run: |
+          bun install --frozen-lockfile
+          bun install --cwd gui --frozen-lockfile
+
+      # One lcov.info per lane under coverage/<lane>/, read through sonar.javascript.lcov.reportPaths.
+      # ci.yml is the pass/fail gate for the tests. A failing test here must not hide the analysis, so
+      # the step reports the failure and the scan still runs with the coverage that was written.
+      - name: Run tests with coverage
+        if: ${{ env.HAS_SONAR == 'true' }}
+        timeout-minutes: 50
+        continue-on-error: true
+        env:
+          # The parallel lane's default 15 min deadline kills Bun before it writes lcov.info.
+          EPX_TEST_MAIN_TIMEOUT_MS: "2400000"
+        run: bun scripts/test.ts --coverage --coverage-reporter=lcov --coverage-dir=coverage
 
       - name: SonarCloud scan
         if: ${{ env.HAS_SONAR == 'true' }}
