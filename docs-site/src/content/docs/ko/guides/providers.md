@@ -52,7 +52,11 @@ shipped v1 config는 marker 2의 단일 옵션 행으로 자동 이관됩니다.
 | --- | --- | --- |
 | `key` | API 키를 전송합니다(`Authorization: Bearer …`, 또는 어댑터에 따라 `x-api-key` / `api-key`). 키는 리터럴이거나 `${ENV_VAR}` 참조일 수 있습니다. | 대부분의 프로바이더. |
 | `forward` | **수신된 Codex 인증 헤더를** 프로바이더에 그대로 중계합니다 — 키를 저장하지 않습니다. ChatGPT 로그인 패스스루입니다. | OpenAI (`openai-responses` 어댑터). |
-| `oauth` | 저장된 OAuth 액세스 토큰을 불러와 bearer 키로 사용하며 만료 전에 자동 갱신합니다. | xAI, Anthropic, Kimi, Kiro, Google Antigravity, Cursor, Command Code, GitHub Copilot, Nous Portal. |
+| `oauth` | 저장된 OAuth 액세스 토큰을 불러와 bearer 키로 사용하며 만료 전에 자동 갱신합니다. | xAI, Anthropic, Kimi, Kiro, Cursor, Command Code, GitHub Copilot, Nous Portal. |
+
+:::caution[Google Antigravity 로그인이 제거되었습니다]
+EasyProxy는 더 이상 Google Antigravity(`google-antigravity`, 별칭 `agy`)에 로그인하지 않습니다. Google의 Antigravity 약관은 발급된 OAuth 토큰을 서드파티 소프트웨어에서 쓰는 것을 금지합니다. `config.json`에 남은 `google-antigravity` 행은 계속 읽히지만 비활성화된 채 그대로 보존되며, 이 행으로 라우팅되는 요청은 사유를 알려 주는 설정 오류로 실패하고 `epx doctor`가 경고합니다. 저장된 계정은 삭제되지 않습니다. `epx account remove google-antigravity <id> --yes`(또는 대시보드)로 계정을, `epx provider remove google-antigravity`로 행을 지우세요. Gemini는 API 키(`google` 프리셋), Vertex AI, 또는 [`antigravity-acp` 프리셋](/guides/api-key-catalog/#antigravity-cli-acp-local)을 통한 Google 공식 CLI를 사용하세요.
+:::
 
 [`retryOn429`](/ko/reference/configuration/)（동일 키 429 재시도）는 API 키 프로바이더
 （`authMode: "key"`）에만 적용됩니다. OAuth·forward·로컬 프리셋은 제외됩니다 — 같은 토큰을
@@ -97,7 +101,6 @@ epx login anthropic    # Anthropic Claude (Pro/Max)
 epx login kimi         # Moonshot Kimi
 epx login nous         # Nous Portal (디바이스 그랜트; 무료 + 유료 모델)
 epx login kiro         # kiro-cli 자격 증명 가져오기(토큰 폴백 지원)
-epx login google-antigravity
 epx login cursor       # Cursor 전용 PKCE 로그인
 epx login command-code # Command Code 브라우저 OAuth (또는 ~/.commandcode/auth.json 가져오기)
 epx login devin       # Cognition/Devin: Devin CLI 자격 임포트 우선, 없으면 Auth0 브라우저 로그인
@@ -115,13 +118,10 @@ epx logout <provider>
 | `kimi-responses` | `openai-responses` | `https://api.kimi.com/coding/v1` | `kimi`와 동일한 OAuth 로그인과 모델 목록을 Responses 방식으로 사용합니다. 추론 내용은 서버 측에서 암호화된 상태로 유지되고 도구 호출과 결과는 볼 수 있습니다. 대시보드 **Add provider** 선택기(**Kimi (Responses)**)나 `epx provider add kimi-responses --live`로 추가합니다. 자체 로그인이 없으므로 Kimi에 이미 로그인되어 있으면 추가할 때 다시 로그인하지 않으며 선택기의 이 항목에서 로그인해도 이 행만 만들어지고 `kimi` 행은 그대로 둡니다. 어느 행에서 로그아웃하든(`epx logout kimi` 또는 `epx logout kimi-responses`, 로컬이든 `--live`든, 대시보드 어느 행의 **Logout**이든) 두 행 모두에서 현재 Kimi 계정이 제거되고 그 사실이 안내되며 저장된 다른 Kimi 계정이 있으면 두 행 모두 그 계정이 활성화되며 일시 중지된 동안에는 두 행 모두 그 계정을 쓰지 않고 다시 로그인해야 하면 그 계정으로 다시 로그인하세요. 대시보드(또는 `--live`)에서 한 행을 삭제해도 다른 행이 쓰는 동안 로그인은 유지되고 마지막 행을 삭제하면 로그인도 삭제됩니다. 로컬 `epx provider remove`는 다른 프로바이더와 마찬가지로 저장된 로그인을 그대로 둡니다. |
 | `nous` | `openai-chat` | `https://inference-api.nousresearch.com/v1` | Nous Research 구독 게이트웨이(Hermes Agent와 동일한 백엔드). `portal.nousresearch.com`에 대한 디바이스 그랜트 로그인; access 토큰은 요청별 inference JWT. 유료 + `:free` 모델 혼합 카탈로그(`tencent/hy3:free`, `stepfun/step-3.7-flash:free` 등)는 로그인한 계정에서 실시간으로 발견됩니다. Refresh 토큰은 단회 사용이며 갱신할 때마다 회전됩니다. |
 | `kiro` | `kiro` | `https://runtime.us-east-1.kiro.dev` | 최초 로그인은 설치하고 로그인한 `kiro-cli` 세션을 가져옵니다(Unix에서는 `curl -fsSL https://cli.kiro.dev/install` &#124; `bash`, Windows PowerShell에서는 `irm 'https://cli.kiro.dev/install.ps1'` &#124; `iex`로 설치한 뒤 `kiro-cli login` 실행). **계정 추가**는 `kiro-cli`에서 로그아웃한 뒤 새 브라우저 로그인을 시작하여 `kiro-cli` 자체의 계정을 전환하고 계정별 프로필 메타데이터를 저장합니다. 기존 EasyProxy 계정은 유지되며 취소되거나 실패하면 이전 `kiro-cli` 세션을 복원합니다. |
-| `google-antigravity` | `google` | `https://daily-cloudcode-pa.googleapis.com` | Google OAuth를 Cloud Code Assist wire로 사용합니다. 실시간 탐색은 인증된 CCA `v1internal:fetchAvailableModels` 엔드포인트를 사용하며 로그인한 계정에서 사용할 수 있는 agent 모델만 게시합니다. 유지 관리되는 카탈로그는 폴백으로 남습니다. |
 | `cursor` | `cursor` | `https://api2.cursor.sh` | 실험적 PKCE 로그인, HTTP/2 전송, 계정별 모델 탐색을 지원합니다. |
 | `devin` | `devin` | `https://server.codeium.com` | 실험적인 비공식 Cognition/Devin 브리지. 로그인은 먼저 설치된 Devin CLI가 이미 보유한 자격을 가져옵니다(`devin auth login`이 `devin-session-token`을 자기 `credentials.toml`에 씁니다). 없으면 Auth0 브라우저 사인인을 열어 붙여넣은 토큰을 `RegisterUser`로 장기 API 키에 교환합니다. `epx login devin-cli`는 deprecated alias로 계속 동작합니다. 모델 목록은 `GetCascadeModelConfigs`로 계정마다 조회하며 스트리밍은 Connect-RPC 위에서 `runTurn` 경로만 씁니다. 대시보드 프리셋에는 기본으로 없으니 직접 추가하세요. |
 | `dsh-account` | `dsh-account` | `https://api.deepseek.com/anthropic` | 설치 및 로그인된 DeepSeek Harness (DSH) Desktop 계정을 재사용하는 실험적 자격 임포트 우선 계정 프로바이더입니다. 명시적 임포트 시 `~/.dsh/.credentials.yaml`에서 엄격히 읽기 전용으로 자격을 읽습니다. DeepSeek API 키 요금 청구와 완전히 독립적입니다. |
 | `github-copilot` | `openai-chat` | `https://api.githubcopilot.com` | 실험적. GitHub 디바이스 플로우 + `copilot_internal` 교환(VS Code OAuth 클라이언트). 활성 Copilot 구독 필요; 공식 서드파티 API가 아닙니다. |
-
-Google Antigravity 계정·프로바이더 할당량 확인은 모델 목록 폴백을 포함해 고정된 Google 회계 엔드포인트를 사용합니다. 해당 목적지의 투명 Fake-IP DNS를 지원하며 TLS 검증, 리다이렉트 거부, 사설 주소 검사는 유지합니다. 사용자 지정 base URL은 모델 요청에만 적용되며 할당량 목적지는 바꾸지 않습니다. `NO_PROXY`는 기존 직접 연결 정책을 유지합니다.
 
 Vertex AI의 Gemini 3 이상 모델(`gemini-4-argon`, `gemini-4-carbon`, `gemini-4-hydrogen`, `gemini-4-neon` 등)은 스크린샷 같은 도구 결과 이미지를
 해당 함수 응답 안에 담아 받습니다. Vertex AI 모델 탐색, 자격 증명 규칙과 이 처리 방식은
@@ -137,12 +137,11 @@ Google 도구 선언은 선택된 엔드포인트 클래스에 맞춰 컴파일�
 도구명과 속성명, 경로, 값, 스키마 본문은 포함하지 않습니다. 정책을 생략하거나
 `compatible`이면 변환을 거부하지 않고 관찰합니다. `reject-lossy`에서는 초기 컴파일에 손실이 있거나
 상한 비교를 판정할 수 없으면 전송 전에 거부합니다. 거부된 요청에는 별도의 손실 레코드를 기록하지
-않습니다. `reject-lossy`에서는 제약을 지우는 Vertex 또는 Cloud Code Assist 복구가 동일하게 내용이 없는
+않습니다. `reject-lossy`에서는 제약을 지우는 Vertex 복구가 동일하게 내용이 없는
 `google-tool-schema-repair`를 기록하고 변경 전송 없이 원래 400을 반환합니다. 정책을 생략하거나
 `compatible`이면 복구된 요청을 이전과 같이 다시 전송합니다. 직접 AI Studio는
 이 복구를 적용하지 않습니다. 네이티브 출력 스키마는 두 정책 경로 모두의 대상이 아닙니다.
 [디버그 명령어 참고 문서](/ko/reference/cli/agents/)도 확인하세요.
-
 
 Nous refresh가 종료 실패한 경우, `epx login nous`로 재인증하세요.
 
@@ -169,19 +168,6 @@ Providers 페이지에서 계정을 추가하고 다른 계정을 로그아웃�
 계정 식별 정보가 없는 Kimi 자격 증명은 일반 로그인에서는 활성 슬롯을 교체하지만 명시적인 **계정 추가**에서는 기존 슬롯을 보존하고 별도의 새 슬롯을 활성화합니다. Kiro 계정은 프로필 ARN과 로그인한 사용자의 이메일(제공되는 경우)을 함께 사용해 구분합니다. 같은 조직 프로필을 공유하는 사용자도 각자의 자격 증명을 별도로 유지할 수 있습니다.
 `chatgpt`는 Codex 계정 풀에 별도 저장소가 있어 항상 단일 슬롯만 씁니다. 토큰은 `~/.easyproxy/auth.json`에 저장되고
 `/api/oauth/accounts`는 마스킹된 메타데이터만 반환합니다.
-
-### Cockpit Tools Antigravity 가져오기
-
-v1에서 EasyProxy는 `google-antigravity` 프로바이더의 **Cockpit Tools Antigravity** JSON 내보내기만 가져옵니다. Providers 대시보드에서 해당 프로바이더의 Accounts 탭을 열고 로컬 JSON 파일을 선택하세요. 대시보드는 파일 내용이나 자격 증명 값을 표시하지 않으며 가져온, 업데이트된, 실패한, 지원되지 않는 항목의 수만 보고합니다. 다른 Cockpit 프로바이더는 v1에서 지원되지 않습니다.
-
-CLI는 파일 또는 stdin에서만 내보내기를 받으며 명령 인수에 붙여넣을 수 없습니다:
-
-```bash
-epx account import google-antigravity --format cockpit-tools --file <path> [--json]
-cat accounts.json | epx account import google-antigravity --format cockpit-tools --stdin [--json]
-```
-
-인라인 JSON과 추가 위치 인수는 거부됩니다. 내보낸 파일은 비공개로 보관하고 가져온 뒤 삭제하거나 안전하게 저장하세요.
 
 ### Kiro 자격 증명 가져오기
 
@@ -211,7 +197,7 @@ Kiro 로그인에는 Kiro CLI가 필요합니다. Unix에서는 `curl -fsSL http
 
 ## 3. API 키 카탈로그
 
-easyproxy에는 빌트인 프리셋이 112개 들어 있습니다. 키 방식 90개, OAuth 18개, 로컬 3개,
+easyproxy에는 빌트인 프리셋이 111개 들어 있습니다. 키 방식 90개, OAuth 17개, 로컬 3개,
 기본 ChatGPT 포워드 프리셋 1개입니다. 대시보드의 **Add provider** 선택기는 키 발급 페이지를 열고
 입력한 키를 검증한 뒤 저장합니다(검증은 프로바이더별로 다릅니다). 주요 항목은 다음과 같습니다:
 
@@ -484,7 +470,7 @@ Sol/Terra/Luna를 폴백 목록에 넣어 둡니다.
 :::note[게이트웨이 및 구독 프록시]
 프로바이더 지원 여부는 "에이전트" 제품인지가 아니라 easyproxy에 맞는 wire 어댑터가 있는지로
 결정됩니다. 현재 어댑터 id는 `openai-chat`, `openai-responses`, `anthropic`, `google`(AI Studio,
-Vertex, Antigravity/Cloud Code Assist 모드), `azure` / `azure-openai`, `kiro`, `cursor`입니다.
+Vertex), `azure` / `azure-openai`, `kiro`, `cursor`입니다.
 Amazon Bedrock 네이티브 API처럼 이 구현 중 어느 것과도 맞지 않는 독자 프로토콜은 직접 지원하지 않습니다.
 **GitHub Copilot**과 **GitLab Duo**는 자신의 범용 OpenAI 호환 엔드포인트에 매핑된 멀티 모델
 게이트웨이입니다. Copilot은 `epx login github-copilot`으로 GitHub 디바이스 플로우 OAuth 로그인을
@@ -560,9 +546,3 @@ easyproxy를 로컬 OpenAI 호환 서버로 향하게 하세요 — 보통은 �
 [설정 레퍼런스](/ko/reference/configuration/)를 참고하세요.
 
 설정과 검증 단계는 [사용자 지정 원격 게이트웨이 검증](/ko/guides/custom-gateway/)을 참고하세요.
-
-### Antigravity 쿼터 조회 실패 확인
-
-계정 쿼터 화면과 `epx account list google-antigravity --quota --refresh`는 접근 거부, 요청 한도, 목적지·리디렉션 차단, DNS·연결·시간 초과, 읽을 수 없는 응답을 구분합니다. 조회가 실패해도 마지막 관측 막대와 시각은 유지합니다. 재로그인하면 이전 자격 증명의 진단을 버리고 조회에 성공하면 오류 표시를 지웁니다.
-
-접근 거부만으로 로그인 만료나 플랜 사용 불가를 단정하지 않습니다. 목적지 차단도 Fake-IP 결함의 증거는 아닙니다. Google의 고정 쿼터 주소에는 TLS 인증서 확인과 리디렉션·사설 주소 제한이 유지됩니다. 인증된 TUN 환경의 동작은 해당 환경에서 별도로 확인해야 합니다.

@@ -60,14 +60,6 @@ reference-image), используя тот же bearer ChatGPT, что и дл�
   registry, здесь не принимаются; если хотите использовать встроенные уровни OpenAI, опустите
   `images.provider`.
 - **Relay xAI Imagine (Grok OAuth):** если `images.bridgeEnabled` равно `true`, `images.provider` не задан и настроен провайдер `xai`, `/v1/images/generations` и `/v1/images/edits` уходят на `https://api.x.ai/v1`. Какие учётные данные используются, определяет `authMode` провайдера: при `"oauth"` relay переиспользует грант Grok CLI из `epx login xai`, в любом другом режиме — API-ключ провайдера. OAuth-вход не активирует провайдер с ключом, и наоборот. Учётные данные ChatGPT не пересылаются. Если учётных данных нет, прокси возвращает 400 и не тарифицирует ChatGPT. Явно заданный `images.provider` забирает `/v1/images` себе: его ошибки валидации возвращаются как есть, relay xAI не пробуется. Relay отображает Codex `size` / `aspect_ratio` на тело Imagine и возвращает ту же форму `{created, data:[{b64_json}]}`. Суммарные декодированные байты и base64-выход партии (inline `b64_json` и скачанные URL) остаются ниже 100 MiB; превышение даёт 502. Если xAI возвращает URL изображения вместо байтов, прокси скачивает его сам без учётных данных: URL должен быть публичным HTTPS (без редиректов, `file:`, loopback и приватных адресов), каждый файл ограничен 50 MiB, а результат сохраняется как локальный артефакт и отдаётся только через аутентифицированный management-эндпоинт. Это отдельно от цикла Responses Image Bridge, который по-прежнему только с API-ключом.
-- **Fallback Google Antigravity (CCA):** если не настроен ни один OpenAI forward-candidate и ни
-  один keyed provider, `/v1/images/generations` (но не `/images/edits`) переходит на endpoint
-  Antigravity **Cloud Code Assist** с моделью `gemini-3.1-flash-image`. Этот fallback также
-  включается после провала разрешения OpenAI auth (например, если credential ChatGPT просрочен
-  или отсутствует), а не только в ситуации полного отсутствия кандидата OpenAI. Для этого нужен
-  `epx login google-antigravity`; OAuth-токен отправляется только на закреплённый registry-host
-  CCA, а не на override `baseUrl` из конфигурации. Ответ возвращается в той же форме
-  `{created, data:[{b64_json}]}`, которую ожидает Codex.
 - **Ничего из этого:** прокси возвращает понятную ошибку вместо общего 404. Маршрутизируемые
   провайдеры (Cursor, Gemini, Kiro и т. п.) не могут обслуживать relay для инструмента
   `image_generation`; если вы вообще не хотите предлагать этот tool, отключите его в Codex через

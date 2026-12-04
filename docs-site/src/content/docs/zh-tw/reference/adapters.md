@@ -107,13 +107,13 @@ interface ProviderAdapter {
 
 ## `google`
 
-**目標：** Google **Gemini**、**Vertex AI** 和 Antigravity **Cloud Code Assist**。AI Studio 使用
+**目標：** Google **Gemini**（AI Studio）和 **Vertex AI**。AI Studio 使用
 `/v1beta/models/{model}:streamGenerateContent`，其他模式使用各自的 Google 原生 endpoint。
-**認證：** 根據 `googleMode` 選擇 API key、Vertex ADC 或 Google Antigravity OAuth。
+**認證：** 根據 `googleMode` 選擇 API key、Vertex ADC。
 
 - 系統提示詞 → `systemInstruction`；訊息 → `contents[]`（assistant → `model`）；工具 →
   `functionDeclarations`；data URL 圖像 → `inline_data`。
-- Gemini 省略 tool-call id 時會合成 id。Antigravity 會保留並重放真實 `thoughtSignature`，使
+- Gemini 省略 tool-call id 時會合成 id。Vertex 會保留並重放真實 `thoughtSignature`，使
   reasoning continuity 延續到後續 turn。
 
 ## `kiro`

@@ -18,7 +18,7 @@ epx init
 
 `epx init`은 다음 과정을 안내합니다:
 
-1. **프로바이더 선택** — 내장 레지스트리 프리셋 112개 중 하나를 고르거나 `custom`을 선택해 base URL과 adapter를 직접 입력합니다.
+1. **프로바이더 선택** — 내장 레지스트리 프리셋 111개 중 하나를 고르거나 `custom`을 선택해 base URL과 adapter를 직접 입력합니다.
 2. **API 키** — 키를 붙여넣거나 `${ANTHROPIC_API_KEY}` 같은 환경 변수를 참조합니다.
 3. **기본 모델** — 키, 로컬, custom 프로바이더에서는 프리셋을 그대로 쓰거나 모델 ID를 직접 입력합니다.
 4. **프록시 포트** — 기본값은 `10100`입니다.
@@ -126,7 +126,7 @@ epx integration client enable --client <id>
 일부 프로바이더는 실제 계정 로그인을 지원합니다(OAuth, 자동 갱신):
 
 ```bash
-epx login xai          # or: anthropic, kimi, kiro, google-antigravity, cursor
+epx login xai          # or: anthropic, kimi, kiro, cursor
 epx logout xai
 ```
 

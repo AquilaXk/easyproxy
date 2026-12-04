@@ -143,7 +143,6 @@ Esto es independiente del [Puente de imagen](/es/guides/image-bridge/), que solo
 - **Proveedor de clave API de OpenAI:** solo se usa cuando ningún candidato a reenvío tiene un fallo de autenticación. Una credencial de grupo rota o expirada nunca se oculta detrás de un uso de API facturado por separado.
 - **Proveedor personalizado explícito:** establezca `images.provider` en el id de un proveedor personalizado `openai-responses` de clave API cuyo punto final implemente la API de imágenes de OpenAI. La selección explícita falla de forma cerrada y nunca recurre a otro flujo ascendente de pago. Los ids de proveedor administrados por el registro no se aceptan aquí; omita `images.provider` para usar los niveles integrados de OpenAI.
 - **xAI Imagine (Grok OAuth) relé:** cuando `images.bridgeEnabled` es `true`, se omite `images.provider`, y se configura un proveedor `xai`, `/v1/images/generations` y `/v1/images/edits` se envían a `https://api.x.ai/v1`. La credencial depende del `authMode` del proveedor: con `"oauth"` el relé reutiliza la concesión Grok CLI de `epx login xai`; con cualquier otro modo usa la clave API del proveedor. Un inicio de sesión OAuth no arma un proveedor con llave, y viceversa. ChatGPT credenciales no se reenvían. Si falta la credencial, el proxy devuelve 400 en lugar de la facturación ChatGPT. El ajuste `images.provider` le da explícitamente `/v1/images` a ese proveedor; sus propios errores de validación se devuelven tal cual y el relé xAI nunca se intenta. El relé mapea Codex `size` / `aspect_ratio` en el cuerpo Imagine de xAI y devuelve la misma forma `{created, data:[{b64_json}]}`. Los bytes decodificados combinados y la salida codificada en base64 a través del lote (en línea `b64_json` y las URL descargadas) permanecen por debajo de 100 MiB; un lote que excedería ese límite devuelve 502. Cuando xAI devuelve una URL de imagen en lugar de bytes en línea, el proxy la obtiene sin credenciales: la URL debe ser pública HTTPS (sin redirecciones, no `file:`, sin bucles de retorno o direcciones privadas), cada descarga tiene un límite de 50 MiB y el resultado se materializa como un artefacto local que se sirve solo a través del punto final de administración autenticado. Esto es independiente del bucle de puente de imagen Responses (que permanece API solo clave).
-- **Google Antigravity (CCA) fallback:** cuando no se configura ni un candidato directo OpenAI ni un proveedor con clave, `/v1/images/generations` (no `/images/edits`) vuelve al punto final Antigravity **Asistencia de código en la nube** usando el modelo `gemini-3.1-flash-image`. La reserva también se activa después de que falla la resolución de autenticación OpenAI (por ejemplo, una credencial ChatGPT caducada o faltante), no solo cuando no se configura ningún candidato OpenAI. Esto requiere `epx login google-antigravity`; el token OAuth se envía solo al host del registro CCA anclado, nunca a una anulación de nivel de configuración `baseUrl`. La respuesta se devuelve en la misma forma `{created, data:[{b64_json}]}` que Codex espera.
 - **Tampoco:** el proxy devuelve un error claro en lugar de un 404 genérico. Los proveedores enrutados (Cursor, Gemini, Kiro,...) no pueden servir el relé de la herramienta `image_generation`; si no desea que la herramienta se ofrezca en absoluto, desactívela en Codex con `codex features disable image_generation` ( `[features] image_generation = false` en `config.toml` ).
 
 La declaración de la herramienta sigue viajando con la solicitud Responses del modelo. En proveedores Responses con clave API, easyproxy reduce el espacio de nombres privado `image_gen` de Codex a un alias seguro aguas arriba, `image_gen__<inner-name>` (por ejemplo `image_gen__imagegen`). Cuando ese alias utilizable sustituye la declaración del cliente, easyproxy elimina una declaración duplicada de `image_generation` alojada. Asigna la llamada a la función al espacio de nombres explícito `image_gen` antes de que Codex la vea, y vuelve a codificar la llamada nativa cuando más adelante se reproduce el historial aguas arriba. Esto mantiene invocable la generación de imágenes del lado del cliente en flujos ascendentes compatibles con la API pública que reservan ese espacio de nombres o rechazan los nombres de función con puntos. El modo de reenvío ChatGPT permanece intacto y conserva su forma nativa de Responses Lite.
@@ -755,7 +754,6 @@ Los archivos que ya son iguales a sus originales guardados se aceptan sin reescr
 
 Sync y `epx restore back` también rechazan una configuración enrutada existente cuyo diario sin hash no coincide con la línea base previa a la inyección. Esto evita que un nuevo hash de inyección se adhiera a un original más antiguo. Una configuración genuinamente nativa se puede guardar como una nueva línea de base antes de la inyección. El comportamiento explícito de exclusión de proveedores externos no se modifica.
 
-
 <a id="sub-agent-fallback-and-v2-compatibility"></a>
 
 ### Subagente de reserva y compatibilidad con V2
@@ -806,7 +804,6 @@ Suministre los resultados de la herramienta requerida o las decisiones de aproba
 El fallback HTTP, las puertas de enlace no canónicas, las rutas públicas de clave API, los modelos traducidos, los sidecares, los intentos de Combo y la restauración de texto plano V2 no admiten esta opción. No añade capacidad de dirección a un modelo ni a un cliente que carece de ella. Las rutas no compatibles devuelven un error de protocolo en lugar de ignorar silenciosamente la entrada. La entrega desconectada o con tiempo de espera agotado puede ser desconocida: nunca reenvíe automáticamente herramientas ni texto de dirección. Los controles pendientes tienen plazos de confirmación absolutos de 90 segundos por envío; las esperas de resultados de herramientas guardadas tienen un límite de 30 minutos.
 
 La implementación tiene cobertura sintética de protocolo y regresión, no certificación Astra / cliente en vivo. Mantenga la opción desactivada para el trabajo de producción hasta que se haya verificado la ruta de su cliente/modelo. Establezca `codexNativeSteering` en `false` y reinicie para restaurar el relé de respuesta única existente; no es necesario eliminar ningún archivo de cuenta o conversación.
-
 
 <a id="steering-confirmation-deadlines-and-retained-context"></a>
 
@@ -861,7 +858,6 @@ Un acuse de recibo faltante o una entrega de medios de desconexión puede ser **
 
 Los proveedores traducidos, las puertas de enlace personalizadas, las rutas Combo / sidecar y el retroceso HTTP no obtienen soporte de inyección. Los intentos no soportados devuelven un error explícito en lugar de desaparecer. La opción permanece desactivada por defecto; las pruebas de transporte sintético no son una certificación de compatibilidad en vivo. Ajuste `codexNativeInjection` a `false` y reinicie para retroceder. No es necesario eliminar ningún archivo de cuenta o conversación.
 
-
 <a id="rich-tool-results-and-explicit-approvals-after-response-completion"></a>
 
 ### Resultados enriquecidos de la herramienta y aprobaciones explícitas después de completar la respuesta
@@ -873,7 +869,6 @@ Los elementos de continuación admitidos son `function_call_output`, `custom_too
 Para un `mcp_approval_request` emitido por el servidor, pase su ID como `approval_request_id` y un `approve: true` o `approve: false` explícito. La denegación se envía sin cambios. El proxy no decide, por defecto, aprueba automáticamente ni ejecuta la herramienta solicitada. Se rechaza una decisión faltante o no relacionada. Las acciones alojadas `multi_agent_call` y otras herramientas de ejecución de servidor son **no** funciones de desarrollador: sus eventos, salidas y mensajes de agente cifrados se conservan, nunca se ejecutan o se inyectan antes de EasyProxy.
 
 Esto no permite una respuesta rica / personalizada / de aprobación **inyección de respuesta media**, ni una dirección simultánea en una respuesta multiagente. Esas operaciones tienen diferentes contratos ascendentes. La inyección no admitida se rechaza antes de reservar una llamada, por lo que un resultado no enviado permanece disponible para una continuación explícita posterior. No hay conversión automática, reintento, reejecución de herramientas o cuenta / interruptor API. Un giro de dirección de agente único puede seguir un giro de agente múltiple completado como una nueva solicitud explícita utilizando enrutamiento ordinario. El soporte al cliente y el derecho de backend aún requieren verificación en vivo.
-
 
 <a id="steering-continuation-settings"></a>
 
@@ -917,7 +912,6 @@ El informe JSON contiene solo resultados, tiempos y puntos de control booleanos.
 
 El decodificador SSE compartido acepta terminaciones de línea LF, CRLF y CR independientes, incluso cuando un delimitador abarca fragmentos de red. Esto permite a los proveedores compatibles transmitir eventos sin requerir encuadre de solo LF.
 
-
 <a id="account-qualified-requests-and-credits"></a>
 
 ### Solicitudes y créditos calificados para cuentas
@@ -952,7 +946,6 @@ La seguridad de inicio reconoce la URL administrada registrada de un proveedor a
 El transporte CONNECT HTTP / HTTPS existente del relé de escritorio ahora rechaza las cabeceras de respuesta proxy mal formadas y los nombres de usuario básicos ambiguos HTTP que contienen dos puntos. Los pares de credenciales decodificadas están limitados a 4096 bytes UTF-8. Si el proxy seleccionado es rechazado, corrija su configuración o respuesta; el relé no cambia silenciosamente a una conexión directa.
 
 La selección de proxy, el soporte SOCKS5h, la verificación de certificados y el ciclo de vida de la conexión no cambian. Ambas ortografías SOCKS retienen la resolución DNS de destino remoto.
-
 
 **Pool sin la cuenta principal.** `"codexPool": {"poolOnly": true}` limita la selección automática a cuentas añadidas aptas; no ordena, conserva ni recurre a la principal y trata una fijación manual sobre ella como ausente. Sin una cuenta permitida, rechaza. Los modelos con cuenta explícita, incluido `__main__`, y Direct siguen pudiendo usarla. Está desactivado por defecto.
 

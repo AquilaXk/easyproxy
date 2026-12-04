@@ -61,7 +61,11 @@ registre intégré classe séparément les préréglages locaux ; ceux-ci omette
 | --- | --- | --- |
 | `key` | Envoie votre clé API (`Authorization: Bearer …`, ou `x-api-key` / `api-key` par adaptateur). La clé peut être un littéral ou une référence `${ENV_VAR}`. | La plupart des fournisseurs. |
 | `forward` | Transmet **à l'identique vos en-têtes d'authentification Codex entrants** au fournisseur, sans enregistrer de clé. Il s'agit du transfert de la connexion ChatGPT. | OpenAI (adaptateur `openai-responses`). |
-| `oauth` | Résout un jeton d'accès OAuth enregistré — automatiquement actualisé avant son expiration — et l'utilise comme jeton porteur. | xAI, Anthropic, Kimi, Kiro, Google Antigravity, Cursor, Command Code, GitHub Copilot, Nous Portal. |
+| `oauth` | Résout un jeton d'accès OAuth enregistré — automatiquement actualisé avant son expiration — et l'utilise comme jeton porteur. | xAI, Anthropic, Kimi, Kiro, Cursor, Command Code, GitHub Copilot, Nous Portal. |
+
+:::caution[La connexion Google Antigravity a été supprimée]
+EasyProxy ne se connecte plus à Google Antigravity (`google-antigravity`, alias `agy`) : les conditions d'Antigravity interdisent d'utiliser ses jetons OAuth dans des logiciels tiers. Une ligne `google-antigravity` restée dans `config.json` se charge toujours, mais désactivée et intacte ; les requêtes qui lui sont adressées échouent avec une erreur de configuration qui en donne la raison, et `epx doctor` la signale. Les comptes enregistrés ne sont pas supprimés : retirez-les avec `epx account remove google-antigravity <id> --yes` (ou depuis le tableau de bord) et la ligne avec `epx provider remove google-antigravity`. Pour Gemini, utilisez une clé d'API (le préréglage `google`), Vertex AI ou la CLI de Google via le [préréglage `antigravity-acp`](/guides/api-key-catalog/#antigravity-cli-acp-local).
+:::
 
 La relance d'une requête 429 avec la même clé, configurée par
 [`retryOn429`](/fr/reference/configuration/), s'applique uniquement aux fournisseurs à clé API
@@ -109,7 +113,6 @@ epx login anthropic    # Anthropic Claude (Pro/Max)
 epx login kimi         # Moonshot Kimi
 epx login nous         # Nous Portal (device grant; free + paid models)
 epx login kiro         # import kiro-cli credentials (or token fallback)
-epx login google-antigravity
 epx login cursor       # standalone Cursor PKCE login
 epx login command-code # Command Code browser OAuth (or import ~/.commandcode/auth.json)
 epx login devin       # Cognition/Devin : import de l'identifiant du Devin CLI, sinon connexion navigateur Auth0
@@ -127,13 +130,10 @@ epx logout <provider>
 | `kimi-responses` | `openai-responses` | `https://api.kimi.com/coding/v1` | Réutilise la connexion OAuth de `kimi` avec les mêmes modèles sur le protocole Responses. Le contenu du raisonnement reste chiffré côté serveur ; les appels d'outils et leurs résultats restent visibles. Ajoutez-le depuis le sélecteur **Add provider** du tableau de bord (**Kimi (Responses)**) ou avec `epx provider add kimi-responses --live`. Il n'a pas de connexion propre : l'ajouter alors que Kimi est déjà connecté ne demande pas de seconde connexion, et se connecter depuis son entrée du sélecteur ne crée que cette ligne, sans toucher à la ligne `kimi`. Se déconnecter depuis l'une ou l'autre ligne (`epx logout kimi` ou `epx logout kimi-responses`, en local ou avec `--live`, ou **Logout** sur l'une ou l'autre ligne du tableau de bord) retire le compte Kimi actif pour les deux lignes et l'indique ; si un autre compte Kimi est enregistré, il devient actif pour les deux lignes ; aucune ligne ne l'utilise tant qu'il est suspendu, et s'il doit se reconnecter, reconnectez-le. Supprimer une ligne depuis le tableau de bord (ou avec `--live`) conserve la connexion tant que l'autre l'utilise, et supprimer la dernière la supprime ; un `epx provider remove` local laisse les connexions enregistrées en place, comme pour les autres fournisseurs. |
 | `nous` | `openai-chat` | `https://inference-api.nousresearch.com/v1` | Passerelle d'abonnement Nous Research (le même service en amont que celui utilisé par Hermes Agent). Connexion par autorisation d'appareil auprès de `portal.nousresearch.com` ; le jeton d'accès est le JWT d'inférence envoyé avec chaque requête. Le catalogue mixte de modèles payants et `:free` (`tencent/hy3:free`, `stepfun/step-3.7-flash:free`, ...) est découvert en direct pour le compte connecté. Les jetons d'actualisation sont à usage unique et renouvelés à chaque actualisation. |
 | `kiro` | `kiro` | `https://runtime.us-east-1.kiro.dev` | La connexion initiale importe la session de l'installation locale de `kiro-cli`, déjà authentifiée (sous Unix, installez avec `curl -fsSL https://cli.kiro.dev/install` &#124; `bash`; sous Windows PowerShell, utilisez `irm 'https://cli.kiro.dev/install.ps1'` &#124; `iex`; puis exécutez `kiro-cli login`). **Ajouter un compte** déconnecte `kiro-cli`, lance une nouvelle connexion dans le navigateur qui change le compte utilisé par `kiro-cli`, puis enregistre les métadonnées propres au profil. Les comptes EasyProxy existants sont préservés ; une annulation ou un échec restaure la session `kiro-cli` précédente. |
-| `google-antigravity` | `google` | `https://daily-cloudcode-pa.googleapis.com` | Google OAuth avec le protocole Cloud Code Assist. La découverte en direct utilise le point de terminaison CCA authentifié `v1internal:fetchAvailableModels` et publie les modèles d'agent accessibles au compte connecté ; le catalogue maintenu reste la solution de repli. |
 | `cursor` | `cursor` | `https://api2.cursor.sh` | Connexion PKCE expérimentale, transport HTTP/2 en direct et découverte de modèles filtrés par compte. |
 | `devin` | `devin` | `https://server.codeium.com` | Passerelle Cognition/Devin non officielle et expérimentale. La connexion importe d'abord l'identifiant que le Devin CLI installé détient déjà (`devin auth login` écrit un `devin-session-token` dans son propre `credentials.toml`) ; à défaut, elle ouvre l'authentification Auth0 dans le navigateur puis échange le jeton collé via `RegisterUser` contre une clé d'API durable. `epx login devin-cli` reste accepté comme alias déprécié. Les modèles sont découverts par compte avec `GetCascadeModelConfigs` ; le streaming passe uniquement par `runTurn` sur Connect-RPC. Absente du préréglage du tableau de bord par défaut. |
 | `dsh-account` | `dsh-account` | `https://api.deepseek.com/anthropic` | Fournisseur de compte expérimental à importation prioritaire réutilisant un compte DeepSeek Harness (DSH) Desktop installé et connecté. Lit les identifiants en lecture seule stricte depuis `~/.dsh/.credentials.yaml` lors de l'importation explicite. Indépendant de la facturation par clé d'API DeepSeek. |
 | `github-copilot` | `openai-chat` | `https://api.githubcopilot.com` | Expérimental. Flux d'appareil GitHub et échange `copilot_internal` (client OAuth de VS Code). Nécessite un abonnement Copilot actif ; il ne s'agit pas d'une API tierce officielle. |
-
-Les vérifications de quota Google Antigravity utilisent des points de terminaison Google fixes, y compris le repli vers la liste des modèles. Elles prennent en charge le DNS Fake-IP transparent pour ces destinations en conservant la vérification TLS, le refus des redirections et les contrôles des adresses privées. Une URL de base personnalisée ne modifie que les requêtes de modèles ; `NO_PROXY` conserve la politique de connexion directe.
 
 ### Diagnostic de perte du schéma d’outil Google
 
@@ -148,12 +148,11 @@ propriétés, les chemins, les valeurs et le texte du schéma ne sont jamais inc
 absente ou `compatible`, ce diagnostic observe la conversion sans la refuser. Sous `reject-lossy`,
 une compilation initialement avec perte ou dont la comparaison bornée est indéterminée est refusée
 avant l’envoi ; aucun enregistrement de perte distinct n’est émis pour la requête refusée. Sous `reject-lossy`, une
-réparation Vertex ou Cloud Code Assist qui supprimerait des contraintes émet un enregistrement
+réparation Vertex qui supprimerait des contraintes émet un enregistrement
 `google-tool-schema-repair` également sans contenu et renvoie le 400 d’origine sans nouvel envoi ;
 avec une politique absente ou `compatible`, la requête réparée est rejouée comme auparavant. AI Studio direct ne tente jamais cette réparation. Les schémas
 de sortie natifs restent hors de ces deux chemins. Consultez la
 [référence des commandes de débogage](/fr/reference/cli/agents/).
-
 
 Après un échec définitif d'actualisation de Nous, exécutez `epx login nous` pour vous réauthentifier.
 
@@ -183,24 +182,6 @@ avec un identifiant Kimi qui ne contient aucune information d'identité remplace
 compte** préserve cet emplacement et en active un nouveau, distinct. Les comptes Kiro utilisent l’ARN du profil avec l’adresse e-mail de l’utilisateur connecté lorsqu’elle est disponible ; plusieurs utilisateurs peuvent conserver des identifiants distincts pour un même profil d’organisation. `chatgpt` n'utilise toujours qu'un seul emplacement, car les comptes du pool Codex sont gérés dans un
 registre distinct. Les jetons restent dans `~/.easyproxy/auth.json` ; `/api/oauth/accounts` ne renvoie que des
 métadonnées masquées.
-
-### Importation Cockpit Tools Antigravity
-
-Dans la v1, EasyProxy importe uniquement les exportations JSON **Cockpit Tools Antigravity** destinées au
-fournisseur `google-antigravity`. Dans le tableau de bord **Fournisseurs**, sélectionnez le fichier JSON local
-depuis l'onglet **Comptes** de ce fournisseur. Le tableau de bord n'affiche ni le contenu du fichier ni les
-valeurs des identifiants ; il indique uniquement le nombre d'éléments importés, mis à jour, en échec ou non pris
-en charge. Les autres fournisseurs Cockpit sont refusés dans la v1.
-
-La CLI accepte l'exportation uniquement depuis un fichier ou l'entrée standard : ne la collez jamais dans un argument de commande :
-
-```bash
-epx account import google-antigravity --format cockpit-tools --file <path> [--json]
-cat accounts.json | epx account import google-antigravity --format cockpit-tools --stdin [--json]
-```
-
-Le JSON en ligne et les arguments positionnels supplémentaires sont refusés. Gardez les fichiers exportés
-confidentiels et supprimez-les ou conservez-les de façon sécurisée après l'importation.
 
 ### Fiabilité OAuth
 
@@ -310,7 +291,7 @@ existante n'est pas concernée.
 
 ## 3. Catalogue des clés API
 
-easyproxy fournit 112 préréglages intégrés : 90 à clé, 18 OAuth, trois locaux et un préréglage par défaut de
+easyproxy fournit 111 préréglages intégrés : 90 à clé, 17 OAuth, trois locaux et un préréglage par défaut de
 transfert ChatGPT. Dans le tableau de bord, le sélecteur **Ajouter un fournisseur** ouvre le tableau de bord du
 fournisseur à clé, valide la clé et l'enregistre ; la validation dépend du fournisseur. Parmi les entrées notables :
 
@@ -638,7 +619,7 @@ leur fournisseur. Les quatre routes restent soumises aux autorisations du servic
 :::note[Passerelles et proxys d'abonnement]
 Un fournisseur est inclus lorsque easyproxy dispose d'un adaptateur de protocole correspondant, **et non** selon
 qu'il s'agit ou non d'un produit « agent ». Les identifiants d'adaptateur actuels sont `openai-chat`, `openai-responses`, `anthropic`, `google`
-(modes AI Studio, Vertex et Antigravity/Cloud Code Assist), `azure` / `azure-openai`, `kiro` et
+(modes AI Studio, Vertex), `azure` / `azure-openai`, `kiro` et
 `cursor`. Une API propriétaire dépourvue de l'une de ces implémentations, comme l'API native Amazon Bedrock,
 n'est pas prise en charge directement.
 
@@ -726,5 +707,5 @@ existe un. Elles indiquent la part déjà consommée d'une fenêtre de 5 heures,
 au fournisseur.
 
 Les fournisseurs qui disposent d'une sonde en direct sont OpenAI/Codex, Anthropic, xAI, Cursor, Kimi,
-Google Antigravity, OpenRouter, DeepSeek, ClinePass, Z.AI, MiniMax, Moonshot, Venice, Synthetic, DeepInfra,
+OpenRouter, DeepSeek, ClinePass, Z.AI, MiniMax, Moonshot, Venice, Synthetic, DeepInfra,
 Neuralwatt, Command Code, ainsi que tout fournisseur personnalisé reposant sur a6api ou Abliteration.

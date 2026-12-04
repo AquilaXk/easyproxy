@@ -119,13 +119,13 @@ OAuth 互換設定のオプトインと system 命令の優先順位への影響
 
 ## `google`
 
-**対象:** Google **Gemini**、**Vertex AI**、Antigravity **Cloud Code Assist**。AI Studio は
-`/v1beta/models/{model}:streamGenerateContent`、それ以外のモードはそれぞれ Google ネイティブエンドポイントを使います。
-**認証:** `googleMode` に応じて API キー、Vertex ADC、Google Antigravity OAuth のいずれかを選びます。
+**対象:** Google **Gemini**（AI Studio）と **Vertex AI**。AI Studio は
+`/v1beta/models/{model}:streamGenerateContent`、Vertex は Google ネイティブエンドポイントを使います。
+**認証:** `googleMode` に応じて API キー、Vertex ADC OAuth のいずれかを選びます。
 
 - システムプロンプト → `systemInstruction`；メッセージ → `contents[]`（assistant → `model`）；ツール →
   `functionDeclarations`。data URL 画像 → `inline_data`。
-- Gemini が tool-call id を省略すると合成します。Vertex と Antigravity では不透明な `thoughtSignature` 値を保存・再利用し、tool-result の継続ターンでも reasoning の連続性を保ちます。
+- Gemini が tool-call id を省略すると合成します。Vertex では不透明な `thoughtSignature` 値を保存・再利用し、tool-result の継続ターンでも reasoning の連続性を保ちます。
   署名キャッシュは設定ディレクトリにスナップショットされるため、プロキシ再起動後も継続ターンを維持できます。
 
 ## `kiro`

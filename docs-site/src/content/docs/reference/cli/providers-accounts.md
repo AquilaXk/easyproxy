@@ -371,45 +371,6 @@ and account failover preferences. Login-owned transport/authentication fields an
 catalog metadata are refreshed. A live-discovery provider keeps its selected default model; a
 static provider can replace a default that no longer exists in its refreshed catalog.
 
-**Google Antigravity can get Gemini and Antigravity access on your Google account disabled.** The
-Antigravity login is issued for Google's own Antigravity app, and users of third-party tools have
-reported that access on their Google accounts being disabled with
-`This service has been disabled in this account for violation of Terms of Service.`
-That ban covers the Google account's Gemini Code Assist and Antigravity access, and getting it back
-depends on Google's appeal process. Use only a separate account you can afford to lose; a Gemini API
-key (the `google` preset) is the supported way to use Gemini from other tools. Every way of adding an
-Antigravity account therefore asks first. `epx login google-antigravity`,
-`epx account login google-antigravity` (including `--reauth`) and
-`epx account import google-antigravity` print the warning and continue only when a terminal answers
-`y`. A non-interactive run must pass `--accept-antigravity-risk`, which skips the question but still
-prints the warning; without it the command exits before contacting the proxy or reading an import
-document. `--stdin` imports always need the flag, because the document occupies stdin. The flag is
-refused for any other provider, and a run driven by a coding agent or CI runner is refused with or
-without it: only the account owner can accept this risk (see `CLI_CONSENT.md`). The dashboard asks
-through a checkbox that starts unticked every time, and the management API refuses an Antigravity
-login or import that does not carry the acknowledgement.
-
-For Antigravity, an upstream `401` can refresh the rejected account’s OAuth credential and
-retry the request once. The retry uses that credential’s Cloud Code Assist project. If refresh
-fails or no usable project is available, the request returns an authentication error; use the
-reauthentication flow above. A second `401` does not start another refresh/retry cycle.
-A `403` asking to verify the account quarantines that credential as `needs-reauth(verify)`;
-when account failover is enabled, the request can retry on another eligible account. Complete
-Google's account verification, then run `epx login google-antigravity`. Silent token refresh
-does not clear this verification requirement. A `403` whose typed Google error details carry
-`TOS_VIOLATION` means Google suspended the account. For first-party Cloud Code Assist OAuth
-requests, the credential is quarantined as
-`needs-reauth(tos)` with the health "Account suspended", the client receives a fixed
-`Antigravity account suspended (TOS_VIOLATION)` message, and failover works as above. Silent token
-refresh keeps the account out of the pool. The dashboard shows an Account suspended badge and directs
-you to appeal with Google before signing in again. If EasyProxy cannot save the quarantine, this adapter exchange preserves the original `403` without another recovery send; the account has not been durably quarantined. If a sibling request cannot be built or admitted for sending, the exchange delivers the original `403` through normal error formatting. An enclosing combo or policy route can still apply its existing fallback rules.
-
-For fetch-based web-search requests, automatic sibling rotation accepts only a complete, bounded
-Google error envelope containing `error.details[].reason === "VALIDATION_REQUIRED"` or a `PERMISSION_DENIED`
-access denial. Verification wording alone does not rotate. This request-scoped recovery uses the sibling's token and project
-without persisting a `needs-reauth` mark; cancellation, committed output, budget exhaustion or an
-unavailable sibling preserves the failure.
-
 A proxy that is already running picks up the new credential without a restart: the CLI asks it to
 reload that one provider from disk, and the request carries no credential of its own. If the
 running proxy cannot accept that request — most often because it started from a build that predates
@@ -830,7 +791,7 @@ human rows show `paid-credits: on` only when permission is enabled. These reads 
 not change paid-credit permission.
 
 `--quota` adds a `QUOTA` column with each account's own usage, for providers that support a
-per-account probe (Anthropic, Kiro, Google Antigravity, and Devin today). It is opt-in because the proxy probes the upstream
+per-account probe (Anthropic, Kiro, and Devin today). It is opt-in because the proxy probes the upstream
 once per stored credential; the default listing stays a local read. `--refresh` bypasses the
 cached result. An account with no per-account quota shows `-`, and one whose probe failed shows
 `unavailable` — blank would read as "no usage" rather than "not measured". `--json` carries the
@@ -866,15 +827,6 @@ min ago`, and never prints zero for an unknown balance. Older CLIs ignore both
 fields, and a reason this CLI does not recognize is dropped. Passive OAuth
 accounts with no observation yet carry `passive_not_observed` too, shown as
 `UNKNOWN (not observed yet)`.
-
-Google Antigravity rows carry the same `Gem` / `Cla` windows as the provider-level quota, computed
-from that account's own credential and Cloud Code Assist project id. The per-account probe always
-talks to Google's Cloud Code Assist host through the pinned outbound transport, regardless of a
-configured `baseUrl`: a custom base URL is a routing choice for requests, not a second source of
-Google's accounting for a stored credential. An account without a project id, or one whose probe
-is redirected or fails, shows `unavailable`. When fallback model discovery supplies quota readings,
-detailed displays retain up to 256 model diagnostics with distinct bounded labels. These rows do not
-affect provider summary headlines, severity, account ranking, routing, or reset notifications.
 
 Devin rows come from Cognition's `GetUserStatus` for that account's own key, sent to its
 allowlisted api-server host. If an older credential has no host, the probe uses the configured
@@ -973,8 +925,7 @@ Clear the manual Codex account selection without resolving an account id, so it 
 
 Accounts paused by the opt-in [per-provider auto-pause policy](/reference/configuration/providers/#auto-pause-permanently-refused-accounts) use the same commands. Listing shows the fixed pause reason; resume clears it.
 
-Pause or resume one account in the Codex, Anthropic, generic OAuth, or API-key provider pool, including
-`google-antigravity`. For the Codex pool, `main` identifies only the built-in Codex account;
+Pause or resume one account in the Codex, Anthropic, generic OAuth, or API-key provider pool. For the Codex pool, `main` identifies only the built-in Codex account;
 OAuth accounts must be identified by id or a unique alias. A paused OAuth account
 is excluded from request selection, 429 failover, and proactive token refresh, and cannot be
 selected manually. Pausing the active account switches to the next usable account when one exists.
@@ -1010,8 +961,8 @@ You can explicitly select an existing unpaused legacy account with
 refresh remain available even when its original credential source was not recorded.
 
 ```bash
-epx account pause google-antigravity <account-id-or-alias>
-epx account resume google-antigravity <account-id-or-alias>
+epx account pause xai <account-id-or-alias>
+epx account resume xai <account-id-or-alias>
 epx account resume anthropic <account-id-or-alias> --if-healthy
 ```
 
@@ -1064,20 +1015,6 @@ token re-login or a plain account-list re-read. `--json` returns
 `no quota report available for <provider>` and exits 0. Unknown providers and management-API
 failures exit 1; an upstream quota probe that fails or times out degrades to a null or stale report
 instead (exit 0), matching the dashboard's quota bars.
-
-### `epx account probe google-antigravity [id|alias] [--json]`
-
-Read-only per-account check for Google Antigravity. Each account gets one
-`retrieveUserQuotaSummary` request with its own stored access token, under the CLI fingerprint, and
-the result is classified as `ok`, `rate_limited`, `verification_required`, `suspended`,
-`permission_denied` or `error` (with the HTTP status and a recognized reason code). Two outcomes are decided
-locally and send nothing: `paused` (the account is paused; resume it to test it) and `token_expired`
-(the stored token has expired). The probe never refreshes a token, never writes the auth store and
-never changes pause, active, cooldown or health state. The dashboard's **Test** and **Test all**
-buttons on the Antigravity account quota table call the same endpoint, `POST /api/oauth/accounts/probe`.
-The table shows each account’s plan, remaining quota by pool, reset times, and account actions.
-If a quota refresh fails, the table keeps the cached quota and shows the failure and read times.
-A batch runs up to four checks at a time. Wait for the current check to finish before starting another.
 
 ### `epx models discover <provider> [--json]`
 

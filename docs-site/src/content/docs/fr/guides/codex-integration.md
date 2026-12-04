@@ -58,13 +58,6 @@ Les appels autonomes `/images/generations` n'entrent jamais dans ce pont.
   sélection explicite échoue sans repli et ne se rabat jamais sur un autre service en amont payant. Les
   identifiants de fournisseur gérés par le registre ne sont pas acceptés ici ; omettez `images.provider` pour
   utiliser les niveaux OpenAI intégrés.
-- **Repli Google Antigravity (CCA) :** lorsqu'aucun candidat au transfert OpenAI ni fournisseur à clé n'est
-  configuré, `/v1/images/generations` — mais pas `/images/edits` — se rabat sur le point de terminaison
-  Antigravity **Cloud Code Assist** avec le modèle `gemini-3.1-flash-image`. Ce repli se déclenche aussi après
-  un échec de résolution de l'authentification OpenAI, par exemple en cas d'identifiant ChatGPT absent ou expiré,
-  et pas seulement lorsqu'aucun candidat OpenAI n'est configuré. Il nécessite `epx login google-antigravity` ;
-  le jeton OAuth n'est envoyé qu'à l'hôte de registre CCA épinglé, jamais à une substitution `baseUrl` de la
-  configuration. La réponse conserve la forme `{created, data:[{b64_json}]}` attendue par Codex.
 - **Aucun des deux :** le proxy renvoie une erreur explicite plutôt qu'une erreur 404 générique. Les fournisseurs
   routés (Cursor, Gemini, Kiro, …) ne peuvent pas assurer le relais de l'outil `image_generation`. Si vous ne
   souhaitez pas proposer cet outil, désactivez-le dans Codex avec `codex features disable image_generation`

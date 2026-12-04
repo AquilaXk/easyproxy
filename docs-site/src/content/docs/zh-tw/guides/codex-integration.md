@@ -52,12 +52,6 @@ Codex 的內建 `image_gen` 工具不會經過 `/v1/responses`。codex-rs 擴充
   provider id，而且其端點必須實作 OpenAI Images API。明確選擇時採 fail-closed，不會 fallback 到其他
   付費上游。此處不接受 registry 管理的 provider id；若要使用內建 OpenAI tiers，請省略
   `images.provider`。
-- **Google Antigravity（CCA）fallback：** 若既沒有 OpenAI forward 候選，也沒有設定 keyed provider，
-  `/v1/images/generations`（不包含 `/images/edits`）會 fallback 到 Antigravity **Cloud Code Assist**
-  端點，使用 `gemini-3.1-flash-image` 模型。OpenAI 認證解析失敗後也會觸發此 fallback，例如 ChatGPT
-  憑證過期或缺失，而不限於完全沒有設定 OpenAI 候選的情況。這需要先執行
-  `epx login google-antigravity`；OAuth token 只會傳送到固定的 CCA registry host，絕不會傳到設定層級
-  的 `baseUrl` override。回應會轉成 Codex 預期的 `{created, data:[{b64_json}]}` 形狀。
 - **都沒有：** proxy 會回傳明確錯誤，而不是模糊的 404。路由 provider（Cursor、Gemini、Kiro 等）
   無法提供 `image_generation` 工具 relay；若完全不想提供此工具，可在 Codex 執行
   `codex features disable image_generation`，等同於在 `config.toml` 設定

@@ -71,7 +71,11 @@ etiketler; bunlar normalde hem `authMode` hem de `apiKey`'i atlar.
 | --- | --- | --- |
 | `key` | API anahtarınızı gönderir (`Authorization: Bearer …` veya adaptör başına `x-api-key` / `api-key`). Anahtar bir sabit değer veya bir `${ENV_VAR}` başvurusu olabilir. | Çoğu sağlayıcı. |
 | `forward` | **Gelen Codex kimlik doğrulama başlıklarınızı** birebir sağlayıcıya iletir — hiçbir anahtar saklanmaz. Bu, ChatGPT girişi doğrudan geçişidir. | OpenAI (`openai-responses` adaptörü). |
-| `oauth` | Saklanan bir OAuth erişim belirtecini çözer (süresi dolmadan önce otomatik olarak yenilenir) ve bunu taşıyıcı anahtar olarak kullanır. | xAI, Anthropic, Kimi, Kiro, Google Antigravity, Cursor, Command Code, GitHub Copilot, Nous Portal. |
+| `oauth` | Saklanan bir OAuth erişim belirtecini çözer (süresi dolmadan önce otomatik olarak yenilenir) ve bunu taşıyıcı anahtar olarak kullanır. | xAI, Anthropic, Kimi, Kiro, Cursor, Command Code, GitHub Copilot, Nous Portal. |
+
+:::caution[Google Antigravity girişi kaldırıldı]
+EasyProxy artık Google Antigravity'ye (`google-antigravity`, takma ad `agy`) giriş yapmaz: Antigravity şartları, verdiği OAuth belirteçlerinin üçüncü taraf yazılımda kullanılmasını yasaklar. `config.json` içinde kalan `google-antigravity` satırı yine yüklenir ancak devre dışı ve olduğu gibi tutulur; ona yönelen istekler nedenini söyleyen bir yapılandırma hatasıyla başarısız olur ve `epx doctor` uyarı verir. Kayıtlı hesaplar silinmez: hesapları `epx account remove google-antigravity <id> --yes` (veya panelden), satırı `epx provider remove google-antigravity` ile kaldırın. Gemini için bir API anahtarı (`google` ön ayarı), Vertex AI veya [`antigravity-acp` ön ayarı](/guides/api-key-catalog/#antigravity-cli-acp-local) üzerinden Google'ın resmî CLI'sini kullanın.
+:::
 
 [`retryOn429`](/tr/reference/configuration/) aynı anahtarla 429 yeniden oynatma
 özelliği yalnızca API anahtarı sağlayıcıları için geçerlidir (`authMode:
@@ -122,7 +126,6 @@ epx login anthropic    # Anthropic Claude (Pro/Max)
 epx login kimi         # Moonshot Kimi
 epx login nous         # Nous Portal (cihaz yetkisi; ücretsiz + ücretli modeller)
 epx login kiro         # kiro-cli kimlik bilgilerini içe aktarın (veya belirteç geri dönüşü)
-epx login google-antigravity
 epx login cursor       # bağımsız Cursor PKCE girişi
 epx login command-code # Command Code tarayıcı OAuth (veya ~/.commandcode/auth.json içe aktarma)
 epx login devin       # Cognition/Devin: önce Devin CLI kimliği içe aktarılır, yoksa Auth0 tarayıcı girişi
@@ -140,13 +143,10 @@ epx logout <saglayici>
 | `kimi-responses` | `openai-responses` | `https://api.kimi.com/coding/v1` | `kimi` ile aynı OAuth oturumunu ve model listesini Responses üzerinden kullanır. Akıl yürütme içeriği sunucuda şifreli kalır; araç çağrıları ve sonuçları görünürdür. Panodaki **Add provider** seçicisinden (**Kimi (Responses)**) veya `epx provider add kimi-responses --live` ile ekleyin. Kendi oturumu yoktur: Kimi'de oturum açıkken eklemek ikinci bir giriş istemez, seçicideki bu girişten oturum açmak da yalnızca bu satırı oluşturur ve `kimi` satırına dokunmaz. Hangi satırdan çıkış yapılırsa yapılsın (`epx logout kimi` veya `epx logout kimi-responses`, yerelde ya da `--live` ile, veya panodaki iki satırdan birinde **Logout**), iki satır için de etkin Kimi hesabı kaldırılır ve bu bildirilir; kayıtlı başka bir Kimi hesabı varsa iki satır için de o etkin olur; duraklatılmışken iki satır da onu kullanmaz, yeniden giriş gerektiriyorsa o hesapla yeniden giriş yapın. Bir satırı panelden (veya `--live` ile) silmek, diğer satır kullandığı sürece oturumu korur, sonuncuyu silmek oturumu da siler; yerel `epx provider remove`, diğer sağlayıcılarda olduğu gibi kayıtlı oturumları yerinde bırakır. |
 | `nous` | `openai-chat` | `https://inference-api.nousresearch.com/v1` | Nous Research abonelik ağ geçidi (Hermes Agent'ın kullandığı aynı arka uç). `portal.nousresearch.com`'a karşı cihaz yetkilendirmesi girişi; erişim belirteci istek başına çıkarım JWT'sidir. Oturum açmış hesaptan canlı olarak keşfedilen karışık ücretli + `:free` model kataloğu (`tencent/hy3:free`, `stepfun/step-3.7-flash:free`, ...). Yenileme belirteçleri tek kullanımlıktır ve her yenilemede döndürülür. |
 | `kiro` | `kiro` | `https://runtime.us-east-1.kiro.dev` | İlk oturum açma, kurulu ve oturum açılmış `kiro-cli` oturumunu içe aktarır (Unix'te `curl -fsSL https://cli.kiro.dev/install` &#124; `bash` ile kurun; Windows PowerShell'de `irm 'https://cli.kiro.dev/install.ps1'` &#124; `iex` kullanın; ardından `kiro-cli login` çalıştırın). **Hesap ekle**, `kiro-cli` oturumunu kapatır, `kiro-cli` tarafından kullanılan hesabı değiştiren yeni bir tarayıcı girişi başlatır ve hesap kapsamlı profil meta verilerini saklar. Mevcut EasyProxy hesapları korunur ve iptal veya başarısızlık önceki `kiro-cli` oturumunu geri yükler. |
-| `google-antigravity` | `google` | `https://daily-cloudcode-pa.googleapis.com` | Cloud Code Assist hattı üzerinden Google OAuth. Canlı keşif CCA'nın kimlik doğrulamalı `v1internal:fetchAvailableModels` uç noktasını kullanır ve oturum açmış hesap için kullanılabilir olan ajan modellerini yayınlar; sürdürülen katalog geri dönüş olarak kalır. |
 | `cursor` | `cursor` | `https://api2.cursor.sh` | Deneysel PKCE girişi, canlı HTTP/2 aktarımı ve hesap filtreli model keşfi. |
 | `devin` | `devin` | `https://server.codeium.com` | Deneysel, resmi olmayan Cognition/Devin köprüsü. Giriş önce kurulu Devin CLI'nin zaten tuttuğu kimlik bilgisini içe aktarır (`devin auth login`, `devin-session-token`'ı kendi `credentials.toml` dosyasına yazar); yoksa tarayıcıda Auth0 oturumunu açar ve yapıştırılan belirteci `RegisterUser` ile uzun ömürlü bir API anahtarına dönüştürür. `epx login devin-cli` kullanımdan kaldırılmış bir takma ad olarak çalışmaya devam eder. Modeller hesaba göre `GetCascadeModelConfigs` ile keşfedilir; akış yalnızca Connect-RPC üzerindeki `runTurn` yolunu kullanır. Panel ön ayarında varsayılan olarak yer almaz. |
 | `dsh-account` | `dsh-account` | `https://api.deepseek.com/anthropic` | Kurulu ve oturum açılmış DeepSeek Harness (DSH) Desktop hesabını yeniden kullanan deneysel, içe aktarma öncelikli hesap sağlayıcısı. Açık içe aktarma sırasında `~/.dsh/.credentials.yaml` dosyasından kesinlikle salt okunur kimlik bilgilerini okur. DeepSeek API anahtarı faturalandırmasından bağımsızdır. |
 | `github-copilot` | `openai-chat` | `https://api.githubcopilot.com` | Deneysel. GitHub cihaz akışı + `copilot_internal` değişimi (VS Code OAuth istemcisi). Aktif bir Copilot aboneliği gerektirir; resmi bir üçüncü taraf API değildir. |
-
-Google Antigravity hesap ve sağlayıcı kota sorguları, model listesine geri dönüş dahil sabit Google uç noktalarını kullanır. Bu hedefler için şeffaf Fake-IP DNS desteklenirken TLS doğrulaması, yönlendirme reddi ve özel adres kontrolleri korunur. Özel base URL yalnızca model isteklerini değiştirir; `NO_PROXY` doğrudan bağlantı politikasını korur.
 
 ### Google araç şeması kayıp tanılaması
 
@@ -160,12 +160,11 @@ taşır. Araç ve özellik adları, yollar, değerler ve şema metni hiçbir zam
 yoksa veya `compatible` ise dönüşüm reddedilmeden gözlemlenir. `reject-lossy` altında, ilk derleme
 kayıplıysa veya sınırlı karşılaştırmanın sonucu belirsizse gönderimden önce reddedilir; reddedilen
 istek için ayrı bir kayıp kaydı yayınlanmaz.
-`reject-lossy` altında, kısıtları kaldıracak bir Vertex veya Cloud Code Assist onarımı
+`reject-lossy` altında, kısıtları kaldıracak bir Vertex onarımı
 aynı şekilde içeriksiz bir `google-tool-schema-repair` kaydı üretir ve değiştirilmiş gönderim yapmadan
 özgün 400 yanıtını döndürür; politika yoksa veya `compatible` ise onarılan istek daha önce olduğu gibi
 yeniden gönderilir. Doğrudan AI Studio bu onarımı yapmaz. Yerel çıktı şemaları iki politika yolunun da
 dışındadır. [Hata ayıklama komutu başvurusuna](/tr/reference/cli/agents/) bakın.
-
 
 Uç bir Nous yenileme hatasından sonra yeniden kimlik doğrulamak için `epx login
 nous` çalıştırın.
@@ -199,27 +198,6 @@ Kimi kimlik bilgileri etkin yuvanın yerini alır; açık **Hesap ekle** akış�
 yuvayı korur ve ayrı yeni yuvayı etkinleştirir. Kiro hesapları, varsa oturum açan kullanıcının e-posta adresi ile profil ARN'si birlikte kullanılarak ayırt edilir; aynı kuruluş profilini paylaşan kullanıcılar ayrı kimlik bilgilerini koruyabilir. `chatgpt` her zaman tek yuvalıdır çünkü Codex havuz hesaplarının
 ayrı bir defteri vardır. Belirteçler `~/.easyproxy/auth.json` içinde kalır;
 `/api/oauth/accounts` yalnızca maskelenmiş meta verileri döndürür.
-
-### Cockpit Tools Antigravity içe aktarma
-
-v1 için EasyProxy, yalnızca `google-antigravity` sağlayıcısı için bir **Cockpit
-Tools Antigravity** JSON dışa aktarımını içe aktarır. Sağlayıcılar kontrol
-panelinde, bu sağlayıcının Hesaplar sekmesinden yerel JSON dosyasını seçin.
-Kontrol paneli dosya içeriğini veya kimlik bilgisi değerlerini göstermez;
-yalnızca içe aktarılan, güncellenen, başarısız olan ve desteklenmeyen sayıları
-bildirir. Diğer Cockpit sağlayıcıları v1'de reddedilir.
-
-CLI, dışa aktarmayı yalnızca bir dosyadan veya standart girdiden kabul eder —
-asla bir komut argümanına yapıştırmayın:
-
-```bash
-epx account import google-antigravity --format cockpit-tools --file <yol> [--json]
-cat accounts.json | epx account import google-antigravity --format cockpit-tools --stdin [--json]
-```
-
-Satır içi JSON ve fazladan konumsal argümanlar reddedilir. Dışa aktarılan
-dosyaları gizli tutun ve içe aktardıktan sonra silin veya güvenli bir şekilde
-saklayın.
 
 ### OAuth güvenilirliği
 
@@ -342,7 +320,7 @@ olmayan bir makineden oturum açmak bundan etkilenmez.
 
 ## 3. API anahtarı kataloğu
 
-easyproxy 112 yerleşik önayar ile birlikte gelir: 90 anahtar tabanlı, 18
+easyproxy 111 yerleşik önayar ile birlikte gelir: 90 anahtar tabanlı, 17
 OAuth, üç yerel ve bir varsayılan ChatGPT iletme önayarı. Kontrol panelinin
 **Sağlayıcı ekle** seçicisi bir anahtar sağlayıcısının kontrol panelini açar,
 anahtarı doğrular ve saklar; doğrulama sağlayıcıya özgüdür. Dikkate değer
@@ -685,7 +663,7 @@ filtreler.
 Bir sağlayıcı, bir "ajan" ürünü olup olmadığına göre **değil**, easyproxy'in
 eşleşen bir hat adaptörüne sahip olmasına göre dahil edilir. Geçerli adaptör
 kimlikleri `openai-chat`, `openai-responses`, `anthropic`, `google` (AI Studio,
-Vertex ve Antigravity/Cloud Code Assist modları), `azure` / `azure-openai`,
+Vertex), `azure` / `azure-openai`,
 `kiro` ve `cursor`'dır. Yerel Amazon Bedrock gibi bu uygulamalardan birine sahip
 olmayan tescilli bir API doğrudan desteklenmez. **GitHub Copilot**,
 yapıştırılmış bir API anahtarı değil, bir GitHub cihaz akışı girişini kısa
@@ -783,6 +761,6 @@ saatlik, haftalık, aylık veya sağlayıcıya özgü) ne kadarının tüketildi
 gösterir.
 
 Canlı araştırmaya sahip sağlayıcılar: OpenAI/Codex, Anthropic, xAI, Cursor,
-Kimi, Google Antigravity, OpenRouter, DeepSeek, ClinePass, Z.AI, MiniMax,
+Kimi, OpenRouter, DeepSeek, ClinePass, Z.AI, MiniMax,
 Moonshot, Venice, Synthetic, DeepInfra, Neuralwatt ve a6api ya da Abliteration
 destekli herhangi bir özel sağlayıcı.

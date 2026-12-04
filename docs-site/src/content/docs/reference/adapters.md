@@ -504,14 +504,9 @@ a JEV combo's `decisionProvider` (see [Combos](/guides/combos/)).
 
 ## `google`
 
-The Gemini-compatible `/v1beta` inbound can opt in to source-preserving generation over the
-canonical `google-antigravity` OAuth provider with `protocols.rollout.geminiNativeAntigravity: true`.
-The default is off. This applies to Gemini inbound requests after routing and admission. See
-[Native Gemini with Antigravity](/reference/proxy-formats/#native-gemini-with-antigravity).
-
-**Targets:** Google **Gemini**, **Vertex AI**, and Antigravity **Cloud Code Assist**. AI Studio uses
-`/v1beta/models/{model}:streamGenerateContent`; the other modes use their native Google endpoints.
-**Auth:** API key, Vertex ADC, or Google Antigravity OAuth, selected by `googleMode`.
+**Targets:** Google **Gemini** (AI Studio) and **Vertex AI**. AI Studio uses
+`/v1beta/models/{model}:streamGenerateContent`; Vertex uses its native Google endpoints.
+**Auth:** API key or Vertex ADC, selected by `googleMode`.
 
 For the Google Vertex AI dashboard preset, Project ID and Location are optional fields. With
 an empty API key, the proxy uses ADC on the **proxy host**, unless `GOOGLE_CLOUD_API_KEY` is set;
@@ -537,27 +532,25 @@ Use `liveModels: false` for a static catalog; Settings can switch between the tw
   is Google's — the proxy does not route around it.
 - System prompt → `systemInstruction`; messages → `contents[]` (assistant → `model`); tools →
   `functionDeclarations`. Data-URL images → `inline_data`. WAV and MP3 audio → `inline_data`
-  (`audio/wav`, `audio/mp3`), except for Claude models on Antigravity, which keep the text marker. A
+  (`audio/wav`, `audio/mp3`). A
   tool result flagged as an error is sent as `functionResponse.response.error`, Google's documented key
   for a failed call; other results use `response.result`.
 - Vertex project endpoints use `aiplatform.googleapis.com` for `global`,
   `aiplatform.us.rep.googleapis.com` and `aiplatform.eu.rep.googleapis.com` for the `us` and `eu`
   multi-regions, and `<location>-aiplatform.googleapis.com` for a region such as `us-central1`.
-- Vertex AI and Antigravity retry a `429` only when the response carries retry evidence, such as a
+- Vertex AI retries a `429` only when the response carries retry evidence, such as a
   valid `Retry-After` header, and surface hard quota exhaustion immediately.
-- The shared tool-catalog guidance uses wording verified with Antigravity Gemini 3.8 Flash to
+- The shared tool-catalog guidance uses wording verified with Gemini 3.8 Flash to
   avoid a prompt-triggered `429 RESOURCE_EXHAUSTED`. The available tools, argument constraints,
   and Codex code-mode helper rules stay the same. This does not suppress real quota errors.
-- Tool-call ids are synthesized when Gemini omits them. Vertex and Antigravity preserve and replay
+- Tool-call ids are synthesized when Gemini omits them. Vertex preserves and replays
   opaque `thoughtSignature` values so tool-result continuations retain Gemini reasoning continuity.
   The signature cache is snapshotted to the config directory, so continuations also survive proxy
-  restarts. On Vertex and Antigravity, when upstream rejects a request with any HTTP 400, or with
+  restarts. On Vertex, when upstream rejects a request with any HTTP 400, or with
   `INVALID_ARGUMENT` or a signature error inside a 200 response, that conversation's in-memory
   signature replay entry is cleared so the next turn does not replay it. A rejection whose text
   names a signature also evicts the rejected signatures from the durable store; any other
   rejection leaves durable entries in place. The rejected request itself is not retried.
-- Antigravity's Gemini 4 Argon requests include the selected thinking tier when thought summaries
-  are enabled, allowing its thought summaries to appear in supported clients.
 - **Malformed response shapes fail closed.** A claimed candidate, its `content`, or its
   `content.parts` that is not the documented container terminates the turn with a
   `google response contained invalid …` error naming the structural reason and the offending
@@ -568,8 +561,7 @@ Use `liveModels: false` for a static catalog; Settings can switch between the tw
   `google response contained no candidates`. A root `data: null` keepalive frame is still skipped as
   padding.
 - **Rate limits and quota follow Google's typed error details.** A `429` whose `ErrorInfo.reason` is
-  `QUOTA_EXHAUSTED` or `INSUFFICIENT_G1_CREDITS_BALANCE` is quota exhaustion and is not retried; on
-  Antigravity `RATE_LIMIT_EXCEEDED` is a short rate limit even when the message sounds like quota. A
+  `QUOTA_EXHAUSTED` or `INSUFFICIENT_G1_CREDITS_BALANCE` is quota exhaustion and is not retried. A
   valid `Retry-After` header, including zero, takes precedence. If it is absent or invalid, a
   delay stated in the body (`RetryInfo.retryDelay`, `quotaResetDelay`, or "after 1h2m3s" in the
   message) sets the earliest next attempt. A delay longer than the retry ceiling returns the

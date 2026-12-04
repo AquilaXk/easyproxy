@@ -60,7 +60,11 @@ description: Все способы, которыми easyproxy аутентиф�
 | --- | --- | --- |
 | `key` | Отправляет ваш API-ключ (`Authorization: Bearer …` либо `x-api-key` / `api-key` в зависимости от адаптера). Ключ может быть литералом или ссылкой вида `${ENV_VAR}`. | Большинство провайдеров. |
 | `forward` | Передаёт провайдеру **входящие заголовки аутентификации Codex** без изменений — ключ не хранится. Это сквозной режим (passthrough) входа через ChatGPT. | OpenAI (адаптер `openai-responses`). |
-| `oauth` | Берёт сохранённый OAuth-токен доступа (автоматически обновляется до истечения срока) и использует его как bearer-ключ. | xAI, Anthropic, Kimi, Kiro, Google Antigravity, Cursor, Command Code, GitHub Copilot, Nous Portal. |
+| `oauth` | Берёт сохранённый OAuth-токен доступа (автоматически обновляется до истечения срока) и использует его как bearer-ключ. | xAI, Anthropic, Kimi, Kiro, Cursor, Command Code, GitHub Copilot, Nous Portal. |
+
+:::caution[Вход в Google Antigravity удалён]
+EasyProxy больше не выполняет вход в Google Antigravity (`google-antigravity`, псевдоним `agy`): условия Antigravity запрещают использовать выдаваемые им OAuth-токены в стороннем ПО. Оставшаяся в `config.json` строка `google-antigravity` по-прежнему загружается, но отключена и не изменяется; запросы к ней завершаются ошибкой конфигурации с объяснением причины, а `epx doctor` выводит предупреждение. Сохранённые аккаунты не удаляются: уберите их командой `epx account remove google-antigravity <id> --yes` (или в панели), а строку — командой `epx provider remove google-antigravity`. Для Gemini используйте API-ключ (пресет `google`), Vertex AI или официальный CLI Google через [пресет `antigravity-acp`](/guides/api-key-catalog/#antigravity-cli-acp-local).
+:::
 
 Повтор при 429 на том же ключе ([`retryOn429`](/ru/reference/configuration/)) применим только к
 провайдерам с API-ключом (`authMode: "key"`). Пресеты OAuth, forward и local исключены — их
@@ -107,7 +111,6 @@ epx login anthropic    # Anthropic Claude (Pro/Max)
 epx login kimi         # Moonshot Kimi
 epx login nous         # Nous Portal (device grant; модели free + paid)
 epx login kiro         # импорт учётных данных kiro-cli (с фолбэком на токен)
-epx login google-antigravity
 epx login cursor       # отдельный PKCE-вход Cursor
 epx login command-code # браузерный OAuth Command Code (или импорт ~/.commandcode/auth.json)
 epx login devin       # Cognition/Devin: сначала импорт данных Devin CLI, иначе вход через браузер Auth0
@@ -125,13 +128,10 @@ epx logout <provider>
 | `kimi-responses` | `openai-responses` | `https://api.kimi.com/coding/v1` | Использует тот же вход OAuth и список моделей, что и `kimi`, но через протокол Responses. Содержимое рассуждений остаётся зашифрованным на сервере; вызовы инструментов и их результаты видны. Добавьте его через окно **Add provider** на панели (**Kimi (Responses)**) или командой `epx provider add kimi-responses --live`. Собственного входа у него нет: если вход в Kimi уже выполнен, повторный вход не нужен, а вход из его пункта в окне выбора создаёт только эту строку и не трогает строку `kimi`. Выход из любой из двух строк (`epx logout kimi` или `epx logout kimi-responses`, локально или с `--live`, либо **Logout** в любой строке панели) удаляет активный аккаунт Kimi для обеих строк и сообщает об этом; если сохранён другой аккаунт Kimi, он становится активным для обеих строк; пока он приостановлен, ни одна строка его не использует, а если он требует повторного входа, войдите в него снова. Удаление одной строки на панели (или с `--live`) сохраняет вход, пока его использует другая, а удаление последней удаляет его; локальная команда `epx provider remove`, как и для других провайдеров, оставляет сохранённые входы на месте. |
 | `nous` | `openai-chat` | `https://inference-api.nousresearch.com/v1` | Шлюз подписки Nous Research (тот же бэкенд, что использует Hermes Agent). Вход по device grant против `portal.nousresearch.com`; access-токен — это JWT для каждого запроса к inference. Смешанный каталог платных + `:free` моделей (`tencent/hy3:free`, `stepfun/step-3.7-flash:free`, …) обнаруживается вживую по авторизованному аккаунту. Refresh-токены одноразовые и ротируются при каждом обновлении. |
 | `kiro` | `kiro` | `https://runtime.us-east-1.kiro.dev` | Первый вход импортирует существующую сессию после установки Kiro CLI (в Unix: `curl -fsSL https://cli.kiro.dev/install` &#124; `bash`; в Windows PowerShell: `irm 'https://cli.kiro.dev/install.ps1'` &#124; `iex`; затем выполните `kiro-cli login`). **Добавить аккаунт** выполняет выход из `kiro-cli`, запускает новый вход через браузер, переключает аккаунт самого `kiro-cli` и сохраняет метаданные профиля отдельно для каждого аккаунта. Существующие аккаунты EasyProxy сохраняются; при отмене или сбое восстанавливается предыдущая сессия `kiro-cli`. |
-| `google-antigravity` | `google` | `https://daily-cloudcode-pa.googleapis.com` | Google OAuth поверх протокола Cloud Code Assist. Живое обнаружение использует аутентифицированный CCA-эндпоинт `v1internal:fetchAvailableModels` и публикует только agent-модели, доступные текущему аккаунту; поддерживаемый каталог остаётся резервным вариантом. |
 | `cursor` | `cursor` | `https://api2.cursor.sh` | Экспериментальный PKCE-вход, живой транспорт HTTP/2 и обнаружение моделей с фильтрацией по аккаунту. |
 | `devin` | `devin` | `https://server.codeium.com` | Экспериментальный неофициальный мост к Cognition/Devin. Вход сначала импортирует учётные данные, которые уже хранит установленный Devin CLI (`devin auth login` записывает `devin-session-token` в его `credentials.toml`); если их нет — открывает страницу Auth0 в браузере и обменивает вставленный токен через `RegisterUser` на долгоживущий API-ключ. `epx login devin-cli` продолжает работать как устаревший алиас. Список моделей запрашивается для каждой учётной записи через `GetCascadeModelConfigs`; потоковая передача идёт только по пути `runTurn` поверх Connect-RPC. В пресете панели по умолчанию отсутствует. |
 | `dsh-account` | `dsh-account` | `https://api.deepseek.com/anthropic` | Экспериментальный провайдер с приоритетом импорта, повторно использующий аккаунт установленного и авторизованного DeepSeek Harness (DSH) Desktop. Считывает учётные данные строго в режиме только для чтения из `~/.dsh/.credentials.yaml` при явном импорте. Полностью независим от тарификации API-ключей DeepSeek. |
 | `github-copilot` | `openai-chat` | `https://api.githubcopilot.com` | Экспериментально. Device flow GitHub + обмен `copilot_internal` (OAuth-клиент VS Code). Требуется активная подписка Copilot; это не официальный сторонний API. |
-
-Проверки квот аккаунтов и провайдера Google Antigravity используют фиксированные адреса Google, включая резервный запрос списка моделей. Для этих адресов поддерживается прозрачный Fake-IP DNS с сохранением проверки TLS, запрета перенаправлений и проверки частных адресов. Пользовательский base URL меняет только запросы моделей; `NO_PROXY` сохраняет политику прямого подключения.
 
 ### Диагностика потерь схем инструментов Google
 
@@ -146,12 +146,11 @@ epx logout <provider>
 наблюдается. При `reject-lossy` начальная компиляция с потерей или неопределённым результатом
 ограниченного сравнения отклоняется до отправки; отдельное событие потери для отклонённого запроса
 не записывается. При `reject-lossy`
-восстановление Vertex или Cloud Code Assist, снимающее ограничения, пишет столь же безопасное событие
+восстановление Vertex, снимающее ограничения, пишет столь же безопасное событие
 `google-tool-schema-repair` и возвращает исходный 400 без изменённой отправки; при отсутствии политики
 или при `compatible` исправленный запрос повторяется как прежде. Прямой AI Studio
 такое восстановление не выполняет. Нативные схемы вывода исключены из обоих путей. См.
 [справочник команд отладки](/ru/reference/cli/agents/).
-
 
 После терминального сбоя обновления Nous выполните `epx login nous`, чтобы пройти повторную аутентификацию.
 
@@ -181,19 +180,6 @@ OAuth-провайдеры, чьи учётные данные содержат 
 `chatgpt` всегда занимает один слот, поскольку у пула аккаунтов Codex отдельный реестр. Токены остаются в `~/.easyproxy/auth.json`;
 `/api/oauth/accounts` возвращает только маскированные метаданные.
 
-### Импорт Cockpit Tools Antigravity
-
-В v1 EasyProxy импортирует только JSON-экспорт **Cockpit Tools Antigravity** для провайдера `google-antigravity`. На вкладке «Аккаунты» этого провайдера в панели Providers выберите локальный JSON-файл. Панель не показывает содержимое файла или значения учётных данных: она выводит только числа импортированных, обновлённых, ошибочных и неподдерживаемых записей. Другие провайдеры Cockpit в v1 не поддерживаются.
-
-CLI принимает экспорт только из файла или stdin — не вставляйте его в аргумент команды:
-
-```bash
-epx account import google-antigravity --format cockpit-tools --file <path> [--json]
-cat accounts.json | epx account import google-antigravity --format cockpit-tools --stdin [--json]
-```
-
-Inline JSON и лишние позиционные аргументы отклоняются. Храните экспортированные файлы приватно и удаляйте их или защищайте после импорта.
-
 ### Импорт учётных данных Kiro
 
 В панели выберите **AWS IAM Identity Center**, укажите URL портала доступа AWS и регион SSO организации. Подтвердите код устройства в браузере и выберите профиль Kiro для сохранения, если их несколько. CLI и SSH не требуются. Инструкции CLI ниже относятся к варианту **Kiro CLI**.
@@ -222,7 +208,7 @@ Inline JSON и лишние позиционные аргументы откло
 
 ## 3. Каталог API-ключей
 
-easyproxy поставляется с 112 встроенными пресетами: 90 на основе ключей, 18 OAuth, три локальных и
+easyproxy поставляется с 111 встроенными пресетами: 90 на основе ключей, 17 OAuth, три локальных и
 один пресет ChatGPT-форварда по умолчанию. Селектор **Add provider** в дашборде открывает страницу
 выдачи ключей провайдера, проверяет ключ и сохраняет его; проверка зависит от провайдера.
 Наиболее заметные записи:
@@ -506,8 +492,7 @@ Luna есть `max`, но нет `ultra`). Маршрутизируемые за
 :::note[Шлюзы и прокси по подписке]
 Провайдер попадает в список, когда у easyproxy есть подходящий wire-адаптер, а **не** в зависимости
 от того, является ли он «агентским» продуктом. Текущие id адаптеров: `openai-chat`,
-`openai-responses`, `anthropic`, `google` (режимы AI Studio, Vertex и Antigravity/Cloud Code
-Assist), `azure` / `azure-openai`, `kiro` и `cursor`. Проприетарный API без одной из этих
+`openai-responses`, `anthropic`, `google` (режимы AI Studio и Vertex), `azure` / `azure-openai`, `kiro` и `cursor`. Проприетарный API без одной из этих
 реализаций — например, нативный Amazon Bedrock — напрямую не поддерживается.
 **GitHub Copilot** — это OAuth-провайдер (`epx login github-copilot`), который обменивает вход
 через device flow GitHub на короткоживущий API-токен Copilot, а не принимает вставленный API-ключ.

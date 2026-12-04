@@ -112,7 +112,7 @@ that selected provider and account and replaces only the upstream model id, once
 existing bare and slash-valued mappings, including mappings on provider-qualified requests.
 
 A target explicitly naming a **different configured provider** (for example,
-`google-antigravity/gemini-3.8-flash-high`) instead routes through that provider. An exact
+`google/gemini-3.8-flash-high`) instead routes through that provider. An exact
 `<source-provider>/<resolved-model>` key with such a target takes precedence over a bare key;
 other qualified keys have no effect. Cross-provider redirects can chain through resolved aliases,
 with one shared five-edge limit and cycle detection. A pinned account selector never leaves its

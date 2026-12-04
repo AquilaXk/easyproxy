@@ -23,7 +23,7 @@ epx init
 
 `epx init` te guía por estos pasos:
 
-1. **Elegir un proveedor**: selecciona uno de los 112 preajustes del registro integrado o `custom` para introducir una URL base y un adaptador.
+1. **Elegir un proveedor**: selecciona uno de los 111 preajustes del registro integrado o `custom` para introducir una URL base y un adaptador.
 2. **Clave API**: pega una clave o indica una variable de entorno como `${ANTHROPIC_API_KEY}`.
 3. **Modelo predeterminado**: para proveedores con clave, locales o personalizados, acepta el preajuste o introduce un identificador de modelo.
 4. **Puerto del proxy**: `10100` de forma predeterminada.
@@ -84,9 +84,7 @@ Al iniciar, easyproxy:
 
 Una instancia activa de easyproxy con el mismo `EASYPROXY_HOME` impide iniciar otra, aunque el nuevo puerto esté libre. Detén primero esa instancia con `epx stop`, o usa otro `EASYPROXY_HOME` para una instancia independiente. Si un proceso ajeno ocupa el puerto solicitado, `epx start` lo identifica; elige un puerto libre con `epx start --port <port>`. Nunca cambia de puerto automáticamente, para evitar que queden dos proxies activos y Codex apunte al más reciente.
 
-
 Una ubicación `EASYPROXY_HOME` distinta permite otra instancia, pero no enruta por separado la configuración compartida de Codex, Grok o Claude. Esa instancia atiende solicitudes directas en su puerto; los clientes compartidos siguen apuntando a la instancia existente. Un cliente Hub conserva su ruta al detenerlo; detener una instancia hermana no restaura la configuración compartida. Consulta [la propiedad del entorno](/es/reference/cli/lifecycle/#runtime-ownership).
-
 
 Compruébalo:
 
@@ -166,7 +164,7 @@ Una configuración nueva incluye `gpt-6.2-astra`, `gpt-6.2-sol` y `gpt-6-luna` e
 Algunos proveedores permiten iniciar sesión con una cuenta mediante OAuth y renovar las credenciales automáticamente:
 
 ```bash
-epx login xai          # or: anthropic, kimi, kiro, google-antigravity, cursor
+epx login xai          # or: anthropic, kimi, kiro, cursor
 epx logout xai
 ```
 

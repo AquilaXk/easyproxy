@@ -48,7 +48,11 @@ shipped v1 配置自动迁移到 marker 2 的单一选项行。原配置只保�
 | --- | --- | --- |
 | `key` | 发送你的 API 密钥（`Authorization: Bearer …`，或按 adapter 使用 `x-api-key` / `api-key`）。密钥可以是字面值，也可以是 `${ENV_VAR}` 引用。 | 大多数提供商。 |
 | `forward` | 将**你传入的 Codex 认证请求头**原样转发给提供商——不存储任何密钥。这就是 ChatGPT 登录的透传方式。 | OpenAI（`openai-responses` adapter）。 |
-| `oauth` | 读取已存储的 OAuth 访问令牌（过期前自动刷新），并将其用作 bearer 密钥。 | xAI、Anthropic、Kimi、Kiro、Google Antigravity、Cursor、Command Code、GitHub Copilot、Nous Portal。 |
+| `oauth` | 读取已存储的 OAuth 访问令牌（过期前自动刷新），并将其用作 bearer 密钥。 | xAI、Anthropic、Kimi、Kiro、Cursor、Command Code、GitHub Copilot、Nous Portal。 |
+
+:::caution[已移除 Google Antigravity 登录]
+EasyProxy 不再登录 Google Antigravity（`google-antigravity`，别名 `agy`）：Antigravity 条款禁止在第三方软件中使用其签发的 OAuth 令牌。`config.json` 中遗留的 `google-antigravity` 行仍会加载，但处于禁用状态并保持原样；路由到它的请求会因配置错误失败并说明原因，`epx doctor` 也会给出警告。已保存的账户不会被删除：用 `epx account remove google-antigravity <id> --yes`（或在仪表盘中）移除账户，用 `epx provider remove google-antigravity` 移除该行。使用 Gemini 请改用 API 密钥（`google` 预设）、Vertex AI，或通过 [`antigravity-acp` 预设](/guides/api-key-catalog/#antigravity-cli-acp-local)使用 Google 官方 CLI。
+:::
 
 [`retryOn429`](/zh-cn/reference/configuration/)（同 key 的 429 重试）仅适用于 API-key 提供商
 （`authMode: "key"`）。OAuth、forward 与本地预设均被排除——同一 token 绝不可重放，本地运行时
@@ -89,7 +93,6 @@ epx login anthropic    # Anthropic Claude (Pro/Max)
 epx login kimi         # Moonshot Kimi
 epx login nous         # Nous Portal（设备授权；免费 + 付费模型）
 epx login kiro         # 导入 kiro-cli 凭据（支持令牌回退）
-epx login google-antigravity
 epx login cursor       # 独立的 Cursor PKCE 登录
 epx login command-code # Command Code 浏览器 OAuth（或导入 ~/.commandcode/auth.json）
 epx login orcarouter-oauth # OrcaRouter 浏览器授权 + PKCE
@@ -108,14 +111,11 @@ epx logout <provider>
 | `kimi-responses` | `openai-responses` | `https://api.kimi.com/coding/v1` | 同一 Kimi 账号登录（复用 `kimi` 的 OAuth 凭据）走 OpenAI Responses 协议。模型名单与能力与 `kimi` 相同；思考内容在服务端保持加密，工具调用与结果保持可见。 可在仪表盘的 **Add provider** 选择器（**Kimi (Responses)**）中添加，或运行 `epx provider add kimi-responses --live`。它没有独立登录：已登录 Kimi 时添加无需再次登录；从选择器中该项登录也只会创建这一行，不会改动 `kimi` 行。从任一行退出（`epx logout kimi` 或 `epx logout kimi-responses`，本地或使用 `--live`，或在仪表盘任一行点击 **Logout**）都会为两行移除当前的 Kimi 账号并给出提示；若还保存了其他 Kimi 账号，它会成为两行的当前账号；该账号暂停期间两行都不会使用它，如需重新登录，请重新登录该账号。在仪表盘（或使用 `--live`）删除其中一行时，只要另一行仍在使用，登录会保留；删除最后一行会一并删除登录。本地 `epx provider remove` 与其他提供方一样，会保留已保存的登录。 |
 | `nous` | `openai-chat` | `https://inference-api.nousresearch.com/v1` | Nous Research 订阅网关（与 Hermes Agent 使用同一后端）。通过设备授权登录 `portal.nousresearch.com`；access 令牌是每个请求的 inference JWT。付费 + `:free` 模型混合目录（`tencent/hy3:free`、`stepfun/step-3.7-flash:free` 等）会从已登录账户实时发现。Refresh 令牌是单次使用，每次刷新都会轮换。 |
 | `kiro` | `kiro` | `https://runtime.us-east-1.kiro.dev` | 首次登录会导入已安装并已登录的 Kiro CLI 会话（Unix 使用 `curl -fsSL https://cli.kiro.dev/install` &#124; `bash`；Windows PowerShell 使用 `irm 'https://cli.kiro.dev/install.ps1'` &#124; `iex`；然后运行 `kiro-cli login`）。**添加账户**会先退出 `kiro-cli`，再启动新的浏览器登录，从而切换 `kiro-cli` 自身使用的账户，并保存账户范围的配置文件元数据。现有 EasyProxy 账户会保留；如果取消或失败，则恢复之前的 `kiro-cli` 会话。 |
-| `google-antigravity` | `google` | `https://daily-cloudcode-pa.googleapis.com` | 通过 Cloud Code Assist 协议使用 Google OAuth。实时发现调用已认证的 CCA `v1internal:fetchAvailableModels` 端点，并仅发布当前登录账户可用的 agent 模型；维护中的目录仍作为回退。 |
 | `cursor` | `cursor` | `https://api2.cursor.sh` | 实验性 PKCE 登录、带可选 HTTP/1.1 兼容路径的 HTTP/2 传输，以及按账号筛选的模型发现。 |
 | `orcarouter-oauth` | `openai-chat` | `https://api.orcarouter.ai/v1` | 浏览器授权与密钥交换走 `https://www.orcarouter.ai` + S256 PKCE。交换结果是用户自己的普通 `sk-orca-…` API key，保存在现有凭据库中并持续复用，直到被撤销。 |
 | `devin` | `devin` | `https://server.codeium.com` | 实验性的非官方 Cognition/Devin 桥接。登录会先导入已安装 Devin CLI 已持有的凭据（`devin auth login` 会把 `devin-session-token` 写入它自己的 `credentials.toml`）；没有则打开 Auth0 浏览器页面，再用 `RegisterUser` 把粘贴的令牌换成长期 API 密钥。`epx login devin-cli` 仍作为已弃用别名可用。模型列表按账号通过 `GetCascadeModelConfigs` 实时获取，流式仅走 Connect-RPC 上的 `runTurn` 路径。默认不在仪表盘预设中，需要手动启用。 |
 | `dsh-account` | `dsh-account` | `https://api.deepseek.com/anthropic` | 实验性优先导入账户提供商，复用已安装并登录的 DeepSeek Harness (DSH) Desktop 账户。在用户显式导入时严格以只读方式读取 `~/.dsh/.credentials.yaml` 中的凭据。独立于 DeepSeek API Key 计费。 |
 | `github-copilot` | `openai-chat` | `https://api.githubcopilot.com` | 实验性。GitHub 设备流 + `copilot_internal` 交换（VS Code OAuth 客户端）。需要有效的 Copilot 订阅；不是官方第三方 API。 |
-
-Google Antigravity 账户和提供方的配额查询（包括模型列表回退）使用固定的 Google 计量端点。这些目标支持透明 Fake-IP DNS，同时保留 TLS 验证、重定向拒绝和私有地址检查。自定义 base URL 仅改变模型请求，不改变配额目标；`NO_PROXY` 仍使用直连策略。
 
 ### Google 工具架构损失诊断
 
@@ -126,11 +126,10 @@ Google 工具声明会按所选端点类别进行编译。通过 `epx debug prov
 绝不包含工具名、属性名、路径、值或架构文本。省略策略或使用 `compatible` 时只观察转换。
 在 `reject-lossy` 下，如果初始编译有损或有界比较结果不确定，则会在发送前拒绝；被拒绝的
 请求不会另行输出损失记录。在 `reject-lossy` 下，会移除约束的
-Vertex 或 Cloud Code Assist 修复会输出同样不含内容的 `google-tool-schema-repair` 记录，并在不发送
+Vertex 修复会输出同样不含内容的 `google-tool-schema-repair` 记录，并在不发送
 修改请求的情况下返回原始 400；省略策略或使用 `compatible` 时，会像以前一样重放修复后的请求。
 直连 AI Studio 不执行该修复。原生输出架构不属于这两条策略路径。
 请参阅[调试命令参考](/zh-cn/reference/cli/agents/)。
-
 
 Nous refresh 发生终止性失败后，请运行 `epx login nous` 重新认证。
 
@@ -161,19 +160,6 @@ OAuth 凭据中带有稳定账号 id 或邮箱的提供商可以保存多个登�
 当前 active slot；显式 **添加账号** 会保留原有 slot 并激活一个独立的新 slot。Kiro 账户结合配置文件 ARN 与已登录用户的电子邮件地址（若可用）来区分身份；共享同一组织配置文件的用户可以各自保留独立的凭据。
 `chatgpt` 始终只有一个 slot，因为 Codex 账号池使用独立存储。令牌仍保存在
 `~/.easyproxy/auth.json` 中；`/api/oauth/accounts` 只返回脱敏后的 metadata。
-
-### Cockpit Tools Antigravity 导入
-
-v1 中 EasyProxy 仅支持为 `google-antigravity` 提供商导入 **Cockpit Tools Antigravity** JSON 导出文件。在 Providers 仪表板中打开该提供商的 Accounts 标签并选择本地 JSON 文件。仪表板不会显示文件内容或凭据值，只报告已导入、已更新、失败和不支持的数量。v1 会拒绝其他 Cockpit 提供商的导入。
-
-CLI 仅从文件或标准输入读取导出文件，不能将其粘贴到命令参数中：
-
-```bash
-epx account import google-antigravity --format cockpit-tools --file <path> [--json]
-cat accounts.json | epx account import google-antigravity --format cockpit-tools --stdin [--json]
-```
-
-内联 JSON 和额外的位置参数会被拒绝。请将导出的文件保密，并在导入后删除或安全存储。
 
 ### Kiro 凭据导入
 
@@ -222,7 +208,7 @@ API Key 提供商，也不负责让 WorkBuddy 桌面客户端使用 EasyProxy �
 
 ## 3. API 密钥目录
 
-easyproxy 内置 112 个预设：90 个密钥预设、18 个 OAuth 预设、3 个本地预设，以及 1 个默认的
+easyproxy 内置 111 个预设：90 个密钥预设、17 个 OAuth 预设、3 个本地预设，以及 1 个默认的
 ChatGPT 转发预设。仪表盘的 **Add provider** 选择器会打开密钥提供商的控制台，验证并保存密钥。
 验证因提供商而异。主要条目包括：
 
@@ -519,7 +505,7 @@ GPT-5.6 Sol/Terra/Luna 会预置在提供商的回退列表中，因此即使实
 :::note[gateway 与订阅 proxy]
 是否支持某个提供商，取决于 easyproxy 是否有匹配的 wire adapter，而**不取决于**它是否属于
 “agent”产品。当前 adapter id 包括 `openai-chat`、`openai-responses`、`anthropic`、`google`
-（AI Studio、Vertex、Antigravity/Cloud Code Assist 模式）、`azure` / `azure-openai`、`kiro` 和
+（AI Studio、Vertex 模式）、`azure` / `azure-openai`、`kiro` 和
 `cursor`。原生 Amazon Bedrock 这类无法匹配上述实现的专有 API 暂不直接支持。**GitHub Copilot** 和
 **GitLab Duo** 是多模型 gateway，映射到各自的通用 OpenAI 兼容端点。Copilot 支持通过
 `epx login github-copilot` 使用 GitHub 设备流 OAuth 登录（非官方桥接 — 使用 VS Code 公开客户端 id

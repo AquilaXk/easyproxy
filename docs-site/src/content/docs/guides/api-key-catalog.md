@@ -9,7 +9,7 @@ stay on that page.
 
 For subscription account rotation, see [`reset-near-weighted`](/reference/configuration/providers/#reset-near-weighted) for the Codex and Anthropic OAuth pools. API-key pools use their own [key selection settings](/reference/configuration/providers/).
 
-easyproxy ships 112 built-in presets: 90 key-based, 18 OAuth, three local, and one default
+easyproxy ships 111 built-in presets: 90 key-based, 17 OAuth, three local, and one default
 ChatGPT-forward preset. The dashboard's **Add provider** picker opens a key provider's dashboard,
 validates the key where the provider can check one, and stores it. Notable entries:
 
@@ -572,7 +572,7 @@ client, and a pay-as-you-go Meta API key with the `meta-model` provider is the s
 path. The key, imported or pasted, is copied into
 EasyProxy's auth store (`~/.easyproxy/auth.json`, mode 0600) like every other OAuth
 credential. The dashboard shows a Terms-of-Service warning before the first login and
-before any reauthentication — the same treatment Anthropic and Google Antigravity get.
+before any reauthentication — the same treatment Anthropic gets.
 
 Meta reports subscription window usage inside streaming responses, and EasyProxy reads it
 from there. The account row shows the last observed 5-hour and weekly windows with how old
@@ -1033,9 +1033,8 @@ provider did not report a tier. Collapsing the two would let a consumer quietly 
 
 For Anthropic accounts (both pools) the value comes from the authenticated account profile that
 EasyProxy already reads: the organization's rate-limit tier, reported as labels such as `max_20x`,
-`max_5x` or `pro`. It is recorded at sign-in, local Claude Code import and token refresh. For
-Google Antigravity the value is the paid tier from `loadCodeAssist` (for example `g1-pro-tier`),
-falling back to the current tier. A failed read keeps the last recorded label; a read that answers
+`max_5x` or `pro`. It is recorded at sign-in, local Claude Code import and token refresh. A
+failed read keeps the last recorded label; a read that answers
 without a tier reports `null`. The tier is never derived from quota percentages, because those are
 normalized per account: a Max ×5 seat at 50% is indistinguishable from a Max ×20 seat at 50%.
 
@@ -1062,7 +1061,7 @@ the logged-in account can use.
 :::note[Gateways & subscription proxies]
 A provider is included when easyproxy has a matching wire adapter, **not** based on whether it is an
 "agent" product. The current adapter ids are `openai-chat`, `openai-responses`, `anthropic`, `google`
-(AI Studio, Vertex, and Antigravity/Cloud Code Assist modes), `azure` / `azure-openai`, `kiro`, and
+(AI Studio and Vertex modes), `azure` / `azure-openai`, `kiro`, and
 `cursor`. A proprietary API without one of these implementations, such as native Amazon Bedrock,
 is not supported directly.
 

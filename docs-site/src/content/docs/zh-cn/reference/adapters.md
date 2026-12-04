@@ -117,9 +117,9 @@ interface ProviderAdapter {
 
 ## `google`
 
-**目标：** Google **Gemini**、**Vertex AI** 和 Antigravity **Cloud Code Assist**。AI Studio 使用
+**目标：** Google **Gemini**（AI Studio）和 **Vertex AI**。AI Studio 使用
 `/v1beta/models/{model}:streamGenerateContent`，其他模式使用各自的 Google 原生 endpoint。
-**认证：** 根据 `googleMode` 选择 API key、Vertex ADC 或 Google Antigravity OAuth。
+**认证：** 根据 `googleMode` 选择 API key、Vertex ADC。
 
 在仪表盘的 Google Vertex AI 预设中，项目 ID 和位置为可选输入。API key 留空且未设置
 `GOOGLE_CLOUD_API_KEY` 时，代理使用 **代理主机**上的 ADC。ADC 还需要项目和位置，可在
@@ -134,7 +134,7 @@ interface ProviderAdapter {
 
 - 系统提示词 → `systemInstruction`；消息 → `contents[]`（assistant → `model`）；工具 →
   `functionDeclarations`；data URL 图像 → `inline_data`。
-- Gemini 省略 tool-call id 时会合成 id。Vertex 与 Antigravity 会保留并重放不透明
+- Gemini 省略 tool-call id 时会合成 id。Vertex 会保留并重放不透明
   `thoughtSignature`，使 tool-result 后续 turn 保持 reasoning continuity。签名缓存会快照到配置
   目录，因此代理重启后后续 turn 仍可继续。
 

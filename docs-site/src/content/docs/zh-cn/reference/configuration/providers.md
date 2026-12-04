@@ -100,7 +100,7 @@ selector，而不是分配一个新名称。
 
 ## 提供者命名空间别名
 
-提供者可以有内置缩写，例如 `google-antigravity` 的 `agy`。如果已配置的提供者名称或显式别名占用了该缩写（不区分大小写），另一个提供者的内置缩写就会在目录名称和别名路由中同时禁用。例如，配置名为 `agy` 的提供者后，Google 模型会显示为 `google-antigravity/<model>`，而 `agy/<model>` 会选择已配置的提供者。规范提供者名称仍要求大小写完全一致；无法识别的前缀继续沿用现有的模型路由回退行为。
+提供者可以有内置缩写。如果已配置的提供者名称或显式别名占用了该缩写（不区分大小写），另一个提供者的内置缩写就会在目录名称和别名路由中同时禁用。规范提供者名称仍要求大小写完全一致；无法识别的前缀继续沿用现有的模型路由回退行为。
 
 ## 提供者条目（`EpxProviderConfig`）
 
@@ -183,9 +183,9 @@ selector，而不是分配一个新名称。
 | `noVisionModels?` | `string[]` | 经由视觉 sidecar 发送的纯文本模型；匹配时会容忍 Ollama 的 `:size` 标记。 |
 | `escapeBuiltinToolNames?` | `boolean` | 为 Anthropic 兼容网关转义内置工具名，并在返回的调用中恢复。 |
 | `anthropicEofTolerance?` | `boolean` | 允许 Anthropic 兼容网关在 `message_stop` 前结束流，仅当已收到可见文本或完整的 JSON 对象工具输入时。默认关闭。 |
-| `googleMode?` | `"ai-studio" \| "vertex" \| "cloud-code-assist"` | Google 传输/身份验证模式。默认 `ai-studio`。 |
-| `googleToolSchemaPolicy?` | `"compatible" \| "reject-lossy"` | 仅限 Google。省略或设为 `compatible` 时保留兼容架构和现有的非直连 400 修复。`reject-lossy` 会在发送前拒绝初始损失或结果不确定的有界比较，并阻止会放宽约束的 Vertex 或 Cloud Code Assist 修复。直连 AI Studio 从不执行该修复。 |
-| `project?` | `string` | Vertex 或 Antigravity Cloud Code Assist 项目 id。设置后，Vertex API 密钥使用项目端点；未设置时，即使存在 `GOOGLE_CLOUD_PROJECT` 也使用 express 模式。ADC 回退到 `GOOGLE_CLOUD_PROJECT` / `GCLOUD_PROJECT`。设为 `"auto"` 时，每个 Vertex API 密钥各自解析所属项目（解析成功的结果按密钥缓存；解析失败的密钥会在后续请求中再次探测），同一个密钥池可跨多个项目；ADC 不接受 `"auto"`。 |
+| `googleMode?` | `"ai-studio" \| "vertex" ` | Google 传输/身份验证模式。默认 `ai-studio`。 |
+| `googleToolSchemaPolicy?` | `"compatible" \| "reject-lossy"` | 仅限 Google。省略或设为 `compatible` 时保留兼容架构和现有的非直连 400 修复。`reject-lossy` 会在发送前拒绝初始损失或结果不确定的有界比较，并阻止会放宽约束的 Vertex 修复。直连 AI Studio 从不执行该修复。 |
+| `project?` | `string` | Vertex 项目 id。设置后，Vertex API 密钥使用项目端点；未设置时，即使存在 `GOOGLE_CLOUD_PROJECT` 也使用 express 模式。ADC 回退到 `GOOGLE_CLOUD_PROJECT` / `GCLOUD_PROJECT`。设为 `"auto"` 时，每个 Vertex API 密钥各自解析所属项目（解析成功的结果按密钥缓存；解析失败的密钥会在后续请求中再次探测），同一个密钥池可跨多个项目；ADC 不接受 `"auto"`。 |
 | `location?` | `string` | Vertex 位置。API 密钥的项目端点默认使用 `global`，并忽略 `GOOGLE_CLOUD_LOCATION`；ADC 需要此字段或 `GOOGLE_CLOUD_LOCATION` 回退。 |
 | `mcpServers?` | `Record<string, CursorMcpServerConfig>` | 仅 Cursor：stdio 或 Streamable HTTP MCP 服务器。 |
 | `desktopExecutor?` | `DesktopExecutorConfig` | 仅 Cursor：外部 computer-use 和录屏命令。 |
@@ -195,7 +195,6 @@ selector，而不是分配一个新名称。
 对于原生 Responses，同一开关也涵盖仅收到生命周期事件后正常结束的 EOF。自包含请求和替换次数限制仍然适用。超出这些限制的请求不会被检查，其流也不会被暂扣。直接流即使上游仍无响应，也会在 200 毫秒内收到原始响应头。只有在返回该响应头之前选定替换响应时，替换响应才会带有其自身的状态和响应头：直接流的重置或 EOF 必须发生在这 200 毫秒内，且替换响应头必须在原始响应到达后 15 秒内（若停滞超时更短则以其为准）到达。汇总为 JSON 的非流式请求和组合目标没有 200 毫秒窗口，在响应汇总或选定之前不会向客户端返回响应头，因此选择响应头前可能等待同样的时间。返回响应头之后，是否替换取决于流如何结束：读取错误保留重置通道的既有行为，替换正文照旧发布在原始响应头之后；只有生命周期事件后正常结束的 EOF 更严格，因为它是以另一次尝试回答同一轮请求，替换响应必须与已提交的响应头在状态、状态文本、content-type 媒体类型、`openai-model` 和 `x-codex-turn-state` 上一致。易变和逐跳标头（`date`、请求 id、`cf-ray`、`server-timing`、`x-ratelimit-*`、`openai-processing-ms`、`content-length`、`transfer-encoding`、`connection`、`keep-alive`）无需一致，因为客户端已经持有原始响应头的值，而真实上游每次尝试都会变动这些标头。不一致时保留原始流及其错误。此后仍在检查的直接流会随响应头收到一条 SSE keepalive 注释，此后每 15 秒再收到一条；组合预检会在选定响应前暂扣这些注释。
 
 LM Studio instruction compatibility: `singleLeadingSystemMessage: true` overrides chronological Chat instruction placement by merging text-only system/developer messages into one leading system message. The LM Studio preset enables it by default; set it to `false` to disable merging.
-
 
 注册或替换提供商（`POST /api/providers`）时，会先验证 `responsesPath` 和 `chatCompletionsPath`，再修改内存或磁盘中的配置。`PATCH /api/providers?name=<provider>` 会将请求体与已保存的提供商合并；除仅更新 `requestPacing` 的请求外，凡是修改 `disabled` 以外字段的更新，都会在保存前以同样方式验证合并后提供商的路径，若保留的既有路径无效则返回 `400`，且不更改配置。加载配置文件时也适用同样的路径规则。
 
@@ -620,7 +619,6 @@ OpenCode 保留现有后缀，例如 `sol (native)`。重新运行 `epx opencode
 ### `anthropicAccountPool.routes`
 
 `anthropicAccountPool.routes` 将模型绑定到已保存的 Anthropic OAuth 账户 ID。启用账户池后，区分大小写的 `match` 通配模式按顺序取第一个匹配规则，限制首次选择和 429 重试。仅当该规则没有可用账户时，`fallback: true` 才回退到普通账户池。
-
 
 ### `promptLengthPricing`
 

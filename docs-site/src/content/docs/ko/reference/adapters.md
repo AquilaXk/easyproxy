@@ -134,10 +134,10 @@ OAuth 호환성 옵션과 시스템 지침 우선순위 변경은 [영문 기준
 
 ## `google`
 
-**대상:** Google **Gemini**, **Vertex AI**, Antigravity **Cloud Code Assist**. AI Studio는
-`/v1beta/models/{model}:streamGenerateContent`, 나머지 모드는 각 Google 네이티브 엔드포인트를
+**대상:** Google **Gemini**(AI Studio)와 **Vertex AI**. AI Studio는
+`/v1beta/models/{model}:streamGenerateContent`, Vertex는 Google 네이티브 엔드포인트를
 사용합니다.
-**인증:** `googleMode`에 따라 API 키, Vertex ADC, Google Antigravity OAuth 중 하나를 선택합니다.
+**인증:** `googleMode`에 따라 API 키, Vertex ADC OAuth 중 하나를 선택합니다.
 
 대시보드의 Google Vertex AI 프리셋에서 프로젝트 ID와 리전을 선택적으로 입력할 수 있습니다.
 API 키를 비우고 `GOOGLE_CLOUD_API_KEY`가 설정되지 않았다면 **프록시 호스트**의 ADC를
@@ -153,7 +153,7 @@ provider를 추가했다고 자격증명이나 권한의 유효성이 검증되�
 
 - 시스템 프롬프트 → `systemInstruction`; 메시지 → `contents[]`(assistant → `model`); 툴 →
   `functionDeclarations`. data URL 이미지 → `inline_data`.
-- Gemini가 tool-call id를 생략하면 합성합니다. Vertex와 Antigravity에서는 불투명한
+- Gemini가 tool-call id를 생략하면 합성합니다. Vertex에서는 불투명한
   `thoughtSignature` 값을 보존하고 재사용해 tool-result 후속 턴에서도 reasoning 연속성을 유지합니다.
   서명 캐시는 설정 디렉터리에 스냅샷되므로 프록시 재시작 후에도 후속 턴이 유지됩니다.
 

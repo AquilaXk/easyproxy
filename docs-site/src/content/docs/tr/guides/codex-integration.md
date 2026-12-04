@@ -68,17 +68,6 @@ Köprüsü (Image Bridge)](/tr/guides/image-bridge/) özelliğinden ayrıdır. B
   bir ücretli yukarı akışa geri dönmez. Kayıt defteri tarafından yönetilen
   sağlayıcı kimlikleri burada kabul edilmez; yerleşik OpenAI katmanlarını
   kullanmak için `images.provider`'ı atlayın.
-- **Google Antigravity (CCA) geri dönüşü:** ne bir OpenAI iletme adayı ne de
-  anahtarlı bir sağlayıcı yapılandırılmadığında, `/v1/images/generations`
-  (`/images/edits` değil), `gemini-3.1-flash-image` modelini kullanarak
-  Antigravity **Cloud Code Assist** uç noktasına geri döner. Geri dönüş,
-  yalnızca hiçbir OpenAI adayı yapılandırılmadığında değil, OpenAI kimlik
-  doğrulama çözümlemesi başarısız olduktan sonra da (örneğin süresi dolmuş veya
-  eksik bir ChatGPT kimlik bilgisi) tetiklenir. Bu, `epx login
-  google-antigravity` gerektirir; OAuth belirteci asla yapılandırma düzeyindeki
-  bir `baseUrl` geçersiz kılmaya değil, yalnızca sabitlenmiş CCA kayıt defteri
-  ana bilgisayarına gönderilir. Yanıt, Codex'in beklediği aynı `{created,
-  data:[{b64_json}]}` biçiminde döndürülür.
 - **Hiçbiri:** proxy genel bir 404 yerine net bir hata döndürür. Yönlendirilen
   sağlayıcılar (Cursor, Gemini, Kiro, …) `image_generation` araç aktarımını
   sunamaz; aracın hiç sunulmasını istemiyorsanız Codex'te `codex features

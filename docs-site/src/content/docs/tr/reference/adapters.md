@@ -169,17 +169,14 @@ Pro/Max için Bearer + `anthropic-beta`).
 
 ## `google`
 
-**Hedefler:** Google **Gemini**, **Vertex AI** ve Antigravity **Cloud Code
-Assist**. AI Studio `/v1beta/models/{model}:streamGenerateContent` kullanır;
+**Hedefler:** Google **Gemini**, **Vertex AI**. AI Studio `/v1beta/models/{model}:streamGenerateContent` kullanır;
 diğer modlar yerel Google uç noktalarını kullanır.
-**Kimlik Doğrulama:** `googleMode` tarafından seçilen API anahtarı, Vertex ADC
-veya Google Antigravity OAuth.
+**Kimlik Doğrulama:** `googleMode` tarafından seçilen API anahtarı, Vertex ADC.
 
 - Sistem istemi → `systemInstruction`; mesajlar → `contents[]` (asistan →
   `model`); araçlar → `functionDeclarations`. Veri-URL görselleri →
   `inline_data`.
-- Gemini araç çağrısı kimliklerini atladığında bunlar sentezlenir. Vertex ve
-  Antigravity, araç sonucu devamlarının Gemini akıl yürütme sürekliliğini
+- Gemini araç çağrısı kimliklerini atladığında bunlar sentezlenir. Vertex, araç sonucu devamlarının Gemini akıl yürütme sürekliliğini
   koruması için donuk `thoughtSignature` değerlerini korur ve yeniden oynatır.
   İmza önbelleğinin anlık görüntüsü yapılandırma dizinine alınır, böylece
   devamlar proxy yeniden başlatmalarında da hayatta kalır.

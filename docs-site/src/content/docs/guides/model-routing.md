@@ -117,8 +117,7 @@ Routing and catalog visibility are separate controls:
 - `epx models new-arrivals` and `GET /api/model-discovery` report each recent arrival as
   `enabled` (visible in the picker), `not-selected` (the provider's selection leaves it out),
   `auto-disabled` (the `off` policy disabled it) or `disabled` (disabled by you). The status uses
-  the picker's own rules, so an Antigravity model selected through one of its effort tiers reads
-  `enabled`, and one whose known tiers you all disabled reads `disabled`.
+  the picker's own rules.
 - `provider.disabled: true` removes that provider from catalog discovery. Explicit
   `provider/model` requests fail, and `defaultModel` / `models[]` scans skip it.
 - Routed catalog rows are cloned from the Codex-native template, so native-only delivery flags are

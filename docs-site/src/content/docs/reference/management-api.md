@@ -715,20 +715,19 @@ outcome fields from an older server do not establish successful recovery.
 ### OAuth accounts, provider keys, and data-plane keys
 
 OAuth account rows always include `plan`: a validated upstream subscription label or `null`
-when unknown. Anthropic profile tiers report labels such as `max_20x`, `max_5x`, or `pro`;
-Antigravity prefers the paid tier (for example `g1-pro-tier`) over the current tier.
+when unknown. Anthropic profile tiers report labels such as `max_20x`, `max_5x`, or `pro`.
 Labels are read on login/import or refresh, never inferred from quota percentages.
 
 | Method and path | Purpose | Notable errors |
 | --- | --- | --- |
 | `GET /api/oauth/providers` | List providers with public OAuth login flows | — |
 | `GET /api/key-providers` | List providers configured through API-key login | — |
-| `POST /api/oauth/login` | Start an OAuth login or account-add flow. `mode: "code"` starts a code-display login (Anthropic only) and returns `mode`, `flowId`, `expiresAt`; xAI `device: true` returns `flowId` | 400 unknown/invalid provider, invalid `mode`, `code_mode_unsupported`; 403 `antigravity_risk_not_acknowledged` for `google-antigravity` without `acknowledgeAntigravityRisk: true` (also required by `POST /api/oauth/accounts/import`); `oauth_mutation_busy` |
+| `POST /api/oauth/login` | Start an OAuth login or account-add flow. `mode: "code"` starts a code-display login (Anthropic only) and returns `mode`, `flowId`, `expiresAt`; xAI `device: true` returns `flowId` | 400 unknown/invalid provider, invalid `mode`, `code_mode_unsupported`; `oauth_mutation_busy` |
 | `POST /api/oauth/login/code` | Submit a manual callback URL or authorization code. For a code-display flow (with `flowId`) returns the token-exchange outcome `{ok, account}` / `{ok:false, error}` | 400 invalid provider/code, `state_mismatch`, `invalid_or_expired_code`, `provider_unreachable`, `oauth_authentication_failed`, `malformed_input`; 409 `no_pending_login`; `oauth_mutation_busy` |
 | `POST /api/oauth/login/cancel` | Cancel a public in-progress OAuth flow or dismiss its settled failure; an optional `flowId` names one flow (a flow of another provider is refused) | 400 unknown provider |
 | `GET /api/oauth/status` | Poll one provider's OAuth flow; for xAI, `flowId` selects the device attempt, while omitting it retains provider-wide polling. A failed flow reports a fixed public `error` and a machine-readable `errorCode` from the same vocabulary as the paste response, including `oauth_authentication_failed` for xAI denial or a refused redirect and `provider_unreachable` for an xAI server failure | 400 unknown provider |
 | `POST /api/oauth/logout` | Remove the selected provider credential | 400 unknown provider; `oauth_mutation_busy` |
-| `GET /api/oauth/accounts` | List masked accounts. Anthropic and generic OAuth rows include `paused`. Automatically paused rows can include `pauseDetails` (reason and timestamp) and a sibling `pauseEvidence` with `statusCode` and an optional redacted `message` of up to 300 characters. A conclusive first-party Cloud Code Assist ban can also include a validated Google `appealUrl` and optional plain `appealText` inside `pauseEvidence`. Resuming clears both fields. Kiro rows include `autoSelectable` and a closed `skipReason` when excluded from automatic selection; an active singleton may still send. Quota remains opt-in. | 400 invalid provider |
+| `GET /api/oauth/accounts` | List masked accounts. Anthropic and generic OAuth rows include `paused`. Automatically paused rows can include `pauseDetails` (reason and timestamp) and a sibling `pauseEvidence` with `statusCode` and an optional redacted `message` of up to 300 characters. Kiro rows include `autoSelectable` and a closed `skipReason` when excluded from automatic selection; an active singleton may still send. Quota remains opt-in. | 400 invalid provider |
 | `DELETE /api/oauth/accounts` | Remove one account | 400 invalid provider/id; 404 account missing; `oauth_mutation_busy` |
 | `PUT /api/oauth/accounts/active` | Select the active OAuth account | 400 invalid provider/account; 404 account missing; 409 account paused; `oauth_mutation_busy`; 503 `affinity_reset_not_persisted` (Anthropic: `selectionCommitted: true`, `retryable: true`; account change saved; resend the same request even if already active) |
 | `PUT /api/oauth/accounts/pause` | Pause or resume one Anthropic or generic OAuth account. Body `{ provider, accountId, paused }`; pausing the active account selects the next usable account when available. Pause is durable and independent of pool enablement; resume preserves health and credentials. | 400 unsupported provider or invalid body; 404 account missing; `oauth_mutation_busy`; 503 `affinity_reset_not_persisted` (Anthropic: `pauseCommitted: true`, `retryable: true`; pause state saved; preserve the account and pause state, add `retryAffinityReset: true`, and retry to confirm the reset even after a server restart) |
@@ -824,10 +823,6 @@ also preserves an omitted setting, including the latest stored `false`; an expli
 boolean wins. See [Context windows on custom providers](/reference/configuration/providers/#context-windows-on-custom-providers)
 for its default-off, custom-provider-only behavior.
 
-When Antigravity's quota-summary endpoint has no usable response, quota reports may also include
-per-model Cloud Code Assist usage windows when the model-discovery response provides them. These
-measurements are diagnostic; an absent model window does not establish that the model is unavailable.
-
 For a row using the `claude-cli` adapter, the report is the last recorded Claude subscription
 observation (`observed: true`) rather than an active probe, and only for the account Claude Code is
 signed in to. `refresh=1` re-reads the local sign-in and that snapshot. Fetching this Claude CLI
@@ -843,7 +838,7 @@ only when that account has a recorded snapshot. After an external sign-out or ac
 the previous account until the dashboard or a Claude turn reads the sign-in again; after a restart
 the row is absent until such a read.
 
-With `quota=1`, an Anthropic or Antigravity account row whose probe returned no quota carries
+With `quota=1`, an Anthropic account row whose probe returned no quota carries
 `quotaUnavailable: true` and, when the cause is known, a closed `quotaFailure` code:
 `account_unavailable` (sign the account in again), `access_denied`, `rate_limited`, `timeout`,
 `transport_error`, `upstream_error` or `response_unusable` (retry later), among others. The code

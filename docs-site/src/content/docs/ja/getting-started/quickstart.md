@@ -18,7 +18,7 @@ epx init
 
 `epx init` では次の手順を説明します。
 
-1. **プロバイダーを選択してください** — 112 個の組み込みレジストリプリセットのいずれか、または `custom` を選択してベース URL とアダプターを入力します。
+1. **プロバイダーを選択してください** — 111 個の組み込みレジストリプリセットのいずれか、または `custom` を選択してベース URL とアダプターを入力します。
 2. **API キー** — キーを貼り付けるか、`${ANTHROPIC_API_KEY}` のような環境変数を参照します。
 3. **デフォルト モデル** — キー、ローカル、カスタム プロバイダーの場合は、プリセットを受け入れるか、モデル ID を入力します。
 4. **プロキシ ポート** — デフォルトは `10100` です。
@@ -128,7 +128,7 @@ epx integration client enable --client <id>
 一部のプロバイダーはリアル アカウント ログイン (OAuth、自動更新) をサポートしています。
 
 ```bash
-epx login xai          # or: anthropic, kimi, kiro, google-antigravity, cursor
+epx login xai          # or: anthropic, kimi, kiro, cursor
 epx logout xai
 ```
 

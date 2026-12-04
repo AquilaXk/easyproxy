@@ -10,7 +10,7 @@ bağdaştırıcısının belirlediği tek üst sunucu protokolünü alır. İste
 yolun adlandırılmasını, istek öncesi/sonrası görülmesini ve onu değiştiren ayarları açıklar.
 
 Bu sayfadaki ayarlar varsayılan olarak kapalıdır; aşağıda açıklanan
-`antigravityDirect` varsayılanı istisnadır. Kapalı anahtarlar mevcut yolu değiştirmez.
+Kapalı anahtarlar mevcut yolu değiştirmez.
 
 ## Teslim modları
 
@@ -93,7 +93,7 @@ açıksa Chat combo her adayı ayrı değerlendirip isteği taşıyamayanı atla
 
 ## Aşamalı geçiş anahtarları
 
-Yeni yollar bu anahtarlarla aşamalı açılır. `antigravityDirect` dışında tümü
+Yeni yollar bu anahtarlarla aşamalı açılır. Tümü
 varsayılan olarak kapalıdır; kapalı anahtar değişiklik yapmaz.
 
 | Anahtar | Açıkken |
@@ -102,7 +102,6 @@ varsayılan olarak kapalıdır; kapalı anahtar değişiklik yapmaz.
 | `managedMessagesNative` | Uygun doğrudan Anthropic rotaları ve varsayılan çabası olmayan strict failover combo içindeki anahtar kimlik doğrulamalı Anthropic uyumlu veya birinci taraf Anthropic adayları Messages olarak gönderilir. Çaba yeniden yazımı ve yalnızca köprüde çalışan davranışlar köprüde kalır. |
 | `managedMessagesNativeOAuth` | `api.anthropic.com` üzerindeki yapılandırılmış Anthropic OAuth hesapları, hesap havuzları ve uygun failover adayları için yerel Messages. Yalnızca `managedMessagesNative` ile birlikte etkilidir. |
 | `directEncoders` | Responses dışı üst sunucuda Chat/Messages yanıtı, iç Responses akışı yerine doğrudan bağdaştırıcı olaylarından kodlanır. İstek tarafı değişmez. |
-| `antigravityDirect` | **Varsayılan olarak açık**; kapatmak için `false` yapın. Tek Google Antigravity sağlayıcısına giden Chat/Messages, iç Responses gövdesini iki yönde de atlar: konuşma doğrudan Google bağdaştırıcısının derlediği biçime çözülür, yanıt `directEncoders` gibi kodlanır. Yol `chat -> ir -> other` veya `messages -> ir -> other` olur. Model, çaba, sınırlar ve araç seçimi normal ilkelerden geçtiği için hesap dönüşümü, çaba kuralları ve kullanım değişmez. Combo'lar, ilkeler, barındırılan web araması aracı, yalnızca metin modeline gelen görseller, gölge çağrı yakalamasının değiştirebileceği modeller ve proxy'nin yeniden yazdığı metinler (beceri kataloğu, üretilmiş görsel bağlantısı) köprüde kalır; neden günlükte belirtilir. |
 | `shadowPlan` | Her Chat/Messages isteğinin sonunda önizlemenin öngöreceği plan gerçek yolla karşılaştırılır. Uyuşmazsa yol kaydına `planMismatch: true` eklenir. İkinci istek gönderilmez. |
 
 CLI ile veya `config.json` içindeki `protocols` bölümünü düzenleyerek değiştirin
@@ -133,8 +132,7 @@ Panoda henüz gösterilmez.
 Aşağıdakiler iç Responses köprüsünü kullanmaya devam eder veya kapsam dışıdır:
 
 - Dönüştürülen yollar dahil Chat/Messages, IR öncesinde hâlâ Responses biçimli
-  gövdeye çözülür. Tek Google Antigravity rotası istisnadır; ancak
-  `antigravityDirect: false` ise o da köprü kullanır.
+  gövdeye çözülür.
 - Yönlendirme ilkesi adayları, çaba satırından ulaşılan combo'lar,
   `nativeChatCombos` kapalıyken Chat combo adayları. Messages combo'larında varsayılan çabası olmayan strict failover içindeki uygun anahtar kimlik doğrulamalı Anthropic uyumlu veya birinci taraf Anthropic adayları yerel yolu kullanır; diğerleri köprüde kalır. Her aday çağıranın model/sağlayıcı kapsamını uygular.
 - `directEncoders`, yalnızca somut Responses dışı rotalarda akışlı teslimi kapsar.

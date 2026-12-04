@@ -104,11 +104,11 @@ Compatibilité OAuth facultative et perte de priorité des instructions système
 
 ## `google`
 
-**Cibles :** **Gemini** de Google, **Vertex AI** et **Cloud Code Assist** d’Antigravity. AI Studio utilise `/v1beta/models/{model}:streamGenerateContent` ; les autres modes utilisent leurs points de terminaison Google natifs.
-**Authentification :** clé d’API, ADC Vertex ou OAuth Google Antigravity, selon `googleMode`.
+**Cibles :** **Gemini** de Google (AI Studio) et **Vertex AI**. AI Studio utilise `/v1beta/models/{model}:streamGenerateContent` ; Vertex utilise ses points de terminaison Google natifs.
+**Authentification :** clé d’API, ADC Vertex ou OAuth selon `googleMode`.
 
 - Prompt système → `systemInstruction` ; messages → `contents[]` (assistant → `model`) ; outils → `functionDeclarations`. Images sous forme d’URL de données → `inline_data`.
-- Les identifiants d’appel d’outil sont générés lorsque Gemini les omet. Vertex et Antigravity conservent et rejouent les valeurs opaques `thoughtSignature` afin que les continuations après résultat d’outil préservent la continuité du raisonnement Gemini. Le cache des signatures est enregistré dans le répertoire de configuration ; les continuations survivent donc également aux redémarrages du proxy.
+- Les identifiants d’appel d’outil sont générés lorsque Gemini les omet. Vertex conserve et rejoue les valeurs opaques `thoughtSignature` afin que les continuations après résultat d’outil préservent la continuité du raisonnement Gemini. Le cache des signatures est enregistré dans le répertoire de configuration ; les continuations survivent donc également aux redémarrages du proxy.
 - **Sortie d’image intégrée :** lorsque le modèle correspond à l’un des identifiants de chat explicitement capables de produire des images (`gemini-3.1-flash-image`, `gemini-2.0-flash-preview-image-generation` ou `gemini-3-pro-image-preview`), l’adaptateur envoie `responseModalities: ["TEXT", "IMAGE"]`. Les identifiants dédiés à la génération de médias, tels que `gemini-3-pro-image`, ne sont pas inclus. Les parties `inlineData` renvoyées sont matérialisées dans le répertoire `artifacts/` d’EasyProxy configuré et exposées sous forme de liens d’image Markdown vers la route opaque authentifiée `/v1/easyproxy/artifacts/<id>` (et non sous forme d’URI `file:` ou de chemins du système de fichiers hôte). Chaque image est limitée à 50 MB et chaque réponse à 100 MB de données décodées ; les charges utiles base64 mal formées sont rejetées. Les artefacts sont automatiquement élagués lorsque leur nombre dépasse 200 fichiers.
 
 ## `kiro`

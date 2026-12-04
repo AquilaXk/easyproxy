@@ -55,13 +55,6 @@ ChatGPT bearer auth。由于注入的 `base_url` 指向 easyproxy，proxy 会把
   不会 fallback 到其他付费上游。这里不接受 registry 管理的 provider id；省略 `images.provider`
   即可使用内置的 OpenAI tiers。
 - **xAI Imagine（Grok OAuth）中继：** 当 `images.bridgeEnabled` 为 `true`、未设置 `images.provider`，且配置了 `xai` provider 时，`/v1/images/generations` 和 `/v1/images/edits` 会发到 `https://api.x.ai/v1`。使用哪种凭据由 provider 的 `authMode` 决定：`"oauth"` 时复用 `epx login xai` 获得的 Grok CLI 授权，其他模式则使用 provider 的 API key。OAuth 登录不会启用 key 方式的 provider，反之亦然。ChatGPT 凭据不会被转发。若凭据缺失，代理返回 400，而不会向 ChatGPT 计费。显式设置 `images.provider` 后，`/v1/images` 由该 provider 接管，其校验错误原样返回，不会再尝试 xAI 中继。该中继会把 Codex 的 `size` / `aspect_ratio` 映射到 xAI Imagine 请求体，并返回同样的 `{created, data:[{b64_json}]}` 形状。整批（inline `b64_json` 与下载的 URL）解码字节与 base64 编码输出合计不超过 100 MiB；超出则返回 502。若 xAI 返回的是图片 URL 而非内联字节，代理会不带凭据自行下载：URL 必须是公开 HTTPS（不允许重定向、`file:`、回环或私有地址），每个文件上限 50 MiB，结果作为本地 artifact 保存，仅通过需认证的管理端点提供。这与仍仅支持 API key 的 Responses Image Bridge 循环相互独立。
-- **Google Antigravity（CCA）fallback：** 当既没有 OpenAI forward 候选，也没有已配置的 keyed
-  provider 时，`/v1/images/generations`（不是 `/images/edits`）会 fallback 到 Antigravity
-  **Cloud Code Assist** endpoint，并使用 `gemini-3.1-flash-image` 模型。该 fallback 也会在
-  OpenAI auth 解析失败后触发（例如 ChatGPT 凭据过期或缺失），而不只是没有配置任何 OpenAI 候选时才触发。
-  这需要 `epx login google-antigravity`；OAuth token 只会发送到固定的 CCA registry host，
-  不会发送到配置级别的 `baseUrl` override。响应会以 Codex 期望的同一
-  `{created, data:[{b64_json}]}` 形状返回。
 - **两者都不是：** proxy 会返回清晰的错误，而不是泛化的 404。路由型 provider（Cursor、Gemini、
   Kiro 等）无法提供 `image_generation` 工具中继；如果你根本不想让这个工具被提供出来，可以在 Codex 中
   用 `codex features disable image_generation` 关闭它（即 `config.toml` 中

@@ -52,7 +52,11 @@ Codex login を Pool モードで使うと、Providers の概要には任意の 
 | --- | --- | --- |
 | `key` | API キーを送信します(`Authorization: Bearer …`、またはアダプターにより `x-api-key` / `api-key`)。キーはリテラルまたは `${ENV_VAR}` 参照です。 | 大半のプロバイダー。 |
 | `forward` | **受け取った Codex 認証ヘッダーを**プロバイダーにそのまま中継します — キーを保存しません。ChatGPT ログインのパススルーです。 | OpenAI(`openai-responses` アダプター)。 |
-| `oauth` | 保存された OAuth アクセストークンを読み込み bearer キーとして使い、期限切れ前に自動更新します。 | xAI、Anthropic、Kimi、Kiro、Google Antigravity、Cursor、Command Code、GitHub Copilot、Nous Portal。 |
+| `oauth` | 保存された OAuth アクセストークンを読み込み bearer キーとして使い、期限切れ前に自動更新します。 | xAI、Anthropic、Kimi、Kiro、Cursor、Command Code、GitHub Copilot、Nous Portal。 |
+
+:::caution[Google Antigravity のサインインは削除されました]
+EasyProxy は Google Antigravity (`google-antigravity`、エイリアス `agy`) にサインインしなくなりました。Google の Antigravity 規約は、発行される OAuth トークンをサードパーティ製ソフトウェアで使うことを禁じています。`config.json` に残った `google-antigravity` の行は読み込まれますが、無効化され内容も変更されません。その行宛てのリクエストは理由を示す設定エラーで失敗し、`epx doctor` が警告します。保存済みアカウントは削除されません。`epx account remove google-antigravity <id> --yes`（またはダッシュボード）でアカウントを、`epx provider remove google-antigravity` で行を削除してください。Gemini には API キー（`google` プリセット）、Vertex AI、または [`antigravity-acp` プリセット](/guides/api-key-catalog/#antigravity-cli-acp-local)経由の Google 公式 CLI を使います。
+:::
 
 [`retryOn429`](/ja/reference/configuration/)（同一キーでの 429 リトライ）は API キー プロバイダー
 （`authMode: "key"`）のみに適用されます。OAuth・forward・ローカル プリセットは除外されます —
@@ -99,7 +103,6 @@ epx login anthropic    # Anthropic Claude (Pro/Max)
 epx login kimi         # Moonshot Kimi
 epx login nous         # Nous Portal (デバイスグラント; 無料 + 有料モデル)
 epx login kiro         # kiro-cli 認証情報の取り込み(トークンフォールバック対応)
-epx login google-antigravity
 epx login cursor       # Cursor 専用 PKCE ログイン
 epx login command-code # Command Code のブラウザ OAuth (または ~/.commandcode/auth.json を取り込み)
 epx login devin       # Cognition/Devin: Devin CLI の資格情報を優先インポート、なければ Auth0 ブラウザサインイン
@@ -117,13 +120,10 @@ epx logout <provider>
 | `kimi-responses` | `openai-responses` | `https://api.kimi.com/coding/v1` | `kimi` と同じ OAuth ログインとモデル一覧を Responses 方式で使用します。推論内容はサーバー側で暗号化されたままですが、ツール呼び出しと結果は確認できます。 ダッシュボードの **Add provider** ピッカー（**Kimi (Responses)**）または `epx provider add kimi-responses --live` で追加できます。独自のログインは持たないため、Kimi にログイン済みなら追加時に再ログインは不要です。ピッカーのこの項目からログインした場合も作成されるのはこの行だけで、`kimi` 行には触れません。どちらの行からログアウトしても（`epx logout kimi` または `epx logout kimi-responses`、ローカルでも `--live` でも、ダッシュボードのどちらの行の **Logout** でも）、両方の行で有効な Kimi アカウントが削除され、そのことが表示されます。別の Kimi アカウントが保存されていれば、両方の行でそれがアクティブになります。一時停止中はどちらの行でも使われず、再ログインが必要な場合はそのアカウントに再ログインしてください。ダッシュボード（または `--live`）で一方の行を削除しても、もう一方が使っている間はログインが残り、最後の行を削除するとログインも削除されます。ローカルの `epx provider remove` は、他のプロバイダーと同様に保存済みのログインを残します。 |
 | `nous` | `openai-chat` | `https://inference-api.nousresearch.com/v1` | Nous Research サブスクリプションゲートウェイ（Hermes Agent と同じバックエンド）。`portal.nousresearch.com` へのデバイスグラントログイン; access トークンはリクエストごとの inference JWT。有料 + `:free` モデルの混在カタログ（`tencent/hy3:free`、`stepfun/step-3.7-flash:free` など）はサインイン中のアカウントからライブ探索されます。Refresh トークンは単回使用で、更新のたびにローテーションされます。 |
 | `kiro` | `kiro` | `https://runtime.us-east-1.kiro.dev` | 初回ログインは、インストール済みでサインインした `kiro-cli` セッションを取り込みます（Unix では `curl -fsSL https://cli.kiro.dev/install` &#124; `bash`、Windows PowerShell では `irm 'https://cli.kiro.dev/install.ps1'` &#124; `iex` でインストールしてから `kiro-cli login` を実行）。**アカウントを追加**は `kiro-cli` をログアウトして新しいブラウザログインを開始し、`kiro-cli` 自体のアカウントを切り替えてアカウント別プロファイルメタデータを保存します。既存の EasyProxy アカウントは保持され、キャンセルまたは失敗時には以前の `kiro-cli` セッションが復元されます。 |
-| `google-antigravity` | `google` | `https://daily-cloudcode-pa.googleapis.com` | Google OAuth を Cloud Code Assist wire で使用。ライブ探索は認証済みの CCA `v1internal:fetchAvailableModels` エンドポイントを使用し、ログイン中のアカウントで利用可能な agent モデルのみを公開します。管理されたカタログはフォールバックとして残ります。 |
 | `cursor` | `cursor` | `https://api2.cursor.sh` | 実験的 PKCE ログイン、HTTP/2 トランスポート、アカウント別モデル探索をサポート。 |
 | `devin` | `devin` | `https://server.codeium.com` | 実験的な非公式 Cognition/Devin ブリッジ。ログインはまず、インストール済み Devin CLI が保持する認証情報を取り込みます（`devin auth login` が `devin-session-token` を自身の `credentials.toml` に書き込みます）。なければ Auth0 のブラウザサインインを開き、貼り付けたトークンを `RegisterUser` で長期 API キーに交換します。`epx login devin-cli` は非推奨エイリアスとして引き続き使えます。モデル一覧は `GetCascadeModelConfigs` でアカウントごとに取得し、ストリーミングは Connect-RPC 上の `runTurn` 経路のみを使います。ダッシュボードのプリセットには既定で含まれません。 |
 | `dsh-account` | `dsh-account` | `https://api.deepseek.com/anthropic` | 実験的なインポート優先アカウントプロバイダー。インストールおよびサインイン済みの DeepSeek Harness (DSH) Desktop アカウントを再利用します。明示的なインポート時に `~/.dsh/.credentials.yaml` から厳格に読み取り専用で資格情報を読み込みます。DeepSeek API キー課金とは完全に独立しています。 |
 | `github-copilot` | `openai-chat` | `https://api.githubcopilot.com` | 実験的。GitHub デバイスフロー + `copilot_internal` 交換（VS Code OAuth クライアント）。有効な Copilot サブスクリプションが必要で、公式のサードパーティ API ではありません。 |
-
-Google Antigravity のアカウント・プロバイダーのクォータ確認は、モデル一覧へのフォールバックも含め、固定の Google エンドポイントを使用します。その宛先では透過 Fake-IP DNS に対応し、TLS 検証、リダイレクト拒否、プライベートアドレス検査を維持します。カスタム base URL はモデル要求にのみ適用されます。`NO_PROXY` は直接接続のポリシーを維持します。
 
 ### Google ツールスキーマ損失診断
 
@@ -136,12 +136,11 @@ Google のツール宣言は、選択されたエンドポイントクラスに�
 ツール名、プロパティ名、パス、値、スキーマ本文は含まれません。ポリシーの省略時または
 `compatible` では変換を拒否せず観測します。`reject-lossy` では、初期コンパイルに損失がある場合、
 または上限付き比較が判定不能な場合、送信前に拒否します。拒否されたリクエストに別の損失レコードは
-出力されません。`reject-lossy` では、制約を消す Vertex または Cloud Code Assist の修復は同様に内容を含まない
+出力されません。`reject-lossy` では、制約を消す Vertex の修復は同様に内容を含まない
 `google-tool-schema-repair` を出力し、変更送信を行わず元の 400 を返します。ポリシーの省略時または
 `compatible` では、修復済みリクエストを従来どおり再送します。直接 AI Studio は
 この修復を行いません。ネイティブ出力スキーマは両方のポリシー経路の対象外です。
 [デバッグコマンドのリファレンス](/ja/reference/cli/agents/)も参照してください。
-
 
 Nous の refresh が終端失敗した場合は、再認証に `epx login nous` を実行してください。
 
@@ -168,19 +167,6 @@ Providers ページでアカウントを追加し、別アカウントをログ�
 アカウント識別情報がない Kimi 認証情報は通常のログインではアクティブスロットを差し替えますが、明示的な **アカウントを追加** では既存スロットを保持し、別の新しいスロットをアクティブにします。Kiro アカウントはプロファイル ARN と、取得できる場合はサインインしたユーザーのメールアドレスを組み合わせて識別されます。同じ組織プロファイルを共有するユーザーも、それぞれ別の認証情報を保持できます。
 `chatgpt` は Codex アカウントプールに別の保存場所があり、常に単一スロットのみ書き込みます。トークンは `~/.easyproxy/auth.json` に保存され、
 `/api/oauth/accounts` はマスク済みメタデータのみを返します。
-
-### Cockpit Tools Antigravity のインポート
-
-v1 で EasyProxy がインポートできるのは、`google-antigravity` プロバイダー向けの **Cockpit Tools Antigravity** JSON エクスポートのみです。Providers ダッシュボードでそのプロバイダーの Accounts タブを開き、ローカル JSON ファイルを選択します。ダッシュボードはファイル内容や認証情報の値を表示せず、インポート、更新、失敗、未対応の件数だけを表示します。他の Cockpit プロバイダーは v1 では未対応です。
-
-CLI はファイルまたは標準入力からのみエクスポートを受け取り、コマンド引数への貼り付けはできません。
-
-```bash
-epx account import google-antigravity --format cockpit-tools --file <path> [--json]
-cat accounts.json | epx account import google-antigravity --format cockpit-tools --stdin [--json]
-```
-
-インライン JSON と余分な位置引数は拒否されます。エクスポートファイルは非公開に保ち、インポート後は削除するか安全に保管してください。
 
 ### Kiro 認証情報の取り込み
 
@@ -210,7 +196,7 @@ Kiro のログインには Kiro CLI が必要です。Unix では `curl -fsSL ht
 
 ## 3. API キーカタログ
 
-easyproxy には組み込みプリセットが 112 個含まれています。キー方式 90、OAuth 18、ローカル 3、
+easyproxy には組み込みプリセットが 111 個含まれています。キー方式 90、OAuth 17、ローカル 3、
 デフォルト ChatGPT 転送プリセット 1 です。ダッシュボードの **Add provider** ピッカーはキー発行ページを開き、
 入力したキーを検証した後保存します(検証はプロバイダー固有です)。主な項目は以下のとおりです:
 
@@ -479,7 +465,7 @@ Sol/Terra/Luna をフォールバックリストに入れています。
 :::note[ゲートウェイとサブスクリプションプロキシ]
 プロバイダー対応可否は「エージェント」製品かどうかではなく、easyproxy に合う wire アダプターがあるかで
 決まります。現在のアダプター ID は `openai-chat`、`openai-responses`、`anthropic`、`google`(AI Studio、
-Vertex、Antigravity/Cloud Code Assist モード)、`azure` / `azure-openai`、`kiro`、`cursor` です。
+Vertex)、`azure` / `azure-openai`、`kiro`、`cursor` です。
 Amazon Bedrock ネイティブ API のような、これらの実装のいずれにも合わない独自プロトコルは直接サポートしません。
 **GitHub Copilot** と **GitLab Duo** は独自の汎用 OpenAI 互換エンドポイントにマッピングされたマルチモデル
 ゲートウェイです。Copilot は `epx login github-copilot` で GitHub デバイスフロー OAuth ログインを

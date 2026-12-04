@@ -13,7 +13,7 @@ epx init
 
 `epx init` adım adım size rehberlik eder:
 
-1. **Bir sağlayıcı seçin** — yerleşik kayıt defterindeki 112 önayardan birini
+1. **Bir sağlayıcı seçin** — yerleşik kayıt defterindeki 111 önayardan birini
    veya bir temel URL ile adaptör yazmak için `custom` seçeneğini belirleyin.
 2. **API anahtarı** — bir anahtar yapıştırın veya `${ANTHROPIC_API_KEY}` gibi
    bir ortam değişkenine başvurun.
@@ -143,7 +143,6 @@ Ajan Arayüzü](/tr/guides/sub-agent-surface/) sayfasına bakın.
 Bazı sağlayıcılar gerçek hesap girişini (OAuth, otomatik yenilenen) destekler:
 
 ```bash
-epx login xai          # veya: anthropic, kimi, kiro, google-antigravity, cursor
 epx logout xai
 ```
 

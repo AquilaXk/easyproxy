@@ -354,14 +354,6 @@ Standalone `/images/generations` calls never enter that bridge.
   `file:`, no loopback or private addresses), each download is capped at 50 MiB, and the result is
   materialized as a local artifact that is served only through the authenticated management
   endpoint. This is independent of the Responses Image Bridge loop (which remains API-key-only).
-- **Google Antigravity (CCA) fallback:** when neither an OpenAI forward candidate nor a keyed
-  provider is configured, `/v1/images/generations` (not `/images/edits`) falls back to the
-  Antigravity **Cloud Code Assist** endpoint using the `gemini-3.1-flash-image` model. The fallback
-  also fires after OpenAI auth resolution fails (e.g. an expired or missing ChatGPT credential),
-  not only when no OpenAI candidate is configured. This
-  requires `epx login google-antigravity`; the OAuth token is sent only to the pinned CCA registry
-  host, never to a config-level `baseUrl` override. The response is returned in the same
-  `{created, data:[{b64_json}]}` shape Codex expects.
 - **Neither:** the proxy returns a clear error instead of a generic 404. Routed providers
   (Cursor, Gemini, Kiro, …) cannot serve the `image_generation` tool relay; if you don't want the
   tool offered at all, disable it in Codex with `codex features disable image_generation`

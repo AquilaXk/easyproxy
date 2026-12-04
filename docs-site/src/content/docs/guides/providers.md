@@ -149,7 +149,7 @@ labels local presets separately; those normally omit both `authMode` and `apiKey
 | --- | --- | --- |
 | `key` | Sends your API key (`Authorization: Bearer …`, or `x-api-key` / `api-key` per adapter). The key may be a literal or an `${ENV_VAR}` reference. | Most providers. |
 | `forward` | Relays **your incoming Codex auth headers** verbatim to the provider — no key stored. This is the ChatGPT-login passthrough. | OpenAI (`openai-responses` adapter). |
-| `oauth` | Resolves a stored OAuth access token (auto-refreshed before expiry) and uses it as the bearer key. | xAI, Anthropic, Kimi, Kiro, Google Antigravity, Cursor, Zed Hosted AI, Command Code, GitHub Copilot, Nous Portal. |
+| `oauth` | Resolves a stored OAuth access token (auto-refreshed before expiry) and uses it as the bearer key. | xAI, Anthropic, Kimi, Kiro, Cursor, Zed Hosted AI, Command Code, GitHub Copilot, Nous Portal. |
 
 The [`retryOn429`](/reference/configuration/) same-key 429 replay applies only to API-key
 providers (`authMode: "key"`). OAuth, forward, and local presets are excluded — their
@@ -264,44 +264,28 @@ widest published rung: `[256000, 500000]` exposes 500k for Grok 4.5–4.7, inclu
 lane. Your configured model window and enabled Context cap still lower that value. If your plan
 serves a shorter window, configure that limit; the catalog does not verify account entitlement.
 
-Cursor, Kiro, Zed Hosted AI and Nous Portal are login-only and have no API-key equivalent. Google Antigravity is
-login-only too: `epx login google-antigravity` signs in with your Google account over the Cloud Code
-Assist wire, and the `google` preset beside it is the AI Studio Gemini API — a different product
-reached with its own key, not a key mode for the same login.
+Cursor, Kiro, Zed Hosted AI and Nous Portal are login-only and have no API-key equivalent.
 
-:::danger[Google can disable Gemini and Antigravity on the Google account]
-The Antigravity login is meant for Google's own Antigravity app. Users of third-party tools have
-reported Gemini and Antigravity access on their Google accounts being disabled with "This service has been disabled in this account
-for violation of Terms of Service." The ban covers that account's Gemini Code Assist and Antigravity
-access, and restoring it depends on Google's appeal process. Sign in only with a separate Google
-account you can afford to lose, never a main, personal, school or work account; a Gemini API key is
-the safer path. EasyProxy asks for an explicit acknowledgement before every Antigravity login,
-reauthentication or import: a checkbox in the dashboard, a `y` answer or `--accept-antigravity-risk`
-in the CLI.
+:::caution[Google Antigravity sign-in was removed]
+EasyProxy no longer signs in to Google Antigravity (`google-antigravity`, alias `agy`): Google's
+Antigravity terms forbid using the OAuth tokens it issues in third-party software. A leftover
+`google-antigravity` provider row in `config.json` still loads, but it is disabled and kept as it
+is, requests routed to it fail with a configuration error that says why, and `epx doctor` warns
+about it. Stored accounts are not deleted. Remove them with
+`epx account remove google-antigravity <id> --yes` (or in the dashboard) and the row with
+`epx provider remove google-antigravity`. For Gemini, use an API key (the `google` preset), Vertex
+AI, or Google's own CLI through the
+[`antigravity-acp` preset](/guides/api-key-catalog/#antigravity-cli-acp-local).
 :::
-If Antigravity login cannot discover a Cloud Code Assist project, the failure includes a sanitized
-summary for `loadCodeAssist` and the last `onboardUser` response: HTTP status, response category,
-completion/error presence and known project-field types. It distinguishes HTTP refusal, unusable
-JSON, invalid roots, unfinished onboarding and completion with an error or without a project.
-The summary omits upstream values, arbitrary key names and account/project identifiers. Login
-still requires a discovered project and saves no account when discovery fails.
-
-The Antigravity Accounts tab shows an observed membership tier as a badge beside the account
-label, using the upstream tier ID (for example `free-tier` or `gemini-pro`). No badge appears
-when the plan is unknown; it does not affect routing or quota.
 
 Gemini 4 Argon (`gemini-4-argon`) is listed on the `google` preset with low, medium (the
 default), and high thinking levels. Google offers it on the paid Gemini API tier only, not the free
-tier. On `google-antigravity`, Argon is listed with the same three levels, which map to the
-`gemini-4-argon-low`, `-medium`, and `-high` wire models. Google limits it there to AI Ultra and
-eligible Enterprise accounts. Cloud Code Assist serves Argon only to the Antigravity CLI client, so
-EasyProxy sends every Gemini 4 model request and model discovery with the CLI User-Agent
-(`antigravity/cli/1.3.4`) and keeps the IDE User-Agent for every other model. Gemini 4 Hydrogen (low, medium, high by default, and xhigh) appears on `google-antigravity` only when your account's model list includes it, each level mapping to its `gemini-4-hydrogen-*` wire model; requesting `max` or `ultra` also selects xhigh.
+tier.
 
 Vertex AI model discovery, its credential rules and how Vertex Gemini 3+ models (including Gemini 4 Argon, Carbon, Hydrogen and Neon)
 receive tool images are described in [Google Vertex AI](/guides/google-vertex/).
 
-For Gemini on Antigravity, including Argon, provider-marked thought summaries stay separate
+For Gemini, including Argon, provider-marked thought summaries stay separate
 from the answer: Responses uses reasoning summary items, Chat Completions uses
 `reasoning_content`, and Messages uses `thinking` blocks. Clients decide how to display those
 fields. A Responses client can request `reasoning.summary: "none"` to suppress summaries;
@@ -315,33 +299,6 @@ google.ts next." Once that text is sent back as history, the model tends to repe
 on every later turn. To stop it from spreading, EasyProxy sends Gemini only the first sentence of
 the text that came before a tool call in earlier turns. Final answers are sent back in full, and
 what your client displays is not changed.
-
-The built-in `google-antigravity` model list is Gemini 3.8 Flash (`gemini-3.8-flash`), Gemini 4 Argon
-(`gemini-4-argon`), Claude Opus 5.5 (`claude-opus-5-5`), and Claude Sonnet 5.5
-(`claude-sonnet-5-5`), each with low, medium, and high efforts. What you actually see is your
-account's own model discovery, because Google enables models per account: some accounts list
-Claude Sonnet 4.6 and Claude Opus 4.6 (Thinking), others only Claude Opus and Sonnet 5.5 (directly
-billed, non-trial Pro or Ultra plans), and Gemini 4 Argon only on Ultra and Enterprise. Both Claude
-generations map: 4.6 takes its effort as a thinking level, 5.5 as its `-low`, `-medium`, or
-`-high` model.
-
-Antigravity requests go only to accounts that may serve the requested model. EasyProxy remembers
-each account's model list from that account's own discovery, in memory, for six hours. An account
-whose list includes the model is preferred; an account with no current list (not yet discovered,
-expired, or forgotten by a restart) is still used, because nothing proves it lacks the model. An
-account whose current list omits the model is never sent the request, including on 429 and
-authentication failover. If the selected account omits it and `oauthAccountFailover.enabled` is on,
-the request moves to another account that is not paused or awaiting reauthentication. Otherwise
-EasyProxy refuses the request locally with HTTP 403 `permission_denied` and sends nothing upstream:
-
-- `The selected Google Antigravity account does not list the model "<model>" in its model discovery. Select an account that lists it, or enable oauthAccountFailover so EasyProxy can choose one.`
-  Another usable account may serve the model, but failover is off.
-- `The selected Google Antigravity account does not list the model "<model>" in its model discovery, and no account that may serve it could be used for this request. Retry the request.`
-  Failover is on and chose another account, but that account could not be used for this request.
-- `No usable Google Antigravity account lists the model "<model>" in its model discovery. Choose a model your accounts list, or add an account that has access to it.`
-  Every usable account's current list omits the model.
-
-A saved selection of a model that left the list follows the same rule.
 
 To check which mode a provider is actually using, open it on the Providers page: the **Connection**
 block's **Authentication** row reads `OAuth`, `API key`, `ChatGPT passthrough`, `Local`, or
@@ -387,7 +344,6 @@ epx login anthropic    # Anthropic Claude (Pro/Max)
 epx login kimi         # Moonshot Kimi
 epx login nous         # Nous Portal (device grant; free + paid models)
 epx login kiro         # import kiro-cli credentials (or token fallback)
-epx login google-antigravity
 epx login cursor       # standalone Cursor PKCE login
 epx login zed          # Zed native-app callback login (experimental)
 epx login command-code # Command Code browser OAuth (or import ~/.commandcode/auth.json)
@@ -407,17 +363,12 @@ epx logout <provider>
 | `kimi-responses` | `openai-responses` | `https://api.kimi.com/coding/v1` | Same Kimi account login (reuses the `kimi` OAuth credential) over the OpenAI Responses wire. Same model roster and capabilities as `kimi`; thinking content stays encrypted server-side, tool calls and results stay visible. Add it from the dashboard **Add provider** picker (**Kimi (Responses)**) or with `epx provider add kimi-responses --live`. It has no login of its own: adding it while signed in to Kimi needs no second login, and signing in from its picker entry creates only this row, leaving any `kimi` row as it is. Logging out of either row (`epx logout kimi` or `epx logout kimi-responses`, local or `--live`, or **Logout** on either dashboard row) removes the active Kimi account for both rows and says so; if another Kimi account is stored, it becomes active for both rows; neither row uses it while it is paused, and if it needs re-login, log in to it again. Deleting one row from the dashboard (or with `--live`) keeps the login while the other row still uses it, and deleting the last one removes it; a local `epx provider remove` leaves stored logins in place, as for other providers. |
 | `nous` | `openai-chat` | `https://inference-api.nousresearch.com/v1` | Nous Research subscription gateway (same backend Hermes Agent uses). Device-grant login against `portal.nousresearch.com`; the access token is the per-request inference JWT. Mixed paid + `:free` model catalog (`tencent/hy3:free`, `stepfun/step-3.7-flash:free`, ...) discovered live from the signed-in account. Refresh tokens are single-use and rotated on every refresh. |
 | `kiro` | `kiro` | `https://runtime.us-east-1.kiro.dev` | The dashboard Login and Add account buttons offer AWS IAM Identity Center, Builder ID, Google, GitHub device login, or Kiro CLI. Native device login adds an account without signing `kiro-cli` out. The Kiro CLI choice imports or starts a CLI session; its Add account workflow temporarily switches the CLI account and restores it on cancellation or failure. |
-| `google-antigravity` | `google` | `https://daily-cloudcode-pa.googleapis.com` | Google OAuth over the Cloud Code Assist wire. Live discovery uses CCA's authenticated `v1internal:fetchAvailableModels` endpoint and publishes the agent models available to the signed-in account; the maintained catalog remains the fallback. |
 | `cursor` | `cursor` | `https://api2.cursor.sh` | Experimental PKCE login, live HTTP/2 transport with an opt-in HTTP/1.1 compatibility path, and account-filtered model discovery. |
 | `zed` | `zed` | `https://cloud.zed.dev` | Experimental Zed Hosted AI bridge. Uses Zed's native-app RSA callback, exchanges the account token for a short-lived hosted-inference token, and discovers the account's live roster. |
 | `orcarouter-oauth` | `openai-chat` | `https://api.orcarouter.ai/v1` | Browser consent and key exchange use `https://www.orcarouter.ai` with S256 PKCE. The returned user-owned `sk-orca-…` API key is stored in the existing credential store and reused until revoked. |
 | `devin` | `devin` | `https://server.codeium.com` | Experimental unofficial Cognition/Devin bridge. Login first imports the credential the installed Devin CLI already holds (`devin auth login` writes a `devin-session-token` to its own `credentials.toml`); when none is present it opens Auth0 browser sign-in and exchanges the pasted token via Cognition's `RegisterUser` for a long-lived API key. `epx login devin-cli` remains as a deprecated alias. Models are discovered per account with `GetCascadeModelConfigs`. Account quota comes from `GetUserStatus` under one eight-second request and body deadline: dated daily and weekly windows, plus the monthly prompt and flex credit pool for a credit-billed plan or an unknown strategy with both reset dates absent when a balance field is present. Negative used credits omit the monthly window; valid zero available credits mark it exhausted. A timed-out probe keeps the last good quota. Not shown in the dashboard preset by default. Chat and usage reporting are verified against a live account across three models. |
 | `dsh-account` | `dsh-account` | `https://api.deepseek.com/anthropic` | Experimental import-first account provider reusing an installed and signed-in DeepSeek Harness (DSH) Desktop account. Reads credentials strictly read-only from `~/.dsh/.credentials.yaml` upon explicit import. Independent from DeepSeek API key billing. |
 | `github-copilot` | `openai-chat` | `https://api.githubcopilot.com` | Experimental. GitHub device flow + `copilot_internal` exchange (VS Code OAuth client). Requires an active Copilot subscription; not an official third-party API. |
-
-Google Antigravity groups a model's complete `low` / `medium` / `high` variants into one entry with an effort selector. This includes Claude Opus and Sonnet 5.5 and future versions discovered during automatic refresh. Partial sets remain separate. Existing enabled/disabled choices carry into the grouped entry; genuinely new models still follow your New model policy. Saved suffix IDs continue to request their original tier. Grouped effort routing survives a proxy restart when model discovery is temporarily unavailable. A running Codex session may need to reload its model list after catalog refresh. Usage groups known Claude Sonnet and Opus 5.5 tier IDs under their base model, including historical tier records. Their displayed costs are derived Anthropic reference estimates, not Antigravity subscription charges.
-
-Google Antigravity account and provider quota probes use fixed Google accounting endpoints, including the models fallback. They support transparent Fake-IP DNS for those destinations while retaining TLS verification, redirect rejection and private-address checks. A custom provider base URL changes model requests, not quota destinations; `NO_PROXY` continues to select the direct-route policy.
 
 ### Google tool-schema loss diagnostics
 
@@ -430,7 +381,7 @@ fixed loss categories with bounded counts, and a truncation flag. Tool and prope
 never included. With an omitted or `compatible` policy, this diagnostic observes the existing
 conversion without rejecting it. Under `reject-lossy`, an initially lossy or comparison-indeterminate
 compilation is refused before dispatch; no separate loss record is emitted for the refused request. Under
-`reject-lossy`, a Vertex or Cloud Code Assist repair that would erase constraints emits a similarly
+`reject-lossy`, a Vertex repair that would erase constraints emits a similarly
 content-free `google-tool-schema-repair` record and returns the original 400 without a changed send;
 with an omitted or `compatible` policy, the repaired request is replayed as before. Direct AI
 Studio never performs this repair. Native output schemas are outside both policy paths. See the
@@ -613,21 +564,6 @@ pool accounts have a separate ledger.
 Tokens stay in `~/.easyproxy/auth.json`; `/api/oauth/accounts` returns masked metadata only.
 
 New Codex and Anthropic OAuth pool sessions can use [`reset-near-weighted`](/reference/configuration/providers/#reset-near-weighted) to favor weekly quota that will reset soon. Existing session bindings are preserved.
-
-### Cockpit Tools Antigravity import
-
-For v1, EasyProxy imports only a **Cockpit Tools Antigravity** JSON export for the `google-antigravity` provider. In the Providers dashboard, choose the local JSON file from that provider's Accounts tab. The dashboard does not show the file contents or credential values; it reports only imported, updated, failed, and unsupported counts. Other Cockpit providers are rejected in v1.
-
-The CLI accepts the export from a file or standard input only — never paste it into a command argument:
-
-```bash
-epx account import google-antigravity --format cockpit-tools --file <path> [--json]
-cat accounts.json | epx account import google-antigravity --format cockpit-tools --stdin [--json]
-```
-
-Inline JSON and extra positional arguments are rejected. Keep exported files private and delete or store them securely after import.
-
-Each record may carry an optional `project_id` for an account whose Cloud Code Assist project is not discovered automatically. It must be a Google Cloud project id (6–30 lowercase letters, digits or hyphens). EasyProxy uses it only when discovery finds no project, and only after a quota check with that account's own token succeeds for it; otherwise the record fails with `missing_project` and nothing is saved. A discovered project always takes precedence.
 
 ### OAuth reliability
 
@@ -908,7 +844,7 @@ The bars show how much of a window (5-hour, weekly, monthly, or
 provider-specific) is already consumed.
 
 Providers with a live probe: OpenAI/Codex, Anthropic, xAI, Cursor, Kimi,
-Google Antigravity, OpenCode Go, OpenRouter, DeepSeek, ClinePass, Z.AI, MiniMax,
+OpenCode Go, OpenRouter, DeepSeek, ClinePass, Z.AI, MiniMax,
 Moonshot, Venice, Synthetic, DeepInfra, Neuralwatt, Command Code, and any a6api-backed
 or Abliteration custom provider.
 
@@ -965,12 +901,6 @@ no quota bars rather than a fabricated one, and windows the plan does not report
 absent instead of rendering as 0%.
 
 A provider using a non-canonical `baseUrl` is never sent the key for this probe.
-### Diagnosing an Antigravity quota refresh
-
-The account quota view and `epx account list google-antigravity --quota --refresh` distinguish access denial, rate limiting, blocked destinations or redirects, DNS/connection/timeouts, and unusable quota data. Last-known bars remain visible with their observation time when a refresh fails. Reauthentication retires diagnoses from the previous credential; a successful refresh clears the failure.
-
-An access-denied result does not by itself prove an expired login or an ineligible plan. A blocked destination is a network-policy decision, not proof of a Fake-IP defect. Canonical Google quota destinations retain TLS verification and redirect/private-address restrictions. Authenticated TUN behavior must be checked in the affected environment; injected transport fixtures alone do not establish that field result.
-
 ## Large inline images on Chat providers
 
 Translated OpenAI-compatible Chat requests shrink inline images when their combined base64 data exceeds 3.5 MiB. Older images lose detail first. This is a best-effort image budget, so large text, schemas, or images that cannot be processed may still exceed an upstream request limit. Remote image URLs are not downloaded, and images that cannot be shrunk remain attached. Native Chat passthrough keeps its original image bytes.

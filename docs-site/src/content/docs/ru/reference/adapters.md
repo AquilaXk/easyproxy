@@ -143,16 +143,16 @@ interface ProviderAdapter {
 
 ## `google`
 
-**Назначение:** Google **Gemini**, **Vertex AI** и Antigravity **Cloud Code Assist**. AI Studio
+**Назначение:** Google **Gemini** (AI Studio) и **Vertex AI**. AI Studio
 использует `/v1beta/models/{model}:streamGenerateContent`; остальные режимы используют свои
 нативные конечные точки Google.
-**Аутентификация:** API-ключ, Vertex ADC или Google Antigravity OAuth — выбирается через
+**Аутентификация:** API-ключ, Vertex ADC — выбирается через
 `googleMode`.
 
 - Системный промпт → `systemInstruction`; сообщения → `contents[]` (assistant → `model`);
   инструменты → `functionDeclarations`. Изображения из data-URL → `inline_data`.
-- Идентификаторы вызовов инструментов синтезируются, когда Gemini их опускает. Vertex и Antigravity
-  сохраняют и повторно передают непрозрачные значения `thoughtSignature`, чтобы непрерывность
+- Идентификаторы вызовов инструментов синтезируются, когда Gemini их опускает. Vertex
+  сохраняет и повторно передаёт непрозрачные значения `thoughtSignature`, чтобы непрерывность
   рассуждений сохранялась после возврата результата инструмента. Кэш подписей сохраняется в каталог
   конфигурации, поэтому последующие ходы переживают и перезапуск прокси.
 
