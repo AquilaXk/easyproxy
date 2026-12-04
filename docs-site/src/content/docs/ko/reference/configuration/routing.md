@@ -26,7 +26,7 @@ easyproxy는 요청된 model을 다음 순서로 해석합니다:
 8. provider의 설정된 `models` 목록 안의 정확한 model입니다.
 9. `defaultProvider`이며 요청한 model id를 그대로 유지합니다.
 
-비활성화된 provider는 제외합니다. 비활성화된 provider의 명시적 네임스페이스는 다음 규칙으로 넘어가지 않고 실패합니다. 여러 provider에 걸쳐 일치할 수 있는 규칙은 JSON에 적힌 삽입 순서대로 provider 항목을 검사하므로 bare model이 애매할 수 있으면 명시적 네임스페이스를 사용하세요.
+비활성화된 provider는 제외합니다. 비활성화된 provider의 명시적 네임스페이스는 다음 규칙으로 넘어가지 않고 실패합니다. 여러 provider에 걸쳐 일치할 수 있는 규칙은 JSON에 적힌 삽입 순서대로 provider 항목을 검사하므로 bare model이 애매할 수 있으면 명시적 네임스페이스를 사용합니다.
 
 ### 차단된 모델 리디렉션
 
@@ -52,7 +52,7 @@ Codex catalog는 bare native picker row를 숨기고 각 selector마다 별도�
 `<selector>/<native-openai-model>` row를 표시합니다. bare native model id는 명시적으로 비활성화하지
 않는 한 기존 Pool / Direct routing을 유지하고 raw `/v1/models`에도 남습니다. 매핑된 저장 계정이 없는
 selector는 표시되지 않습니다. selector 검증, 충돌 규칙, privacy guidance는
-[공급자 설정](/reference/configuration/providers/)을 참고하세요.
+[공급자 설정](/reference/configuration/providers/)을 참고합니다.
 
 Codex Auth 페이지에서 이 picker 동작을 opt-in할 수 있습니다. 비활성화하면 selector-qualified row를
 숨기고 일반 GPT row를 복원하지만 mapping과 exact `<selector>/<model>` routing은 유지되므로 다시
@@ -91,7 +91,7 @@ Codex Auth 페이지에서 이 picker 동작을 opt-in할 수 있습니다. 비�
 }
 ```
 
-전략 동작, 재시도 가능한 실패, cooldown, 암호화된 v2 task limit, 관리 명령은 [Combos](/guides/combos/)를 참고하세요.
+전략 동작, 재시도 가능한 실패, cooldown, 암호화된 v2 task limit, 관리 명령은 [Combos](/guides/combos/)를 참고합니다.
 
 ### 카탈로그 적격성
 
@@ -100,7 +100,7 @@ combo는 목록에 오를 수 없더라도 계속 직접 라우팅할 수 있습
 - live metadata, registry hint, 또는 provider의 `modelContextWindows` / `contextWindow`에서 얻은 양수 `contextWindow`
 - 비어 있지 않은 `inputModalities` 교집합. 생략된 member value는 `["text"]`로 취급합니다.
 
-context metadata가 없는 bare relay id이거나 modalities가 서로 겹치지 않는 target이 있으면 combo가 catalog에서 빠집니다. sync는 summary warning을 내고 dashboard는 이를 **Needs attention**으로 표시합니다. context metadata를 추가하거나 modalities를 맞추거나 발견 가능한 호환 capability를 가진 model을 대상으로 삼으세요.
+context metadata가 없는 bare relay id이거나 modalities가 서로 겹치지 않는 target이 있으면 combo가 catalog에서 빠집니다. sync는 summary warning을 내고 dashboard는 이를 **Needs attention**으로 표시합니다. context metadata를 추가하거나 modalities를 맞추거나 발견 가능한 호환 capability를 가진 model을 대상으로 삼습니다.
 
 ## 라우팅 정책 프로필 (`config.routingProfiles`)
 

@@ -16,12 +16,12 @@ provider events → internal adapter events → client dialect
 
 Responses 표현이 이 연결의 중심입니다. 네이티브 호환 경로는 변환의 일부를 건너뛰고 요청을 그대로
 전달할 수 있지만 인증, 라우팅, 허용 제어, 응답 안전성은 여전히 프록시 경계에서 처리됩니다.
-[Configuration](/reference/configuration/)에서 리스너와 admission 키를 설정하세요. 하나의 공개 모델 id가
-여러 대상 중 하나를 골라야 할 때는 [Combos](/guides/combos/)를 사용하세요.
+[Configuration](/reference/configuration/)에서 리스너와 admission 키를 설정합니다. 하나의 공개 모델 id가
+여러 대상 중 하나를 골라야 할 때는 [Combos](/guides/combos/)를 사용합니다.
 
 ## 업스트림 리다이렉트
 
-자격 증명을 포함하는 모델·이미지·동영상·검색 요청은 동일 출처를 포함한 HTTP 리다이렉트를 자동으로 따라가지 않습니다. 리다이렉트하는 별칭 대신 최종 업스트림 API URL을 설정하세요. 서버는 리다이렉트 대상으로 자격 증명이나 요청 본문을 다시 보내지 않습니다. 각 응답 처리 경로의 기존 오류·전달 동작은 유지되며 native Responses와 compact 경로는 원래 3xx와 `Location`을 클라이언트에 반환할 수 있습니다. 클라이언트의 리다이렉트 동작은 이 서버 전송 정책과 별개입니다.
+자격 증명을 포함하는 모델·이미지·동영상·검색 요청은 동일 출처를 포함한 HTTP 리다이렉트를 자동으로 따라가지 않습니다. 리다이렉트하는 별칭 대신 최종 업스트림 API URL을 설정합니다. 서버는 리다이렉트 대상으로 자격 증명이나 요청 본문을 다시 보내지 않습니다. 각 응답 처리 경로의 기존 오류·전달 동작은 유지되며 native Responses와 compact 경로는 원래 3xx와 `Location`을 클라이언트에 반환할 수 있습니다. 클라이언트의 리다이렉트 동작은 이 서버 전송 정책과 별개입니다.
 
 ## xAI policy refusals
 
@@ -74,7 +74,7 @@ Chat Completions와 Messages 엔드포인트는 지연된 도구 카탈로그를
 | 서비스 및 실행 | `stream`, `service_tier`, `parallel_tool_calls`, `instructions`, `metadata`, `user` |
 | 확장된 Responses 필드 | 호환 경로에서는 `background`, `include`, `prompt`, `text`, `truncation`도 허용됩니다 |
 
-알 수 없는 항목 유형은 앞으로의 호환성을 위해 느슨한 형식의 typed item으로 허용됩니다. 변환된 어댑터는
+알 수 없는 항목 유형은 향후 호환성을 위해 느슨한 형식의 typed item으로 허용됩니다. 변환된 어댑터는
 자신이 인식하는 항목 유형만 처리하며 제공자가 표현할 수 없는 기능은 거부할 수 있습니다.
 
 ### JSON과 SSE 출력
@@ -245,7 +245,7 @@ HTTP 413을 반환하며 한도에 맞추려고 서명이나 불투명 reasoning
 HTTP 503을 반환합니다. 모델이 잘못됐다는 판정은 아닙니다. 미등록 레거시 해시 별칭은 계속
 HTTP 400을 반환합니다. 두 경우 모두 날짜 제거나 다른 경로로 폴백하지는 않습니다.
 알려진 ID, 등록된 매핑, 정확한 `modelMap` 일치와 인식된 실제 네이티브 ID의 처리는 유지됩니다.
-모델 탐색을 갱신하거나 연결된 허브 프로필을 다시 적용한 뒤 시도하세요. 재시도만으로
+모델 탐색을 갱신하거나 연결된 허브 프로필을 다시 적용한 뒤 시도합니다. 재시도만으로
 해결된다는 보장은 없습니다.
 
 ## `GET /v1/models`
@@ -278,7 +278,7 @@ HTTP 400을 반환합니다. 두 경우 모두 날짜 제거나 다른 경로로
 복원하거나 확인된 구형 프로필을 표준 모드로 전환하고 사용자 필드와 이후의 유효한 선택을
 보존합니다. 충돌이나 미완료 복구를 완료로 표시하지 않습니다. 디스크 변경을 읽으려면 Desktop을
 재시작해야 하며 연결 해제는 허브 키를 자동 폐기하지 않습니다.
-[Claude Desktop 안내](/ko/guides/claude-code/)를 참고하세요. thinking 재전송과 프롬프트 캐시는
+[Claude Desktop 안내](/ko/guides/claude-code/)를 참고합니다. thinking 재전송과 프롬프트 캐시는
 별도 [#3719](https://github.com/AquilaXk/easyproxy/issues/3719)에서 다룹니다.
 
 ## `POST /v1/live`와 Realtime sideband
@@ -320,7 +320,7 @@ API 키 프로바이더는 자체 bearer를 씁니다. Codex가 join을 프록�
 
 ## `POST /v1/responses/compact`
 
-compact 요청에 잘못된 EasyProxy 소유 retained-compaction 입력(`epx2:`)이 있으면 HTTP 400(`error.type: "invalid_request_error"`)을 반환합니다. 검증 시점과 계정에 미치는 영향은 [영문 기준 문서](/reference/proxy-formats/#post-v1responsescompact)를 참조하세요.
+compact 요청에 잘못된 EasyProxy 소유 retained-compaction 입력(`epx2:`)이 있으면 HTTP 400(`error.type: "invalid_request_error"`)을 반환합니다. 검증 시점과 계정에 미치는 영향은 [영문 기준 문서](/reference/proxy-formats/#post-v1responsescompact)를 참조합니다.
 
 Compaction은 긴 Responses 대화를 줄여야 하는 클라이언트를 위해 대체 히스토리를 반환합니다.
 
@@ -344,7 +344,7 @@ compact 전용 실패는 다음과 같습니다.
 ## 인증 매트릭스
 
 loopback 전용 bind에서는 data-plane admission에 설정된 key가 필요하지 않습니다. remote bind에서는 아래
-매트릭스를 사용하세요. “Dedicated”는 `X-EasyProxy-API-Key`를 뜻하고 다른 열은 `Authorization: Bearer ...`
+매트릭스를 사용합니다. “Dedicated”는 `X-EasyProxy-API-Key`를 뜻하고 다른 열은 `Authorization: Bearer ...`
 와 `x-api-key`를 뜻합니다.
 
 | 표면 | Dedicated | Bearer | `x-api-key` |
@@ -356,7 +356,7 @@ loopback 전용 bind에서는 data-plane admission에 설정된 key가 필요하
 | `/v1/models` | 허용됨 | 허용됨 | 허용됨 |
 | `/v1/live`, `/v1/realtime/calls`, 및 sideband joins | 허용됨 | 허용됨 | 허용됨 |
 
-Responses 계열과 Chat 요청은 전용 헤더 또는 Bearer 필드의 프록시 키를 허용합니다. 네이티브 경로에서는 선택한 저장 Codex 자격 증명이 admission bearer를 대체하고 다른 경로에서는 해당 bearer를 제거합니다. 프록시 키를 upstream 자격 증명으로 사용하지 않습니다. 별도의 provider bearer도 전달하려면 프록시 키는 전용 헤더에 넣으세요.
+Responses 계열과 Chat 요청은 전용 헤더 또는 Bearer 필드의 프록시 키를 허용합니다. 네이티브 경로에서는 선택한 저장 Codex 자격 증명이 admission bearer를 대체하고 다른 경로에서는 해당 bearer를 제거합니다. 프록시 키를 upstream 자격 증명으로 사용하지 않습니다. 별도의 provider bearer도 전달하려면 프록시 키는 전용 헤더에 넣습니다.
 
 키가 없고 OAuth를 쓰지 않는 Cursor 경로는 별도의 호출자 bearer를 사용할 수 있지만 프록시 secret이나 자동으로 보충한 ChatGPT main 인증은 사용할 수 없습니다. Combo/policy 선택과 실제 shadow/thread-spawn 경로 변경은 호출자의 원본 자격 증명을 새 대상으로 넘기지 않습니다. 정규 OpenAI 라우팅은 JWT에 ChatGPT 계정 claim이 포함되어 있고 명시적 계정 헤더가 있으면 그 claim과 일치하는 경우에만, 내부 경로 변경 후 프록시 키가 아닌 호출자의 단일 bearer를 복원할 수 있습니다. 선택적 OpenAI sidecar에 호출자 인증을 전달하려면 단일 JWT와 이에 일치하는 명시적 `chatgpt-account-id`가 필요합니다. Opaque bearer는 명시적 계정 헤더가 있어도 경로 변경을 거쳐 복원되지 않습니다. 그 외의 최종 대상에는 자체 설정·OAuth·저장 자격 증명이 필요하며 없으면 로컬에서 실패합니다. thread-spawn 표지만 있고 경로가 바뀌지 않으면 자격 증명을 제거하지 않습니다.
 
@@ -366,7 +366,7 @@ Claude replay는 해당 turn이 소유권을 확보한 main 인증만 메모리 
 
 :::caution
 data-plane key는 management credential이 아닙니다. management API는 별도의 admin secret을 사용합니다.
-[Management API](/reference/management-api/)를 참고하세요. 하나의 secret을 두 평면에 함께 재사용하지 마세요.
+[Management API](/reference/management-api/)를 참고합니다. 하나의 secret을 두 평면에 함께 재사용하지 않습니다.
 :::
 
 ## 공통 오류 어휘
@@ -379,7 +379,7 @@ data-plane key는 management credential이 아닙니다. management API는 별�
 | 403 | `origin_rejected` | Responses/OpenAI data-plane 요청 또는 WebSocket 업그레이드가 허용되지 않은 origin에서 들어왔습니다 |
 | 503 | `combo_unavailable` | 선택한 combo의 모든 대상이 사용할 수 없거나 cooldown 중이거나 비활성화되어 있거나 다른 이유로 부적합합니다 |
 | 400 | `unreadable_encrypted_agent_task` | 암호화된 v2 worker task를 처리할 수 있는 정규 ChatGPT 대상이나 명시적으로 신뢰한 Responses 대상이 없습니다 |
-| 426 | `upgrade_required` | Responses WebSocket transport가 비활성화되어 있거나 업그레이드에 실패했습니다. HTTP를 사용하세요 |
+| 426 | `upgrade_required` | Responses WebSocket transport가 비활성화되어 있거나 업그레이드에 실패했습니다. HTTP를 사용해야 합니다 |
 
 Anthropic-origin 실패는 Anthropic의 error envelope로 렌더링됩니다. 따라서 해당 방언에서 origin 거부는
 OpenAI 스타일 `origin_rejected` body가 아니라 403 `permission_error`입니다.
@@ -396,7 +396,7 @@ OpenAI 스타일 `origin_rejected` body가 아니라 403 `permission_error`입�
 작업이 실제로 암호화된 상태이고 선택된 라우팅 대상이 네이티브 ChatGPT 암호문을 읽을 수 없다면,
 easyproxy는 읽을 수 없는 바이트를 프로바이더에 보내는 대신 `unreadable_encrypted_agent_task`로
 실패합니다. worker task와 관련된 클라이언트 동작은 [서브에이전트 표면](/guides/sub-agent-surface/)을
-참조하세요.
+참조합니다.
 
 ### 기존 대화에서 프로바이더를 바꿀 때
 
@@ -414,4 +414,4 @@ easyproxy가 알 수 없을 때는 새 대상이 blob을 거부합니다. OpenAI
 이 상태를 뺍니다. 재전송은 요청의 일반 전송 예산에서 차감됩니다. 일반 400과 429는 이 방식으로 다시
 보내지 않고 5xx도 마찬가지입니다. 예외는 하나뿐입니다. 암호화된 도구 출력이 들어 있는 요청에 대해 본문이
 그 복호화 실패 거부와 정확히 같은 502는 같은 한 번의 재전송을 받습니다. 두 번째 거부는 그대로
-클라이언트에 전달됩니다. 이때는 대상 프로바이더에서 새 대화를 시작하세요.
+클라이언트에 전달됩니다. 이때는 대상 프로바이더에서 새 대화를 시작합니다.

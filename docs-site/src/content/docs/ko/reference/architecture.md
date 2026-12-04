@@ -5,7 +5,7 @@ description: easyproxy 내부 구조 — 모듈 맵, AdapterEvent 브리지, 요
 
 easyproxy는 단일 Bun 프로세스입니다. 요청은 OpenAI Responses로 들어와 내부 모델로 정규화되고
 라우팅된 뒤, 어댑터를 통해 프로바이더로 전송되고 다시 Responses SSE로 브리징됩니다. 엔드투엔드
-플로우는 [동작 원리](/ko/getting-started/how-it-works/)를 참조하세요.
+플로우는 [동작 원리](/ko/getting-started/how-it-works/)를 참조합니다.
 
 ## 모듈 맵
 

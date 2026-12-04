@@ -9,7 +9,7 @@ easyproxy는 지속 설정을 `$EASYPROXY_HOME/config.json`에 저장합니다. 
 
 ## 설정을 편집하는 방법
 
-작업에 맞는 편집 경로를 선택하세요.
+작업에 맞는 편집 경로를 선택합니다.
 
 - **대시보드:** 안내형 UI에서 프로바이더, 모델, 에이전트, 접근, 저장소 설정을 조정합니다.
 - **CLI:** `epx init`은 초기 파일을 만들고 `epx provider`, `epx models`, `epx combo`,
@@ -18,7 +18,7 @@ easyproxy는 지속 설정을 `$EASYPROXY_HOME/config.json`에 저장합니다. 
   합니다.
 
 대시보드, 관리 API, 그리고 설정을 바꾸는 CLI 명령은 모두 같은 파일에 저장합니다. 가능하면 그 경로를
-쓰고 직접 손으로 고쳐야 한다면 프록시를 멈춘 뒤 하세요. 실행 중인 프로세스는 설정을 메모리에 유지하므로 나중에 라이브 저장이 스냅샷을 기준으로 손수 고친 내용을 다시 덮어쓸 수 있습니다. 라이브 저장은 충돌 보호
+씁니다. 직접 손으로 고쳐야 한다면 프록시를 멈춘 뒤에 고칩니다. 실행 중인 프로세스는 설정을 메모리에 유지하므로 나중에 라이브 저장이 스냅샷을 기준으로 손수 고친 내용을 다시 덮어쓸 수 있습니다. 라이브 저장은 충돌 보호
 경로가 명시된 `claudeCode`와 리스너 바인딩 필드의 외부 수정분을 병합하지만 그 보호가 모든 하위 트리를
 덮지는 않습니다.
 
@@ -29,7 +29,7 @@ easyproxy는 지속 설정을 `$EASYPROXY_HOME/config.json`에 저장합니다. 
 로컬 `epx config set`, `unset`, `import`, 오프라인 `epx effort`, 커스텀 모델 추가·삭제,
 프로바이더 추가·삭제·기본값 변경은 기존 `config.json`이 유효하지 않거나 읽을 수 없으면
 원본 바이트를 바꾸지 않고 거부합니다. `epx config validate`로 확인하고 파일을 고친 뒤
-다시 실행하세요. import도 기존 설정 파일이 있다면 읽을 수 있고 유효한 대상 파일을 요구합니다.
+다시 실행합니다. import도 기존 설정 파일이 있다면 읽을 수 있고 유효한 대상 파일을 요구합니다.
 
 ## 우선순위와 기본값
 
@@ -40,7 +40,7 @@ easyproxy는 지속 설정을 `$EASYPROXY_HOME/config.json`에 저장합니다. 
 우선합니다.
 
 라우팅은 자체적인 순서형 해석 규칙을 따릅니다. [라우팅](/reference/configuration/routing/)을
-참조하세요.
+참조합니다.
 
 ## 설정 도메인
 
@@ -53,12 +53,12 @@ easyproxy는 지속 설정을 `$EASYPROXY_HOME/config.json`에 저장합니다. 
 - [서버와 런타임](/reference/configuration/server/) — 리스너와 원격 접근, admission key,
   timeout, 저장소, sidecar, 시작 동작, shadow call을 다룹니다.
 
-## 파일에 비밀을 남기지 마세요
+## 파일에 비밀을 남기지 않습니다
 
 API 키에는 `${ENV_VAR}` 참조를 쓰는 편이 좋습니다. `apiKey`, `apiKeyPool[].key`, `apiKeys[].key`
-에 들어 있는 리터럴 값은 비밀 정보입니다. 커밋하거나 로그에 붙여 넣거나 다른 사람과 공유하지 마세요.
+에 들어 있는 리터럴 값은 비밀 정보입니다. 커밋하거나 로그에 붙여 넣거나 다른 사람과 공유하지 않습니다.
 OAuth와 forward-provider 토큰은 `config.json`이 아니라 별도의 자격 증명 저장소에 보관합니다.
-account id와 이메일도 공개하지 않는 편이 좋으니, 가능하면 공개 selector alias를 사용하세요.
+account id와 이메일도 공개하지 않는 편이 좋으니, 가능하면 공개 selector alias를 사용합니다.
 
 :::note[원자적 쓰기]
 easyproxy는 관리형 `config.toml`과 `easyproxy-catalog.json` 파일을 임시 파일로 쓴 뒤 rename하는
