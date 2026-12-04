@@ -1,6 +1,6 @@
 # Account Auto-Pause
 
-Opt-in policy (with one Cloud Code Assist default), credential ownership, durable pause metadata, and bounded recovery for
+Opt-in policy (with one default), credential ownership, durable pause metadata, and bounded recovery for
 permanent account refusals. Counters are process-local; persisted pauses require explicit resume.
 
 ## Opt-in account refusal observation
@@ -10,7 +10,7 @@ Codex/runTurn response observation; the transport leaf imports no account or OAu
 `src/server/responses/request-transport.ts`; native Chat/Messages capture at their send
 boundaries. `src/oauth/account-auto-pause.ts` is dormant unless `effectiveAccountAutoPause` in
 `src/config/account-auto-pause-revisions.ts` resolves a policy for the named provider (an explicit
-opt-in, or the Cloud Code Assist default below), writes pause metadata, and preserves upstream responses if
+opt-in, or the default below), writes pause metadata, and preserves upstream responses if
 optional persistence fails. Counters and asynchronous decisions belong to the runtime
 config object; completed pauses belong to the existing durable account stores. A response is counted only when the final destination and credential
 headers, reported by `sendWithConnectionPolicy` after plugin rewrites and queued rebuilds, match the
@@ -29,8 +29,6 @@ counters. Their transport and lifetime follow the [Responses image replay contra
 
 `providers.<name>.accountAutoPause` is optional, default off, with an integer
 `consecutiveFailures` in 1–100 (default 2). The one default (#8752): a row with no
-`accountAutoPause` key, `adapter: "google"`, `googleMode: "cloud-code-assist"`, `authMode: "oauth"`
-and a first-party Cloud Code Assist `baseUrl` (`isCanonicalAntigravityUrl`) resolves to
 threshold 1 with `conclusiveOnly`, so only `isConclusiveAccountBan` (the Terms of Service account ban
 in `src/oauth/account-auto-pause-policy.ts`) counts. The observer checks the sending provider and
 the final-send destination against the same host allowlist, so a custom `baseUrl` or a rewritten
@@ -41,16 +39,7 @@ auth row; Codex metadata/revision fences use `codexAccountPauseState`; key pools
 `disabled`, `pauseDetails` and `pauseRevision` per entry. Both explicit and implicit OAuth
 auto-pauses store a sibling `pauseEvidence` with the decisive refusal's HTTP `statusCode`
 and optional message. The message comes from `error.message`, with redaction applied before
-and after collapsing whitespace, followed by the 300-character cap. A Cloud Code Assist appeal sentence
-survives when the qualifying message contains it. A confirmed first-party Cloud Code Assist OAuth
-send can also contribute `appealUrl` and optional `appealText` from the same conclusive ban's
-Google RPC ErrorInfo with reason `TOS_VIOLATION` and domain `cloudcode-pa.googleapis.com`.
-`src/lib/cloud-code-appeal-link.ts` caps the URL at 512 characters and permits HTTPS without userinfo
-or a port on `forms.gle`, `support.google.com`, and `docs.google.com` under `/forms/`.
-It strips fragments and preserves query parameters only on the two forms hosts.
-It bounds the plain-text label to 80 characters. The store reader and dashboard revalidate those fields.
-When the link is first persisted for an account, the process logs a fixed availability notice.
-Older builds can still read the strict `pauseDetails` and any evidence fields they recognize.
+and after collapsing whitespace, followed by the 300-character cap. Older builds can still read the strict `pauseDetails` and any evidence fields they recognize.
 Runtime counters are process-local. Manual resume clears the pause metadata and changes
 the revision (including an already enabled key), fencing already-sent refusals.
 
@@ -102,7 +91,7 @@ uploaded-file constraints continue to suppress alternate moves.
 
 `src/oauth/account-auto-pause.ts` captures the exact sending OAuth snapshot, Codex context
 or API-key selection and validates outgoing credential headers before observing a response.
-`src/oauth/account-auto-pause-policy.ts` recognizes whole account-scoped 401/403 messages (for Google, only the whole Cloud Code Assist Terms of Service account-ban messages Google has returned, alone or with its fixed contact or appeal sentence, on a consistent 403 `PERMISSION_DENIED` envelope; project-scoped `CONSUMER_SUSPENDED` and service-enablement errors are excluded),
+`src/oauth/account-auto-pause-policy.ts` recognizes whole account-scoped 401/403 messages (for Google, only the whole Terms of Service account-ban messages Google has returned, alone or with its fixed contact or appeal sentence, on a consistent 403 `PERMISSION_DENIED` envelope; project-scoped `CONSUMER_SUSPENDED` and service-enablement errors are excluded),
 serializes response-arrival decisions, resets on accepted HTTP responses, and excludes
 transient/quota/model/request failures. No provider body or account identifier enters its log.
 The opt-in counter defaults to two refusals; each process owns its counters. Durable pause
@@ -123,7 +112,7 @@ Regression coverage: `tests/oauth/oauth-account-auto-pause.test.ts` and
 `src/config/account-auto-pause-revisions.ts` keeps `accountAutoPausePolicyRevisions`, a per-provider
 UUID that changes whenever a tracked provider's effective policy fingerprint changes (effective
 threshold and `conclusiveOnly`, provider disabled, base URL, adapter, auth mode). A provider is tracked
-once it has ever configured `accountAutoPause` or resolved the Cloud Code Assist default; other
+once it has ever configured `accountAutoPause` or resolved the default; other
 providers that never opted in leave no map in the file. Only
 `persistConfigUnlocked` mints values, from the literal pre-write file, so caller-supplied revisions never
 authorize anything. Each process also keeps an observed map with a local generation, bumped on

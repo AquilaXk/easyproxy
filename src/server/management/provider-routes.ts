@@ -51,7 +51,6 @@ import { ProviderOutboundPolicyError, providerOutboundGet, providerOutboundPost,
 import { fetchCursorUsableModels } from "../../adapters/cursor/live-models";
 import { fetchDevinUsableModels } from "../../adapters/devin/live-models";
 import { resolveDevinApiBaseUrl } from "../../oauth/devin/api-base";
-import { parseAntigravityAvailableModels } from "../../providers/antigravity-models";
 import { enrichProviderFromCatalog, listKeyLoginProviders } from "../../oauth/key-providers";
 import {
   applyProviderCompatPatchFields,
@@ -152,8 +151,8 @@ import type { MetricUnavailableReason, TokPerSecondResult, CostEstimateReason, C
 import type { ManagementContext } from "./context";
 import { readManagementJsonBody, rethrowManagementBodyTooLarge } from "./body";
 import { anthropicInstancePublicationError, mergeProviderEditorRow, preserveAnthropicInstanceMarker } from "./provider-instance-ownership";
-import { providerTlsProfileDiagnostic, resetProviderTlsProfileStatus } from "../../lib/provider-tls-profile";
 import { providerProxyDisplayFields } from "../../lib/provider-egress";
+import { isRetiredGoogleAntigravity, RETIRED_GOOGLE_ANTIGRAVITY_MESSAGE } from "../../providers/retired-google-antigravity";
 import { handleProviderTestRoute } from "./provider-connection-test";
 import {
   adoptProviderEditorCandidate,
@@ -227,11 +226,12 @@ export async function handleProviderRoutes(ctx: ManagementContext): Promise<Resp
       authMode: p.authMode,
       apiKeyTransport: p.apiKeyTransport,
       disabled: p.disabled === true,
+      ...(isRetiredGoogleAntigravity(name) ? { unsupportedReason: RETIRED_GOOGLE_ANTIGRAVITY_MESSAGE } : {}),
       codexAccountMode: providerCodexAccountMode(name, p),
       ...(name === "xai" ? { xaiResponsesOptInState: xaiResponsesOptInState(p) } : {}),
       // Only opt-in Fast lanes (Anthropic fast mode bills usage credits) get a dashboard switch.
       ...(getProviderRegistryEntry(name)?.fastOptIn === true ? { fastOptIn: { enabled: p.fastEnabled === true } } : {}),
-      discovery: p.liveModels === false ? undefined : getProviderDiscoveryStatus(name), ...providerTlsProfileDiagnostic(name, p),
+      discovery: p.liveModels === false ? undefined : getProviderDiscoveryStatus(name),
       ...(name === "openai" && isCanonicalOpenAiForwardProvider(p)
         ? { entitlement: getCodexModelEntitlementStatus(config) }
         : {}),
@@ -412,7 +412,6 @@ export async function handleProviderRoutes(ctx: ManagementContext): Promise<Resp
     cleanupRemovedGcpCredentials(removedCredentials);
     adoptProviderEditorCandidate(config, outcome.value.config);
     clearPassiveKeyLimits();
-    resetProviderTlsProfileStatus();
     reconcileLiveStateStores();
     refreshConfigDerivedRegistries(outcome.value.config);
     clearGatherRoutedModelsInflight();
@@ -686,7 +685,6 @@ export async function handleProviderRoutes(ctx: ManagementContext): Promise<Resp
     });
     if (validationError !== undefined) return jsonResponse({ error: validationError }, 400);
     clearPassiveKeyLimits(name);
-    resetProviderTlsProfileStatus(name);
     cleanupRemovedGcpCredentials(removedCredentials);
     reconcileLiveStateStores();
     if (prov.apiKey && prov.apiKeyPool) {
@@ -892,9 +890,6 @@ export async function handleProviderRoutes(ctx: ManagementContext): Promise<Resp
       }
     });
     if (replayError !== undefined) return jsonResponse({ error: replayError }, 409);
-    if (keys.some(k => k === "proxy" || k === "noProxy" || k === "tlsProfile" || k === "baseUrl" || k === "adapter" || k === "authMode" || k === "googleMode")) {
-      resetProviderTlsProfileStatus(name);
-    }
     reconcileLiveStateStores();
     if (applied.editorTouched && !pacingOnly) {
       const { clearModelCache } = await import("../../codex/model-cache");
@@ -955,7 +950,6 @@ export async function handleProviderRoutes(ctx: ManagementContext): Promise<Resp
     const shadowDependency = shadowInterceptProviderDependency(config, name);
     const droppedCustomModels = removeProviderWithGcpCredentials(config, name, fallbackDefault, save);
     await releaseRemovedProviderCredentials(config, name);
-    resetProviderTlsProfileStatus(name);
     reconcileLiveStateStores();
     const { clearModelCache: clearCache } = await import("../../codex/model-cache");
     clearCache(name);
@@ -1196,9 +1190,8 @@ export async function handleProviderRoutes(ctx: ManagementContext): Promise<Resp
     if (!isPlainRecord(rawBody)) return jsonResponse({ error: "egress body must be a plain object" }, 400);
     const hasProxyField = Object.hasOwn(rawBody, "proxy");
     const hasNoProxyField = Object.hasOwn(rawBody, "noProxy");
-    const hasTlsProfileField = Object.hasOwn(rawBody, "tlsProfile");
-    if (!hasProxyField && !hasNoProxyField && !hasTlsProfileField) {
-      return jsonResponse({ error: "provide at least one of proxy, noProxy, or tlsProfile" }, 400);
+    if (!hasProxyField && !hasNoProxyField) {
+      return jsonResponse({ error: "provide at least one of proxy or noProxy" }, 400);
     }
     const buildEgressCandidate = (base: EpxProviderConfig): { ok: true; next: EpxProviderConfig } | { ok: false; error: string } => {
       const next: EpxProviderConfig = { ...base };
@@ -1219,11 +1212,6 @@ export async function handleProviderRoutes(ctx: ManagementContext): Promise<Resp
           if (cleaned.length > 0) next.noProxy = cleaned;
           else delete next.noProxy;
         } else return { ok: false, error: "noProxy must be a string, string array, or null" };
-      }
-      if (hasTlsProfileField) {
-        if (rawBody.tlsProfile === null || rawBody.tlsProfile === "") delete next.tlsProfile;
-        else if (rawBody.tlsProfile === "antigravity-browser") next.tlsProfile = "antigravity-browser";
-        else return { ok: false, error: "tlsProfile must be antigravity-browser or null" };
       }
       const err = providerManagementConfigError(
         name,
@@ -1248,7 +1236,6 @@ export async function handleProviderRoutes(ctx: ManagementContext): Promise<Resp
       }, deps.saveConfigPreservingClaudeCode ?? saveConfigPreservingClaudeCode);
     });
     if (replayError !== undefined) return jsonResponse({ error: replayError }, 409);
-    resetProviderTlsProfileStatus(name);
     reconcileLiveStateStores();
     const updated = config.providers[name]!;
     return jsonResponse({
@@ -1256,7 +1243,6 @@ export async function handleProviderRoutes(ctx: ManagementContext): Promise<Resp
       name,
       ...providerProxyDisplayFields(updated.proxy, redactUrlForLog),
       ...(updated.noProxy !== undefined ? { noProxy: updated.noProxy } : {}),
-      ...providerTlsProfileDiagnostic(name, updated),
     });
   }
 

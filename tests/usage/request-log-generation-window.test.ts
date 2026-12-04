@@ -2,7 +2,7 @@ import { expect, test } from "bun:test";
 import { mkdtempSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { markNativeGeminiProtocol, protocolTraceForRequest } from "../../src/protocols/trace";
+import { storedNativeGeminiTrace } from "../helpers/stored-native-gemini-trace";
 import { tapAnthropicSseForLog } from "../../src/server/claude-messages";
 import { decodeTokPerSecondResult } from "../../src/server/management/shared";
 import {
@@ -51,9 +51,7 @@ test("the decode rate uses the generation window when the row carries one", () =
   expect(decodeTokPerSecondResult(row)).toEqual({ kind: "value", value: 200, estimated: true, timingBasis: "legacy-post-visible-output" });
   expect(decodeTokPerSecondResult({ ...row, genStartMs: 1_000, lastOutputMs: 9_000 }))
     .toEqual({ kind: "value", value: 100, estimated: true, timingBasis: "generation-window" });
-  const gemini = ctx();
-  markNativeGeminiProtocol(gemini);
-  const protocolTrace = protocolTraceForRequest(gemini, undefined);
+  const protocolTrace = storedNativeGeminiTrace;
   expect(decodeTokPerSecondResult({ ...row, protocolTrace }))
     .toEqual({ kind: "unavailable", reason: "decode_window_missing" });
   expect(decodeTokPerSecondResult({ ...row, protocolTrace, genStartMs: 1_000, lastOutputMs: 9_000 }))

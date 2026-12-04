@@ -49,9 +49,8 @@ function functionResponses(turn: GeminiTurn): Array<Record<string, unknown>> {
     .map(part => part.functionResponse as Record<string, unknown>);
 }
 
-describe("CCA Claude tool-result image ordering", () => {
-  const cca: EpxProviderConfig = { ...provider, googleMode: "cloud-code-assist",
-    baseUrl: "https://cloudcode-pa.googleapis.com", project: "test-project" };
+describe("tool-result image siblings by route", () => {
+  const base: EpxProviderConfig = { ...provider };
   const imageA = { inline_data: { mime_type: "image/png", data: "YQ==" } };
   const imageB = { inline_data: { mime_type: "image/jpeg", data: "Yg==" } };
   const responseA = { functionResponse: { name: "first", id: "call_A", response: { result: "screen A[image]" } } };
@@ -71,32 +70,14 @@ describe("CCA Claude tool-result image ordering", () => {
     ]), ...(reversed ? results.reverse() : results)];
   }
 
-  async function build(messages: EpxMessage[], config = cca, modelId = "claude-sonnet-4-6", stream = false) {
+  async function build(messages: EpxMessage[], config = base, modelId = "claude-sonnet-4-6", stream = false) {
     const original = structuredClone(messages);
     const built = await createGoogleAdapter(config).buildRequest({
       modelId, stream, options: {}, context: { messages },
     } as EpxParsedRequest);
     expect(messages).toEqual(original);
     const body = JSON.parse(built.body);
-    return { contents: (body.request ?? body).contents as GeminiTurn[], built, body };
-  }
-
-  for (const model of ["claude-sonnet-4-6", "claude-opus-5-5-high"]) {
-    for (const stream of [false, true]) {
-      test.each([false, true])(`${model} puts all three responses before both images (stream=${stream}, reversed=%p)`, async reversed => {
-        const { contents, built, body } = await build(parallelHistory(reversed), cca, model, stream);
-        expect(built.url).toContain(stream ? ":streamGenerateContent?alt=sse" : ":generateContent");
-        expect(body.model).toBe(model);
-        expect(contents.map(turn => turn.role)).toEqual(["user", "model", "user"]);
-        expect(contents[1].parts.map(part => part.functionCall)).toEqual([
-          { name: "first", id: "call_A", args: {} },
-          { name: "second", id: "call_B", args: {} },
-          { name: "third", id: "call_C", args: {} },
-        ]);
-        // Assert the final compiled envelope, not a filtered list that hides interleaving.
-        expect(contents[2].parts).toEqual([responseA, responseB, responseC, imageA, imageB]);
-      });
-    }
+    return { contents: body.contents as GeminiTurn[], built, body };
   }
 
   test("single image result keeps its sibling and text-only parallel results keep their shape", async () => {
@@ -112,15 +93,13 @@ describe("CCA Claude tool-result image ordering", () => {
   });
 
   test.each([
-    ["cloud-code-assist", "gemini-4-argon"],
-    ["cloud-code-assist", "gpt-oss-120b-medium"],
     ["ai-studio", "gemini-4-argon"],
     ["ai-studio", "gemini-4-hydrogen"],
     ["ai-studio", "claude-sonnet-4-6"],
     ["vertex", "gemini-2.5-pro"],
     ["vertex", "claude-sonnet-4-6"],
   ] as const)("other routes keep interleaved siblings (%s, %s)", async (googleMode, model) => {
-    const { contents } = await build(parallelHistory(true), { ...cca, googleMode }, model);
+    const { contents } = await build(parallelHistory(true), { ...base, googleMode }, model);
     expect(contents.at(-1)?.parts).toEqual([responseA, imageA, responseB, imageB, responseC]);
   });
 
@@ -133,7 +112,7 @@ describe("CCA Claude tool-result image ordering", () => {
     "gemini-4-neon",
     "gemini-4-future",
   ])("Vertex %s keeps each image nested in its matching response", async model => {
-    const { contents } = await build(parallelHistory(true), { ...cca, googleMode: "vertex" }, model);
+    const { contents } = await build(parallelHistory(true), { ...base, googleMode: "vertex" }, model);
     expect(contents.at(-1)?.parts).toEqual([
       { functionResponse: { ...responseA.functionResponse, parts: [imageA] } },
       { functionResponse: { ...responseB.functionResponse, parts: [imageB] } }, responseC,
@@ -149,7 +128,7 @@ describe("Google adapter tool-result adjacency repair (#2199)", () => {
     ]);
 
     // The opening user turn is the #5008 head repair: a history opening on a call turn would
-    // otherwise leave the functionCall at contents[0], which Antigravity rejects.
+    // otherwise leave the functionCall at contents[0], which Gemini rejects.
     expect(contents).toHaveLength(3);
     expect(contents.map(turn => turn.role)).toEqual(["user", "model", "user"]);
     expect(functionResponses(contents[2])).toEqual([

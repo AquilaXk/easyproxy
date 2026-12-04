@@ -3,16 +3,14 @@
  *
  * Routed OAuth providers reject — or quietly flag — requests whose header signature doesn't match
  * the real first-party client that minted the token. Sending a valid OAuth token with an empty
- * header set (or a giveaway literal UA like "antigravity") is a non-first-party signature. These
- * constants mirror the headers the real Claude Code CLI and Antigravity CLI send, so the proxy's
- * request fingerprint matches the credential.
+ * header set is a non-first-party signature. These constants mirror the headers the real Claude
+ * Code CLI sends, so the proxy's request fingerprint matches the credential.
  *
- * Pinned versions live HERE (single source) so they're trivial to bump. Values that need a live
- * manifest fetch (Antigravity auto-updater) or a cryptographic billing signature (Claude cch) are
- * intentionally NOT modeled — those are brittle and a wrong guess does more harm than the gap.
+ * Pinned versions live HERE (single source) so they're trivial to bump. Values that need a
+ * cryptographic billing signature (Claude cch) are intentionally NOT modeled — those are brittle
+ * and a wrong guess does more harm than the gap.
  */
 import { createHash } from "node:crypto";
-import type { AntigravityHostPlatform } from "../oauth/types";
 import {
   CLAUDE_CLI_RUNTIME_VERSION,
   CLAUDE_CLI_SDK_PACKAGE_VERSION,
@@ -72,77 +70,4 @@ export function claudeCodeSessionId(token: string | undefined, sessionKey?: stri
   // Shape the hash into a v4-looking UUID (version nibble 4, variant nibble 8-b).
   const variant = ((parseInt(h[16], 16) & 0x3) | 0x8).toString(16);
   return `${h.slice(0, 8)}-${h.slice(8, 12)}-4${h.slice(13, 16)}-${variant}${h.slice(17, 20)}-${h.slice(20, 32)}`;
-}
-
-// ── Antigravity Host Platform ──
-export type { AntigravityHostPlatform };
-
-const VALID_ANTIGRAVITY_PLATFORM = /^(darwin|windows|linux)\/(arm64|amd64)$/;
-
-export function normalizeAntigravityPlatform(value: unknown): AntigravityHostPlatform | undefined {
-  if (typeof value !== "string") return undefined;
-  const trimmed = value.trim().toLowerCase();
-  return VALID_ANTIGRAVITY_PLATFORM.test(trimmed) ? (trimmed as AntigravityHostPlatform) : undefined;
-}
-
-/**
- * Single consistent host OS/architecture shared by both Antigravity `ide` and `cli` User-Agents
- * so one account never presents itself as two different operating systems/CPUs on adjacent requests.
- */
-export function antigravityHostPlatform(override?: string): AntigravityHostPlatform {
-  const explicit = normalizeAntigravityPlatform(override);
-  if (explicit) return explicit;
-  const envOverride = normalizeAntigravityPlatform(process.env.GOOGLE_ANTIGRAVITY_PLATFORM);
-  if (envOverride) return envOverride;
-  const osType = process.platform === "darwin" ? "darwin" : process.platform === "win32" ? "windows" : "linux";
-  const arch = process.arch === "arm64" ? "arm64" : "amd64";
-  return `${osType}/${arch}`;
-}
-
-// ── Antigravity IDE ──
-/** Pinned fallback Antigravity IDE language-server version (matches the bundled LS 2.5.5). */
-export const ANTIGRAVITY_IDE_VERSION = "2.5.5";
-const ANTIGRAVITY_IDE_CLIENT_NAME = "aidev_client";
-
-/**
- * Real Antigravity IDE User-Agent format, decompiled from 2.5.5 Go LS (`setHeaders` @ `0x1018fbe00`):
- * `antigravity/ide/${version} (os_type=${osType}; arch=${arch}; aidev_client; auth_method=oauth)`
- *
- * Token ordering from decompiled binary: `os_type` -> `arch` -> `aidev_client` -> `auth_method=oauth`.
- *
- * Must be the IDE client family (`antigravity/ide/...`): Cloud Code Assist backend gates
- * newer agent models (e.g. `gemini-3.7-flash`) by User-Agent and answers 404 NOT_FOUND to
- * CLI-shaped UAs even with a valid OAuth token. Only `antigravity/ide/<ver>` unlocks them.
- * The exception is Gemini 4 Argon, Carbon, and Hydrogen, which CCA serves ONLY to the CLI
- * family. Both `ide` and `cli` fix OS and arch to the same single host platform per account.
- * A `GOOGLE_ANTIGRAVITY_USER_AGENT` override (set by the caller) takes precedence upstream.
- */
-export function antigravityUserAgent(version = ANTIGRAVITY_IDE_VERSION, authMethod = "oauth", platform?: string): string {
-  const ov = process.env.GOOGLE_ANTIGRAVITY_USER_AGENT?.trim();
-  if (ov) return ov;
-  const [osType, arch] = antigravityHostPlatform(platform).split("/");
-  return `antigravity/ide/${version} (os_type=${osType}; arch=${arch}; ${ANTIGRAVITY_IDE_CLIENT_NAME}; auth_method=${authMethod})`;
-}
-
-// ── Antigravity CLI ──
-/** Antigravity CLI version whose User-Agent CCA was verified to serve Gemini 4 Argon to. */
-export const ANTIGRAVITY_CLI_VERSION = "1.3.4";
-
-/**
- * Antigravity CLI User-Agent:
- * `antigravity/cli/${version} (os_type=${osType}; arch=${arch}; aidev_client; auth_method=oauth)`.
- *
- * Verified 2026-10-14 against live CCA: `gemini-4-argon-{low,medium,high}` answer only to this
- * family and return 404 "Requested entity was not found" to the IDE UA above (2026-11-11:
- * `gemini-4-carbon-*` behaves the same), while
- * `gemini-3.7-flash-tiered` and `gemini-3.1-pro-low` 404 under this one. So it is used ONLY for
- * Gemini 4 requests, model discovery and the quota summary (whose Argon group is likewise CLI-only),
- * never as a general replacement for the IDE UA.
- *
- * `GOOGLE_ANTIGRAVITY_USER_AGENT` deliberately does not apply here: that override names the IDE
- * header, and letting it replace this one would re-lock Argon for anyone who set it.
- */
-export function antigravityCliUserAgent(version = ANTIGRAVITY_CLI_VERSION, authMethod = "oauth", platform?: string): string {
-  const [osType, arch] = antigravityHostPlatform(platform).split("/");
-  return `antigravity/cli/${version} (os_type=${osType}; arch=${arch}; ${ANTIGRAVITY_IDE_CLIENT_NAME}; auth_method=${authMethod})`;
 }

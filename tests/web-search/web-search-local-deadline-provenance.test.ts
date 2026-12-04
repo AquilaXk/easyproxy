@@ -220,36 +220,6 @@ describe("T04-b local deadline provenance in the request row", () => {
     expect(out.row.upstreamCondition).toBeUndefined();
   }, 2_000);
 
-  test("Antigravity 403 rotation whose replacement hits the header deadline is logged as the local deadline", async () => {
-    const out = await run({
-      name: "agy-403", buildRequest: request,
-      fetchResponse: async () => new Response(JSON.stringify({ error: { message: "denied", status: "PERMISSION_DENIED" } }), { status: 403, headers: { "content-type": "application/json" } }),
-      parseStream: done, parseResponse: noParseResponse,
-    }, {
-      connectTimeoutMs: HEADER_MS,
-      on429: async () => ({ adapter: { name: "agy-sibling-hang", buildRequest: request, fetchResponse: (_r, ctx) => hanging(ctx), parseStream: done, parseResponse: noParseResponse }, recoveryKind: "oauth-account-403" as const }),
-    }, "google-antigravity");
-    expect(out.wireStatus).toBe(504);
-    expect(JSON.parse(out.wire)).toEqual({ error: { message: headerSentence(HEADER_MS), type: "upstream_error", code: null } });
-    expect(out.row).toMatchObject({ status: 504, errorCode: "upstream_server_error", failureDetail: { code: "header_timeout", value: HEADER_MS } });
-    expect(out.row.upstreamCondition).toBeUndefined();
-  }, 2_000);
-
-  test("guard: Antigravity 403 whose replacement fails without a deadline keeps the terminal 403 attribution", async () => {
-    let rotations = 0;
-    const out = await run({
-      name: "agy-403", buildRequest: request,
-      fetchResponse: async () => new Response(JSON.stringify({ error: { message: "denied", status: "PERMISSION_DENIED" } }), { status: 403, headers: { "content-type": "application/json" } }),
-      parseStream: done, parseResponse: noParseResponse,
-    }, {
-      connectTimeoutMs: 1_000,
-      on429: async () => ++rotations > 1 ? null : ({ adapter: { name: "agy-sibling-broken", buildRequest: request, fetchResponse: async () => { throw new Error("sibling transport failed"); }, parseStream: done, parseResponse: noParseResponse }, recoveryKind: "oauth-account-403" as const }),
-    }, "google-antigravity");
-    expect(out.wireStatus).toBe(403);
-    expect(out.row).toMatchObject({ status: 403, errorCode: "permission_denied", upstreamCondition: "access_denied", failureCause: "credential-rejected" });
-    expect(out.row.failureDetail).toBeUndefined();
-  }, 2_000);
-
   test("guard: a real upstream 504 keeps upstream provenance and no local detail", async () => {
     const out = await run({
       name: "upstream-504", buildRequest: request,

@@ -11,6 +11,7 @@ import { getConfigPath } from "./paths";
 import { configRebaseDeletionKeys, projectConfigRebaseProvenance } from "./rebase-provenance";
 import { clientConnectionSchema } from "./schema/leaf-validators";
 import { projectRemovedOpenCodeFreeSnapshot } from "./removed-opencode-free-backup";
+import { disableRetiredGoogleAntigravityProvider } from "../providers/retired-google-antigravity";
 
 /** The requested bytes are current; callers must not roll back only live state. */
 export class ConfigWritePublishedError extends Error {
@@ -47,6 +48,7 @@ export function readRawConfigJson(projectRetired: boolean | "preserve-only" = fa
   } else if (projectRetired) {
     try {
       projectRemovedOpenCodeFreeSnapshot(parsed, { path: configPath, bytes });
+      disableRetiredGoogleAntigravityProvider(parsed);
     } catch {
       // The in-place projection may be partial; keep the previous unreadable result.
       return undefined;

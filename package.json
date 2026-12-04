@@ -108,9 +108,6 @@
     "@types/bun": "1.4.4",
     "typescript": "7.0.2"
   },
-  "optionalDependencies": {
-    "wreq-js": "2.3.1"
-  },
   "keywords": [
     "codex",
     "openai",

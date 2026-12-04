@@ -1,9 +1,9 @@
 import { afterEach, describe, expect, spyOn, test } from "bun:test";
 import * as retry from "../../../src/lib/upstream-retry";
 import type { AdapterRequest } from "../../../src/adapters/base";
-import { fetchAntigravityWithRetry, fetchDirectGeminiWithRetry, fetchVertexWithRetry } from "../../../src/adapters/google-http";
+import { fetchDirectGeminiWithRetry, fetchVertexWithRetry } from "../../../src/adapters/google-http";
 
-const request: AdapterRequest = { url: "https://daily-cloudcode-pa.googleapis.com/v1internal:streamGenerateContent?alt=sse", method: "POST", headers: { "content-type": "application/json" }, body: "{}" };
+const request: AdapterRequest = { url: "https://us-central1-aiplatform.googleapis.com/v1/projects/p/locations/us-central1/publishers/google/models/gemini-3-pro:streamGenerateContent?alt=sse", method: "POST", headers: { "content-type": "application/json" }, body: "{}" };
 const ERROR_INFO = "type.googleapis.com/google.rpc.ErrorInfo";
 const RETRY_INFO = "type.googleapis.com/google.rpc.RetryInfo";
 const rateLimited = (retryDelay: string, reason = "RATE_LIMIT_EXCEEDED", message = "Resource has been exhausted (e.g. check quota).") => new Response(JSON.stringify({ error: {
@@ -19,7 +19,7 @@ describe("Google 429 retry delays from the body", () => {
     const slept: number[] = [];
     waits = spyOn(retry, "sleepWithAbort").mockImplementation(async (ms: number) => { slept.push(ms); });
     const responses = [rateLimited("3s"), new Response("ok", { status: 200 })];
-    const res = await fetchAntigravityWithRetry(request, { executor: (async () => responses.shift()!) as typeof fetch });
+    const res = await fetchVertexWithRetry(request, { executor: (async () => responses.shift()!) as typeof fetch });
     expect(res.status).toBe(200);
     expect(slept.length).toBe(1);
     expect(slept[0]!).toBeGreaterThanOrEqual(3_000);
@@ -30,7 +30,7 @@ describe("Google 429 retry delays from the body", () => {
     waits = spyOn(retry, "sleepWithAbort").mockImplementation(async (ms: number) => { slept.push(ms); });
     const body = await rateLimited("30s").text();
     const responses = [new Response(body, { status: 429, headers: { "Retry-After": "1" } }), new Response("ok", { status: 200 })];
-    const res = await fetchAntigravityWithRetry(request, { executor: (async () => responses.shift()!) as typeof fetch });
+    const res = await fetchVertexWithRetry(request, { executor: (async () => responses.shift()!) as typeof fetch });
     expect(res.status).toBe(200);
     expect(slept[0]!).toBeLessThan(30_000);
     expect(slept[0]!).toBeGreaterThanOrEqual(1_000);
@@ -39,27 +39,20 @@ describe("Google 429 retry delays from the body", () => {
   test("a stated wait beyond the retry ceiling ends with the 429 and carries it as Retry-After", async () => {
     waits = spyOn(retry, "sleepWithAbort").mockImplementation(async () => {});
     let sends = 0;
-    const res = await fetchAntigravityWithRetry(request, { executor: (async () => { sends++; return rateLimited("1h2m3s"); }) as typeof fetch });
+    const res = await fetchVertexWithRetry(request, { executor: (async () => { sends++; return rateLimited("1h2m3s"); }) as typeof fetch });
     expect(res.status).toBe(429);
     expect(sends).toBe(1);
     expect(res.headers.get("retry-after")).toBe("3723");
   });
 
-  test("RATE_LIMIT_EXCEEDED with quota-like prose is retried on Antigravity", async () => {
-    waits = spyOn(retry, "sleepWithAbort").mockImplementation(async () => {});
-    const responses = [rateLimited("1s", "RATE_LIMIT_EXCEEDED", "Quota exceeded for quota metric 'requests'"), new Response("ok", { status: 200 })];
-    const res = await fetchAntigravityWithRetry(request, { executor: (async () => responses.shift()!) as typeof fetch });
-    expect(res.status).toBe(200);
-  });
-
   test("QUOTA_EXHAUSTED is not retried even with transient prose", async () => {
     waits = spyOn(retry, "sleepWithAbort").mockImplementation(async () => {});
     let sends = 0;
-    const res = await fetchAntigravityWithRetry(request, { executor: (async () => { sends++; return rateLimited("30s", "QUOTA_EXHAUSTED", "Too many requests"); }) as typeof fetch });
+    const res = await fetchVertexWithRetry(request, { executor: (async () => { sends++; return rateLimited("30s", "QUOTA_EXHAUSTED", "Too many requests"); }) as typeof fetch });
     expect(res.status).toBe(429);
     expect(sends).toBe(1);
     expect(res.headers.get("retry-after")).toBe("30");
-    expect(await res.text()).toContain("Antigravity quota exhausted");
+    expect(await res.text()).toContain("Vertex AI quota exhausted");
   });
 });
 

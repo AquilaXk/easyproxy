@@ -420,23 +420,10 @@ describe("upsertOAuthProvider credential preservation", () => {
     expect(existing).toEqual(before);
   });
 
-  test("clears the previous CCA project only after resolving the canonical login mode", () => {
-    const config = configWithKey("google-antigravity", "google", "https://stale.example.invalid");
-    const existing = config.providers["google-antigravity"]!;
-    existing.googleMode = "vertex";
-    existing.project = "previous-account-project";
-
-    upsertOAuthProvider(config, "google-antigravity");
-
-    expect(config.providers["google-antigravity"]!.googleMode).toBe("cloud-code-assist");
-    expect(config.providers["google-antigravity"]!.project).toBeUndefined();
-    expect(existing.project).toBe("previous-account-project");
-  });
-
-  test("preserves an operator project when the canonical login mode is not CCA", () => {
+  test("preserves an operator project and googleMode on a non-Google OAuth preset", () => {
     const config = configWithKey("xai", "openai-chat", "https://api.x.ai/v1");
     const existing = config.providers.xai!;
-    existing.googleMode = "cloud-code-assist";
+    existing.googleMode = "vertex";
     existing.project = "operator-project";
 
     upsertOAuthProvider(config, "xai");

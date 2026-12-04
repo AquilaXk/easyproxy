@@ -39,8 +39,7 @@ credential validation. A post-rewrite refusal consumes zero slots for that attem
 rebuild consumes one slot when its executor runs. A destination with Advisor forwarding disabled
 uses its ordinary reporter even when the inbound catalog declares Advisor.
 `tests/responses/explicit-empty-tool-catalog-history.test.ts` covers these continuation boundaries
-and normalization across adapter/run-turn JSON/SSE. The real direct Messages planner and delivery
-share one signed-history translation budget in `tests/responses/current-turn-tool-catalog-direct.test.ts`.
+and normalization across adapter/run-turn JSON/SSE.
 Namespace restoration must also name a current canonical identity; an ambiguous historical bare
 alias is refused while the current canonical spelling stays callable. The two identity directions
 are covered by `tests/responses/current-turn-tool-catalog-namespace.test.ts` on both delivery lanes.

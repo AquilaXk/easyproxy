@@ -13,7 +13,6 @@ import { DEFAULT_STALL_TIMEOUT_SEC, providerConnectTimeoutMs, providerStallTimeo
 import { buildWebSearchTool, extractHostedWebSearch, WEB_SEARCH_TOOL_NAME } from "./synthetic-tool";
 import {
   findAnthropicSidecarProvider,
-  findGeminiSidecarProvider,
   findXaiSidecarProvider,
   resolveSidecarBackend,
   xaiSearchOptionsFromConfig,
@@ -25,11 +24,9 @@ export { runWithWebSearch } from "./loop";
 export { buildWebSearchTool, extractHostedWebSearch, WEB_SEARCH_TOOL_NAME };
 export { runAnthropicWebSearch, parseAnthropicSidecarSSE } from "./anthropic-executor";
 export { runXaiWebSearch, parseXaiResponsesSSE, validateXaiSearchOptions, type XaiSearchOptions } from "./xai-executor";
-export { runGeminiWebSearch, mapCcaGroundedResponse } from "./gemini-executor";
 export { runExaWebSearch, mapExaSearchResponse } from "./exa-executor";
 export {
   findAnthropicSidecarProvider,
-  findGeminiSidecarProvider,
   findXaiSidecarProvider,
   resolveSidecarBackend,
   xaiSearchOptionsFromConfig,
@@ -42,8 +39,6 @@ const DEFAULT_SIDECAR_MODEL = "gpt-5.6-luna";
 const DEFAULT_ANTHROPIC_SIDECAR_MODEL = "claude-sonnet-5";
 // Default Grok model for the xai-backed sidecar (probe-verified with hosted tools, devlog 003).
 const DEFAULT_XAI_SIDECAR_MODEL = "grok-4.6";
-// Default Gemini model for the gemini-backed sidecar (CCA grounding probe, devlog 002).
-const DEFAULT_GEMINI_SIDECAR_MODEL = "gemini-3.8-flash";
 // "low" is the lightest effort the ChatGPT backend allows with web_search ("minimal" is rejected:
 // "tools cannot be used with reasoning.effort 'minimal'") — keeps the sidecar fast/cheap.
 const DEFAULT_SIDECAR_REASONING = "low";
@@ -111,8 +106,6 @@ export interface SidecarPlan {
   anthropicSidecar?: AnthropicSidecarProvider;
   /** Present for the xai backend (stored Grok OAuth /v1/responses path). */
   xaiSidecar?: { providerName: string; provider: EpxProviderConfig };
-  /** Present for the gemini backend (Antigravity CCA grounding path). */
-  geminiSidecar?: { providerName: string; provider: EpxProviderConfig };
   /** Opt-in x_search options for the xai backend (validated at the management layer and again in the executor). */
   xaiSearchOptions?: XaiSearchOptions;
   /** Presence marker for the exa backend — the API key itself never rides the plan. */
@@ -224,23 +217,6 @@ export function planWebSearch(
       xaiSearchOptions: xaiOptions,
       hostedTool: parsed._webSearch,
       settings: { model: cfg.model ?? DEFAULT_XAI_SIDECAR_MODEL, reasoning, timeoutMs, describeImages },
-      maxSearches,
-      routedModelStallTimeoutMs,
-      stallTimeoutSec,
-      streamRoutedModelOutput,
-    };
-  }
-
-  // Gemini backend (L8): explicit-only, authenticated by the stored Antigravity CCA
-  // OAuth credential; requires the discovered projectId. Fail-closed like the others.
-  if (backend === "gemini") {
-    const geminiSidecar = findGeminiSidecarProvider(config);
-    if (!geminiSidecar) return undefined;
-    return {
-      backend: "gemini",
-      geminiSidecar,
-      hostedTool: parsed._webSearch,
-      settings: { model: cfg.model ?? DEFAULT_GEMINI_SIDECAR_MODEL, reasoning, timeoutMs, describeImages },
       maxSearches,
       routedModelStallTimeoutMs,
       stallTimeoutSec,

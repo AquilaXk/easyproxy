@@ -321,21 +321,17 @@ describe("P2 enhancements: overage-disabled fast-tier handling, prompt-cache bre
   test("rankAccountsByResetFirst demotes hot primary windows (>= 85%) behind cooler accounts", () => {
     const now = Date.now();
     expect(PRIMARY_WINDOW_HOT_PERCENT).toBe(85);
-    setCachedProviderAccountQuotaForTests("google-antigravity", "hot-soon", {
+    setCachedProviderAccountQuotaForTests("xai", "hot-soon", {
       updatedAt: now,
-      customWindows: [
-        { label: "Gem", percent: 90, resetAt: now + 3_600_000 },
-        { label: "Gem (Weekly)", percent: 40, resetAt: now + 86_400_000 },
-      ],
+      fiveHourPercent: 90, fiveHourResetAt: now + 3_600_000,
+      weeklyPercent: 40, weeklyResetAt: now + 86_400_000,
     });
-    setCachedProviderAccountQuotaForTests("google-antigravity", "cool-later", {
+    setCachedProviderAccountQuotaForTests("xai", "cool-later", {
       updatedAt: now,
-      customWindows: [
-        { label: "Gem", percent: 25, resetAt: now + 2 * 3_600_000 },
-        { label: "Gem (Weekly)", percent: 40, resetAt: now + 4 * 86_400_000 },
-      ],
+      fiveHourPercent: 25, fiveHourResetAt: now + 2 * 3_600_000,
+      weeklyPercent: 40, weeklyResetAt: now + 4 * 86_400_000,
     });
-    expect(rankAccountsByResetFirst("google-antigravity", ["hot-soon", "cool-later"], "gemini-3.8-flash", now)).toEqual([
+    expect(rankAccountsByResetFirst("xai", ["hot-soon", "cool-later"], now)).toEqual([
       "cool-later",
       "hot-soon",
     ]);
@@ -358,7 +354,7 @@ describe("P2 enhancements: overage-disabled fast-tier handling, prompt-cache bre
       weeklyPercent: 20,
       weeklyResetAt: simulatedFutureNow + 48 * 3_600_000,
     });
-    expect(rankAccountsByResetFirst("meta-muse", ["hot-stale-at-future-now", "cool-later"], null, simulatedFutureNow)).toEqual([
+    expect(rankAccountsByResetFirst("meta-muse", ["hot-stale-at-future-now", "cool-later"], simulatedFutureNow)).toEqual([
       "hot-stale-at-future-now",
       "cool-later",
     ]);
@@ -366,25 +362,20 @@ describe("P2 enhancements: overage-disabled fast-tier handling, prompt-cache bre
 
   test("rankAccountsByResetFirst keeps hot measured healthy accounts ahead of unmeasured RANK_UNKNOWN candidates", () => {
     const now = Date.now();
-    setCachedProviderAccountQuotaForTests("google-antigravity", "hot-measured", {
+    setCachedProviderAccountQuotaForTests("xai", "hot-measured", {
       updatedAt: now,
-      customWindows: [
-        { label: "Gem", percent: 90, resetAt: now + 3_600_000 },
-        { label: "Gem (Weekly)", percent: 40, resetAt: now + 86_400_000 },
-      ],
+      fiveHourPercent: 90, fiveHourResetAt: now + 3_600_000,
+      weeklyPercent: 40, weeklyResetAt: now + 86_400_000,
     });
-    setCachedProviderAccountQuotaForTests("google-antigravity", "cool-measured", {
+    setCachedProviderAccountQuotaForTests("xai", "cool-measured", {
       updatedAt: now,
-      customWindows: [
-        { label: "Gem", percent: 25, resetAt: now + 2 * 3_600_000 },
-        { label: "Gem (Weekly)", percent: 40, resetAt: now + 4 * 86_400_000 },
-      ],
+      fiveHourPercent: 25, fiveHourResetAt: now + 2 * 3_600_000,
+      weeklyPercent: 40, weeklyResetAt: now + 4 * 86_400_000,
     });
     expect(
       rankAccountsByResetFirst(
-        "google-antigravity",
+        "xai",
         ["unmeasured", "hot-measured", "cool-measured"],
-        "gemini-3.8-flash",
         now,
       ),
     ).toEqual(["cool-measured", "hot-measured", "unmeasured"]);
@@ -420,8 +411,8 @@ describe("P2 enhancements: overage-disabled fast-tier handling, prompt-cache bre
         updatedAt: writeAt,
       });
       const evalNow = Date.now();
-      expect(rankAccountsByHeadroom("kiro", [a.id, b.id], undefined, accountMap, evalNow)).toEqual([b.id, a.id]);
-      expect(rankAccountsByResetFirst("kiro", [a.id, b.id], undefined, evalNow, accountMap)).toEqual([b.id, a.id]);
+      expect(rankAccountsByHeadroom("kiro", [a.id, b.id], accountMap, evalNow)).toEqual([b.id, a.id]);
+      expect(rankAccountsByResetFirst("kiro", [a.id, b.id], evalNow, accountMap)).toEqual([b.id, a.id]);
 
       commitKiroAccountUsageState(
         `kiro\0${a.id}`,
@@ -432,10 +423,10 @@ describe("P2 enhancements: overage-disabled fast-tier handling, prompt-cache bre
         kiroEvidenceIdentity(a),
       );
       const afterVerdictNow = Date.now();
-      expect(rankAccountsByResetFirst("kiro", [a.id, b.id], undefined, afterVerdictNow, accountMap)).toEqual([b.id, a.id]);
+      expect(rankAccountsByResetFirst("kiro", [a.id, b.id], afterVerdictNow, accountMap)).toEqual([b.id, a.id]);
       const expiredNow = writeAt + 120_000;
-      expect(hasHeadroomEvidence("kiro", [a.id, b.id], undefined, accountMap, expiredNow)).toBe(false);
-      expect(rankAccountsByResetFirst("kiro", [a.id, b.id], undefined, expiredNow, accountMap)).toEqual([a.id, b.id]);
+      expect(hasHeadroomEvidence("kiro", [a.id, b.id], accountMap, expiredNow)).toBe(false);
+      expect(rankAccountsByResetFirst("kiro", [a.id, b.id], expiredNow, accountMap)).toEqual([a.id, b.id]);
     } finally {
       if (previousHome === undefined) delete process.env.EASYPROXY_HOME;
       else process.env.EASYPROXY_HOME = previousHome;

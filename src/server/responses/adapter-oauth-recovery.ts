@@ -16,7 +16,6 @@ import { anthropicRefusalCredentialChanged, rotateAnthropicAccountOnResponseForI
 import { anthropicRoutingFor, formatAnthropicProviderForLog } from "../../oauth/anthropic-routing";
 import { resolveCopilotApiBaseUrl } from "../../oauth/github-copilot";
 import { tryKiroAlternateAfterTerminalRefresh } from "../../oauth/kiro-terminal-failover";
-import { getAccountSet } from "../../oauth/store";
 import { resolveProviderTransport } from "../../providers/xai-transport";
 import type { EpxProviderConfig } from "../../types";
 import type { AttemptRecoveryKind } from "../../usage/log";
@@ -65,9 +64,8 @@ export interface OAuthRecoveryContext {
   sendBudgetState: Pick<ResponsesSendBudget, "reserveCredentialHop" | "pendingHopPermit" | "sendBudgetExhausted">;
   upstream: AbortController;
   cleanupUpstreamAbort: () => void;
-  recoveryFlags: { oauth401ReplayAttempted: boolean; antigravityAuthRotationAttempted: boolean };
+  recoveryFlags: { oauth401ReplayAttempted: boolean };
   genericRefetchCountsSends: () => boolean;
-  rotateAntigravityAuth: (failedResponse: Response, recovery: AttemptRecoveryKind) => Promise<Response | null>;
   resolveRotatedCopilotSelection: (provider?: EpxProviderConfig) => Promise<Response | undefined>;
   rebuildAndRefetch: (
     recovery: AttemptRecoveryKind,
@@ -109,7 +107,6 @@ export async function recoverOAuth401Replay(
     cleanupUpstreamAbort,
     recoveryFlags,
     genericRefetchCountsSends,
-    rotateAntigravityAuth,
     resolveRotatedCopilotSelection,
     rebuildAndRefetch,
   } = ctx;
@@ -147,14 +144,6 @@ export async function recoverOAuth401Replay(
       };
     }
     const failed = transportState.sentOAuthSnapshot;
-    if (route.providerName === "google-antigravity" && !recoveryFlags.antigravityAuthRotationAttempted
-      && err instanceof OAuthLoginRequiredError && failed
-      && getAccountSet(route.providerName)?.accounts.some(row =>
-        row.id === failed.accountId && row.needsReauth === true)) {
-      recoveryFlags.antigravityAuthRotationAttempted = true;
-      const rotated = await rotateAntigravityAuth(upstreamResponse, "oauth-401");
-      if (rotated) return { kind: "continue", response: rotated };
-    }
     if (route.providerName === "kiro" && err instanceof OAuthLoginRequiredError && failed
       && transportState.genericFailovers < transportState.genericFailoverLimit) {
       const alternate = await tryKiroAlternateAfterTerminalRefresh(config, failed.accountId, failed.generation);
@@ -196,13 +185,6 @@ export async function recoverOAuth401Replay(
     return {
       kind: "return",
       response: markProxyError(formatErrorResponse(401, "authentication_error", publicOAuthAuthenticationErrorMessage(err)), publicOAuthErrorPresentation(err)),
-    };
-  }
-  if (route.provider.googleMode === "cloud-code-assist" && !refreshed.projectId) {
-    cleanupUpstreamAbort();
-    return {
-      kind: "return",
-      response: markProxyError(formatErrorResponse(401, "authentication_error", publicOAuthAuthenticationErrorMessage(new Error("Cloud Code Assist project is required")))),
     };
   }
   if (route.providerName === "kiro") {

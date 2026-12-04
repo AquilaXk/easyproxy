@@ -65,11 +65,9 @@ import { runOllamaWebSearch } from "./ollama-executor";
 import { runAnthropicWebSearch } from "./anthropic-executor";
 import type { AuxiliaryModelSend } from "../lib/request-execution-budget";
 import { runXaiWebSearch, validateXaiSearchOptions } from "./xai-executor";
-import { runGeminiWebSearch } from "./gemini-executor";
 import { runExaWebSearch } from "./exa-executor";
 import {
   findAnthropicSidecarProvider,
-  findGeminiSidecarProvider,
   findXaiSidecarProvider,
   resolveSidecarBackend,
   xaiSearchOptionsFromConfig,
@@ -237,7 +235,6 @@ export interface PassthroughWebSearchBridgeAuth {
   openAiSidecar?: ResolvedOpenAiForwardSidecar;
   anthropic?: { providerName: string; provider: EpxProviderConfig; config: EpxConfig };
   xai?: { providerName: string; provider: EpxProviderConfig };
-  gemini?: { providerName: string; provider: EpxProviderConfig };
   exaApiKey?: string;
 }
 
@@ -266,10 +263,6 @@ export function resolvePassthroughWebSearchBridgeAuth(
         return {};
       }
       return { xai };
-    }
-    case "gemini": {
-      const gemini = findGeminiSidecarProvider(config);
-      return gemini ? { gemini } : {};
     }
     case "exa": {
       const exaApiKey = config.webSearchSidecar?.exaApiKey;
@@ -351,7 +344,6 @@ export function planPassthroughWebSearchBridge(
   if (backend === "openai" && auth?.openAiSidecar) return { backend, maxSearches, timeoutMs };
   if (backend === "anthropic" && auth?.anthropic) return { backend, maxSearches, timeoutMs };
   if (backend === "xai" && auth?.xai) return { backend, maxSearches, timeoutMs };
-  if (backend === "gemini" && auth?.gemini) return { backend, maxSearches, timeoutMs };
   if (backend === "exa" && auth?.exaApiKey) return { backend, maxSearches, timeoutMs };
   return undefined;
 }
@@ -844,7 +836,6 @@ export interface PassthroughWebSearchBridgeExecutorContext {
 const DEFAULT_OPENAI_BRIDGE_MODEL = "gpt-5.6-luna";
 const DEFAULT_ANTHROPIC_BRIDGE_MODEL = "claude-sonnet-5";
 const DEFAULT_XAI_BRIDGE_MODEL = "grok-4.6";
-const DEFAULT_GEMINI_BRIDGE_MODEL = "gemini-3.8-flash";
 const DEFAULT_BRIDGE_REASONING = "low";
 
 /**
@@ -859,7 +850,6 @@ const DEFAULT_BRIDGE_MODELS: Record<ProviderWebSearchBridgeBackend, string> = {
   openai: DEFAULT_OPENAI_BRIDGE_MODEL,
   anthropic: DEFAULT_ANTHROPIC_BRIDGE_MODEL,
   xai: DEFAULT_XAI_BRIDGE_MODEL,
-  gemini: DEFAULT_GEMINI_BRIDGE_MODEL,
   exa: DEFAULT_OPENAI_BRIDGE_MODEL,
 };
 
@@ -989,19 +979,6 @@ export function createPassthroughWebSearchBridgeExecutor(
           xai.provider,
           settings,
           xaiSearchOptionsFromConfig(context.sidecar ?? {}),
-          querySignal,
-        );
-      }
-      case "gemini": {
-        const gemini = context.auth?.gemini;
-        if (!gemini) {
-          return { text: "", sources: [], error: "gemini web-search bridge selected without stored Antigravity OAuth" };
-        }
-        return runGeminiWebSearch(
-          query,
-          gemini.providerName,
-          gemini.provider,
-          settings,
           querySignal,
         );
       }

@@ -1,4 +1,3 @@
-import { projectAntigravitySelectedModels } from "../../providers/antigravity-effort-families";
 import { configuredUltraFastSlugs, retainedFlexPolicyBySlug } from "./configured-tiers";
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
@@ -490,7 +489,7 @@ function writeRetainedCatalogSync({
       provider.disabled !== true
         && Array.isArray(provider.selectedModels)
         && provider.selectedModels.length > 0
-        ? [[name, new Set(projectAntigravitySelectedModels(name, provider.selectedModels, goModels))] as const]
+        ? [[name, new Set(provider.selectedModels)] as const]
         : []
     )),
   );

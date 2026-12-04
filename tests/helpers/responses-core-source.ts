@@ -114,9 +114,6 @@ export const RESPONSES_CORE_MODULES = [
   "adapter-terminal-recovery.ts",
   // Reached from adapter-dispatch.ts: the non-2xx upstream message this proxy composes (#8352).
   "adapter-failure-message.ts",
-  "antigravity-validation-refusal.ts",
-  "antigravity-model-denial-recovery.ts",
-  "antigravity-fault-rotation.ts",
   "adapter-continuation.ts",
   "adapter-delivery.ts",
   "anthropic-image-context.ts",

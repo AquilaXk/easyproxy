@@ -236,7 +236,6 @@ export function formatAdapterTerminalUpstreamErrorResponse(
   admissionState: ResponsesAdmissionState,
   requestState: Pick<PreparedResponsesRequest, "route" | "subagentQuotaFailureModel" | "subagentFallbackAccountId">,
   transportState: Pick<ResponsesTransport, "anthropicInstance" | "anthropicRouteDecision" | "anthropicPoolAccountId">,
-  denialMessage: (fallback: string) => string,
 ): Response {
   const { options, config, logCtx, req } = requestContext;
   const { route, subagentQuotaFailureModel, subagentFallbackAccountId } = requestState;
@@ -269,7 +268,6 @@ export function formatAdapterTerminalUpstreamErrorResponse(
     errorText,
     route,
     upstreamRetryAfter,
-    denialMessage,
     logCtx,
   });
   if (stampShortOpenRouterInFlightBudget402(logCtx, upstreamResponse.status, errorText, upstreamRetryAfter)

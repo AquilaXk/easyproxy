@@ -56,10 +56,6 @@ const routes: Array<{ name: string; model: string; create: () => ProviderAdapter
     adapter: "google", baseUrl: "https://aiplatform.googleapis.com", googleMode: "vertex",
     apiKey: syntheticKey, project: "synthetic-project", location: "global",
   }), system: googleSystem },
-  { name: "Cloud Code Assist", model: "gemini-3-pro", create: () => createGoogleAdapter({
-    adapter: "google", baseUrl: "https://daily-cloudcode-pa.googleapis.com", googleMode: "cloud-code-assist",
-    apiKey: "synthetic-oauth-token", project: "synthetic-project",
-  }), system: body => body.request.systemInstruction.parts.map(part => part.text).join("\n") },
   { name: "Kiro", model: "claude-sonnet-4.5", create: () => createKiroAdapter({
     adapter: "kiro", baseUrl: "https://runtime.us-east-1.kiro.dev", authMode: "key", apiKey: "ksk_synthetic-wire-key",
   }), system: body => {

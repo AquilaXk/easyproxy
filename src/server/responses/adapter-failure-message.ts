@@ -2,8 +2,8 @@
  * Client-facing message for an adapter's non-2xx upstream response.
  *
  * This is the HTTP Responses recovery path's own composition: scrub the body once, let a plan
- * refusal this proxy proved outrank the upstream wording, then let Antigravity's model-denial
- * sentence and the OpenCode Zen rate-limit enrichment adjust what remains. The caller needs the
+ * refusal this proxy proved outrank the upstream wording, then let the OpenCode Zen rate-limit
+ * enrichment adjust what remains. The caller needs the
  * normalized envelope as well — it decides the cyber-policy status and type in the response —
  * so both are returned from the single read rather than normalizing twice.
  */
@@ -29,8 +29,6 @@ export interface AdapterFailureMessageInput {
   errorText: string;
   route: AdapterFailureProviderFacts;
   upstreamRetryAfter: string | null;
-  /** The Antigravity request-local denial sentence, already bound to its recovery state. */
-  denialMessage: (fallback: string) => string;
   logCtx: { causeHint?: RequestFailureCause };
 }
 
@@ -44,7 +42,7 @@ export function formatAdapterUpstreamFailure(input: AdapterFailureMessageInput):
   // Meta's Muse Code refusal is a plan restriction, not a rejected credential (#8352). The body
   // proved it here, so stamp the cause and answer with this proxy's own sentence.
   const musePlanRefusal = stampMetaMusePlanRefusal(input.logCtx, input.status, input.errorText);
-  const message = musePlanRefusal ?? input.denialMessage(normalized.cyberPolicy
+  const message = musePlanRefusal ?? (normalized.cyberPolicy
     ? normalized.message
       ?? (isCyberPolicyCode(normalized.code) ? CYBER_POLICY_FALLBACK_MESSAGE : normalized.safeText)
     : enrichOpenCodeZenUpstreamMessage(

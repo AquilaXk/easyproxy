@@ -9,7 +9,6 @@
  * Bodies are unchanged from their previous home; only `export` was added.
  */
 import type { CatalogModel } from "../../codex/catalog";
-import { antigravityFamilyDisabled } from "../../providers/antigravity-effort-families";
 import { expireModelCache, getProviderDiscoveryStatus, observeModelCacheRevision } from "../../codex/model-cache";
 import { isPassiveRead } from "../../lib/passive-read";
 import {
@@ -199,7 +198,7 @@ export function declaredModelInputModalities(
  * then the catalog's own effort hints.
  *
  * The registry enrichment is not optional. The catalog reads the enriched provider, so a registry
- * declaration (google-antigravity's `gemini-3.8-flash`, for one) IS the model's ladder; reading
+ * declaration IS the model's ladder; reading
  * the saved config alone would report no ladder for a model that has one.
  *
  * The catalog's own hints are the one source that costs a file read per lookup. `catalogLadders`
@@ -514,7 +513,7 @@ export async function listManagementModelRows(
       ...m,
       ...displayName,
       namespaced,
-      disabled: antigravityFamilyDisabled(config, m, models) || [...disabled].some(stored => (
+      disabled: [...disabled].some(stored => (
         (!nativeAlias && stored === namespaced) || slugEquals(stored, m.provider, m.id)
       )),
       ...(contextCap !== undefined ? { contextCap, contextCapped: m.contextCapped === true } : {}),

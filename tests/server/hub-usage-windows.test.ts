@@ -451,7 +451,6 @@ test("model-scoped custom windows never duplicate their family bar", async () =>
   server = startServer(0);
   seedQuota("cursor", cursor, { updatedAt: now, customWindows: [
     { label: "First-party models", percent: 40, resetAt: now + 86_400_000 },
-    { label: "First-party models", percent: 82, resetAt: now + 86_400_000, modelId: "fixture-model" },
     { label: "First-party models", percent: 55, resetAt: now + 86_400_000, scope: "model" },
   ] });
   const response = await fetch(new URL("/v1/usage/windows", server.url), { headers: { "x-easyproxy-api-key": SCOPED_KEY } });

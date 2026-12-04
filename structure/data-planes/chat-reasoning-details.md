@@ -29,7 +29,6 @@ strip, the rejection memo and thinking recovery all apply. A progress update's v
 `content` is replayed as sent: no marker distinguishes it from answer text, so nothing is cut.
 Validation is structural only: an edited `text` or a well-formed altered signature is forwarded
 and Anthropic refuses it. No signature is computed, cached server side, or synthesized; the
-chat-ir placeholder still never passes the adapter's signature check.
 
 An `openai-chat` destination cannot take the native passthrough when assistant history contains
 Anthropic reasoning state: an entry with the Anthropic format marker, or an unmarked
@@ -46,8 +45,7 @@ A Gemini thought signature crosses the Chat wire on `tool_calls[].extra_content.
 the carrier the Responses wire already uses (`src/responses/provider-opaque-metadata.ts`). Inbound, both lanes
 read it through `normalizedClientExtraContent`, so only a bounded string survives and a malformed or oversized
 value is dropped instead of failing the request: the bridge in `src/chat/inbound.ts` (`toolCallsToItems`) and
-the Antigravity direct lane in `src/protocols/codecs/chat-ir.ts` (`pushToolCall`), held equal by
-`tests/responses/protocol-chat-ir-parity.test.ts`. Outbound, `src/chat/outbound.ts` copies a function_call
+Outbound, `src/chat/outbound.ts` copies a function_call
 item's `extra_content` onto the streamed and buffered tool call and keeps it when folding Chat SSE, and the
 direct-encoder lane passes the adapter's provider metadata from `tool_call_start` through
 `src/protocols/encoders/adapter-events.ts` to `src/protocols/encoders/chat.ts`. Only the Google adapter sets that

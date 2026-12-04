@@ -416,12 +416,11 @@ describe("window mapping", () => {
       source: "measured", observedAt: "2026-10-21T12:00:00.000Z" }]);
   });
 
-  test("model scope and refusal verdicts are preserved; unscoped exact-model rows are dropped", () => {
+  test("model scope and refusal verdicts are preserved", () => {
     const windows = providerQuotaWindows({
       updatedAt: NOW,
       customWindows: [
         { label: "Gemini Pro", percent: 20 },
-        { label: "gemini-4-argon", percent: 20, modelId: "gemini-4-argon" },
         { label: "Sonnet", percent: 3, scope: "model", passiveObservedAt: NOW - 5_000 },
         { label: "Burst", percent: 40, rejected: true },
       ],

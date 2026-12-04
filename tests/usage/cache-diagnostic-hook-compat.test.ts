@@ -43,16 +43,12 @@ mock.module(policyFallbackPath, () => ({
 let observing: () => boolean;
 let chat: typeof import("../../src/server/chat-completions").handleChatCompletions;
 let messages: typeof import("../../src/server/claude-messages").handleClaudeMessages;
-let messagesDirectRouteHolds: typeof import("../../src/server/messages-antigravity-direct").messagesDirectRouteHolds;
-let chatDecline: typeof import("../../src/server/antigravity-direct-eligibility").antigravityDirectDeclineReason;
 
 beforeAll(async () => {
   await import(join(root, "src/usage/cache-diagnostic.ts"));
   observing = (await import(join(root, "src/server/request-log.ts"))).cacheDiagnosticsObserving;
   chat = (await import(join(root, "src/server/chat-completions.ts"))).handleChatCompletions;
   messages = (await import(join(root, "src/server/claude-messages.ts"))).handleClaudeMessages;
-  messagesDirectRouteHolds = (await import(join(root, "src/server/messages-antigravity-direct.ts"))).messagesDirectRouteHolds;
-  chatDecline = (await import(join(root, "src/server/antigravity-direct-eligibility.ts"))).antigravityDirectDeclineReason;
 });
 
 afterAll(() => {
@@ -103,21 +99,4 @@ describe("registered cache diagnostic hook compatibility", () => {
       });
     }
   }
-
-  test("debug toggles preserve direct-lane eligibility for Chat and Messages", () => {
-    const model = "google-antigravity/gemini-3.8-flash";
-    const route = { providerName: "google-antigravity", modelId: "gemini-3.8-flash",
-      provider: { adapter: "google", googleMode: "cloud-code-assist", baseUrl: "https://fixture.invalid" } } as never;
-    const cfg = { port: 0, providers: {}, protocols: { rollout: { antigravityDirect: true } } } as never;
-    const body = { model, messages: [{ role: "user", content: "synthetic fixture" }] };
-    debug("0");
-    expect(chatDecline(route, body, cfg, { cacheDiagnostics: observing() })).toBeUndefined();
-    expect(messagesDirectRouteHolds(route, body, model, cfg)).toBe(true);
-    debug("1");
-    expect(chatDecline(route, body, cfg, { cacheDiagnostics: observing() })).toBe("bridge-only-policy");
-    expect(messagesDirectRouteHolds(route, body, model, cfg)).toBe(false);
-    debug("0");
-    expect(messagesDirectRouteHolds(route, body, model, cfg)).toBe(true);
-    expect(networkCalls).toBe(0);
-  });
 });

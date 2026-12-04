@@ -382,7 +382,7 @@ State-changing: yes. JSON mode: `payload`.
 |---|---|---|
 | `--messages` | string | Open or close the Messages API: on or off. Off also turns the Claude integration off. |
 | `--unrepresentable` | string | legacy keeps today's behavior; reject refuses a request its path cannot carry. |
-| `--rollout` | string | One switch as name=on or name=off; repeatable. Every switch defaults off except antigravityDirect. |
+| `--rollout` | string | One switch as name=on or name=off; repeatable. Every switch defaults off. |
 | `--json` | boolean | Emit the resulting GET /api/protocols body. |
 
 - A bare invocation reads and never writes.

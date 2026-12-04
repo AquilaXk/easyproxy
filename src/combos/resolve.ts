@@ -261,18 +261,14 @@ function quotaWindowExhausted(percent: number | undefined, resetAt: number | und
 // (`anthropicFamilyWindow`); this is the same fact applied to combo target selection.
 //
 // The scoping keys on `window.scope`, which the PRODUCER sets only where it proved model scope
-// structurally, NEVER on the label text: `quota/antigravity.ts` forwards an upstream
-// `group.displayName` unchanged, so a provider-wide group named "Opus" read as per-model would
-// leave a spent window unenforced and send a doomed request. Every unproven direction keeps
+// structurally, NEVER on the label text: a provider-wide group whose upstream display name reads
+// "Opus", taken as per-model, would leave a spent window unenforced and send a doomed request. Every unproven direction keeps
 // gating everything, which is the behaviour before this change: no scope on the window, no
 // model on the request, or a family this gateway cannot match against a model id. Failing
 // closed there costs at most a diverted target.
 const MODEL_FAMILY_WINDOW_LABELS = new Set(["fable", "opus", "sonnet"]);
 
 function customWindowAppliesToModel(window: ProviderQuotaWindow, model: string | undefined): boolean {
-  // Exact Antigravity model readings are diagnostic only. They are not permission or
-  // provider-wide exhaustion evidence until a separate eligibility contract consumes them.
-  if (window.modelId !== undefined) return false;
   if (window.scope !== "model" || model === undefined) return true;
   const family = window.label.trim().toLowerCase();
   if (!MODEL_FAMILY_WINDOW_LABELS.has(family)) return true;

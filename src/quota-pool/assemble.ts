@@ -9,7 +9,7 @@
  *
  * - Codex pool accounts: the passive `listCodexAuthAccountsSnapshot` (stored `StoredAccountQuota`
  *   per account plus the cached main-account reading);
- * - per-account OAuth quota (Anthropic instances, Kiro, Antigravity, xAI, Cursor, Kimi, Command
+ * - per-account OAuth quota (Anthropic instances, Kiro, xAI, Cursor, Kimi, Command
  *   Code, Devin, DSH, Meta): the last-good per-account cache;
  * - Claude CLI: the usage-admission snapshot (5-hour, weekly and family windows, plus a parsed
  *   CLI limit refusal);
@@ -150,10 +150,6 @@ export function codexQuotaWindows(quota: StoredAccountQuota, source: QuotaPoolSo
 
 function customWindow(window: ProviderQuotaWindow, source: QuotaPoolSource, updatedAt: number, now: number): QuotaPoolWindow | null {
   if (typeof window?.label !== "string" || !window.label.trim()) return null;
-  // An exact-model row (Antigravity diagnostics, CCA fallback) restates the pool its family
-  // window already reports and carries no proven scope; reporting it unscoped would let it gate
-  // every model.
-  if (window.modelId !== undefined && window.scope !== "model") return null;
   const scoped = window.scope === "model";
   const passive = finite(window.passiveObservedAt);
   return finish({

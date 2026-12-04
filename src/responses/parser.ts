@@ -560,8 +560,8 @@ export function parseRequest(
         // throwing — a single poisoned history item would otherwise 400 every subsequent turn.
         const args = functionCallArgumentsFromText(call.call_id, call.arguments);
         // Do NOT map Responses item `id` (fc_/ctc_/…) onto `thoughtSignature`. That field is
-        // reserved for Gemini/Antigravity opaque thought tokens; forwarding item ids as
-        // thoughtSignature 400s Antigravity (Base64 / TYPE_BYTES). Continuity for CCA comes from
+        // reserved for Gemini opaque thought tokens; forwarding item ids as thoughtSignature
+        // 400s the upstream (Base64 / TYPE_BYTES). Continuity comes from
         // the in-process replay cache (and any already-real signature stored on the tool call).
         const toolCall: EpxToolCall = {
           type: "toolCall", id: call.call_id, name: call.name, arguments: args,

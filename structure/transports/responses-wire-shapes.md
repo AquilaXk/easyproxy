@@ -572,7 +572,6 @@ Final-route normalization preserves visible raw reasoning when the parsed reques
 Provider `rawReasoningAsSummary: true` explicitly enables verbatim raw text on the summary channel only for final `openai-chat` routes with Responses inbound. SSE emits summary part added, text delta/done and part done. JSON and completed items carry `summary_text` plus a replay envelope marking its raw provenance. `hideRawReasoning` and explicit summary `none` take precedence. Native Responses replay applies the [raw reasoning replay policy](../providers/chat-compat.md#reasoning-display-parity-hidethinkingsummary) to the display copy.
 The provider policy `hideRawReasoning` suppresses the raw `reasoning_raw_delta` channel only —
 openai-chat `reasoning_content`, kiro tags, and Gemini thought parts on routes that do not return
-thought summaries (direct and Vertex Gemini; a `cloud-code-assist` Gemini route emits its thought
 parts as `thinking_delta` instead, so the switch leaves them visible) — while `thinking_delta`
 summaries keep streaming. The option controls display, not confidentiality: a Responses bridge
 route still sends the suppressed text to the client inside the txt-only `epxr1` envelope

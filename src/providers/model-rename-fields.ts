@@ -177,7 +177,6 @@ export const PROVIDER_MODEL_RENAME_ROLES = {
   nativeLocalExec: "none",
   messagePhaseInference: "none",
   estimateMissingUsage: "none",
-  tlsProfile: "none",
   anthropicOAuthUserInstructions: "none",
 } as const satisfies Record<keyof EpxProviderConfig, ModelRenameRole>;
 

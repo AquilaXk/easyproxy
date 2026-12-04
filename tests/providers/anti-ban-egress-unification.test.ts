@@ -9,26 +9,6 @@ import { loadAdminTokenFromFile } from "../../src/lib/admin-secrets";
 import { flushConfigDirHardeningForTests } from "../../src/config/paths";
 import { flushWindowsSecretAclReapsBeforeRemoval } from "../../src/lib/windows-secret-acl";
 import { removeTreeWithRetry } from "../helpers/remove-tree";
-import {
-  antigravityCliUserAgent,
-  antigravityHostPlatform,
-  antigravityUserAgent,
-} from "../../src/adapters/client-fingerprint";
-import {
-  antigravityUserAgentForWireModel,
-  antigravityDiscoveryUserAgent,
-} from "../../src/adapters/google-antigravity-wire";
-import {
-  probeAntigravityUsageQuota,
-  fetchAntigravityQuotaSummaryOnce,
-  fetchAntigravityUsageQuota,
-  setAntigravityAccountQuotaTransportForTests,
-} from "../../src/providers/quota/antigravity";
-import { verifyAntigravityImportProject } from "../../src/oauth/account-import/google-antigravity-adapter";
-import { refreshAntigravityToken } from "../../src/oauth/google-antigravity";
-import { handleGeminiNative } from "../../src/server/gemini-native";
-import { tryAdmitTurn } from "../../src/server/lifecycle";
-import { runGeminiWebSearch } from "../../src/web-search/gemini-executor";
 import { warmCodexAccount } from "../../src/codex/warmup";
 import { fetchCodexUsage, resetQuotaQueryBackoffForTests } from "../../src/codex/quota-query-backoff";
 import {
@@ -40,7 +20,7 @@ import {
 import { setCodexAccountProxy, saveCodexAccountCredential, readCodexAccountRecord } from "../../src/codex/account-store";
 import { consumeResetCredits, createResetCreditWhamClient, inspectResetCredits } from "../../src/codex/auth-api/reset-credit-service";
 import { fetchCodexLoginUsageProfile, verifyCodexAccountWarmup } from "../../src/codex/auth-api/login-flow";
-import { bindOAuthSnapshotToProvider, getProviderHostPlatform } from "../../src/lib/provider-egress";
+import { bindOAuthSnapshotToProvider } from "../../src/lib/provider-egress";
 import { startServer } from "../../src/server";
 import type { EpxConfig, EpxProviderConfig } from "../../src/types";
 
@@ -61,7 +41,6 @@ afterEach(async () => {
   server = undefined;
   outboundSpy?.mockRestore();
   outboundSpy = undefined;
-  setAntigravityAccountQuotaTransportForTests(null);
   resetQuotaQueryBackoffForTests();
   await flushConfigDirHardeningForTests();
   await flushWindowsSecretAclReapsBeforeRemoval(testHome);
@@ -71,191 +50,23 @@ afterEach(async () => {
 });
 
 describe("P0-1 Anti-Ban Egress & Identity Unification", () => {
-  test("Antigravity ide and cli UAs always fix to the same single host OS/arch", () => {
-    const [hostOs, hostArch] = antigravityHostPlatform().split("/");
-    expect(antigravityUserAgent()).toContain(`os_type=${hostOs}; arch=${hostArch};`);
-    expect(antigravityCliUserAgent()).toContain(`os_type=${hostOs}; arch=${hostArch};`);
-    expect(antigravityUserAgent()).toContain("antigravity/ide/");
-    expect(antigravityCliUserAgent()).toContain("antigravity/cli/");
-
-    const ideWin = antigravityUserAgentForWireModel("claude-opus-5-5-high", "windows/amd64");
-    const cliWin = antigravityUserAgentForWireModel("gemini-4-argon-high", "windows/amd64");
-    expect(ideWin).toContain("antigravity/ide/");
-    expect(cliWin).toContain("antigravity/cli/");
-    expect(ideWin).toContain("os_type=windows; arch=amd64;");
-    expect(cliWin).toContain("os_type=windows; arch=amd64;");
-    expect(antigravityDiscoveryUserAgent("windows/amd64")).toBe(cliWin);
-  });
-
-  test("quota/antigravity passes config, accountProxy, and hostPlatform into outbound calls and never retries antigravity/1.0", async () => {
-    const seen: Array<{ userAgent: string | null; proxy: unknown }> = [];
-    setAntigravityAccountQuotaTransportForTests({
-      resolveAddresses: async () => ({
-        hostname: "daily-cloudcode-pa.googleapis.com",
-        addresses: [{ address: "142.250.0.1", family: 4 }],
-        privateNetwork: false,
-      }),
-    });
-    outboundSpy = spyOn(proxyEnv, "configuredOutboundFetch").mockImplementation(async (_input, init) => {
-      const reqInit = init as proxyEnv.ProxyCapableRequestInit | undefined;
-      seen.push({
-        userAgent: new Headers(reqInit?.headers).get("user-agent"),
-        proxy: reqInit?.proxy,
-      });
-      return new Response(null, { status: 403 });
-    });
-    const config: EpxProviderConfig = {
-      adapter: "google",
-      baseUrl: "https://daily-cloudcode-pa.googleapis.com",
-      authMode: "oauth",
-      proxy: "http://127.0.0.1:18080",
-    };
-    const res = await probeAntigravityUsageQuota("tok", "proj", undefined, {
-      config,
-      accountProxy: "http://127.0.0.1:19090",
-      hostPlatform: "linux/amd64",
-    });
-    expect(res).toEqual({ kind: "unavailable", failure: "access_denied", legacy: { kind: "null" } });
-    expect(seen).toHaveLength(1);
-    expect(seen[0]?.proxy).toBe("http://127.0.0.1:19090/");
-    expect(seen[0]?.userAgent).toContain("antigravity/cli/");
-    expect(seen[0]?.userAgent).toContain("os_type=linux; arch=amd64;");
-
-    const onceSeen: Array<{ userAgent: string | null; proxy: unknown }> = [];
-    outboundSpy.mockImplementation(async (_input, init) => {
-      const reqInit = init as proxyEnv.ProxyCapableRequestInit | undefined;
-      onceSeen.push({ userAgent: new Headers(reqInit?.headers).get("user-agent"), proxy: reqInit?.proxy });
-      return Response.json({ groups: [{ displayName: "Gemini", buckets: [{ window: "5h", remainingFraction: 0.5 }] }] });
-    });
-    const once = await fetchAntigravityQuotaSummaryOnce("tok", "proj", undefined, () => true, {
-      config,
-      hostPlatform: "darwin/arm64",
-    });
-    expect(once.kind).toBe("response");
-    expect(onceSeen[0]?.proxy).toBe("http://127.0.0.1:18080/");
-    expect(onceSeen[0]?.userAgent).toContain("os_type=darwin; arch=arm64;");
-    outboundSpy.mockRestore();
-    outboundSpy = undefined;
-  });
-
-  test("google-antigravity OAuth refresh routes through provider egress & per-account proxy", async () => {
-    const calls: Array<{ url: string; proxy: unknown; redirect: unknown; ua: string | null }> = [];
-    outboundSpy = spyOn(proxyEnv, "configuredOutboundFetch").mockImplementation(async (input, init) => {
-      const url = String(input);
-      const reqInit = init as proxyEnv.ProxyCapableRequestInit | undefined;
-      calls.push({
-        url,
-        proxy: reqInit?.proxy,
-        redirect: reqInit?.redirect,
-        ua: new Headers(reqInit?.headers).get("user-agent"),
-      });
-      if (url.includes("oauth2.googleapis.com/token")) {
-        return Response.json({ access_token: "refreshed-acc", expires_in: 3600 });
-      }
-      return Response.json({ cloudaicompanionProject: "proj-pinned" });
-    });
-
-    const creds = await refreshAntigravityToken("refresh-secret", undefined, {
-      accountProxy: "http://acct-proxy:3128",
-      hostPlatform: "linux/amd64",
-    });
-    expect(creds.access).toBe("refreshed-acc");
-    expect(creds.projectId).toBe("proj-pinned");
-    expect(calls.every(c => c.proxy === "http://acct-proxy:3128/" && c.redirect === "manual")).toBe(true);
-    const loadCall = calls.find(c => c.url.includes(":loadCodeAssist"));
-    expect(loadCall?.ua).toContain("antigravity/ide/");
-    expect(loadCall?.ua).toContain("os_type=linux; arch=amd64;");
-  });
-
-  test("gemini-native and gemini-executor both route through provider egress and per-account proxy/hostPlatform", async () => {
-    await oauthStore.saveCredential("google-antigravity", {
-      access: "ag-acc-token",
-      refresh: "ag-ref-token",
-      expires: Date.now() + 3600_000,
-      projectId: "proj-ag",
-      email: "ag@example.com",
-      accountId: "sub-ag-1",
-    });
-    const acctId = oauthStore.getAccountSet("google-antigravity")!.activeAccountId;
-    expect(await oauthStore.setAccountProxy("google-antigravity", acctId, "http://pin:8888")).toBe(true);
-
-    const observed: Array<{ url: string; proxy: unknown; ua: string | null; redirect: unknown }> = [];
-    outboundSpy = spyOn(proxyEnv, "configuredOutboundFetch").mockImplementation(async (input, init) => {
-      const reqInit = init as proxyEnv.ProxyCapableRequestInit | undefined;
-      observed.push({
-        url: String(input),
-        proxy: reqInit?.proxy,
-        ua: new Headers(reqInit?.headers).get("user-agent"),
-        redirect: reqInit?.redirect,
-      });
-      return Response.json({ response: { candidates: [{ content: { parts: [{ text: "ok" }] } }] } });
-    });
-
-    const wsOutcome = await runGeminiWebSearch(
-      "test query",
-      "google-antigravity",
-      { adapter: "google", baseUrl: "https://daily-cloudcode-pa.googleapis.com", authMode: "oauth", proxy: "http://fallback:1080" },
-      { model: "gemini-4-argon", reasoning: "low", timeoutMs: 5000, describeImages: false },
-    );
-    expect(wsOutcome.text).toBe("ok");
-    expect(observed[0]?.proxy).toBe("http://pin:8888/");
-    expect(observed[0]?.redirect).toBe("manual");
-    expect(observed[0]?.ua).toContain("antigravity/cli/");
-
-    const lease = tryAdmitTurn(undefined, new AbortController().signal)!;
-    const cfg = {
-      providers: {
-        "google-antigravity": {
-          adapter: "google",
-          baseUrl: "https://daily-cloudcode-pa.googleapis.com",
-          authMode: "oauth",
-          googleMode: "cloud-code-assist",
-        },
-      },
-    } as EpxConfig;
-    try {
-      const nativeRes = await handleGeminiNative(
-        new Request("http://localhost/v1beta/models/gemini-3.8-flash:generateContent", {
-          method: "POST",
-          body: JSON.stringify({ contents: [{ role: "user", parts: [{ text: "hi" }] }] }),
-        }),
-        cfg,
-        "gemini-3.8-flash",
-        undefined,
-        lease,
-      );
-      expect(nativeRes.status).toBe(200);
-    } finally {
-      if (!lease.isTransferred()) lease.release();
-    }
-    expect(observed[1]?.proxy).toBe("http://pin:8888/");
-    expect(observed[1]?.ua).toContain("antigravity/ide/");
-    expect(observed[1]?.ua?.match(/os_type=[^;]+; arch=[^;]+/)?.[0])
-      .toBe(observed[0]?.ua?.match(/os_type=[^;]+; arch=[^;]+/)?.[0]);
-  });
-
   test("bindOAuthSnapshotToProvider clears stale proxy when rotating to an unpinned account", () => {
     const base: EpxProviderConfig = {
-      adapter: "google",
-      baseUrl: "https://daily-cloudcode-pa.googleapis.com",
+      adapter: "openai-chat",
+      baseUrl: "https://api.x.ai/v1",
       authMode: "oauth",
       proxy: "http://provider-default:3128",
     };
     const acctA = bindOAuthSnapshotToProvider(base, {
       accessToken: "tA",
-      projectId: "pA",
       proxy: "http://acct-a:3128",
-      hostPlatform: "linux/amd64",
     }, { setApiKey: true });
     expect(acctA.proxy).toBe("http://acct-a:3128");
-    expect(getProviderHostPlatform(acctA)).toBe("linux/amd64");
 
     const acctB = bindOAuthSnapshotToProvider(acctA, {
       accessToken: "tB",
-      projectId: "pB",
     }, { setApiKey: true });
     expect(acctB.proxy).toBe("http://provider-default:3128");
-    expect(getProviderHostPlatform(acctB)).toBeUndefined();
   });
 
   test("codex warmup sends canonical CLI headers + installation id and routes warmup & quota backoff via egress", async () => {
@@ -324,15 +135,14 @@ describe("P0-1 Anti-Ban Egress & Identity Unification", () => {
   });
 
   test("management routes persist per-account proxy and redact credentials in responses and summaries", async () => {
-    await oauthStore.saveCredential("google-antigravity", {
+    await oauthStore.saveCredential("xai", {
       access: "tok-ag",
       refresh: "ref-ag",
       expires: Date.now() + 3600_000,
-      projectId: "proj-1",
       email: "ag2@example.com",
       accountId: "sub-ag-2",
     });
-    const oauthId = oauthStore.getAccountSet("google-antigravity")!.activeAccountId;
+    const oauthId = oauthStore.getAccountSet("xai")!.activeAccountId;
 
     const codexAcctId = "acct-pool-1";
     saveCodexAccountCredential(codexAcctId, {
@@ -352,7 +162,7 @@ describe("P0-1 Anti-Ban Egress & Identity Unification", () => {
       ],
       providers: {
         openai: { adapter: "openai-responses", baseUrl: "https://chatgpt.com/backend-api/codex", authMode: "forward", codexAccountMode: "pool" },
-        "google-antigravity": { adapter: "google", baseUrl: "https://daily-cloudcode-pa.googleapis.com", authMode: "oauth" },
+        xai: { adapter: "openai-chat", baseUrl: "https://api.x.ai/v1", authMode: "oauth" },
       },
     } as EpxConfig);
 
@@ -362,7 +172,7 @@ describe("P0-1 Anti-Ban Egress & Identity Unification", () => {
     const putOAuth = await fetch(new URL("/api/oauth/accounts/proxy", server.url), {
       method: "PUT",
       headers: { "Content-Type": "application/json", Authorization: `Bearer ${adminToken}` },
-      body: JSON.stringify({ provider: "google-antigravity", accountId: oauthId, proxy: "http://proxyuser:supersecret@proxy.example.test:8080" }),
+      body: JSON.stringify({ provider: "xai", accountId: oauthId, proxy: "http://proxyuser:supersecret@proxy.example.test:8080" }),
     });
     expect(putOAuth.status).toBe(200);
     const oauthJson = await putOAuth.json() as { ok: boolean; hasProxy: boolean; proxyLabel?: string };
@@ -371,7 +181,7 @@ describe("P0-1 Anti-Ban Egress & Identity Unification", () => {
     expect(oauthJson.proxyLabel).toBe("http://proxy.example.test:8080/");
     expect(JSON.stringify(oauthJson)).not.toContain("supersecret");
 
-    const listOAuth = await fetch(new URL("/api/oauth/accounts?provider=google-antigravity", server.url), {
+    const listOAuth = await fetch(new URL("/api/oauth/accounts?provider=xai", server.url), {
       headers: { Authorization: `Bearer ${adminToken}` },
     });
     const listOAuthJson = await listOAuth.json() as { accounts: Array<{ hasProxy?: boolean; proxyLabel?: string; hostPlatform?: string }> };
@@ -382,7 +192,7 @@ describe("P0-1 Anti-Ban Egress & Identity Unification", () => {
     const badProxy = await fetch(new URL("/api/oauth/accounts/proxy", server.url), {
       method: "PUT",
       headers: { "Content-Type": "application/json", Authorization: `Bearer ${adminToken}` },
-      body: JSON.stringify({ provider: "google-antigravity", accountId: oauthId, proxy: "ftp://bad:21" }),
+      body: JSON.stringify({ provider: "xai", accountId: oauthId, proxy: "ftp://bad:21" }),
     });
     expect(badProxy.status).toBe(400);
 
@@ -399,45 +209,6 @@ describe("P0-1 Anti-Ban Egress & Identity Unification", () => {
 
     expect(setCodexAccountProxy(codexAcctId, null)).toBe(true);
     expect(readCodexAccountRecord(codexAcctId)?.proxy).toBeUndefined();
-  });
-
-  test("verifyAntigravityImportProject and fetchAntigravityUsageQuota route through configured google-antigravity egress", async () => {
-    saveConfig({
-      port: 0,
-      defaultProvider: "google-antigravity",
-      providers: {
-        "google-antigravity": {
-          adapter: "google",
-          authMode: "oauth",
-          googleMode: "cloud-code-assist",
-          baseUrl: "https://daily-cloudcode-pa.googleapis.com",
-          proxy: "http://127.0.0.1:8899",
-          models: ["gemini-3.5-pro"],
-        },
-      },
-    });
-    const seenProxies: Array<unknown> = [];
-    setAntigravityAccountQuotaTransportForTests({
-      resolveAddresses: async () => ({
-        hostname: "daily-cloudcode-pa.googleapis.com",
-        addresses: [{ address: "142.250.0.1", family: 4 }],
-        privateNetwork: false,
-      }),
-    });
-    outboundSpy = spyOn(proxyEnv, "configuredOutboundFetch").mockImplementation(async (_input, init) => {
-      seenProxies.push((init as proxyEnv.ProxyCapableRequestInit | undefined)?.proxy);
-      return Response.json({
-        groups: [
-          { displayName: "Gemini", buckets: [{ window: "5h", remainingFraction: 0.75, resetTime: "2026-12-01T00:00:00Z" }] },
-        ],
-      });
-    });
-
-    const verified = await verifyAntigravityImportProject("ya29.test", "proj-import");
-    const quota = await fetchAntigravityUsageQuota("ya29.test", "proj-quota");
-    expect(verified).toBe(true);
-    expect(quota?.customWindows?.length).toBeGreaterThan(0);
-    expect(seenProxies).toEqual(["http://127.0.0.1:8899/", "http://127.0.0.1:8899/"]);
   });
 
   test("codex reset-credit-service routes inspect and consume through providerEgressFetch and account proxy pin", async () => {
@@ -588,15 +359,14 @@ describe("P0-1 Anti-Ban Egress & Identity Unification", () => {
       getCachedProviderAccountQuota,
       setCachedProviderAccountQuotaForTests,
     } = await import("../../src/providers/quota");
-    await oauthStore.saveCredential("google-antigravity", {
+    await oauthStore.saveCredential("xai", {
       access: "tok-ag-direct",
       refresh: "ref-ag-direct",
       expires: Date.now() + 3600_000,
-      projectId: "proj-direct",
       email: "ag-direct@example.com",
       accountId: "sub-ag-direct",
     });
-    const oauthId = oauthStore.getAccountSet("google-antigravity")!.activeAccountId;
+    const oauthId = oauthStore.getAccountSet("xai")!.activeAccountId;
     const codexAcctId = "acct-direct-1";
     saveCodexAccountCredential(codexAcctId, {
       accessToken: "at-d1",
@@ -615,30 +385,30 @@ describe("P0-1 Anti-Ban Egress & Identity Unification", () => {
       ],
       providers: {
         openai: { adapter: "openai-responses", baseUrl: "https://chatgpt.com/backend-api/codex", authMode: "forward", codexAccountMode: "pool" },
-        "google-antigravity": { adapter: "google", baseUrl: "https://daily-cloudcode-pa.googleapis.com", authMode: "oauth" },
+        xai: { adapter: "openai-chat", baseUrl: "https://api.x.ai/v1", authMode: "oauth" },
       },
     } as EpxConfig);
 
-    setCachedProviderAccountQuotaForTests("google-antigravity", oauthId, {
+    setCachedProviderAccountQuotaForTests("xai", oauthId, {
       updatedAt: Date.now(),
       fiveHourPercent: 80,
     });
-    expect(getCachedProviderAccountQuota("google-antigravity", oauthId)).toBeDefined();
+    expect(getCachedProviderAccountQuota("xai", oauthId)).toBeDefined();
 
     server = startServer(0);
     const adminToken = loadAdminTokenFromFile(testHome);
     const putOAuth = await fetch(new URL("/api/oauth/accounts/proxy", server.url), {
       method: "PUT",
       headers: { "Content-Type": "application/json", Authorization: `Bearer ${adminToken}` },
-      body: JSON.stringify({ provider: "google-antigravity", accountId: oauthId, proxy: "direct" }),
+      body: JSON.stringify({ provider: "xai", accountId: oauthId, proxy: "direct" }),
     });
     expect(putOAuth.status).toBe(200);
     const oauthJson = await putOAuth.json() as { ok: boolean; hasProxy: boolean; proxyLabel?: string };
     expect(oauthJson).toMatchObject({ ok: true, hasProxy: false });
     expect(oauthJson.proxyLabel).toBeUndefined();
-    expect(getCachedProviderAccountQuota("google-antigravity", oauthId)).toBeNull();
+    expect(getCachedProviderAccountQuota("xai", oauthId)).toBeNull();
 
-    const listOAuth = await fetch(new URL("/api/oauth/accounts?provider=google-antigravity", server.url), {
+    const listOAuth = await fetch(new URL("/api/oauth/accounts?provider=xai", server.url), {
       headers: { Authorization: `Bearer ${adminToken}` },
     });
     const listOAuthJson = await listOAuth.json() as { accounts: Array<{ hasProxy?: boolean; proxyLabel?: string }> };

@@ -10,8 +10,7 @@
  *    path fail closed without a credential, so a live credential is the
  *    strongest pre-flight signal short of spending a search.
  *
- * Future backends (Gemini google_search, Grok web_search, Zen hosted search,
- * Exa-class vendors) stay OUT of this table until a live probe and an
+ * Future backends (Zen hosted search, Exa-class vendors) stay OUT of this table until a live probe and an
  * executor land — the research and probe contracts are recorded in
  * devlog/_plan/260820_sidecar_selection_unification/002 and 031. Documenting
  * a tool is not the same as being able to run it.
@@ -65,19 +64,6 @@ export const WEB_SEARCH_BACKENDS: readonly WebSearchBackendDescriptor[] = [
       return !!active && active.needsReauth !== true && active.paused !== true;
     },
     eligibleModel: candidate => candidate.provider === "xai",
-  },
-  {
-    backend: "gemini",
-    // Probe = usable Antigravity OAuth + discovered projectId (findGeminiSidecarProvider's predicate).
-    isActive: (_auth, config) => {
-      const provider = config.providers["google-antigravity"];
-      if (!provider || provider.disabled === true || provider.authMode !== "oauth") return false;
-      const set = getAccountSet("google-antigravity");
-      const active = set?.accounts.find(account => account.id === set.activeAccountId);
-      if (!active || active.needsReauth === true || active.paused === true) return false;
-      return !!(active.credential as { projectId?: string } | undefined)?.projectId;
-    },
-    eligibleModel: candidate => candidate.provider === "google-antigravity",
   },
   {
     backend: "exa",

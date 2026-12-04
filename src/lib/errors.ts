@@ -407,7 +407,7 @@ function isPermissionMessage(text: string): boolean {
 }
 
 /**
- * Geographic / network-location denials. Google's Cloud Code Assist API returns these as
+ * Geographic / network-location denials. Google's APIs return these as
  * HTTP 400 `FAILED_PRECONDITION: User location is not supported for the API use.` — the
  * request is well-formed, the caller's location is refused. Treated as a permission-class
  * rejection, never as an invalid request (#3467).

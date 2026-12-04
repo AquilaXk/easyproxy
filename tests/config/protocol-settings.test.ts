@@ -50,7 +50,7 @@ describe("API surface resolution", () => {
 });
 
 describe("protocol settings resolution", () => {
-  test("defaults are legacy policy with every rollout switch off except the Antigravity direct lane", () => {
+  test("defaults are legacy policy with every rollout switch off", () => {
     expect(resolveProtocolSettings(cfg({}))).toEqual({
       unrepresentable: "legacy",
       rollout: {
@@ -58,22 +58,9 @@ describe("protocol settings resolution", () => {
         managedMessagesNative: false,
         managedMessagesNativeOAuth: false,
         directEncoders: false,
-        antigravityDirect: true,
-        geminiNativeAntigravity: false,
         shadowPlan: false,
       },
     });
-  });
-
-  test("the Antigravity direct lane is on unless explicitly off, and fails closed on malformed input", () => {
-    const lane = (protocols: unknown) => resolveProtocolSettings(cfg({ protocols } as never)).rollout.antigravityDirect;
-    expect(lane(undefined)).toBe(true);
-    expect(lane({ rollout: {} })).toBe(true);
-    expect(lane({ rollout: { antigravityDirect: true } })).toBe(true);
-    expect(lane({ rollout: { antigravityDirect: false } })).toBe(false);
-    expect(lane({ rollout: { antigravityDirect: "true" } })).toBe(false);
-    expect(lane({ rollout: "on" })).toBe(false);
-    expect(lane("on")).toBe(false);
   });
 
   test("only literal true enables a switch and OAuth requires the key-auth switch", () => {
@@ -90,7 +77,7 @@ describe("protocol settings resolution", () => {
     expect(protocolPolicyRevision(cfg({ port: 1234 }))).toBe(base);
     expect(protocolPolicyRevision(cfg({ protocols: { unrepresentable: "reject" } }))).not.toBe(base);
     expect(protocolPolicyRevision(cfg({ claudeCode: { enabled: false } }))).not.toBe(base);
-    expect(protocolPolicyRevision(cfg({ protocols: { rollout: { geminiNativeAntigravity: true } } }))).not.toBe(base);
+    expect(protocolPolicyRevision(cfg({ protocols: { rollout: { directEncoders: true } } }))).not.toBe(base);
     expect(base).toMatch(/^p1-[0-9a-f]{8}$/);
   });
 });
@@ -179,25 +166,16 @@ test("raw pool DTOs resolve absent to true, malformed to false and unsupported t
   expect(unifiedPoolSettingsDto(cfg({ providers: {} }), "anthropic", "anthropic").nativeMessages).toBe(true);
 });
 
-test("Gemini Antigravity native passthrough accepts only a boolean rollout opt-in", () => {
-  for (const value of [true, false]) {
-    const protocols = { rollout: { geminiNativeAntigravity: value } };
-    const candidate = validateConfigCandidate({
-      defaultProvider: "fixture",
-      providers: { fixture: { adapter: "openai-chat", baseUrl: "https://provider.invalid/v1", apiKey: "fixture-key" } },
-      protocols,
-    });
-    if (!candidate.ok) throw new Error(candidate.error);
-    expect(candidate.config.protocols?.rollout?.geminiNativeAntigravity).toBe(value);
-    expect(configSchema.shape.protocols.parse(protocols)).toEqual(protocols);
-  }
-  for (const value of ["true", null, 1, {}]) {
-    const protocols = { rollout: { geminiNativeAntigravity: value } };
-    const candidate = validateConfigCandidate({ protocols });
-    expect(candidate).toMatchObject({ ok: false, error: expect.stringContaining("schema_invalid: protocols") });
-    expect(configSchema.shape.protocols.parse(protocols)?.rollout?.geminiNativeAntigravity).toBe(false);
-  }
+test("rollout switches retired with the Antigravity provider are dropped from a saved config", () => {
+  const protocols = { rollout: { antigravityDirect: true, geminiNativeAntigravity: true, directEncoders: true } };
+  const candidate = validateConfigCandidate({
+    defaultProvider: "fixture",
+    providers: { fixture: { adapter: "openai-chat", baseUrl: "https://provider.invalid/v1", apiKey: "fixture-key" } },
+    protocols,
+  });
+  if (!candidate.ok) throw new Error(candidate.error);
+  expect(candidate.config.protocols?.rollout).toEqual({ directEncoders: true });
+  expect(configSchema.shape.protocols.parse(protocols)).toEqual({ rollout: { directEncoders: true } });
+  expect(resolveProtocolSettings(cfg({ protocols } as never)).rollout).not.toHaveProperty("antigravityDirect");
   expect(configSchema.shape.protocols.parse(undefined)).toBeUndefined();
-  expect(configSchema.shape.protocols.parse({ rollout: { geminiNativeAntigravity: true, shadowPlan: "invalid" } })
-    ?.rollout?.geminiNativeAntigravity).toBe(false);
 });

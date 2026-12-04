@@ -301,8 +301,7 @@ export interface ProviderAccountQuota {
 
 /** Providers whose per-account quota can be probed. Extend as other OAuth APIs are covered. */
 export function supportsPerAccountQuota(provider: string): boolean {
-  return isAnthropicInstanceId(provider) || provider === "kiro" || provider === "google-antigravity"
-    || explicitAccountReader(provider);
+  return isAnthropicInstanceId(provider) || provider === "kiro" || explicitAccountReader(provider);
 }
 
 export function explicitAccountReader(provider: string): boolean {
@@ -730,7 +729,7 @@ export function explicitQuotaIdentity(provider: string, accountId: string, confi
 export function quotaCredentialIdentity(provider: string, accountId: string, credential: NonNullable<ReturnType<typeof getAccountCredential>>, target: EpxProviderConfig): string {
   return createHash("sha256").update(JSON.stringify([
     provider, accountId, credential.access, credential.refresh, credential.expires,
-    credential.accountId, credential.projectId, credential.source,
+    credential.accountId, credential.source,
     target.adapter, target.baseUrl, target.authMode, target.disabled === true,
     // Only credentials that carry their own endpoint (Devin tenants) extend the identity, so
     // every other provider's existing cache keys stay valid.

@@ -64,7 +64,7 @@ function makeAggregate(day: string, overrides?: Partial<DailyTelemetryAggregate>
     {
       requestId: "req-3",
       timestamp: Date.parse(`${day}T14:22:00.000Z`),
-      provider: "google-antigravity",
+      provider: "google",
       model: "gemini-3-pro",
       status: 200,
       terminalStatus: "incomplete",

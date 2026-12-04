@@ -26,9 +26,9 @@ beforeEach(() => {
   refreshes = 0;
   saveConfig({
     port: 0,
-    defaultProvider: "google-antigravity",
+    defaultProvider: "acme-gem",
     providers: {
-      "google-antigravity": {
+      "acme-gem": {
         adapter: "openai-chat",
         baseUrl: "https://api.example.test/v1",
         apiKey: "test-key",
@@ -38,10 +38,10 @@ beforeEach(() => {
       },
     },
     combos: {
-      free: { alias: "fast-chat", targets: [{ provider: "google-antigravity", model: "gemini-3.1-pro" }] },
-      plain: { targets: [{ provider: "google-antigravity", model: "gemini-3.6-flash" }] },
+      free: { alias: "fast-chat", targets: [{ provider: "acme-gem", model: "gemini-3.1-pro" }] },
+      plain: { targets: [{ provider: "acme-gem", model: "gemini-3.6-flash" }] },
     },
-    disabledModels: ["google-antigravity/gpt-oss-120b-medium", "google-antigravity/temporarily-missing", "other/keep"],
+    disabledModels: ["acme-gem/gpt-oss-120b-medium", "acme-gem/temporarily-missing", "other/keep"],
   });
 });
 
@@ -85,33 +85,33 @@ describe("atomic model visibility management", () => {
     expect(systemEnv).toContain('(error as { code?: unknown }).code === "catalog_busy"');
   });
   test("enables excluded or blocked models and disables without erasing the allowlist", async () => {
-    expect((await put({ scope: "models", provider: "google-antigravity", targets: [{ id: "claude-sonnet-4-6" }], enabled: true })).status).toBe(200);
-    expect(loadConfig().providers["google-antigravity"].selectedModels)
+    expect((await put({ scope: "models", provider: "acme-gem", targets: [{ id: "claude-sonnet-4-6" }], enabled: true })).status).toBe(200);
+    expect(loadConfig().providers["acme-gem"].selectedModels)
       .toEqual(["gemini-3.1-pro", "gemini-3.6-flash", "claude-sonnet-4-6"]);
 
-    expect((await put({ scope: "models", provider: "google-antigravity", targets: [{ id: "gpt-oss-120b-medium" }], enabled: true })).status).toBe(200);
-    expect(loadConfig().disabledModels).not.toContain("google-antigravity/gpt-oss-120b-medium");
+    expect((await put({ scope: "models", provider: "acme-gem", targets: [{ id: "gpt-oss-120b-medium" }], enabled: true })).status).toBe(200);
+    expect(loadConfig().disabledModels).not.toContain("acme-gem/gpt-oss-120b-medium");
 
-    expect((await put({ scope: "models", provider: "google-antigravity", targets: [{ id: "gemini-3.1-pro" }], enabled: false })).status).toBe(200);
-    expect(loadConfig().disabledModels).toContain("google-antigravity/gemini-3.1-pro");
-    expect(loadConfig().providers["google-antigravity"].selectedModels).toContain("gemini-3.1-pro");
+    expect((await put({ scope: "models", provider: "acme-gem", targets: [{ id: "gemini-3.1-pro" }], enabled: false })).status).toBe(200);
+    expect(loadConfig().disabledModels).toContain("acme-gem/gemini-3.1-pro");
+    expect(loadConfig().providers["acme-gem"].selectedModels).toContain("gemini-3.1-pro");
     expect(refreshes).toBe(3);
   });
 
   test("all-on enters future-proof All mode while all-off blocks only current targets", async () => {
     const targets = ["claude-sonnet-4-6", "gemini-3.1-pro", "gpt-oss-120b-medium"].map(id => ({ id }));
-    expect((await put({ scope: "provider", provider: "google-antigravity", targets, enabled: true })).status).toBe(200);
-    expect(loadConfig().providers["google-antigravity"].selectedModels).toBeUndefined();
+    expect((await put({ scope: "provider", provider: "acme-gem", targets, enabled: true })).status).toBe(200);
+    expect(loadConfig().providers["acme-gem"].selectedModels).toBeUndefined();
     expect(loadConfig().disabledModels).toEqual(["other/keep"]);
 
-    expect((await put({ scope: "provider", provider: "google-antigravity", targets, enabled: false })).status).toBe(200);
+    expect((await put({ scope: "provider", provider: "acme-gem", targets, enabled: false })).status).toBe(200);
     expect(loadConfig().disabledModels).toEqual([
       "other/keep",
-      "google-antigravity/claude-sonnet-4-6",
-      "google-antigravity/gemini-3.1-pro",
-      "google-antigravity/gpt-oss-120b-medium",
+      "acme-gem/claude-sonnet-4-6",
+      "acme-gem/gemini-3.1-pro",
+      "acme-gem/gpt-oss-120b-medium",
     ]);
-    expect(loadConfig().disabledModels).not.toContain("google-antigravity/future-model");
+    expect(loadConfig().disabledModels).not.toContain("acme-gem/future-model");
     expect(refreshes).toBe(2);
   });
 
@@ -124,7 +124,7 @@ describe("atomic model visibility management", () => {
       "stale-native-model",
       "fast-chat",
       "combo/free",
-      "google-antigravity/keep",
+      "acme-gem/keep",
       "other/keep",
     ];
     saveConfig(config);
@@ -133,7 +133,7 @@ describe("atomic model visibility management", () => {
     expect(loadConfig().disabledModels).toEqual([
       "fast-chat",
       "combo/free",
-      "google-antigravity/keep",
+      "acme-gem/keep",
       "other/keep",
     ]);
     expect(refreshes).toBe(1);
@@ -232,7 +232,7 @@ describe("atomic model visibility management", () => {
       selectedModels: ["physical-only"],
     };
     config.combos = {
-      free: { alias: "anthropic/fast", targets: [{ provider: "google-antigravity", model: "gemini-3.1-pro" }] },
+      free: { alias: "anthropic/fast", targets: [{ provider: "acme-gem", model: "gemini-3.1-pro" }] },
     };
     config.disabledModels = ["anthropic/fast", "other/keep"];
 
@@ -253,14 +253,14 @@ describe("atomic model visibility management", () => {
     config.disabledModels?.push("fast-chat", "combo/plain");
     saveConfig(config);
     expect((await put({ scope: "models", provider: "combo", targets: [{ id: "free" }, { id: "plain" }], enabled: true })).status).toBe(200);
-    expect(loadConfig().disabledModels).toEqual(["google-antigravity/gpt-oss-120b-medium", "google-antigravity/temporarily-missing", "other/keep"]);
+    expect(loadConfig().disabledModels).toEqual(["acme-gem/gpt-oss-120b-medium", "acme-gem/temporarily-missing", "other/keep"]);
     expect((await put({ scope: "models", provider: "combo", targets: [{ id: "free" }], enabled: false })).status).toBe(200);
     expect(loadConfig().disabledModels).toContain("combo/free");
     const beforeAllOn = loadConfig();
     beforeAllOn.disabledModels?.push("fast-chat", "combo/plain");
     saveConfig(beforeAllOn);
     expect((await put({ scope: "provider", provider: "combo", targets: [{ id: "free" }, { id: "plain" }], enabled: true })).status).toBe(200);
-    expect(loadConfig().disabledModels).toEqual(["google-antigravity/gpt-oss-120b-medium", "google-antigravity/temporarily-missing", "other/keep"]);
+    expect(loadConfig().disabledModels).toEqual(["acme-gem/gpt-oss-120b-medium", "acme-gem/temporarily-missing", "other/keep"]);
     expect((await put({ scope: "provider", provider: "combo", targets: [{ id: "free" }, { id: "plain" }], enabled: false })).status).toBe(200);
     expect(loadConfig().disabledModels).toEqual(expect.arrayContaining(["combo/free", "combo/plain"]));
     expect((await put({ scope: "models", provider: "combo", targets: [{ id: "missing" }], enabled: true })).status).toBe(400);
@@ -274,7 +274,7 @@ describe("atomic model visibility management", () => {
         alias: "gpt-5.6-sol",
         nativeAlias: true,
         displayName: "Nova1 - Sol",
-        targets: [{ provider: "google-antigravity", model: "gemini-3.1-pro" }],
+        targets: [{ provider: "acme-gem", model: "gemini-3.1-pro" }],
       },
     };
     config.disabledModels = ["gpt-5.6-sol", "gpt-5.5", "combo/nova", "other/keep"];
@@ -311,20 +311,20 @@ describe("atomic model visibility management", () => {
   });
 
   test("uses raw allowlist ids, canonical routed slugs, and rejects invalid requests", async () => {
-    await put({ scope: "models", provider: "google-antigravity", targets: [{ id: "vendor/model" }, { id: "vendor/model" }], enabled: true });
-    expect(loadConfig().providers["google-antigravity"].selectedModels).toContain("vendor/model");
-    expect(loadConfig().providers["google-antigravity"].selectedModels).not.toContain("google-antigravity/vendor-model");
-    await put({ scope: "models", provider: "google-antigravity", targets: [{ id: "vendor/model" }], enabled: false });
-    expect(loadConfig().disabledModels).toContain("google-antigravity/vendor-model");
+    await put({ scope: "models", provider: "acme-gem", targets: [{ id: "vendor/model" }, { id: "vendor/model" }], enabled: true });
+    expect(loadConfig().providers["acme-gem"].selectedModels).toContain("vendor/model");
+    expect(loadConfig().providers["acme-gem"].selectedModels).not.toContain("acme-gem/vendor-model");
+    await put({ scope: "models", provider: "acme-gem", targets: [{ id: "vendor/model" }], enabled: false });
+    expect(loadConfig().disabledModels).toContain("acme-gem/vendor-model");
 
     const before = loadConfig();
     expect((await put("{")).status).toBe(400);
     for (const nonObject of [null, [], 1, JSON.stringify("value")]) {
       expect((await put(nonObject)).status).toBe(400);
     }
-    expect((await put({ scope: "bad", provider: "google-antigravity", targets: [], enabled: true })).status).toBe(400);
+    expect((await put({ scope: "bad", provider: "acme-gem", targets: [], enabled: true })).status).toBe(400);
     expect((await put({ scope: "models", provider: "missing-provider", targets: [{ id: "model" }], enabled: true })).status).toBe(400);
-    expect((await put({ scope: "models", provider: "google-antigravity", targets: [{ id: "gpt-5.6-sol", native: true }], enabled: true })).status).toBe(400);
+    expect((await put({ scope: "models", provider: "acme-gem", targets: [{ id: "gpt-5.6-sol", native: true }], enabled: true })).status).toBe(400);
     expect((await put({ scope: "models", provider: "openai", targets: [{ id: "gpt-5.6-sol" }], enabled: true })).status).toBe(400);
     expect((await put({ scope: "models", provider: "combo", targets: [{ id: "toString" }], enabled: true })).status).toBe(400);
     expect(loadConfig()).toEqual(before);
@@ -394,7 +394,7 @@ test("provider-group toggles persist mixed native and manual OpenAI targets toge
   };
   config.customModels = [{ id: "manual-gpt", provider: "openai", modelId: "gpt-5.5" }];
   const unrelatedDisabled = [...config.disabledModels!];
-  const unrelatedProvider = structuredClone(config.providers["google-antigravity"]);
+  const unrelatedProvider = structuredClone(config.providers["acme-gem"]);
   const targets = [{ id: "gpt-5.5", native: false }, { id: "gpt-5.6-luna", native: true }];
   saveConfig(config);
 
@@ -405,7 +405,7 @@ test("provider-group toggles persist mixed native and manual OpenAI targets toge
   expect(config.providers.openai.selectedModels).toEqual(["gpt-5.5"]);
   expect(loadConfig().disabledModels).toEqual([...unrelatedDisabled, "openai/gpt-5.5", "gpt-5.6-luna"]);
   expect(loadConfig().providers.openai.selectedModels).toEqual(["gpt-5.5"]);
-  expect(loadConfig().providers["google-antigravity"]).toEqual(unrelatedProvider);
+  expect(loadConfig().providers["acme-gem"]).toEqual(unrelatedProvider);
   expect(refreshes).toBe(1);
 
   const enabled = await putWithConfig({ scope: "provider", provider: "openai", targets, enabled: true }, config);
@@ -415,7 +415,7 @@ test("provider-group toggles persist mixed native and manual OpenAI targets toge
   expect(config.providers.openai.selectedModels).toBeUndefined();
   expect(loadConfig().disabledModels).toEqual(unrelatedDisabled);
   expect(loadConfig().providers.openai.selectedModels).toBeUndefined();
-  expect(loadConfig().providers["google-antigravity"]).toEqual(unrelatedProvider);
+  expect(loadConfig().providers["acme-gem"]).toEqual(unrelatedProvider);
   expect(refreshes).toBe(2);
 });
 
@@ -453,7 +453,7 @@ test("manual models replace management rows with the same provider/id and deleti
   config.providers.openai = {adapter:"openai-responses",authMode:"forward",baseUrl:"https://chatgpt.com/backend-api/codex",liveModels:false};
   config.customModels = [
     {id:"manual-gpt",provider:"openai",modelId:"gpt-5.5",contextWindow:128_000},
-    {id:"manual-google",provider:"google-antigravity",modelId:"gemini-3.1-pro",contextWindow:128_000},
+    {id:"manual-google",provider:"acme-gem",modelId:"gemini-3.1-pro",contextWindow:128_000},
   ];
   config.codexAccountNamespaces = { desktop: "@main" };
   config.codexAccountPickerEnabled = true;
@@ -472,7 +472,7 @@ test("manual models replace management rows with the same provider/id and deleti
   expect(rows.filter(row=>row.provider==="openai" && row.id==="gpt-5.5")).toEqual([
     expect.objectContaining({namespaced:"openai/gpt-5.5",custom:true,customId:"manual-gpt",contextWindow:128_000,fastRowAvailable:true}),
   ]);
-  expect(rows.filter(row=>row.provider==="google-antigravity" && row.id==="gemini-3.1-pro")).toHaveLength(1);
+  expect(rows.filter(row=>row.provider==="acme-gem" && row.id==="gemini-3.1-pro")).toHaveLength(1);
   expect(rows.filter(row => row.id === qualifiedId && row.native)).toEqual([
     expect.objectContaining({ namespaced: qualifiedId, provider: "openai", native: true }),
   ]);
@@ -597,7 +597,7 @@ describe("provider workspace custom-model API round trips", () => {
   }
 
   test("custom-only DELETE then POST creates a new stable id without clearing hides or allowlists", async () => {
-    const provider = "google-antigravity";
+    const provider = "acme-gem";
     const modelId = "workspace-custom-only";
     const config = loadConfig();
     config.providers["other-static"] = {
@@ -652,7 +652,7 @@ describe("provider workspace custom-model API round trips", () => {
     const hidden = [...loadConfig().disabledModels!];
     const selected = [...loadConfig().providers.openai.selectedModels!];
     const manualId = await createCustom("openai", modelId);
-    const otherId = await createCustom("google-antigravity", modelId);
+    const otherId = await createCustom("acme-gem", modelId);
     const before = await readRows();
     const manual = before.filter(row => row.provider === "openai" && row.id === modelId);
     expect(manual).toHaveLength(1);
@@ -685,7 +685,7 @@ describe("provider workspace custom-model API round trips", () => {
   });
 
   test("DELETE of a custom override reveals its static provider row without hiding it", async () => {
-    const provider = "google-antigravity";
+    const provider = "acme-gem";
     const modelId = "claude-sonnet-4-6";
     const hidden = [...loadConfig().disabledModels!];
     const selected = [...loadConfig().providers[provider].selectedModels!];

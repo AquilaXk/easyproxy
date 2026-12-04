@@ -98,7 +98,6 @@ translated adapter dispatch, and `consumeComboFailure` when adapter dispatch pas
 own response. A proxy-marked response and every other `consumeComboFailure` caller keep the
 validation-only capture, because a body this proxy formatted is not provider evidence. An adapter
 transport that rewrites the body for display (`normalizeUpstreamHttpErrorResponse`, used by Vertex and
-Antigravity) reads the class from the original first and attaches it to the new response through
 `withProviderFailureFacts` in `src/lib/failure-detail.ts`, a `WeakMap` keyed by the object, so
 nothing new is serialized. The Google adapter tags a mid-stream `error` frame with its status and a
 fail-closed Vertex truncation with its finish reason the same way, and the parse seam in
@@ -262,7 +261,7 @@ retain ownership too. Combo refusals omit combo aliases and model strings. They 
 provider labels validated by `providerErrorDestinationLabel`, and closed exclusion reasons.
 `clientFacingModelLabel` captures a same-request client selector before compaction, memory, shadow,
 redirect or cached-model resolution. Its opaque identity and strict 128-character identifier bound
-are required by scope, Antigravity and input-admission message builders; synthetic children carry
+are required by scope and input-admission message builders; synthetic children carry
 the original label in process-local options. Compact captures that label from the raw client body before compaction routing or session recall, carries it into recursive compact handoffs and Responses dispatch, and recovery carries the same identity. Messages captures it before directives, picker aliases and context markers are decoded. Locally generated combo overflow envelopes use the original label in every response model field, including created and terminal events; synthetic child response projections retain that label across normalization. Error-only overflow and policy builders, including sidecar projection, take the original label rather than the wire model. Rewritten combos retain the original selector in their logical request rows and decision traces, including after stream commitment; configured JEV identity stays internal. Failed rewritten turns project wire, resolved, served, echoed and attempt model identities to client or catalog values. Chat routing-policy refusals also use that original label; an operator alias never supplies a
 profile id to the message or request row. Command Code plan refusals use fixed wording because
 the adapter request contains the resolved wire model. Local model refusals project their request

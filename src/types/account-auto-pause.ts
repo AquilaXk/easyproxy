@@ -17,16 +17,9 @@ export interface AccountPauseEvidence {
   statusCode: number;
   /** Display-safe upstream message (whitespace collapsed, redacted, at most 300 characters). */
   message?: string;
-  /** Validated HTTPS URL supplied with a conclusive first-party Cloud Code Assist ban. */
-  appealUrl?: string;
-  /** Short, plain vendor label for the validated appeal link. */
-  appealText?: string;
 }
 export interface AccountAutoPausePolicy {
-  /**
-   * Explicit opt-in to pause on any permanent account refusal. With no policy at all, only a Cloud
-   * Code Assist provider pauses, on the first Terms of Service account ban. `false` opts out of both.
-   */
+  /** Explicit opt-in to pause on any permanent account refusal. With no policy at all, nothing pauses. */
   enabled?: boolean;
   /** Consecutive permanent refusals; defaults to 2. */
   consecutiveFailures?: number;

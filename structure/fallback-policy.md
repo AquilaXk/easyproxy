@@ -15,7 +15,7 @@ resilience and is not governed here: Codex pool account switches (`src/codex/rou
 Anthropic OAuth rotation (`src/oauth/anthropic-routing.ts`), generic OAuth rotation
 (`src/oauth/generic-account-failover.ts`) and API-key pool rotation (`src/providers/key-failover.ts`).
 The rule recorded in `src/types/config.ts` that reactive 429 rotation cannot be switched off stands.
-Same-target retries (`src/lib/upstream-retry.ts`), the Antigravity direct lane's per-request bridge
+Same-target retries (`src/lib/upstream-retry.ts`), the direct lane's per-request bridge
 fallback and transport fallbacks keep their target and are not hops. Claude Code
 `classifierFallbacks` (`src/claude/inbound-model-options.ts`) is a static mapping with no
 availability check, so it never hops.

@@ -424,7 +424,7 @@ Canonical Spark Lite metadata follows the final serialized model and surviving n
 Optional Codex transport-hint suppression is scoped to canonical Responses client output;
 its defaults and exclusions are owned by [Responses transport](transports/responses.md).
 
-Responses route normalization resolves provider summary defaults from the original wire preference on every final route. See [reasoning presentation](providers/chat-compat.md) and [CCA summary provenance](providers/google.md).
+Responses route normalization resolves provider summary defaults from the original wire preference on every final route.
 
 ## Live sideband handshake
 

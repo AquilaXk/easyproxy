@@ -31,7 +31,6 @@ afterEach(() => { globalThis.fetch = originalFetch; });
 const workers = {
   chat: { adapter: "openai-chat", modelId: "worker" },
   messages: { adapter: "anthropic", modelId: "claude-sonnet-4-6" },
-  cca: { adapter: "google", googleMode: "cloud-code-assist", project: "fixture", modelId: "gemini-3-pro" },
   kiro: { adapter: "kiro", modelId: "gpt-5.6-sol" },
 } as const;
 
@@ -69,22 +68,18 @@ function workerResponse(wire: keyof typeof workers, first: boolean): Response {
   const chatDelta = first
     ? { tool_calls: [{ index: 0, id: "call_advisor", type: "function", function: { name: "advisor", arguments: JSON.stringify(args) } }] }
     : { content: "Final answer" };
-  const frames = wire === "chat" ? [
+  const frames = [
     { choices: [{ index: 0, delta: chatDelta, finish_reason: null }] },
     { choices: [{ index: 0, delta: {}, finish_reason: first ? "tool_calls" : "stop" }],
       usage: { prompt_tokens: input, completion_tokens: output, total_tokens: input + output } },
-  ] : [{ response: {
-    candidates: [{ index: 0, content: { role: "model", parts: [first
-      ? { functionCall: { name: "advisor", args } } : { text: "Final answer" }] }, finishReason: "STOP" }],
-    usageMetadata: { promptTokenCount: input, candidatesTokenCount: output, totalTokenCount: input + output },
-  } }];
+  ];
   const events = frames.map(frame => `data: ${JSON.stringify(frame)}\n\n`).join("");
-  return new Response(events + (wire === "chat" ? "data: [DONE]\n\n" : ""), {
+  return new Response(`${events}data: [DONE]\n\n`, {
     headers: { "content-type": "text/event-stream" },
   });
 }
 
-describe.each(["chat", "messages", "cca", "kiro"] as const)("real %s worker dispatch", wire => {
+describe.each(["chat", "messages", "kiro"] as const)("real %s worker dispatch", wire => {
   test.each([false, true])("settles worker usage once (final dispatch refused=%s)", async refuse => {
     const requests: unknown[] = [];
     const server = Bun.serve({ hostname: "127.0.0.1", port: 0, async fetch(req) {

@@ -7,7 +7,7 @@ import { bindAdapterResponseSpend } from "./request-spend";
 import { markProxyError, isProxyError } from "../../lib/client-error-body";
 import { adapterBuildRefusal } from "./passthrough-build-error";
 import { createAutoPauseRefreshErrorMapper, recoverAutoPausedAccount } from "./account-auto-pause-recovery";
-import { wasAccountAutoPaused, wasPermanentAccountRefusal } from "../../oauth/account-auto-pause";
+import { wasAccountAutoPaused } from "../../oauth/account-auto-pause";
 import { effectiveAccountAutoPause } from "../../config/account-auto-pause-revisions";
 import { bindAnthropicRejectionResponse } from "../../adapters/anthropic-rejection-memo";
 import { hostedAdvisorCredentials } from "../../adapters/anthropic/advisor-tool";
@@ -66,7 +66,6 @@ import { createProviderOfflineResendWait } from "../../lib/offline-resend";
 import type { OpaqueBlobRecoveryGuard } from "./core-opaque-recovery";
 import type { AttemptRecoveryKind } from "../../usage/log";
 import { publicOAuthErrorPresentation, OAuthAccountPausedError, OAuthLoginRequiredError, publicOAuthAuthenticationErrorMessage } from "../../oauth";
-import { markAccountNeedsReauthIfGeneration } from "../../oauth/store";
 import { classifyKiroRefusal } from "../../adapters/kiro-refusal";
 import { normalizeFinalKiroHttpError } from "../../adapters/kiro-retry";
 import { noteKiroMonthlyRefusal } from "../../providers/kiro-usage";
@@ -82,8 +81,6 @@ import {
   rotateGenericOAuthAccountOnRefusal,
   quarantineKiroSuspendedAccount,
   failoverAccountSnapshot,
-  rotateAntigravityAccountOnAuthRefusal,
-  rotateAntigravityAccountOnUpstreamFault,
 } from "../../oauth/generic-account-failover";
 import {
   attemptOpaqueBlobRecovery,
@@ -99,9 +96,6 @@ import { isCanonicalOpenAiForwardProvider } from "../../providers/openai-tiers";
 import { mapCodexAuthContextErrorToResponse } from "./codex-auth-error";
 import { chargeWorkflowSends } from "../../lib/workflow-budget";
 import { hasWorkflowSendObserver } from "../../lib/request-execution-budget";
-import { captureAntigravityQuarantineTrust, classifyAntigravityQuarantine, isAntigravityAccessDeniedRefusal, isAntigravityValidationRefusal } from "./antigravity-validation-refusal";
-import { createAntigravityModelDenialRecovery, recoverAntigravityAccount } from "./antigravity-model-denial-recovery";
-import { isAntigravityFaultRotatable } from "./antigravity-fault-rotation";
 import { adapterSendBudgetRefusal } from "../workflow-refusal";
 import { AdmissionModelDeniedError, admissionModelDeniedResponse, projectAdmissionModelDeniedLog } from "../admission-model-scope";
 import { rejectAnthropicPerMessageEffort } from "../../adapters/anthropic/per-message-effort";
@@ -240,13 +234,8 @@ export async function prepareAdapterExchange(
     claimAmbiguousResend,
   } = sendBudgetState;
   let selfContainedJudgment: boolean | undefined;
-  // On the Antigravity direct lane the raw body carries only settings; judge the body the bridge
-  // would have sent, built only if an ambiguous reset actually asks.
-  const directRequest = options.directRequest;
   const requestIsSelfContained = (): boolean =>
-    selfContainedJudgment ??= selfContainedResponsesBody(directRequest
-      ? { ...(parsed._rawBody as Record<string, unknown>), ...directRequest.bridgeConversation() }
-      : parsed._rawBody);
+    selfContainedJudgment ??= selfContainedResponsesBody(parsed._rawBody);
   const claimPreHeaderResend = (): boolean => authorizeResendForRecovery(
     "pre-header", "connection-reset",
     ambiguousResendAllowanceFor(route.provider, requestIsSelfContained, claimAmbiguousResend),
@@ -271,10 +260,6 @@ export async function prepareAdapterExchange(
   const connectMs = resolveConnectTimeoutMs(connectTimeoutMs(), { localUpstream });
   const sendConnectMs = () => route.provider.authMode === "forward" ? resolveConnectTimeoutMs(connectTimeoutMs(), { localUpstream: isLocalUpstream(route.provider.baseUrl) }) : 0;
   transportState.activeAdapter = transportState.adapter;
-  const antigravityPoolActivated = route.providerName === "google-antigravity"
-    && isGenericOAuthFailoverEnabled(config, route.providerName);
-  const antigravityDenial = createAntigravityModelDenialRecovery();
-  const antigravityQuarantineTrust = captureAntigravityQuarantineTrust(route.providerName);
   // One immutable, body-safe outbound request per same-target sequence (URL, serialized body,
   // Reuse the cached body while the parsed request, credential, wire and tier are unchanged.
   const handoffReplay = transportState.credentialReplayHandoff;
@@ -355,7 +340,6 @@ export async function prepareAdapterExchange(
   const recoveryFlags = {
     billingRecoveryActive: false,
     oauth401ReplayAttempted: transportState.oauth401ReplayAttempted,
-    antigravityAuthRotationAttempted: false,
   };
   const reserveCompactRetrySpend = () => sendBudgetState.compactHandoffSendCeiling !== undefined
     && sendBudgetState.adapterSendBudget?.spendEnforced === true;
@@ -386,7 +370,7 @@ export async function prepareAdapterExchange(
           sendBudget: adapterDispatchBudget,
           onPhysicalSend: send => {
             if (transportState.activeAdapter.reportsPhysicalSends) publish();
-            antigravityDenial.beforeSend(); noteAdapterPhysicalSend(inputTokenEstimate, send);
+            noteAdapterPhysicalSend(inputTokenEstimate, send);
           },
           onRecoveryWithheld: noteAdapterRecoveryWithheld,
           stream: parsed.stream,
@@ -404,7 +388,7 @@ export async function prepareAdapterExchange(
       } finally { producer?.close(); }
     } else {
       // #1851 scope guard: transient-5xx retry on this generic adapter path is opt-in for
-      // direct Google AI Studio only (Vertex/Antigravity use fetchResponse above). Other
+      // direct Google AI Studio only (Vertex uses fetchResponse above). Other
       // adapters keep reset-only retry so combo failover still hops on the first 5xx
       // instead of burning ~1.2s of same-target retries per hop.
       // #2643: an opted-in key-auth openai-chat provider also gets transient-5xx retry. The
@@ -588,9 +572,6 @@ export async function prepareAdapterExchange(
     // Console Go answers a transient 400 "Invalid upload request." for bodies it accepts
     // moments later; at most one byte-identical replay is allowed per request.
     const consoleGoUploadRetryGuard: { attempted: boolean } = { attempted: false };
-    let antigravityFaultRotationAttempted = false;
-    const antigravityFaultRotatable = (response: Response) => isAntigravityFaultRotatable(route.providerName, response,
-      transportState, antigravityPoolActivated, antigravityFaultRotationAttempted);
     // Direct requests get one reasoning-effort downgrade. Combo candidates may walk down the
     // published ladder one refused rung at a time; the request send budget bounds those retries.
     const reasoningEffortDowngradeGuard: { attempted: boolean } = { attempted: false };
@@ -697,7 +678,6 @@ export async function prepareAdapterExchange(
                 timeoutMs: sendConnectMs(),
                 sendBudget: adapterDispatchBudget,
                 onPhysicalSend: send => {
-                  antigravityDenial.beforeSend();
                   // An adapter that supplies its own guarded receipt can bypass providerFetch.
                   if (transportState.activeAdapter.reportsPhysicalSends) publish();
                   noteAdapterPhysicalSend(retryEstimate, send);
@@ -860,39 +840,6 @@ export async function prepareAdapterExchange(
       return rebuildAndRefetch("opaque-blob-rejection");
     };
   if (!upstreamResponse.ok) {
-    const rotateAntigravityAuth = async (
-      failedResponse: Response,
-      recovery: AttemptRecoveryKind,
-      // An account id (model-404 recovery already chose it) or a selector; the 403 refusal default.
-      pick: string | ((sent: { accountId: string; generation: string }) => string | null) = sent =>
-        rotateAntigravityAccountOnAuthRefusal(antigravityPoolActivated, sent.accountId, sent.generation, route.modelId),
-    ): Promise<Response | null> => {
-      const sent = transportState.replayOAuthCredentialSnapshot ?? transportState.sentOAuthSnapshot;
-      if (!antigravityPoolActivated || !sent
-        || transportState.genericFailovers >= transportState.genericFailoverLimit) return null;
-      const nextId = typeof pick === "string" ? pick : pick(sent);
-      if (!nextId) return null;
-      const adapterOwnsDispatch = transportState.activeAdapter.fetchResponse !== undefined;
-      return recoverAntigravityAccount({ nextId, failedResponse, adapterOwnsDispatch,
-        reserve: () => reserveCredentialHop("auth-recovery", `${route.providerName}|${route.modelId}|antigravity-auth`,
-          !adapterOwnsDispatch && genericRefetchCountsSends()),
-        applyFailoverSnapshot, setPermit: permit => { sendBudgetState.pendingHopPermit = permit; },
-        complete: () => { transportState.genericFailovers += 1; },
-        refetch: onDispatch => rebuildAndRefetch(recovery, onDispatch, failedResponse,
-          transportState.createCredentialReplayAttempt(failedResponse.status, recovery)),
-        prepare: () => {
-        invalidateSameTargetRequest();
-        transportState.activeAdapter = resolveSelectionAdapter(
-          resolveWireProtocolOverride(route.providerName, route.modelId, route.provider, inboundWire, route.staticPolicy),
-          config.cacheRetention);
-        bindRouteReasoningReplayScope({
-          parsed, providerName: route.providerName, provider: route.provider,
-          adapterName: transportState.activeAdapter.name,
-          oauthCredentialSnapshot: transportState.replayOAuthCredentialSnapshot,
-        });
-        },
-      });
-    };
     const keyPoolRecoveryCtx: KeyPoolRecoveryContext = {
       requestContext,
       requestState,
@@ -915,19 +862,11 @@ export async function prepareAdapterExchange(
       cleanupUpstreamAbort,
       recoveryFlags,
       genericRefetchCountsSends,
-      rotateAntigravityAuth,
       resolveRotatedCopilotSelection,
       rebuildAndRefetch,
     };
    // Keep recovery kinds in sync with the native Responses `passthroughRecovery:` loop above.
    recovery: for (;;) {
-      const modelRotation = await antigravityDenial.recover(upstreamResponse,
-        transportState.replayOAuthCredentialSnapshot ?? transportState.sentOAuthSnapshot, {
-          config, model: route.modelId, enabled: antigravityPoolActivated && transportState.activeAdapter.name === "google",
-          remaining: transportState.genericFailovers < transportState.genericFailoverLimit, signal: options.abortSignal,
-          rotate: id => rotateAntigravityAuth(upstreamResponse, "oauth-account-403", id),
-        });
-      if (modelRotation) { upstreamResponse = modelRotation; continue recovery; }
       if (wasAccountAutoPaused(upstreamResponse) && route.provider.authMode !== "forward") {
         const recovered = await recoverAutoPausedAccount({ requestKey: transportState, reserve: reserveCredentialHop,
           remaining: transientSendCapFor(transientRetryPolicyFor(route.provider)?.attempts, sendBudgetState.targetSendsUsed),
@@ -1000,36 +939,6 @@ export async function prepareAdapterExchange(
       if (oauth401Outcome.kind === "return") return oauth401Outcome.response;
       upstreamResponse = oauth401Outcome.response;
       if (oauth401Outcome.kind === "continue") continue recovery;
-
-      if (route.providerName === "google-antigravity" && upstreamResponse.status === 401 && !wasPermanentAccountRefusal(upstreamResponse)
-        && recoveryFlags.oauth401ReplayAttempted && !recoveryFlags.antigravityAuthRotationAttempted
-        && !isNonReplayableResponse(upstreamResponse)) {
-        recoveryFlags.antigravityAuthRotationAttempted = true;
-        const rotated = await rotateAntigravityAuth(upstreamResponse, "oauth-401");
-        if (rotated) { upstreamResponse = rotated; continue recovery; }
-      }
-
-      if (route.providerName === "google-antigravity" && upstreamResponse.status === 403
-        && transportState.activeAdapter.name === "google"
-        && antigravityPoolActivated
-        && !isNonReplayableResponse(upstreamResponse)
-        && transportState.genericFailovers < transportState.genericFailoverLimit
-        && (!recoveryFlags.antigravityAuthRotationAttempted && await isAntigravityValidationRefusal(upstreamResponse, options.abortSignal)
-          // A plain access-denied 403 keeps rotating while siblings remain: each refused account is
-          // cooled before the hop, so the ring advances and `genericFailoverLimit` bounds the sends.
-          || await isAntigravityAccessDeniedRefusal(upstreamResponse, options.abortSignal))) {
-        recoveryFlags.antigravityAuthRotationAttempted = true;
-        const rotated = await rotateAntigravityAuth(upstreamResponse, "oauth-account-403");
-        if (rotated) { upstreamResponse = rotated; continue recovery; }
-      }
-
-      // A 502/503/504 that outlived the same-account ladder replays once on a live sibling.
-      if (antigravityFaultRotatable(upstreamResponse)) {
-        antigravityFaultRotationAttempted = true;
-        const rotated = await rotateAntigravityAuth(upstreamResponse, "transient-5xx", sent =>
-          rotateAntigravityAccountOnUpstreamFault(antigravityPoolActivated, sent.accountId, sent.generation, route.modelId));
-        if (rotated) { upstreamResponse = rotated; continue recovery; }
-      }
 
       const key401Outcome = await recoverApiKeyPool401(keyPoolRecoveryCtx, upstreamResponse);
       if (key401Outcome.kind === "return") return key401Outcome.response;
@@ -1336,9 +1245,8 @@ export async function prepareAdapterExchange(
         }
         try { void upstreamResponse.body?.cancel().catch(() => {}); } catch { /* already consumed/closed */ }
         try {
-          // The FULL snapshot, not just the bearer: Antigravity pairs an account-matched
-          // projectId with its token and Kiro carries routing metadata, so a token-only swap
-          // would mix one account's credential with another's routing data.
+          // The FULL snapshot, not just the bearer: Kiro carries routing metadata, so a token-only
+          // swap would mix one account's credential with another's routing data.
           const snapshot = await failoverAccountSnapshot(route.providerName, nextAccountId);
             transportState.genericFailovers += 1;
           if (!await applyFailoverSnapshot(snapshot)) {
@@ -1382,9 +1290,8 @@ export async function prepareAdapterExchange(
           }
          upstreamResponse = result;
           // The hop's permit is already settled by the dispatch boundary above; continuing
-          // only skips the remaining arms, it does not abandon a reservation. A replacement's
-          // surviving 502/503/504 re-enters recovery so the one-hop fault rotation can run.
-          if (isNonReplayableResponse(upstreamResponse) || antigravityFaultRotatable(upstreamResponse)) continue recovery;
+          // only skips the remaining arms, it does not abandon a reservation.
+          if (isNonReplayableResponse(upstreamResponse)) continue recovery;
        } catch (err) {
           // A local admission denial is terminal for the whole request: rotating to another
           // account cannot re-scope the key, so the refusal answers in place of the 429.
@@ -1401,103 +1308,6 @@ export async function prepareAdapterExchange(
           // request for a send it never made, and a later recovery in the same request is
           // refused on an allowance nothing spent. release() is idempotent and a no-op once
           // used, so a throw from the rebuild keeps its charge.
-          hop.permit?.release();
-          break;
-        }
-      }
-      // Antigravity verify-account quarantine: a 403 demanding account verification
-      // is terminal for THAT account — its grant still refreshes, so only a manual
-      // Antigravity verify-account quarantine: a 403 demanding account verification
-      // is terminal for THAT account — its grant still refreshes, so only a manual
-      // verification followed by a re-login clears it. Mark it needsReauth (durable,
-      // shown as `needs-reauth(verify)` in `epx account list` with a `verify_account`
-      // health reason in the management API, excluded from the pool until re-login)
-      // and replay the same request on the next eligible account so the pool keeps
-      // serving.
-      while (
-        upstreamResponse.status === 403
-        && route.providerName === "google-antigravity"
-        && transportState.genericFailoverAccountId
-      ) {
-        const refusal = await classifyAntigravityQuarantine(upstreamResponse, route.provider, antigravityQuarantineTrust, upstream.signal);
-        if (refusal.kind === "other") break;
-        const sent = transportState.sentOAuthSnapshot;
-        const failedAccountId = transportState.genericFailoverAccountId;
-        // Fenced write: a 403 arriving after the credential rotated (refresh or
-        // re-login) must not quarantine the new login. Without the matching sent
-        // snapshot there is no owner for this write, so skip marking.
-        if (!sent || sent.accountId !== failedAccountId) break;
-        try {
-          await markAccountNeedsReauthIfGeneration(route.providerName, failedAccountId, sent.generation, undefined, refusal.kind);
-        } catch {
-          // A failed quarantine write must preserve the refusal, not authorize another send.
-          break recovery;
-        }
-        if (!antigravityPoolActivated || transportState.genericFailovers >= transportState.genericFailoverLimit) break;
-        const adapterOwnsDispatch = transportState.activeAdapter.fetchResponse !== undefined;
-        const hop = reserveCredentialHop(
-          "auth-recovery",
-          `${route.providerName}|${route.modelId}|adapter-recovery-oauth-verify`,
-          !adapterOwnsDispatch && genericRefetchCountsSends(),
-        );
-        if (!hop.allowed) break;
-        // Auth-refusal rotation, not the rate-limit one: a verification refusal
-        // must not record rate-limit cooldown semantics against the account.
-        const nextAccountId = rotateAntigravityAccountOnAuthRefusal(
-          antigravityPoolActivated,
-          failedAccountId,
-          sent.generation,
-          route.modelId,
-        );
-        if (!nextAccountId) {
-          hop.permit?.release();
-          break;
-        }
-        // The refusal body stays alive until the replacement owns the outcome: it
-        // is also the preserveFailureResponse below, so cancelling it early would
-        // hand back a 403 with a destroyed body when the rebuild is refused.
-        const failedResponse = upstreamResponse;
-        try {
-          // The FULL snapshot, not just the bearer: Antigravity pairs an
-          // account-matched projectId with its token, so a token-only swap would mix
-          // one account's credential with another's routing data.
-          const snapshot = await failoverAccountSnapshot(route.providerName, nextAccountId);
-          if (!await applyFailoverSnapshot(snapshot)) {
-            hop.permit?.release();
-            break;
-          }
-          invalidateSameTargetRequest();
-          transportState.activeAdapter = resolveSelectionAdapter(
-            resolveWireProtocolOverride(route.providerName, route.modelId, route.provider, inboundWire, route.staticPolicy),
-            config.cacheRetention,
-          );
-          bindRouteReasoningReplayScope({
-            parsed,
-            providerName: route.providerName,
-            provider: route.provider,
-            adapterName: transportState.activeAdapter.name,
-            oauthCredentialSnapshot: transportState.replayOAuthCredentialSnapshot,
-          });
-          sendBudgetState.pendingHopPermit = hop.permit;
-          let result: Response | { failed: Response };
-          try {
-            result = await rebuildAndRefetch("oauth-account-403", () => {
-              if (!adapterOwnsDispatch && hop.permit?.use() === false) throw new SendBudgetExhaustedError();
-            }, failedResponse);
-          } finally {
-            sendBudgetState.pendingHopPermit = undefined;
-          }
-          if ("failed" in result) {
-            hop.permit?.release();
-            if (result.failed !== failedResponse) return result.failed;
-            // Preserve common redaction and combo consumption without another recovery send.
-            break recovery;
-          }
-          transportState.genericFailovers += 1;
-          try { void failedResponse.body?.cancel().catch(() => {}); } catch { /* already consumed/closed */ }
-          upstreamResponse = result;
-          if (isNonReplayableResponse(upstreamResponse) || antigravityFaultRotatable(upstreamResponse)) continue recovery;
-        } catch {
           hop.permit?.release();
           break;
         }
@@ -1628,7 +1438,6 @@ export async function prepareAdapterExchange(
         admissionState,
         requestState,
         transportState,
-        fallback => antigravityDenial.message(route.modelId, fallback),
       );
     }
   }

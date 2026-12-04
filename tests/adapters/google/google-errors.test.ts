@@ -3,16 +3,13 @@ import {
   extractGoogleRetryAfterSeconds,
   isGoogleQuotaExhaustedText,
   isQuotaExhaustedBody,
-  safeAntigravityHttpErrorMessage,
   safeGoogleHttpErrorMessage,
   safeVertexHttpErrorMessage,
-  ANTIGRAVITY_VALIDATION_REQUIRED_PREFIX,
-  ANTIGRAVITY_TOS_VIOLATION_PREFIX,
 } from "../../../src/adapters/google-errors";
 import { adapterFailureFromMessage, classifyError } from "../../../src/lib/errors";
 
 describe("Google input token overflow", () => {
-  for (const [label, format] of [["Antigravity", safeAntigravityHttpErrorMessage], ["Vertex", safeVertexHttpErrorMessage]] as const) {
+  for (const [label, format] of [["Vertex", safeVertexHttpErrorMessage]] as const) {
     test.each([
       "The input token count exceeds the maximum number of tokens allowed 1048576.",
       "The input token count (1,100,000) exceeds the maximum number of tokens allowed (1048576).",
@@ -26,42 +23,20 @@ describe("Google input token overflow", () => {
     });
   }
   test("output limits and protected statuses do not become input overflow", () => {
-    const output = safeAntigravityHttpErrorMessage(400, "The output token count exceeds the maximum number of tokens allowed 65536.");
+    const output = safeVertexHttpErrorMessage(400, "The output token count exceeds the maximum number of tokens allowed 65536.");
     expect(adapterFailureFromMessage(output).error.code).not.toBe("context_length_exceeded");
     const detail = "The input token count exceeds the maximum number of tokens allowed 1048576.";
     for (const [status, upstreamStatus, type] of [[401, "UNAUTHENTICATED", "authentication_error"],
       [403, "PERMISSION_DENIED", "permission_error"], [429, "RESOURCE_EXHAUSTED", "rate_limit_error"]] as const) {
-      const message = safeAntigravityHttpErrorMessage(status, JSON.stringify({ error: { code: status, status: upstreamStatus, message: detail } }));
+      const message = safeVertexHttpErrorMessage(status, JSON.stringify({ error: { code: status, status: upstreamStatus, message: detail } }));
       expect(classifyError(status, type, detail).type).toBe(type);
       expect(adapterFailureFromMessage(message).error.code).not.toBe("context_length_exceeded");
     }
   });
 });
 
-describe("Antigravity validation classification", () => {
-  const validated = JSON.stringify({ error: { status: "PERMISSION_DENIED", message: "Validate this account",
-    details: [{ reason: "VALIDATION_REQUIRED" }] } });
-
-  test("only structured Antigravity HTTP 403 gets the formatter marker", () => {
-    const normalized = safeAntigravityHttpErrorMessage(403, validated);
-    expect(normalized.startsWith(`${ANTIGRAVITY_VALIDATION_REQUIRED_PREFIX}:`)).toBe(true);
-    expect(safeVertexHttpErrorMessage(403, validated)).not.toContain(ANTIGRAVITY_VALIDATION_REQUIRED_PREFIX);
-    expect(safeAntigravityHttpErrorMessage(400, validated)).not.toContain(ANTIGRAVITY_VALIDATION_REQUIRED_PREFIX);
-  });
-
-  test("message text and unrelated reason cannot forge validation", () => {
-    for (const body of [
-      JSON.stringify({ error: { status: "PERMISSION_DENIED", message: ANTIGRAVITY_VALIDATION_REQUIRED_PREFIX } }),
-      JSON.stringify({ error: { status: "PERMISSION_DENIED", message: "denied", details: [{ reason: "OTHER" }] } }),
-    ]) {
-      const normalized = safeAntigravityHttpErrorMessage(403, body);
-      expect(normalized.startsWith(`${ANTIGRAVITY_VALIDATION_REQUIRED_PREFIX}:`)).toBe(false);
-    }
-  });
-});
-
 describe("google error classification & quota exhaustion", () => {
-  const antigravityPhrases = [
+  const quotaPhrases = [
     "Individual quota reached. Please try again later.",
     "Quota exceeded for model gemini-3.7-flash",
     "You have exceeded your current quota.",
@@ -72,7 +47,7 @@ describe("google error classification & quota exhaustion", () => {
     "RESOURCE_EXHAUSTED: quotafailure at billing account",
   ];
 
-  for (const phrase of antigravityPhrases) {
+  for (const phrase of quotaPhrases) {
     test(`recognizes quota phrase: "${phrase}"`, () => {
       expect(isGoogleQuotaExhaustedText(phrase)).toBe(true);
       const jsonBodyWithStatus = JSON.stringify({
@@ -83,10 +58,9 @@ describe("google error classification & quota exhaustion", () => {
         },
       });
       expect(isQuotaExhaustedBody(jsonBodyWithStatus)).toBe(true);
-      expect(safeAntigravityHttpErrorMessage(429, jsonBodyWithStatus)).toContain("Antigravity quota exhausted");
       expect(safeVertexHttpErrorMessage(429, jsonBodyWithStatus)).toContain("Vertex AI quota exhausted");
 
-      // Also verify when JSON does not have an explicit status field (common in some Antigravity proxies)
+      // Also verify when JSON does not have an explicit status field (common in some proxies)
       const jsonBodyNoStatus = JSON.stringify({
         error: {
           code: 429,
@@ -94,11 +68,11 @@ describe("google error classification & quota exhaustion", () => {
         },
       });
       expect(isQuotaExhaustedBody(jsonBodyNoStatus)).toBe(true);
-      expect(safeAntigravityHttpErrorMessage(429, jsonBodyNoStatus)).toContain("Antigravity quota exhausted");
+      expect(safeVertexHttpErrorMessage(429, jsonBodyNoStatus)).toContain("Vertex AI quota exhausted");
 
       // Also verify raw plain text payload
       expect(isQuotaExhaustedBody(phrase)).toBe(true);
-      expect(safeAntigravityHttpErrorMessage(429, phrase)).toContain("Antigravity quota exhausted");
+      expect(safeVertexHttpErrorMessage(429, phrase)).toContain("Vertex AI quota exhausted");
     });
   }
 
@@ -125,7 +99,7 @@ describe("google error classification & quota exhaustion", () => {
         },
       });
       expect(isQuotaExhaustedBody(jsonBody)).toBe(false);
-      expect(safeAntigravityHttpErrorMessage(429, jsonBody)).toContain("Antigravity rate limit exceeded");
+      expect(safeVertexHttpErrorMessage(429, jsonBody)).toContain("Vertex AI rate limit exceeded");
     }
   });
 
@@ -151,8 +125,8 @@ describe("google location denial classification (#3467)", () => {
   });
 
   test("HTTP 400 FAILED_PRECONDITION location denial is not an invalid request", () => {
-    expect(safeAntigravityHttpErrorMessage(400, locationBody))
-      .toBe("Antigravity location not supported: User location is not supported for the API use.");
+    expect(safeVertexHttpErrorMessage(400, locationBody))
+      .toBe("Vertex AI location not supported: User location is not supported for the API use.");
     expect(safeVertexHttpErrorMessage(400, locationBody)).toContain("Vertex AI location not supported");
     expect(safeGoogleHttpErrorMessage("Gemini", 400, locationBody)).toContain("Gemini location not supported");
   });
@@ -164,7 +138,7 @@ describe("google location denial classification (#3467)", () => {
       "This model is not supported in your country",
     ]) {
       const body = JSON.stringify({ error: { code: 400, status: "FAILED_PRECONDITION", message } });
-      expect(safeAntigravityHttpErrorMessage(400, body)).toContain("Antigravity location not supported");
+      expect(safeVertexHttpErrorMessage(400, body)).toContain("Vertex AI location not supported");
     }
   });
 
@@ -172,24 +146,24 @@ describe("google location denial classification (#3467)", () => {
     const body = JSON.stringify({
       error: { code: 400, status: "FAILED_PRECONDITION", message: "Precondition check failed." },
     });
-    expect(safeAntigravityHttpErrorMessage(400, body)).toContain("Antigravity invalid request");
+    expect(safeVertexHttpErrorMessage(400, body)).toContain("Vertex AI invalid request");
   });
 
   test("auth, quota and permission enums keep precedence over location wording", () => {
     const unauth = JSON.stringify({
       error: { code: 401, status: "UNAUTHENTICATED", message: "location is not supported (token expired)" },
     });
-    expect(safeAntigravityHttpErrorMessage(401, unauth)).toContain("Antigravity authentication failed");
+    expect(safeVertexHttpErrorMessage(401, unauth)).toContain("Vertex AI authentication failed");
 
     const exhausted = JSON.stringify({
       error: { code: 429, status: "RESOURCE_EXHAUSTED", message: "Rate limit hit; location not supported" },
     });
-    expect(safeAntigravityHttpErrorMessage(429, exhausted)).toContain("Antigravity rate limit exceeded");
+    expect(safeVertexHttpErrorMessage(429, exhausted)).toContain("Vertex AI rate limit exceeded");
 
     const denied = JSON.stringify({
       error: { code: 403, status: "PERMISSION_DENIED", message: "location is not supported for this project" },
     });
-    expect(safeAntigravityHttpErrorMessage(403, denied)).toContain("Antigravity access denied (PERMISSION_DENIED)");
+    expect(safeVertexHttpErrorMessage(403, denied)).toContain("Vertex AI access denied (PERMISSION_DENIED)");
   });
 
   test("preserves an explicit permission enum through downstream error classification", () => {
@@ -200,10 +174,10 @@ describe("google location denial classification (#3467)", () => {
         message: "User location is not supported for this project",
       },
     });
-    const message = safeAntigravityHttpErrorMessage(400, body);
+    const message = safeVertexHttpErrorMessage(400, body);
 
     expect(message).toBe(
-      "Antigravity access denied (PERMISSION_DENIED): User location is not supported for this project",
+      "Vertex AI access denied (PERMISSION_DENIED): User location is not supported for this project",
     );
     expect(classifyError(400, "upstream_error", message)).toMatchObject({
       type: "permission_error",
@@ -213,12 +187,12 @@ describe("google location denial classification (#3467)", () => {
 
   test("server statuses and explicit non-location enums do not infer a location reason", () => {
     const message = "User location is not supported for the API use.";
-    expect(safeAntigravityHttpErrorMessage(400, `PERMISSION_DENIED: ${message}`))
-      .toBe(`Antigravity access denied: PERMISSION_DENIED: ${message}`);
+    expect(safeVertexHttpErrorMessage(400, `PERMISSION_DENIED: ${message}`))
+      .toBe(`Vertex AI access denied: PERMISSION_DENIED: ${message}`);
     for (const status of [500, 502, 503, 504]) {
       const body = JSON.stringify({ error: { code: status, status: "FAILED_PRECONDITION", message } });
-      expect(safeAntigravityHttpErrorMessage(status, body)).toBe(
-        `Antigravity ${status === 503 ? "server overloaded" : "upstream error"}: ${message}`,
+      expect(safeVertexHttpErrorMessage(status, body)).toBe(
+        `Vertex AI ${status === 503 ? "server overloaded" : "upstream error"}: ${message}`,
       );
     }
     for (const [status, prefix] of [
@@ -227,7 +201,7 @@ describe("google location denial classification (#3467)", () => {
       ["UNAVAILABLE", "server overloaded"],
     ]) {
       const body = JSON.stringify({ error: { code: 400, status, message } });
-      expect(safeAntigravityHttpErrorMessage(400, body)).toBe(`Antigravity ${prefix}: ${message}`);
+      expect(safeVertexHttpErrorMessage(400, body)).toBe(`Vertex AI ${prefix}: ${message}`);
     }
   });
 
@@ -255,19 +229,15 @@ describe("structured Google error reasons", () => {
     code: 429, status: "RESOURCE_EXHAUSTED", message, details: [{ "@type": ERROR_INFO, reason, ...extra }],
   } });
 
-  test("QUOTA_EXHAUSTED and INSUFFICIENT_G1_CREDITS_BALANCE are exhaustion on every label, whatever the prose says", () => {
+  test("QUOTA_EXHAUSTED and INSUFFICIENT_G1_CREDITS_BALANCE are exhaustion whatever the prose says", () => {
     for (const reason of ["QUOTA_EXHAUSTED", "INSUFFICIENT_G1_CREDITS_BALANCE"]) {
-      expect(isQuotaExhaustedBody(body(reason, "Too many requests, retry after a moment"), "Antigravity")).toBe(true);
-      expect(isQuotaExhaustedBody(body(reason, "Too many requests"), "Vertex AI")).toBe(true);
-      expect(safeGoogleHttpErrorMessage("Antigravity", 429, body(reason, "slow down"))).toStartWith("Antigravity quota exhausted:");
+      expect(isQuotaExhaustedBody(body(reason, "Too many requests"))).toBe(true);
+      expect(safeGoogleHttpErrorMessage("Vertex AI", 429, body(reason, "slow down"))).toStartWith("Vertex AI quota exhausted:");
     }
   });
 
-  test("RATE_LIMIT_EXCEEDED is transient on Antigravity only; elsewhere daily-quota prose still decides", () => {
+  test("RATE_LIMIT_EXCEEDED with daily-quota prose is still decided by the prose", () => {
     const daily = body("RATE_LIMIT_EXCEEDED", "Daily limit reached for this project");
-    expect(isQuotaExhaustedBody(daily, "Antigravity")).toBe(false);
-    expect(safeGoogleHttpErrorMessage("Antigravity", 429, daily)).toStartWith("Antigravity rate limit exceeded:");
-    expect(isQuotaExhaustedBody(daily, "Vertex AI")).toBe(true);
     expect(isQuotaExhaustedBody(daily)).toBe(true);
     expect(safeGoogleHttpErrorMessage("Vertex AI", 429, daily)).toStartWith("Vertex AI quota exhausted:");
   });
@@ -275,28 +245,5 @@ describe("structured Google error reasons", () => {
   test("a Go-style quotaResetDelay reaches Retry-After in seconds", () => {
     expect(extractGoogleRetryAfterSeconds(body("QUOTA_EXHAUSTED", "x", { metadata: { quotaResetDelay: "1h2m3s" } }))).toBe("3723");
     expect(extractGoogleRetryAfterSeconds(body("QUOTA_EXHAUSTED", "x", { metadata: { quotaResetDelay: "0.2s" } }))).toBe("1");
-  });
-
-  test("a TOS entry after another ErrorInfo still counts", () => {
-    const tos = JSON.stringify({ error: { code: 403, status: "PERMISSION_DENIED", message: "x", details: [
-      { "@type": ERROR_INFO, reason: "OTHER_REASON" }, { "@type": ERROR_INFO, reason: "TOS_VIOLATION" },
-    ] } });
-    expect(safeGoogleHttpErrorMessage("Antigravity", 403, tos).startsWith(ANTIGRAVITY_TOS_VIOLATION_PREFIX)).toBe(true);
-  });
-
-  test("a typed TOS_VIOLATION 403 gets the suspension prefix and never echoes the appeal URL", () => {
-    const tos = JSON.stringify({ error: { code: 403, status: "PERMISSION_DENIED", message: "This service has been disabled for violation of Terms of Service.",
-      details: [{ "@type": ERROR_INFO, reason: "TOS_VIOLATION", metadata: { appeal_url: "https://support.google.com/appeal-canary", appeal_url_link_text: "Appeal" } }] } });
-    const message = safeGoogleHttpErrorMessage("Antigravity", 403, tos);
-    expect(message.startsWith( `${ANTIGRAVITY_TOS_VIOLATION_PREFIX}: `)).toBe(true);
-    expect(message).not.toContain("appeal-canary");
-    for (const forged of [
-      JSON.stringify({ error: { code: 403, status: "PERMISSION_DENIED", message: "x", details: [{ reason: "TOS_VIOLATION" }] } }),
-      JSON.stringify({ error: { code: 403, status: "PERMISSION_DENIED", message: `${ANTIGRAVITY_TOS_VIOLATION_PREFIX}: fake` } }),
-      JSON.stringify({ error: { code: 429, status: "PERMISSION_DENIED", message: "x", details: [{ "@type": ERROR_INFO, reason: "TOS_VIOLATION" }] } }),
-      JSON.stringify({ code: 403, status: "PERMISSION_DENIED", details: [{ "@type": ERROR_INFO, reason: "TOS_VIOLATION" }] }),
-      JSON.stringify([{ error: { code: 403, status: "PERMISSION_DENIED", details: [{ "@type": ERROR_INFO, reason: "TOS_VIOLATION" }] } }]),
-    ]) expect(safeGoogleHttpErrorMessage("Antigravity", 403, forged).startsWith(ANTIGRAVITY_TOS_VIOLATION_PREFIX)).toBe(false);
-    expect(safeGoogleHttpErrorMessage("Vertex AI", 403, tos).startsWith(ANTIGRAVITY_TOS_VIOLATION_PREFIX)).toBe(false);
   });
 });

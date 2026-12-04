@@ -14,8 +14,8 @@ import { clearCodexPoolRefreshFailure } from "../pool-refresh-backoff";
 import { reconcileLiveStateStores } from "../../lib/state-store-registrations";
 import { emailMaskingEnabled, projectEmail } from "../../lib/privacy";
 import { CodexWarmupError, codexWarmupFailureReason, isCodexWarmupProvisioningFailure, warmCodexAccount } from "../warmup";
-import { providerEgressFetch } from "../../lib/provider-tls-profile";
-import { CODEX_FORWARD_BASE_URL, OPENAI_CODEX_PROVIDER_ID } from "../../providers/openai-tiers-destination";
+import { providerEgressFetch } from "../../lib/provider-egress-fetch";
+import { OPENAI_CODEX_PROVIDER_ID } from "../../providers/openai-tiers-destination";
 import type { CodexAccount, CodexAccountCredentials, EpxConfig } from "../../types";
 import type { OAuthCredentials } from "../../oauth/types";
 import type { CatalogDisposition } from "../convergence-types";
@@ -60,9 +60,6 @@ export async function fetchCodexLoginUsageProfile(
     const accountProxy = reauth ? readCodexAccountRecord(accountId)?.proxy : undefined;
     const egressFetch = providerEgressFetch(OPENAI_CODEX_PROVIDER_ID, {
       ...(baseProvider ?? {}),
-      adapter: "openai-responses",
-      authMode: "forward",
-      baseUrl: CODEX_FORWARD_BASE_URL,
       ...(accountProxy ? { proxy: accountProxy } : {}),
     });
     const resp = await egressFetch("https://chatgpt.com/backend-api/wham/usage", {

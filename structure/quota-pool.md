@@ -43,7 +43,7 @@ reads, not added to the response path.
   claim. Each account's window `source` is `header` when its newest quota-history sample came from
   response headers and `measured` otherwise (`latestCodexQuotaObservationSource`, a read that never
   prunes or clears history).
-- Per-account OAuth quota (Anthropic instances, Kiro, Antigravity, xAI, Cursor, Kimi, Command Code,
+- Per-account OAuth quota (Anthropic instances, Kiro, xAI, Cursor, Kimi, Command Code,
   Devin, DSH, Meta): the last-good per-account cache. A current `QuotaFailureCode` becomes
   `failure`.
 - Claude CLI: `peekClaudeUsageObservation` in `src/providers/claude-cli-usage-state.ts`, which

@@ -90,11 +90,6 @@ describe("provider billing claims", () => {
   test("the login-only providers are named so their absence is not read as an omission", async () => {
     const section = await billingSection();
     expect(section).toContain("Cursor, Kiro, Zed Hosted AI and Nous Portal are login-only");
-    // Antigravity is the provider a reader is most likely to mistake for a dual-mode one, because
-    // a `google` preset sits beside it in the catalog. It is a different product, so it belongs
-    // here rather than in the table above -- a row there would contradict its own heading.
-    expect(section).toContain("Google Antigravity is");
-    expect(section).toContain("not a key mode for the same login");
   });
 
   test("the reader is pointed at a dashboard surface that exists", async () => {

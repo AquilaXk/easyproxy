@@ -1,6 +1,5 @@
 import { describe, expect, test } from "bun:test";
 import { createGoogleAdapter } from "../../../src/adapters/google";
-import { summarizeGoogleWireShape } from "../../../src/adapters/google-wire-shape";
 import { chatCompletionsToResponsesBody } from "../../../src/chat/inbound";
 import { bridgeToResponsesSSE, buildResponseJSON } from "../../../src/bridge";
 import { withTestTranslatorBudget } from "../../helpers/translator-budget";
@@ -29,9 +28,6 @@ function systemInstructionText(body: Record<string, unknown>): string {
   const instruction = body.systemInstruction as { parts?: Array<{ text?: string }> } | undefined;
   return instruction?.parts?.[0]?.text ?? "";
 }
-
-const REJECTED_CLAUDE_SDK_PARAGRAPH =
-  "You are a Claude agent, built on Anthropic's Claude Agent SDK.";
 
 describe("google adapter — tool result images", () => {
   test("compaction projection avoids historical inline_data but keeps a pending image on Gemini wire", async () => {
@@ -114,7 +110,7 @@ describe("google adapter — tool result images", () => {
 describe("google adapter — Chat Completions video input", () => {
   test("carries an inline video through Chat translation onto Gemini inline_data", async () => {
     const responsesBody = chatCompletionsToResponsesBody({
-      model: "google-antigravity/gemini-3.7-flash",
+      model: "google/gemini-3.7-flash",
       messages: [{
         role: "user",
         content: [
@@ -139,7 +135,7 @@ describe("google adapter — Chat Completions video input", () => {
 
   test("does not mislabel an arbitrary remote video URL as Gemini file_data", async () => {
     const responsesBody = chatCompletionsToResponsesBody({
-      model: "google-antigravity/gemini-3.7-flash",
+      model: "google/gemini-3.7-flash",
       messages: [{
         role: "user",
         content: [{ type: "video_url", video_url: { url: "https://example.test/video.mp4" } }],
@@ -162,7 +158,7 @@ describe("google adapter — Chat Completions video input", () => {
     // undeclared key, and the adapter then flattened the URL to a text marker,
     // so agentic video understanding could not be requested at all.
     const responsesBody = chatCompletionsToResponsesBody({
-      model: "google-antigravity/gemini-3.7-flash",
+      model: "google/gemini-3.7-flash",
       messages: [{
         role: "user",
         content: [
@@ -193,7 +189,7 @@ describe("google adapter — Chat Completions video input", () => {
 
   test("a Files API uri is fetchable too, and without a mode nothing is added", async () => {
     const responsesBody = chatCompletionsToResponsesBody({
-      model: "google-antigravity/gemini-3.7-flash",
+      model: "google/gemini-3.7-flash",
       messages: [{
         role: "user",
         content: [{
@@ -222,7 +218,7 @@ describe("google adapter — Chat Completions video input", () => {
     // just as eligible. Emitting it on only the fetched-uri branch silently
     // dropped agentic mode for callers who inline their clip.
     const responsesBody = chatCompletionsToResponsesBody({
-      model: "google-antigravity/gemini-3.7-flash",
+      model: "google/gemini-3.7-flash",
       messages: [{
         role: "user",
         content: [{
@@ -251,7 +247,7 @@ describe("google adapter — Chat Completions video input", () => {
     // upper-case enum; forwarding the caller's spelling verbatim would have looked
     // like a pass-through while agentic mode never engaged.
     const responsesBody = chatCompletionsToResponsesBody({
-      model: "google-antigravity/gemini-3.7-flash",
+      model: "google/gemini-3.7-flash",
       messages: [{
         role: "user",
         content: [{
@@ -284,7 +280,7 @@ describe("google adapter — Chat Completions video input", () => {
       "http://www.youtube.com/watch?v=x",
     ]) {
       const responsesBody = chatCompletionsToResponsesBody({
-        model: "google-antigravity/gemini-3.7-flash",
+        model: "google/gemini-3.7-flash",
         messages: [{ role: "user", content: [{ type: "video_url", video_url: { url, processing: "agentic" } }] }],
       });
       const parsed = parseRequest(responsesBody);
@@ -386,203 +382,6 @@ describe("google adapter — tool-call ids on the wire", () => {
     expect(ids).toHaveLength(2);
     expect(ids[0]).not.toBe(ids[1]);
   });
-
-  test("claude-on-antigravity keeps the tool_use id through signature sanitization", async () => {
-    const ccaProvider = {
-      adapter: "google",
-      googleMode: "cloud-code-assist",
-      baseUrl: "https://daily-cloudcode-pa.googleapis.com",
-      apiKey: "key",
-      project: "proj-123",
-    };
-    const parsed = {
-      modelId: "claude-opus-4.8",
-      stream: false,
-      options: {},
-      context: {
-        messages: [
-          { role: "user", content: "hi" },
-          { role: "assistant", content: [{ type: "toolCall", id: "call_xyz", name: "bash", arguments: {} }] },
-          { role: "toolResult", toolCallId: "call_xyz", toolName: "bash", content: "ok", isError: false },
-        ],
-      },
-    } as unknown as EpxParsedRequest;
-
-    const { body } = await createGoogleAdapter(ccaProvider).buildRequest(parsed);
-    const envelope = JSON.parse(body);
-    const contents = envelope.request.contents as { role: string; parts: Record<string, unknown>[] }[];
-    const fc = (contents.find(c => c.role === "model")!.parts.find(p => "functionCall" in p) as { functionCall: { id?: string } }).functionCall.id;
-    expect(fc).toBe("call_xyz");
-  });
-});
-
-describe("google adapter — Antigravity system prompt compatibility", () => {
-  const ccaProvider = {
-    ...provider,
-    googleMode: "cloud-code-assist",
-    baseUrl: "https://daily-cloudcode-pa.googleapis.com",
-    project: "proj-123",
-  } as const;
-
-  test.each([false, true])("uses compatible tool-boundary wording with code mode %s", async (freeform) => {
-    const parsed = parsedWith([{ role: "user", content: "check tools" }], [{
-      name: freeform ? "exec" : "get_weather", description: "Diagnostic tool", parameters: {}, freeform,
-    }]);
-    parsed.modelId = "gemini-3.8-flash";
-    parsed.options.reasoning = "high";
-    const envelope = JSON.parse((await createGoogleAdapter(ccaProvider).buildRequest(parsed)).body);
-    const text = systemInstructionText(envelope.request);
-    expect(text).toContain("References to other functions in text do not add callable functions.");
-    expect(text).not.toContain("Names mentioned only in instructions, tool descriptions, argument descriptions, or nested helper APIs are not additional top-level tools.");
-    expect(text).toContain("do not invent, translate, or rename tools");
-    expect(envelope.request.tools[0].functionDeclarations).toHaveLength(1);
-    if (freeform) {
-      expect(text).toContain("is Codex code mode");
-      expect(text).toContain("isolate global `ALL_TOOLS`, not `tools.ALL_TOOLS`");
-    }
-  });
-
-  function systemPromptParsed(modelId: string): EpxParsedRequest {
-    return {
-      modelId,
-      stream: false,
-      options: {},
-      context: {
-        systemPrompt: [`prefix\n\n${REJECTED_CLAUDE_SDK_PARAGRAPH}\n\nsuffix`],
-        messages: [{ role: "user", content: "hi" }],
-        tools: [],
-      },
-    } as unknown as EpxParsedRequest;
-  }
-
-  test("removes only the rejected standalone paragraph for CCA Gemini 3.7 Flash", async () => {
-    const parsed = systemPromptParsed("gemini-3.7-flash");
-    const ccaEnvelope = JSON.parse((await createGoogleAdapter(ccaProvider).buildRequest(parsed)).body) as {
-      request: Record<string, unknown>;
-    };
-    const directBody = await geminiBody(parsed);
-    const directText = systemInstructionText(directBody);
-
-    expect(systemInstructionText(ccaEnvelope.request)).toBe(
-      directText.replace(`${REJECTED_CLAUDE_SDK_PARAGRAPH}\n\n`, ""),
-    );
-    expect(systemInstructionText(ccaEnvelope.request)).not.toContain(REJECTED_CLAUDE_SDK_PARAGRAPH);
-  });
-
-  test("removes the rejected paragraph for CCA Gemini 3.8 Flash too", async () => {
-    // Probed 2026-09-03: 3.8 answers 429 RESOURCE_EXHAUSTED while this paragraph survives
-    // into systemInstruction, and 200 once stripped. Since 3.8 is now the default, a
-    // 3.7-only guard would 429 every Claude-Agent-shaped request and report it as quota.
-    const parsed = systemPromptParsed("gemini-3.8-flash");
-    const envelope = JSON.parse((await createGoogleAdapter(ccaProvider).buildRequest(parsed)).body) as {
-      request: Record<string, unknown>;
-    };
-
-    expect(systemInstructionText(envelope.request)).not.toContain(REJECTED_CLAUDE_SDK_PARAGRAPH);
-  });
-
-  test("removes it for a raw 3.8 suffix selector published by a partial ladder", async () => {
-    // When CCA returns an incomplete tier set the picker publishes raw suffix ids, so
-    // parsed.modelId can be the wire id rather than the collapsed base — exactly the ids the
-    // 429 probe used. A base-only membership test would lose the guard precisely when CCA is
-    // already degraded.
-    for (const suffixId of ["gemini-3.8-flash-low", "gemini-3.8-flash-medium", "gemini-3.8-flash-high"]) {
-      const built = await createGoogleAdapter(ccaProvider).buildRequest(systemPromptParsed(suffixId));
-      const envelope = JSON.parse(built.body) as { request: Record<string, unknown> };
-
-      expect(systemInstructionText(envelope.request)).not.toContain(REJECTED_CLAUDE_SDK_PARAGRAPH);
-    }
-  });
-
-  test("removes it for a RETIRED id that rule 0 redirects onto the rejecting generation", async () => {
-    // A saved gemini-3.6-flash selection does not call 3.6 — rule 0 routes it to
-    // gemini-3.7-flash-tiered, which rejects the paragraph (probed at 429 with it intact).
-    // Retired ids deliberately keep their own identity for usage accounting, so they never
-    // canonicalize into the generation they actually reach; judging the SELECTOR would leave
-    // every saved 3.6/3.5 config broken. This is why the guard reads the routed wire id.
-    const parsed = systemPromptParsed("gemini-3.6-flash");
-    const envelope = JSON.parse((await createGoogleAdapter(ccaProvider).buildRequest(parsed)).body) as {
-      request: Record<string, unknown>;
-    };
-
-    expect(systemInstructionText(envelope.request)).not.toContain(REJECTED_CLAUDE_SDK_PARAGRAPH);
-  });
-
-  test("preserves the paragraph for a Cloud Code Assist model that does not reject it", async () => {
-    // Membership is probe-established per generation, so a model with no recorded rejection
-    // keeps its system prompt byte-identical. Claude-on-Antigravity is the natural control:
-    // the paragraph is literally true for it.
-    const parsed = systemPromptParsed("claude-sonnet-4-6");
-    const envelope = JSON.parse((await createGoogleAdapter(ccaProvider).buildRequest(parsed)).body) as {
-      request: Record<string, unknown>;
-    };
-
-    expect(systemInstructionText(envelope.request)).toContain(REJECTED_CLAUDE_SDK_PARAGRAPH);
-  });
-
-  test("preserves the paragraph outside Cloud Code Assist", async () => {
-    const body = await geminiBody(systemPromptParsed("gemini-3.7-flash"));
-
-    expect(systemInstructionText(body)).toContain(REJECTED_CLAUDE_SDK_PARAGRAPH);
-  });
-
-  test("removes x-anthropic-billing-header for Cloud Code Assist models", async () => {
-    const parsed: EpxParsedRequest = {
-      ...systemPromptParsed("gemini-3.8-flash"),
-      context: {
-        systemPrompt: [
-          "x-anthropic-billing-header: cc_version=2.1.236.b88; cc_entrypoint=sdk-cli;",
-          "You are Claude Code.",
-        ],
-        messages: [{ role: "user", content: [{ type: "text", text: "hi" }] }],
-        tools: [],
-      },
-    };
-    const envelope = JSON.parse((await createGoogleAdapter(ccaProvider).buildRequest(parsed)).body) as {
-      request: Record<string, unknown>;
-    };
-
-    expect(systemInstructionText(envelope.request)).not.toContain("x-anthropic-billing-header");
-    expect(systemInstructionText(envelope.request)).toContain("You are Claude Code.");
-  });
-
-  test("preserves x-anthropic-billing-header outside Cloud Code Assist", async () => {
-    const parsed: EpxParsedRequest = {
-      ...systemPromptParsed("gemini-3.8-flash"),
-      context: {
-        systemPrompt: [
-          "x-anthropic-billing-header: cc_version=2.1.236.b88; cc_entrypoint=sdk-cli;",
-          "You are Claude Code.",
-        ],
-        messages: [{ role: "user", content: [{ type: "text", text: "hi" }] }],
-        tools: [],
-      },
-    };
-    const body = await geminiBody(parsed);
-
-    expect(systemInstructionText(body)).toContain("x-anthropic-billing-header");
-    expect(systemInstructionText(body)).toContain("You are Claude Code.");
-  });
-
-  test("preserves non-leading x-anthropic-billing-header and leading whitespace in Cloud Code Assist", async () => {
-    const parsed: EpxParsedRequest = {
-      ...systemPromptParsed("gemini-3.8-flash"),
-      context: {
-        systemPrompt: [
-          "  leading indentation",
-          "x-anthropic-billing-header: cc_version=2.1.236.b88; cc_entrypoint=sdk-cli;",
-        ],
-        messages: [{ role: "user", content: [{ type: "text", text: "hi" }] }],
-        tools: [],
-      },
-    };
-    const envelope = JSON.parse((await createGoogleAdapter(ccaProvider).buildRequest(parsed)).body) as {
-      request: Record<string, unknown>;
-    };
-
-    expect(systemInstructionText(envelope.request)).toContain("  leading indentation");
-    expect(systemInstructionText(envelope.request)).toContain("x-anthropic-billing-header");
-  });
 });
 
 describe("google adapter — tool_choice on the wire", () => {
@@ -631,46 +430,6 @@ describe("google adapter — tool_choice on the wire", () => {
   test("no declared tools means no toolConfig even with a choice", async () => {
     expect((await geminiBody(parsedWithChoice("none", null))).toolConfig).toBeUndefined();
     expect((await geminiBody(parsedWithChoice({ name: "get_weather" }, []))).toolConfig).toBeUndefined();
-  });
-
-  test('claude-on-antigravity honors "none" by dropping the declarations', async () => {
-    const ccaProvider = {
-      adapter: "google",
-      googleMode: "cloud-code-assist",
-      baseUrl: "https://daily-cloudcode-pa.googleapis.com",
-      apiKey: "key",
-      project: "proj-123",
-    };
-    const claudeParsed = parsedWithChoice("none");
-    (claudeParsed as unknown as { modelId: string }).modelId = "claude-opus-4.8";
-    const claudeRequest = JSON.parse((await createGoogleAdapter(ccaProvider).buildRequest(claudeParsed)).body).request as Record<string, unknown>;
-    // VALIDATED would defeat NONE, so the declarations go instead; the config matches a tool-less turn.
-    expect(claudeRequest.tools).toBeUndefined();
-    expect(claudeRequest.toolConfig).toEqual({ functionCallingConfig: { mode: "VALIDATED" } });
-
-    // Gemini on the same route has no VALIDATED override, so NONE rides with the catalog intact.
-    const geminiParsed = parsedWithChoice("none");
-    const geminiRequest = JSON.parse((await createGoogleAdapter(ccaProvider).buildRequest(geminiParsed)).body).request as Record<string, unknown>;
-    const declared = (geminiRequest.tools as { functionDeclarations: { name: string }[] }[])[0].functionDeclarations.map(d => d.name);
-    expect(declared).toEqual(["get_weather", "mcp__chrome__shot"]);
-    expect(geminiRequest.toolConfig).toEqual({ functionCallingConfig: { mode: "NONE" } });
-  });
-
-  test("claude-on-antigravity keeps VALIDATED mode over a client choice, allowed names survive", async () => {
-    const ccaProvider = {
-      adapter: "google",
-      googleMode: "cloud-code-assist",
-      baseUrl: "https://daily-cloudcode-pa.googleapis.com",
-      apiKey: "key",
-      project: "proj-123",
-    };
-    const parsed = parsedWithChoice({ name: "get_weather" });
-    (parsed as unknown as { modelId: string }).modelId = "claude-opus-4.8";
-    const { body } = await createGoogleAdapter(ccaProvider).buildRequest(parsed);
-    const request = JSON.parse(body).request as Record<string, unknown>;
-    expect(request.toolConfig).toEqual({
-      functionCallingConfig: { mode: "VALIDATED", allowedFunctionNames: ["get_weather"] },
-    });
   });
 });
 
@@ -727,45 +486,6 @@ describe("google adapter — direct -tiered wire renames", () => {
     }
   });
 
-  test("directGeminiWireRenames does not affect Cloud Code Assist requests", async () => {
-    const ccaProvider = {
-      ...provider,
-      googleMode: "cloud-code-assist",
-      baseUrl: "https://daily-cloudcode-pa.googleapis.com",
-      project: "proj-123",
-    } as const;
-    for (const modelId of ["gemini-3.7-flash", "gemini-3.6-flash"]) {
-      const parsed = renamedParsed(modelId);
-      const defaultRequest = await createGoogleAdapter(ccaProvider).buildRequest(parsed);
-      const optOutRequest = await createGoogleAdapter({ ...ccaProvider, directGeminiWireRenames: false })
-        .buildRequest(parsed);
-      expect(optOutRequest.url).toBe(defaultRequest.url);
-      // The envelope's requestId/sessionId are minted per request; compare the wire model only.
-      const defaultModel = JSON.parse(defaultRequest.body).model as string;
-      const optOutModel = JSON.parse(optOutRequest.body).model as string;
-      expect(optOutModel).toBe(defaultModel);
-    }
-  });
-
-  test("Cloud Code Assist identity follows a migrated wire model", async () => {
-    const ccaProvider = {
-      ...provider,
-      googleMode: "cloud-code-assist",
-      baseUrl: "https://daily-cloudcode-pa.googleapis.com",
-      project: "proj-123",
-    } as const;
-    const request = await createGoogleAdapter(ccaProvider).buildRequest(identityParsed("gemini-3.6-flash"));
-    const envelope = JSON.parse(request.body) as {
-      model: string;
-      request: { systemInstruction?: { parts?: Array<{ text?: string }> } };
-    };
-    const systemText = envelope.request.systemInstruction?.parts?.[0]?.text ?? "";
-
-    expect(envelope.model).toBe("gemini-3.7-flash-tiered");
-    expect(systemText).toContain("powered by the gemini-3.7-flash-tiered");
-    expect(systemText).not.toContain("powered by the gemini-3.6-flash.");
-  });
-
   test("directGeminiWireRenames does not affect Vertex requests", async () => {
     const vertexProvider = { ...provider, googleMode: "vertex" as const };
     for (const modelId of ["gemini-3.7-flash", "gemini-3.6-flash"]) {
@@ -818,75 +538,6 @@ describe("google adapter — direct -tiered wire renames", () => {
     }
   });
 });
-
-describe("google adapter — Antigravity thought-text opt-in", () => {
-  // CCA keeps generating thinking either way (thoughtsTokenCount stays non-zero) but returns
-  // NO `thought` text unless the request sets generationConfig.thinkingConfig.includeThoughts.
-  // Probed 2026-09-12: gemini-3.8-flash-high answered with 0 thought parts and 321 thoughts
-  // tokens, then 358-652 chars of reasoning once the key was present.
-  const ccaProvider = {
-    adapter: "google",
-    googleMode: "cloud-code-assist",
-    baseUrl: "https://daily-cloudcode-pa.googleapis.com",
-    apiKey: "key",
-    project: "proj-123",
-  } as const;
-  const optedIn = { ...ccaProvider, showThinkingSummary: true } as const;
-
-  function thoughtParsed(modelId: string, effort?: string, hideThinkingSummary?: boolean): EpxParsedRequest {
-    return {
-      modelId,
-      stream: false,
-      options: { ...(effort ? { reasoning: effort } : {}), ...(hideThinkingSummary ? { hideThinkingSummary } : {}) },
-      context: { messages: [{ role: "user", content: "hi" }], tools: [] },
-    } as unknown as EpxParsedRequest;
-  }
-
-  async function thinkingConfig(
-    providerConfig: Record<string, unknown>,
-    modelId: string,
-    effort?: string,
-    hideThinkingSummary?: boolean,
-  ): Promise<Record<string, unknown> | undefined> {
-    const { body } = await createGoogleAdapter(providerConfig as never)
-      .buildRequest(thoughtParsed(modelId, effort, hideThinkingSummary));
-    const envelope = JSON.parse(body) as {
-      request: { generationConfig?: { thinkingConfig?: Record<string, unknown> } };
-    };
-    return envelope.request.generationConfig?.thinkingConfig;
-  }
-
-  test("asks CCA for thought text on the Gemini wire families", async () => {
-    // Suffix tier ids deliberately state no level — the suffix IS the effort — so the opt-in
-    // has to stand on its own for those.
-    expect(await thinkingConfig(optedIn, "gemini-3.8-flash", "high")).toEqual({ includeThoughts: true });
-    expect(await thinkingConfig(optedIn, "gemini-3.8-flash-medium")).toEqual({ includeThoughts: true });
-    expect(await thinkingConfig(optedIn, "gemini-3.7-flash", "high"))
-      .toEqual({ thinkingLevel: "high", includeThoughts: true });
-    expect(await thinkingConfig(optedIn, "gemini-3.1-pro", "high"))
-      .toEqual({ thinkingLevel: "high", includeThoughts: true });
-  });
-
-  test("never sends the flag to models that reject or ignore it", async () => {
-    // gpt-oss answers 400 INVALID_ARGUMENT with the key present, so it would break the turn.
-    expect(await thinkingConfig(optedIn, "gpt-oss-120b-medium")).toBeUndefined();
-    // Claude-on-CCA accepts the key but returns no thought parts, so it stays off that wire.
-    expect(await thinkingConfig(optedIn, "claude-sonnet-4-6", "high")).toEqual({ thinkingLevel: "high" });
-  });
-
-  test("a provider without the opt-in keeps the CCA wire unchanged", async () => {
-    expect(await thinkingConfig(ccaProvider, "gemini-3.8-flash", "high")).toBeUndefined();
-    expect(await thinkingConfig(ccaProvider, "gemini-3.7-flash", "high")).toEqual({ thinkingLevel: "high" });
-  });
-
-  test("an explicit client opt-out stops the thought text at the source", async () => {
-    // Same per-request gate the response path uses: hideThinkingSummary is set for an explicit
-    // reasoning.summary "none", and paying upstream for text the client refused is waste.
-    expect(await thinkingConfig(optedIn, "gemini-3.8-flash", "high", true)).toBeUndefined();
-    expect(await thinkingConfig(optedIn, "gemini-3.7-flash", "high", true)).toEqual({ thinkingLevel: "high" });
-  });
-});
-
 
 describe("google adapter — Vertex and direct Gemini thought-text opt-in", () => {
   const vertexBase = {
@@ -1087,73 +738,11 @@ describe("google adapter — Vertex and direct Gemini thought-text opt-in", () =
   });
 });
 
-describe("CCA thought summary provenance and replay", () => {
-  const cca = { adapter: "google", googleMode: "cloud-code-assist", baseUrl: "https://daily-cloudcode-pa.googleapis.com",
-    apiKey: "fixture-key", project: "fixture-project", showThinkingSummary: true } as const;
-  const signature = "CiQAx-summary-tool-signature-0123456789abcdef";
-  for (const stream of [false, true]) for (const hideThinkingSummary of [false, true]) test(`Gemini signature stream=${stream} hidden=${hideThinkingSummary}`, async () => {
-    const adapter = withTestTranslatorBudget(createGoogleAdapter(cca));
-    const parsed = parsedWith([{ role: "user", content: "lookup" }], [
-      { name: "lookup", description: "look up", parameters: { type: "object", properties: {} } },
-    ]);
-    parsed.modelId = "gemini-3.8-flash";
-    await adapter.buildRequest(parsed);
-    const payload = { response: { candidates: [{ content: { parts: [
-      { thought: true, text: "Provider summary", thoughtSignature: signature },
-      { functionCall: { name: "lookup", args: {} } },
-    ] }, finishReason: "STOP" }], usageMetadata: { promptTokenCount: 5, candidatesTokenCount: 2 } } };
-    const events: AdapterEvent[] = [];
-    if (stream) {
-      for await (const event of adapter.parseStream(new Response(`data: ${JSON.stringify(payload)}\n\n`,
-        { headers: { "content-type": "text/event-stream" } }))) events.push(event);
-    } else events.push(...await adapter.parseResponse!(Response.json(payload)));
-    expect(events[0]).toEqual({ type: "thinking_delta", thinking: "Provider summary" });
-    expect(events.some(event => event.type === "thinking_signature")).toBe(false);
-    const call = events.find(event => event.type === "tool_call_start");
-    expect(call?.type === "tool_call_start" && call.providerMetadata?.google?.thoughtSignature).toBe(signature);
-    expect(events.at(-1)?.type).toBe("done");
-    let output: Record<string, unknown>;
-    if (stream) {
-      async function* replay() { yield* events; }
-      const text = await new Response(bridgeToResponsesSSE(replay(), parsed.modelId,
-        undefined, undefined, undefined, undefined, undefined, { hideThinkingSummary })).text();
-      const payloads = text.split("\n").filter(line => line.startsWith("data: {")).map(line => JSON.parse(line.slice(6)));
-      output = payloads.find(frame => frame.type === "response.completed").response;
-      expect(text.includes("response.reasoning_summary_text.delta")).toBe(!hideThinkingSummary);
-    } else output = buildResponseJSON(events, parsed.modelId, { hideThinkingSummary });
-    expect(JSON.stringify(output).includes("Provider summary")).toBe(!hideThinkingSummary);
-    if (!Array.isArray(output.output)) throw new Error("missing Responses output");
-    const continuation = parseRequest({ model: parsed.modelId, input: [
-      ...output.output, { type: "function_call_output", call_id: call && "id" in call ? call.id : "", output: "result" },
-    ] });
-    const next = JSON.parse((await withTestTranslatorBudget(createGoogleAdapter(cca)).buildRequest(continuation)).body);
-    const parts = next.request.contents.flatMap((turn: { parts: unknown[] }) => turn.parts);
-    expect(parts).toContainEqual(expect.objectContaining({ functionCall: expect.objectContaining({ name: "lookup" }), thoughtSignature: signature }));
-    expect(parts).toContainEqual(expect.objectContaining({ functionResponse: expect.objectContaining({ name: "lookup", response: { result: "result" } }) }));
-    expect(JSON.stringify(next)).not.toContain("no tool result");
-  });
-
-  test("reused adapter resets Gemini summary provenance for a CCA non-Gemini model", async () => {
-    const adapter = withTestTranslatorBudget(createGoogleAdapter(cca));
-    for (const modelId of ["gemini-3.8-flash", "gpt-oss-120b-medium"]) {
-      const request = parsedWith([{ role: "user", content: "hi" }]);
-      request.modelId = modelId;
-      await adapter.buildRequest(request);
-      const events = await adapter.parseResponse!(Response.json({ response: { candidates: [{
-        content: { parts: [{ thought: true, text: "thinking" }] }, finishReason: "STOP",
-      }] } }));
-      expect(events[0]).toEqual(modelId.startsWith("gemini-")
-        ? { type: "thinking_delta", thinking: "thinking" }
-        : { type: "reasoning_raw_delta", text: "thinking" });
-    }
-  });
-});
-
 describe("google adapter — opening functionCall turn (issue #5008)", () => {
   // Context compaction can truncate a long history so it opens on an assistant tool call, which
-  // compiles to a model functionCall at contents[0]. Antigravity rejects that with a 400:
+  // compiles to a model functionCall at contents[0]. Gemini rejects that with a 400:
   // "function call turn comes immediately after a user turn or after a function response turn"
-  // (wire-shape class call-turn-opens-request, captured on a real failing session).
+  // (captured on a real failing session).
   const truncatedHeadMessages = [
     { role: "assistant", content: [{ type: "toolCall", id: "call_1", name: "bash", arguments: { cmd: "ls" } }] },
     { role: "toolResult", toolCallId: "call_1", toolName: "bash", content: "ok", isError: false },
@@ -1167,13 +756,5 @@ describe("google adapter — opening functionCall turn (issue #5008)", () => {
     expect(contents[1].role).toBe("model");
     expect(contents[1].parts.some(p => "functionCall" in p)).toBe(true);
     expect(contents[2].parts.some(p => "functionResponse" in p)).toBe(true);
-  });
-
-  test("the repaired head reports no call-turn-opens-request ordering violation", async () => {
-    const { body } = await createGoogleAdapter(provider).buildRequest(parsedWith(truncatedHeadMessages));
-    const shape = summarizeGoogleWireShape(JSON.parse(body));
-
-    expect(shape.firstOrderingViolation).toBeNull();
-    expect(shape.orderingViolations).toBe(0);
   });
 });

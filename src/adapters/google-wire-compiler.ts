@@ -176,9 +176,8 @@ function compileGenerationConfig(value: unknown): JsonObject | undefined {
     if (!thinking.thinkingLevel && rawBudget !== undefined && (rawBudget === -1 || rawBudget >= 0)) {
       thinking.thinkingBudget = Math.floor(rawBudget);
     }
-    // The one key that makes Google return `thought: true` text. Cloud Code Assist serves
-    // thinking either way (thoughtsTokenCount stays non-zero) but withholds the text unless the
-    // request opts in, so dropping it here silently reinstates the missing-thinking behavior.
+    // The one key that makes Google return `thought: true` text: the service withholds the text
+    // unless the request opts in, so dropping it here silently reinstates the missing-thinking behavior.
     if (value.thinkingConfig.includeThoughts === true) thinking.includeThoughts = true;
     if (Object.keys(thinking).length > 0) out.thinkingConfig = thinking;
   }

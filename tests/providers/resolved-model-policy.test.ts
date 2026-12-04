@@ -3,6 +3,7 @@ import type { EpxProviderConfig } from "../../src/types";
 import { captureWireAdapterHardPins } from "../../src/types";
 import type { ProviderRegistryEntry } from "../../src/providers/registry/types";
 import { PROVIDER_REGISTRY } from "../../src/providers/registry";
+import { lendRegistryAlias } from "../helpers/registry-test-alias";
 import { effectiveProviderAliasDecision, resolveModelAlias } from "../../src/providers/default-aliases";
 import { resolveOpenAiVirtualModel } from "../../src/providers/openai-virtual-models";
 import { routedProviderConfig } from "../../src/router";
@@ -516,7 +517,8 @@ describe("resolved static model policy parity", () => {
   });
 
   test("captured registry alias matches the current collision-aware decision", () => {
-    const entry = PROVIDER_REGISTRY.find(candidate => candidate.alias !== undefined)!;
+    const entry = PROVIDER_REGISTRY.find(candidate => candidate.id === "kimi")!;
+    const restoreAlias = lendRegistryAlias(entry.id, "fixture-alias");
     const configured = provider({ adapter: entry.adapter, baseUrl: entry.baseUrl, authMode: entry.authKind });
     const config = { providers: { [entry.id]: configured } };
     const current = effectiveProviderAliasDecision(entry.id, configured, config);
@@ -529,8 +531,10 @@ describe("resolved static model policy parity", () => {
       effectiveAlias: current,
       effectiveAliasSource: "registry",
     });
-    expect(policy.effectiveAlias).toBe(current);
-    expect(policy.provenance.alias).toBe("registry");
+    try {
+      expect(policy.effectiveAlias).toBe(current);
+      expect(policy.provenance.alias).toBe("registry");
+    } finally { restoreAlias(); }
   });
 
   test("model alias policy resolves against the post-alias native identity", () => {

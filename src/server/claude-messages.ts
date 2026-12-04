@@ -32,13 +32,6 @@ import { enforceAnthropicImageLimits } from "../adapters/anthropic-image-guard";
 import { normalizeAnthropicImages } from "../adapters/anthropic-image-normalize";
 import { openAIChatSerializesThinking } from "../adapters/openai-chat/messages";
 import { messagesToResponsesTranslation } from "../protocols/codecs/messages";
-import {
-  messagesDirectPlanHolds,
-  messagesDirectRequestOption,
-  messagesDirectTraceDecline,
-  planMessagesAntigravityDirect,
-  type MessagesDirectPlan,
-} from "./messages-antigravity-direct";
 import { AnthropicRequestError, callerCacheRetention, DesktopModelMappingUnavailableError, extractEpxEffortDirective, extractEpxRouteDirective, nativeAnthropicProjection, resolveInboundModel, type ClaudeCacheKeySource } from "../claude/inbound";
 import { nativeReasoningTag, type NativeReasoningOwner } from "../responses/reasoning-replay-cache";
 import { isKnownDesktop3pModelId, resolveDesktop3pAlias } from "../claude/desktop-3p";
@@ -651,7 +644,7 @@ export async function handleClaudeMessages(
   }
 }
 
-/** The client answer for a Messages body the translation (or the direct decode) refused. */
+/** The client answer for a Messages body the translation refused. */
 function translationFailure(err: unknown, logCtx: RequestLogContext, logIds: { requestId: string; start: number } | undefined): Response {
   const overflow = isTranslatorBudgetExceededError(err);
   const unavailable = err instanceof DesktopModelMappingUnavailableError;
@@ -711,11 +704,6 @@ async function handleClaudeMessagesWithBudget(
   let fastRow: ParsedFastRowId | null = null;
   let requestedModel = "";
   let clientModelLabel = clientFacingModelLabel(undefined);
-  // Antigravity direct lane (off by default): planned before translation, kept only if routing
-  // settles on the route the plan was made for.
-  let directPlan: MessagesDirectPlan | undefined;
-  /** The retained charge for the settings-only body, handed back if the plan is left. */
-  let directSettingsBodyBytes = 0;
   // Built only under the reject policy; the legacy default leaves this request untouched.
   let envelope: ProtocolEnvelope | undefined;
   let preserveDeferLoadingForGateway = false;
@@ -919,16 +907,9 @@ async function handleClaudeMessagesWithBudget(
     preserveDeferLoadingForGateway = isRec(anthropicBody)
       && !hasClientToolSearchDeclaration(anthropicBody.tools)
       && hasAnyNonAnthropicGatewayToolSearchProvider(config.providers);
-    // On the direct lane the core receives only the request settings; the conversation is
-    // already decoded into the IR. Without a plan the translation below runs as before.
-    directPlan = planMessagesAntigravityDirect(anthropicBody, cc, config, translatorBudget);
-    let translation = directPlan && {
-      body: directPlan.settingsBody,
-      cacheKeySource: directPlan.cacheKeySource,
-      nativeReasoningReplay: directPlan.conversation.nativeReasoningReplay,
-    };
+    let translation: ReturnType<typeof messagesToResponsesTranslation>;
     try {
-      translation ??= messagesToResponsesTranslation(
+      translation = messagesToResponsesTranslation(
         anthropicBody,
         cc,
         translatorBudget,
@@ -957,7 +938,6 @@ async function handleClaudeMessagesWithBudget(
     const internalBodyBytes = jsonUtf8Bytes(internalBody);
     translatorBudget.chargeRetained(internalBodyBytes, { kind: "request_copies" });
     knownInternalBodyBytes = internalBodyBytes;
-    if (directPlan) directSettingsBodyBytes = internalBodyBytes;
     cacheKeySource = translation.cacheKeySource;
     nativeReasoningReplay = translation.nativeReasoningReplay;
   } catch (err) {
@@ -1018,40 +998,11 @@ async function handleClaudeMessagesWithBudget(
     }
     return requestTokenFloor;
   };
-  /** Leave the direct plan: the core gets the full bridge translation, as without the switch. */
-  const leaveDirectPlan = (): unknown => {
-    // Hand back everything the plan retained: its decode and the settings-only body it replaces.
-    directPlan?.releaseDecodeCharges();
-    directPlan = undefined;
-    nativeReasoningReplay = undefined;
-    translatorBudget.releaseRetained(directSettingsBodyBytes, { kind: "request_copies" });
-    directSettingsBodyBytes = 0;
-    try {
-      const translation = messagesToResponsesTranslation(
-        anthropicBody,
-        cc,
-        translatorBudget,
-        preserveDeferLoadingForGateway ? { preserveDeferLoading: true } : undefined,
-      );
-      internalBody = translation.body;
-      if (fastRow) internalBody.service_tier = "priority";
-      internalBody.stream = true;
-      const leaveBodyBytes = jsonUtf8Bytes(internalBody);
-      translatorBudget.chargeRetained(leaveBodyBytes, { kind: "request_copies" });
-      knownInternalBodyBytes = leaveBodyBytes;
-      cacheKeySource = translation.cacheKeySource;
-      nativeReasoningReplay = translation.nativeReasoningReplay;
-      return undefined;
-    } catch (err) {
-      return err;
-    }
-  };
-  let directLeaveError: unknown;
   try {
     const route = routeModel(
       config,
       internalBody.model as string,
-      directPlan ? directPlan.evidence : evidenceFromBody(internalBody),
+      evidenceFromBody(internalBody),
       { body: anthropicBody, headers: req.headers },
     );
     // Settle the wire once so the sampling decision below reads the effective
@@ -1071,8 +1022,6 @@ async function handleClaudeMessagesWithBudget(
     route.provider = resolveWireProtocolOverride(route.providerName, route.modelId, route.provider, "anthropic", route.staticPolicy);
     logCtx.routeDecision = route.routeDecision;
     settledRoute = route;
-    // Before any route-specific shaping, so a request that leaves the lane is shaped as the bridge's.
-    if (directPlan && !messagesDirectPlanHolds(directPlan, route, anthropicBody as Rec, config)) directLeaveError = leaveDirectPlan();
     if (directEncodersApply(config, route)) {
       clientEncoder = { protocol: "messages", stream, model: clientFacingModelText(clientModelLabel), inputTokenFloor: claudeRequestTokenFloor() };
     }
@@ -1151,14 +1100,6 @@ async function handleClaudeMessagesWithBudget(
         localError: markProxyError({ message: "No eligible candidates for policy profile" }), overflow: messagesRelayedOverflowPresentation("", legacy) }, legacy);
     }
     /* unknown model: let handleResponses shape the 404 */
-  }
-  if (directPlan && !settledRoute) directLeaveError ??= leaveDirectPlan();
-  if (directLeaveError !== undefined) return translationFailure(directLeaveError, logCtx, logIds);
-  const directRoute = directPlan && settledRoute ? settledRoute : undefined;
-  // The direct lane answers through the direct encoder whatever `directEncoders` says: neither
-  // direction passes through the internal Responses body.
-  if (directRoute) {
-    clientEncoder = { protocol: "messages", stream, model: clientFacingModelText(clientModelLabel), inputTokenFloor: claudeRequestTokenFloor(), requestLane: "direct" };
   }
 
   // PF-08: a managed-key Anthropic route sends its Messages body natively. The caller-forward
@@ -1261,20 +1202,13 @@ async function handleClaudeMessagesWithBudget(
     if (logIds) addFinalRequestLog(logIds.requestId, logIds.start, logCtx, 400, { closeReason: "non_stream" });
     return anthropicErrorResponse(400, isProxyError(nativeProjectionOnlyError) ? nativeProjectionOnlyError.message : "The proxy could not translate the Messages request.", "invalid_request_error");
   }
-  // With the switch on, a declined route says why on its bridge mark, as native Chat does.
-  const antigravityDecline = settledRoute && !nativeMessagesRoute && !directRoute
-    ? messagesDirectTraceDecline(settledRoute, anthropicBody, String(internalBody.model ?? ""), config)
-    : undefined;
-  if (directRoute) {
-    markProtocolEntry(logCtx, { inbound: "messages", lane: "direct", features: messagesFeatures });
-  } else if ((nativeDecline && nativeDecline !== "rollout-disabled") || antigravityDecline) {
+  if (nativeDecline && nativeDecline !== "rollout-disabled") {
     markProtocolEntry(logCtx, {
       inbound: "messages",
       lane: "bridge",
       reasonCodes: [
         ...(effortRow ? ["effort-row" as const] : fastRow ? ["fast-row" as const] : []),
-        ...(nativeDecline && nativeDecline !== "rollout-disabled" ? [nativeDecline] : []),
-        ...(antigravityDecline ? [antigravityDecline] : []),
+        nativeDecline,
       ],
       features: messagesFeatures,
     });
@@ -1286,7 +1220,7 @@ async function handleClaudeMessagesWithBudget(
       inbound: "messages",
       requestPath: requestPathForLane(
         "messages",
-        nativeMessagesRoute ? "native" : directRoute ? "direct" : "bridge",
+        nativeMessagesRoute ? "native" : "bridge",
         upstreamWireForAdapter(settledRoute.provider.adapter),
       ),
       features: envelope.features(),
@@ -1501,9 +1435,6 @@ async function handleClaudeMessagesWithBudget(
     onNativePassthroughCancel: () => finalizeNativeLog(499, { closeReason: "client_cancel" }),
     clientModelLabel,
     ...(clientEncoder ? { clientEncoder } : {}),
-    ...(directRoute && directPlan
-      ? { directRequest: messagesDirectRequestOption(directPlan, anthropicBody, cc, translatorBudget) }
-      : {}),
   });
   // Native combo children report through gated callbacks, not the Responses log inspector.
   if (clientWireOf(upstream) === "messages" && upstream.ok && settledRoute?.combo) return upstream;

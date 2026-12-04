@@ -126,14 +126,10 @@ describe("fail-closed and blocked outcomes carry explicit statuses", () => {
     }
   });
 
-  test("a blocked prompt is a 400 invalid_prompt refusal, also on a wrapped Antigravity stream", async () => {
+  test("a blocked prompt is a 400 invalid_prompt refusal", async () => {
     const block = { promptFeedback: { blockReason: "SAFETY" } };
     const plain = await stream(providers["ai-studio"]!, [block]);
     expect(last(plain)).toMatchObject({ type: "error", status: 400, errorType: "invalid_request_error", code: "invalid_prompt" });
-    const cca = { adapter: "google", baseUrl: "https://daily-cloudcode-pa.googleapis.com", googleMode: "cloud-code-assist" } as EpxProviderConfig;
-    const wrapped = await stream(cca, [{ response: block }]);
-    expect(last(wrapped)).toMatchObject({ type: "error", code: "invalid_prompt" });
-    expect((last(wrapped) as { message: string }).message).toContain("Antigravity");
   });
 
   test("thought text alone is not visible output", async () => {

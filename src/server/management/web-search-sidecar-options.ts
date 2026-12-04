@@ -23,7 +23,7 @@ import type { WebSearchBackendId } from "../../web-search/index";
 import { compareCodeUnits } from "../../lib/code-unit-order.mjs";
 
 // The full configured union. Rows only ever materialize for backends whose
-// executor admits the candidate, so inert arms (gemini/exa without config)
+// executor admits the candidate, so inert arms (exa without config)
 // simply never produce rows.
 export type WebSearchBackend = WebSearchBackendId;
 

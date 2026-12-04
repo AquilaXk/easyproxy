@@ -6,7 +6,6 @@ import { getLoginStatus, OAUTH_PROVIDERS, refreshAnthropicAccountWithLock } from
 import { loginAnthropic, refreshAnthropicToken, AnthropicOAuthFlow } from "../../src/oauth/anthropic";
 import { bindAnthropicIdentity, mergeAnthropicIdentity, resolveAnthropicAccountIdentity } from "../../src/oauth/anthropic-identity";
 import { newerClaudeCredential } from "../../src/oauth/anthropic-continuity";
-import { refreshAntigravityToken } from "../../src/oauth/google-antigravity";
 import { mergeOAuthPlan } from "../../src/oauth/plan";
 import { getAccountCredential, getAccountSet, saveCredential } from "../../src/oauth/store";
 import type { OAuthCredentials } from "../../src/oauth/types";
@@ -52,16 +51,6 @@ function anthropicFetch(organization: unknown, fail = false) {
     return Response.json({ account: { uuid: "synthetic-account" }, organization });
   }) as typeof fetch;
 }
-function googleFetch(tiers: Record<string, unknown>, fail = false, onboard = false) {
-  globalThis.fetch = (async (url) => {
-    if (String(url).endsWith("/token")) return Response.json({ access_token: "synthetic-access", expires_in: 3600 });
-    if (String(url).endsWith(":onboardUser")) return Response.json({ done: true,
-      response: { projectId: "synthetic-project" } });
-    if (fail) throw new Error("synthetic transport failure");
-    return Response.json({ ...(onboard ? {} : { projectId: "synthetic-project" }), ...tiers });
-  }) as typeof fetch;
-}
-
 for (const [organization, plan] of [
   [{ rate_limit_tier: "default_claude_max_20x", organization_type: "claude_pro" }, "max_20x"],
   [{ rate_limit_tier: " default_claude_max_5x " }, "max_5x"],
@@ -81,13 +70,10 @@ for (const [organization, plan] of [
 }
 const invalid = [undefined, null, 123, {}, "", " ", "MAX_20X", "max 20x", "pro/extra", "x".repeat(65)];
 for (const [index, value] of invalid.entries()) {
-  test(`invalid or absent tier ${index} projects null for both providers`, async () => {
+  test(`invalid or absent tier ${index} projects null`, async () => {
     anthropicFetch({ rate_limit_tier: value });
     await saveCredential("anthropic", await refreshAnthropicToken("synthetic-refresh"));
     expect(getLoginStatus("anthropic").accounts![0]!.plan).toBeNull();
-    googleFetch({ paidTier: { id: value } });
-    await saveCredential("google-antigravity", await refreshAntigravityToken("synthetic-refresh"));
-    expect(getLoginStatus("google-antigravity").accounts![0]!.plan).toBeNull();
   });
 }
 test("Anthropic Pool 2 projects its own profile plan", async () => {
@@ -161,49 +147,10 @@ test("an explicit account replacement cannot inherit previous plan", async () =>
   await saveCredential("anthropic", credential({ accountId: "synthetic-other", refresh: "synthetic-other-refresh" }));
   expect(getLoginStatus("anthropic").accounts!.find(row => row.active)!.plan).toBeNull();
 });
-test("Antigravity prefers paidTier, falls back to currentTier, and keeps plan through onboarding", async () => {
-  for (const [tiers, expected, onboard] of [
-    [{ paidTier: { id: "g1-pro-tier" }, currentTier: { id: "free-tier" } }, "g1-pro-tier", false],
-    [{ paidTier: { id: "g1-ultra-lite-tier" }, currentTier: { id: "free-tier" } }, "g1-ultra-lite-tier", false],
-    [{ currentTier: { id: "free-tier" } }, "free-tier", false],
-    [{ paidTier: { id: "g1-pro-tier" } }, "g1-pro-tier", true],
-  ] as const) {
-    googleFetch(tiers, false, onboard);
-    const fresh = await refreshAntigravityToken("synthetic-refresh");
-    expect(fresh.projectId).toBe("synthetic-project");
-    await saveCredential("google-antigravity", fresh);
-    expect(getLoginStatus("google-antigravity").accounts![0]!.plan).toBe(expected);
-  }
-});
-test("an unanswered loadCodeAssist leaves the stored Antigravity plan in place", async () => {
-  globalThis.fetch = (async (url) => {
-    if (String(url).endsWith("/token")) return Response.json({ access_token: "synthetic-access", expires_in: 3600 });
-    if (String(url).endsWith(":onboardUser")) return Response.json({ done: true,
-      response: { projectId: "synthetic-project" } });
-    return new Response(null, { status: 503 });
-  }) as typeof fetch;
-  const fresh = await refreshAntigravityToken("synthetic-refresh");
-  expect(fresh.projectId).toBe("synthetic-project");
-  expect(fresh.plan).toBeUndefined();
-  expect(mergeOAuthPlan(fresh, credential({ accountId: undefined, plan: "g1-pro-tier" }))).toBe("g1-pro-tier");
-});
-test("an onboarding failure keeps the tier loadCodeAssist already reported", async () => {
-  globalThis.fetch = (async (url) => {
-    if (String(url).endsWith("/token")) return Response.json({ access_token: "synthetic-access", expires_in: 3600 });
-    if (String(url).endsWith(":onboardUser")) throw new Error("synthetic onboarding failure");
-    return Response.json({ paidTier: { id: "g1-ultra-lite-tier" } });
-  }) as typeof fetch;
-  const fresh = await refreshAntigravityToken("synthetic-refresh");
-  expect(fresh.plan).toBe("g1-ultra-lite-tier");
-  expect(fresh.projectId).toBeUndefined();
-});
-test("failed profile and project reads keep an unknown plan null", async () => {
+test("a failed profile read keeps an unknown plan null", async () => {
   anthropicFetch({}, true);
   await saveCredential("anthropic", await refreshAnthropicToken("synthetic-refresh"));
   expect(getLoginStatus("anthropic").accounts![0]!.plan).toBeNull();
-  googleFetch({}, true);
-  await saveCredential("google-antigravity", await refreshAntigravityToken("synthetic-refresh"));
-  expect(getLoginStatus("google-antigravity").accounts![0]!.plan).toBeNull();
 });
 test("status validates stored plans for every provider without exposing private proof", async () => {
   for (const value of ["pro", "INVALID", "x".repeat(65), null, undefined]) {

@@ -25,7 +25,7 @@ export type FailureDetailCode = typeof FAILURE_DETAIL_CODES[number];
 
 /**
  * Closed provider error classes a provider_error detail may name: the Anthropic error envelope types
- * and the canonical Google RPC status names (google.rpc.Code) that Gemini, Vertex and Antigravity put in
+ * and the canonical Google RPC status names (google.rpc.Code) that Gemini and Vertex put in
  * `error.status`. Both are published vocabularies, so naming one discloses nothing the provider wrote.
  */
 export const FAILURE_DETAIL_PROVIDER_TYPES = [

@@ -32,21 +32,14 @@ export interface ProviderQuotaWindow {
   percent: number;
   resetAt?: number;
   /**
-   * Model this window is attributed to: the exact CCA wire model of a fallback measurement, or
-   * the canonical model of a quota-summary bucket dedicated to one model (Antigravity's Gemini 4
-   * Argon pool). Display evidence only, never eligibility: routing, exhaustion, reset ordering
-   * and reset notifications ignore every window that carries it.
-   */
-  modelId?: string;
-  /**
    * Set only when the PRODUCER proved this window covers one model family, structurally rather
    * than by reading its label: an Anthropic `seven_day_<family>` body key, or a limit with
    * `kind: "weekly_scoped"` and a recognized `scope.model.display_name`.
    *
    * Absent means provider-wide, which gates every model. That is the fail-closed direction and
    * the behaviour every other producer keeps. Routing must key on THIS, never on the label text:
-   * `quota/antigravity.ts` passes an upstream `group.displayName` straight through, so a
-   * provider-wide group named "Opus" there would otherwise be mistaken for a per-model window.
+   * a provider-wide group whose upstream display name happens to read "Opus" would otherwise be
+   * mistaken for a per-model window.
    */
   scope?: "model";
   /**

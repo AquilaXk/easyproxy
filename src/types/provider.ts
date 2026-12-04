@@ -138,7 +138,7 @@ export interface RateLimitRetryPolicy {
  * Backend ids admitted by `providers.<name>.webSearchBridge.backend`. Each id is explicit-only:
  * an omitted backend keeps the bridge disarmed rather than silently falling back to a paid
  * Luna or Exa search. `ollama` spends this provider's API key on the search endpoint.
- * `openai` / `anthropic` / `xai` / `gemini` / `exa` reuse the matching sidecar executor and
+ * `openai` / `anthropic` / `xai` / `exa` reuse the matching sidecar executor and
  * that executor's own credential; a missing credential leaves the bridge disarmed.
  */
 export const PROVIDER_WEB_SEARCH_BRIDGE_BACKENDS = [
@@ -146,7 +146,6 @@ export const PROVIDER_WEB_SEARCH_BRIDGE_BACKENDS = [
   "openai",
   "anthropic",
   "xai",
-  "gemini",
   "exa",
 ] as const;
 
@@ -328,8 +327,6 @@ export interface EpxProviderConfig {
   anthropicOAuthInstance?: "anthropic2";
   /** Independent Anthropic pool settings; valid only on providers.anthropic2. */
   anthropicAccountPool?: AnthropicAccountPoolConfig;
-  /** Optional browser-compatible outbound TLS profile; disabled by default. */
-  tlsProfile?: "antigravity-browser";
   /** Optional short provider namespace used only at request/catalog presentation time. */
   alias?: string;
   /** Native model id -> short, slash-free request alias. */
@@ -638,8 +635,7 @@ export interface EpxProviderConfig {
    */
   apiKeyPool?: Array<{ id: string; key: string; label?: string; addedAt?: number; disabled?: boolean; pauseDetails?: AccountPauseDetails; pauseRevision?: string }>;
   /**
-   * Permanent account refusal policy. Explicit opt-in; with no key at all, a Cloud Code Assist
-   * provider still pauses on the first Terms of Service account ban (see `effectiveAccountAutoPause`).
+   * Permanent account refusal policy. Explicit opt-in (see `effectiveAccountAutoPause`).
    */
   accountAutoPause?: AccountAutoPausePolicy;
   /**
@@ -1288,9 +1284,8 @@ export interface EpxProviderConfig {
   /**
    * Google adapter mode. "ai-studio" (default) = Generative Language API + x-goog-api-key.
    * "vertex" = Vertex AI project/location endpoints with GCP ADC (or x-goog-api-key).
-   * "cloud-code-assist" = Google Antigravity (Cloud Code Assist) OAuth + CCA envelope.
    */
-  googleMode?: "ai-studio" | "vertex" | "cloud-code-assist";
+  googleMode?: "ai-studio" | "vertex";
   /** Google tool-schema compatibility policy. Omitted preserves compatible report-only behavior. */
   googleToolSchemaPolicy?: "compatible" | "reject-lossy";
   /** Vertex AI GCP project id. API keys use it to select the project endpoint; "auto" resolves each API key's own project. ADC falls back to GOOGLE_CLOUD_PROJECT / GCLOUD_PROJECT env. */

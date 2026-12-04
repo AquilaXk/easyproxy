@@ -328,8 +328,8 @@ export function routedProviderConfig(providerName: string, provider: EpxProvider
     ...(staticModelCatalog ? { liveModels: false } : {}),
     ...(headers ? { headers } : {}),
     // Backfill the Google wire mode + Vertex project/location from the registry when the user
-    // config omits them, so a minimal `google-vertex`/`google-antigravity` entry still routes
-    // through the correct branch (CCA/Vertex) instead of falling back to AI Studio.
+    // config omits them, so a minimal `google-vertex` entry still routes through the Vertex
+    // branch instead of falling back to AI Studio.
     ...(provider.googleMode === undefined && registryEntry.googleMode !== undefined ? { googleMode: registryEntry.googleMode } : {}),
     ...(provider.project === undefined && registryEntry.project !== undefined ? { project: registryEntry.project } : {}),
     ...(provider.location === undefined && registryEntry.location !== undefined ? { location: registryEntry.location } : {}),

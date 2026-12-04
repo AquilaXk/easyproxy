@@ -77,7 +77,8 @@ import {
   resolveCodexRuntime,
 } from "../codex/runtime";
 import { CODEX_REAUTH_ACTION, collectOAuthHealthEntriesForCli, MASKED_ACCOUNT_FALLBACK, type OAuthHealthEntry } from "../oauth/health";
-import { getAuthRefreshIntentLockPath, getAuthStorePath } from "../oauth/store";
+import { getAccountSet, getAuthRefreshIntentLockPath, getAuthStorePath } from "../oauth/store";
+import { RETIRED_GOOGLE_ANTIGRAVITY_MESSAGE, RETIRED_GOOGLE_ANTIGRAVITY_PROVIDER } from "../providers/retired-google-antigravity";
 import {
   fetchBoundLocalManagementRead,
   type LocalManagementReadDeps,
@@ -358,6 +359,11 @@ export async function collectOAuthDoctorChecks(
       message:
         "Token refresh single-flight is unavailable. Action: fix permissions on EASYPROXY_HOME so epx can create refresh lock files",
     });
+  }
+
+  if (readConfigDiagnostics().config.providers?.[RETIRED_GOOGLE_ANTIGRAVITY_PROVIDER] !== undefined
+    || getAccountSet(RETIRED_GOOGLE_ANTIGRAVITY_PROVIDER)) {
+    checks.push({ level: "WARN", message: RETIRED_GOOGLE_ANTIGRAVITY_MESSAGE });
   }
 
   const report = await collectOAuthHealthEntriesForCli(now, deps);

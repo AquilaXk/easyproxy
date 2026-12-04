@@ -6,7 +6,6 @@ import { candidateCapabilityEvidence } from "../../src/routing/capability";
 import { applyCatalogModelMetadata } from "../../src/codex/catalog/effort";
 import { applyCatalogMetadata, ensureStrictCatalogFields } from "../../src/codex/catalog/parsing";
 import type { CatalogModel, RawEntry } from "../../src/codex/catalog/parsing";
-import { parseAntigravityAvailableModels } from "../../src/providers/antigravity-models";
 import type { EpxConfig } from "../../src/types";
 import { removeTreeWithRetry } from "../helpers/remove-tree";
 
@@ -153,32 +152,5 @@ describe("provenance sources beyond the CatalogModel (#1796)", () => {
 
     expect(entry.context_window).toBe(350000);
     expect(provenance?.context_window).toBe(350000);
-  });
-});
-
-describe("Antigravity supportsImages tri-state (#1796)", () => {
-  function ccaPayload(info: Record<string, unknown>): unknown {
-    return {
-      models: { "wire-model": info },
-      agentModelSorts: [{ groups: [{ modelIds: ["wire-model"] }] }],
-    };
-  }
-
-  test("an absent supportsImages leaves modality unknown", () => {
-    // Absent must not collapse into ["text"]: routing would read that as a
-    // confident image:false for a model nobody made a claim about.
-    const rows = parseAntigravityAvailableModels(ccaPayload({ maxTokens: 333333 }));
-    expect(rows?.[0]?.inputModalities).toBeUndefined();
-    expect(rows?.[0]?.contextWindow).toBe(333333);
-  });
-
-  test("an explicit supportsImages:false still asserts text-only", () => {
-    const rows = parseAntigravityAvailableModels(ccaPayload({ maxTokens: 333333, supportsImages: false }));
-    expect(rows?.[0]?.inputModalities).toEqual(["text"]);
-  });
-
-  test("an explicit supportsImages:true asserts image support", () => {
-    const rows = parseAntigravityAvailableModels(ccaPayload({ maxTokens: 333333, supportsImages: true }));
-    expect(rows?.[0]?.inputModalities).toEqual(["text", "image"]);
   });
 });

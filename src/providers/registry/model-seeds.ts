@@ -61,8 +61,7 @@ export const ANTHROPIC_MODEL_MAX_OUTPUT_TOKENS: Record<string, number> = {
  * The effort rungs easyproxy exposes for native Anthropic models. Without this the
  * providers advertised no ladder at all, so every client that keys its effort control off
  * `reasoningEfforts` — Aside and the rest of the Pi-shaped exports — wrote these models
- * with no control, while the SAME Claude models routed through `cursor` or
- * `google-antigravity` had one.
+ * with no control, while the SAME Claude models routed through `cursor` had one.
  *
  * This is an easyproxy ladder, not a claim that each model takes `output_config.effort`.
  * The adapter serves two wire shapes (src/adapters/anthropic.ts): adaptive families

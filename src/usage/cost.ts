@@ -21,7 +21,6 @@ import { CODEX_ACCOUNT_LOG_LABEL_RE } from "../codex/account-label";
 import { baseProviderLabel } from "../providers/label";
 import type { PersistedUsageAttempt, UsageStatus } from "./log";
 import { cacheObservationFromUsage } from "./cache-provenance";
-import { canonicalAntigravityUsageModel } from "../providers/antigravity-models";
 import { activeAccountPricingProviders, activeConfiguredProviders, activeCreditPrices, activeUserCostOverlays, userCostOverlayVersion } from "./user-cost-overlays";
 import { costTokensWithinBound, isValidCreditPriceBound, isRepresentableCreditCount, type CreditBilling } from "./credit-billing";
 import {
@@ -267,37 +266,14 @@ export function resolveMatchedPrice(
     const cacheKey = `${userCostOverlayVersion()} ${options.allowModelLevelFallback !== false} ${provider} ${modelId}`;
     if (!priceMemo.has(cacheKey)) {
       if (priceMemo.size >= 512) priceMemo.clear();
-      priceMemo.set(cacheKey, resolveMatchedPriceInner(provider, modelId, overlays, userOverlays, options));
+      priceMemo.set(cacheKey, resolveMatchedPriceExact(provider, modelId, overlays, userOverlays, options));
     }
     return priceMemo.get(cacheKey)!;
   }
-  return resolveMatchedPriceInner(provider, modelId, overlays, userOverlays, options);
+  return resolveMatchedPriceExact(provider, modelId, overlays, userOverlays, options);
 }
 
 const priceMemo = new Map<string, MatchedPrice | null>();
-
-/**
- * Resolution wrapper: exact provider/model lookup first, then the Antigravity
- * base-model fallback for collapsed wire ids. Never falls through to the
- * cross-provider vendor price at this level.
- */
-function resolveMatchedPriceInner(
-  provider: string,
-  modelId: string,
-  overlays: readonly ExpectedPriceOverlay[],
-  userOverlays: readonly ExpectedPriceOverlay[],
-  options: PriceResolutionOptions,
-): MatchedPrice | null {
-  const direct = resolveMatchedPriceExact(provider, modelId, overlays, userOverlays, options);
-  if (direct) return direct;
-  // Antigravity historical/wire ids often lack an exact overlay; fall back to the
-  // picker/call base model so collapsed usage rows still get a price.
-  if (provider === "google-antigravity" || provider.startsWith("google-antigravity")) {
-    const base = canonicalAntigravityUsageModel(modelId);
-    if (base !== modelId) return resolveMatchedPriceExact(provider, base, overlays, userOverlays, options);
-  }
-  return null;
-}
 
 /**
  * Exact provider/model price lookup: user-configured `modelCosts` first, then

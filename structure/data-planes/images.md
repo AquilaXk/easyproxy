@@ -167,7 +167,7 @@ one upstream attempt; client cancellation aborts the upstream and pool-only fail
 existing account-health state. Unknown Images subpaths still reach the JSON `/v1/*` 404 guard.
 
 When the OpenAI credential path is unavailable or its authentication fails, `generations` (not
-`edits`) may fall back to Google Antigravity if that provider has an unpaused account. A paused
+`edits`) may fall back to if that provider has an unpaused account. A paused
 active account returns an operator-actionable 403 `permission_error` and is not treated as a login failure. The fallback is
 credential-driven: it exists so an image request reaches a real upstream answer rather than dying on a
 local credential error, and it does not apply when the caller selected an explicit keyed custom
@@ -185,7 +185,7 @@ has one selected Authorization value, validated before the non-idempotent upstre
 Images providers, including the default OpenAI API fallback, can recover a stale paused active key
 to an enabled pool entry inside the keyed branch. Audio and Live retain their strict snapshot
 selector; only Images opts in to deferred recovery. A fully paused pool never dispatches one of its
-keys. Implicit Images routing still tries eligible forward destinations and, for generations, CCA;
+keys.
 if no alternative handles the request, the paused-pool error is 403 `permission_error`. An eligible
 alternative's own error retains its status, and an explicit custom provider remains fail-closed.
 The keyed path never
@@ -194,7 +194,6 @@ enters `handleResponses`, so `src/server/images.ts` repeats
 returned clone rather than the earlier snapshot. Opt-in request-local round-robin uses that same selection seam and maps exhausted-key allocation to retryable 429. Genuine distributed 401/429 responses record the actual selected key cooldown, retaining Retry-After; synthetic replay refusals do not cool keys, and no paid POST is replayed. The standalone Images relay remains a single direct non-idempotent fetch outside the inference request-pacing executor; provider/key pacing limits do not cover that relay.
 
 A configured key's model and provider scope applies to whichever destination the request settles
-on: the ChatGPT forward account, the keyed provider, the xAI Imagine bridge, or the Antigravity
 fallback. It is evaluated against that destination rather than the selector in the body, because
 the bridge and the fallback choose their own model, and a body that names no model cannot satisfy
 a model list. A refusal is the same 403 the scope returns on the routed path, and a key with no
@@ -273,7 +272,7 @@ Codex pool settings and their consumers follow the [reset-first ordering contrac
 Optional Codex transport-hint suppression is scoped to canonical Responses client output;
 its defaults and exclusions are owned by [Responses transport](../transports/responses.md).
 
-CCA image-capable requests do not acquire the text-summary includeThoughts opt-in. See [Google summary boundary](../providers/google.md).
+See [Google summary boundary](../providers/google.md).
 
 Claude replay carries [Go conversation affinity](inbound-compat.md#claude-affinity-at-final-go-dispatch)
 privately to final dispatch; preliminary route selection does not inject Go-only headers.

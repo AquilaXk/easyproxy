@@ -45,7 +45,6 @@ const PRESET_TO_PROVIDER_KIND: Readonly<Record<string, TelemetryProviderKind>> =
   "claude-cli": "claude-subscription",
   anthropic2: "claude-subscription",
   google: "google",
-  "google-antigravity": "google",
   vertex: "vertex",
   "google-vertex": "vertex",
   xai: "xai",

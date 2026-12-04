@@ -168,7 +168,7 @@ describe("planPassthroughWebSearchBridge arming", () => {
   });
 
   test("backends without resolved credentials stay inert rather than falling back", () => {
-    for (const backend of ["openai", "anthropic", "xai", "gemini", "exa"] as const) {
+    for (const backend of ["openai", "anthropic", "xai", "exa"] as const) {
       expect(planPassthroughWebSearchBridge(
         parsedFixture(),
         providerFixture({ enabled: true, backend }),
@@ -237,7 +237,6 @@ describe("planPassthroughWebSearchBridge arming", () => {
     const gateway = { baseUrl: "https://gateway.example/v1" };
     const anthropic = { providerName: "claude", provider: { adapter: "anthropic", baseUrl: "https://api.anthropic.com", authMode: "oauth" } };
     const xai = { providerName: "xai", provider: { adapter: "openai-responses", baseUrl: "https://api.x.ai/v1", authMode: "oauth" } };
-    const gemini = { providerName: "google-antigravity", provider: { adapter: "google-antigravity", baseUrl: "https://cloudcode-pa.googleapis.com", authMode: "oauth" } };
     expect(planPassthroughWebSearchBridge(
       parsedFixture(),
       providerFixture({ enabled: true, backend: "anthropic" }, gateway),
@@ -250,11 +249,6 @@ describe("planPassthroughWebSearchBridge arming", () => {
     )?.backend).toBe("xai");
     expect(planPassthroughWebSearchBridge(
       parsedFixture(),
-      providerFixture({ enabled: true, backend: "gemini" }, gateway),
-      { providerName: "gateway", isPassthrough: true, stream: true, auth: { gemini } },
-    )?.backend).toBe("gemini");
-    expect(planPassthroughWebSearchBridge(
-      parsedFixture(),
       providerFixture({ enabled: true, backend: "exa" }, gateway),
       { providerName: "gateway", isPassthrough: true, stream: true, auth: { exaApiKey: "exa-canary" } },
     )?.backend).toBe("exa");
@@ -262,7 +256,7 @@ describe("planPassthroughWebSearchBridge arming", () => {
     expect(planPassthroughWebSearchBridge(
       parsedFixture(),
       providerFixture({ enabled: true, backend: "exa" }, gateway),
-      { providerName: "gateway", isPassthrough: true, stream: true, auth: { anthropic, xai, gemini } },
+      { providerName: "gateway", isPassthrough: true, stream: true, auth: { anthropic, xai } },
     )).toBeUndefined();
     expect(planPassthroughWebSearchBridge(
       parsedFixture(),
@@ -282,7 +276,6 @@ describe("planPassthroughWebSearchBridge arming", () => {
     expect(resolvePassthroughWebSearchBridgeAuth("openai", cfg)).toEqual({});
     expect(resolvePassthroughWebSearchBridgeAuth("anthropic", cfg)).toEqual({});
     expect(resolvePassthroughWebSearchBridgeAuth("xai", cfg)).toEqual({});
-    expect(resolvePassthroughWebSearchBridgeAuth("gemini", cfg)).toEqual({});
     expect(resolvePassthroughWebSearchBridgeAuth("ollama", cfg)).toEqual({});
   });
 });
@@ -1295,8 +1288,6 @@ describe("sidecarSettingsForBridge backend/model agreement", () => {
       .toBe("claude-sonnet-5");
     expect(sidecarSettingsForBridge("xai", bridgePlan("xai"), { sidecar }).model)
       .toBe("grok-4.6");
-    expect(sidecarSettingsForBridge("gemini", bridgePlan("gemini"), { sidecar }).model)
-      .toBe("gemini-3.8-flash");
   });
 
   test("a global sidecar model configured for the same backend is kept as the operator override", () => {
@@ -1306,9 +1297,6 @@ describe("sidecarSettingsForBridge backend/model agreement", () => {
     expect(sidecarSettingsForBridge("xai", bridgePlan("xai"), {
       sidecar: { backend: "xai", model: "grok-4.6-fast" },
     }).model).toBe("grok-4.6-fast");
-    expect(sidecarSettingsForBridge("gemini", bridgePlan("gemini"), {
-      sidecar: { backend: "gemini", model: "gemini-3.8-pro" },
-    }).model).toBe("gemini-3.8-pro");
   });
 
   test("an unset global sidecar backend resolves to openai and matches only an openai bridge", () => {

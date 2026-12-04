@@ -4,7 +4,6 @@ Gemini clients (the google-genai SDK with a custom base URL, `agy` with its `gen
 protocol, `GOOGLE_GEMINI_BASE_URL`) can use configured provider routes through the Gemini REST
 shape. Like the [Ollama inbound](ollama-inbound.md) it is a translation onto the
 [Chat Completions inbound](inbound-compat.md) path by default. The default-off
-[Antigravity OAuth passthrough](gemini-native.md) runs after the same admission for eligible
 `/v1beta` generation. Eligible native wire aliases augment the model catalog when enabled.
 
 `src/server/gemini-native-paths.ts` classifies a path: `GET /v1beta/models`,
@@ -40,7 +39,7 @@ model-discovery admission `/v1/models` uses. `embedContent` and `batchEmbedConte
 The catalog starts with the same eligible route set as Ollama's `/api/tags` (`src/server/ollama-route-policy.ts`
 and the key's model scope): `models/<provider>/<model>` with `generateContent` and
 `streamGenerateContent`. Unknown or ineligible models are 404 `NOT_FOUND`; synthetic, shadow, combo
-and caller-credential selectors are refused as for Ollama. The [opt-in Antigravity catalog](gemini-native.md)
+and caller-credential selectors are refused as for Ollama.
 also exposes visible cached Gemini models and their routable wire aliases. Native generation
 feeds its route decision, observed reasoning and streaming timing into the same Logs details.
 

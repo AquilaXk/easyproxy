@@ -4,34 +4,32 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { getConfigDir } from "../../../src/config";
 import {
-  antigravityCanonicalJsonBoundedForTests,
-  antigravityFunctionCallKeyForTests,
+  googleCanonicalJsonBoundedForTests,
+  googleFunctionCallKeyForTests,
   canonicalScanUnitsForTestsValue,
   resetCanonicalScanUnitsForTests,
-  antigravityReplayMetrics,
-  antigravityReplayKeyForTests,
-  antigravityReplayRetainedStoreSnapshot,
-  antigravityReplaySessionKeysForTests,
-  antigravityUsesReplayCache,
-  applyAntigravityReplay,
-  antigravitySupportsThoughtSignatureSentinel,
-  applyAntigravityThoughtSignatureFallback,
-  clearAntigravityReplay,
-  evictOldestAntigravityReplayForBudget,
-  flushAntigravityReplay,
-  observeAntigravityReplay,
-  setAntigravityReplayLimitsForTests,
-  setAntigravityReplaySnapshotMaxBytesForTests,
-  setAntigravityReplayWriteSeamForTests,
-  sweepExpiredAntigravityReplay,
-} from "../../../src/adapters/google-antigravity-replay";
-import { sanitizeAntigravityClaudeSignatures } from "../../../src/adapters/google-antigravity-wire";
+  googleReplayMetrics,
+  googleReplayKeyForTests,
+  googleReplayRetainedStoreSnapshot,
+  googleReplaySessionKeysForTests,
+  applyGoogleReplay,
+  googleSupportsThoughtSignatureSentinel,
+  applyGoogleThoughtSignatureFallback,
+  clearGoogleReplay,
+  evictOldestGoogleReplayForBudget,
+  flushGoogleReplay,
+  observeGoogleReplay,
+  setGoogleReplayLimitsForTests,
+  setGoogleReplaySnapshotMaxBytesForTests,
+  setGoogleReplayWriteSeamForTests,
+  sweepExpiredGoogleReplay,
+} from "../../../src/adapters/google-thought-replay";
 
 import { setAsyncIcaclsRunnerForTests, setIcaclsRunnerForTests } from "../../../src/lib/windows-secret-acl";
 import { removeTreeWithRetry } from "../../helpers/remove-tree";
 
 afterEach(() => {
-  setAntigravityReplayLimitsForTests();
+  setGoogleReplayLimitsForTests();
   setIcaclsRunnerForTests(null);
   setAsyncIcaclsRunnerForTests(null);
 });
@@ -44,7 +42,7 @@ const priorEasyProxyHome = process.env["EASYPROXY_HOME"];
 beforeEach(() => {
   setIcaclsRunnerForTests(() => ({ success: true, exitCode: 0, timedOut: false, stdout: "processed file: 1" }));
   setAsyncIcaclsRunnerForTests(async () => ({ success: true, exitCode: 0, timedOut: false, stdout: "processed file: 1" }));
-  replayTestHome = mkdtempSync(join(tmpdir(), "epx-antigravity-replay-test-"));
+  replayTestHome = mkdtempSync(join(tmpdir(), "epx-google-replay-test-"));
   process.env["EASYPROXY_HOME"] = replayTestHome;
 });
 
@@ -66,50 +64,50 @@ const fcPart = (name: string, args: unknown, sig?: string, nested = false) => {
   return part;
 };
 
-describe("antigravity reasoning-replay cache", () => {
+describe("google reasoning-replay cache", () => {
   test("observe then apply re-injects the signature onto the matching functionCall part", () => {
-    observeAntigravityReplay(MODEL, SESSION, [fcPart("get_x", { a: 1 }, SIG)]);
+    observeGoogleReplay(MODEL, SESSION, [fcPart("get_x", { a: 1 }, SIG)]);
     const contents = [
       { role: "user", parts: [{ text: "hi" }] },
       { role: "model", parts: [{ functionCall: { name: "get_x", args: { a: 1 } } }] },
     ];
-    applyAntigravityReplay(MODEL, SESSION, contents);
+    applyGoogleReplay(MODEL, SESSION, contents);
     expect((contents[1].parts[0] as { thoughtSignature?: string }).thoughtSignature).toBe(SIG);
   });
 
   test("ignores signatures shorter than the minimum length", () => {
-    observeAntigravityReplay(MODEL, SESSION, [fcPart("get_x", {}, "short")]);
+    observeGoogleReplay(MODEL, SESSION, [fcPart("get_x", {}, "short")]);
     const contents = [{ role: "model", parts: [{ functionCall: { name: "get_x", args: {} } }] }];
-    applyAntigravityReplay(MODEL, SESSION, contents);
+    applyGoogleReplay(MODEL, SESSION, contents);
     expect((contents[0].parts[0] as { thoughtSignature?: string }).thoughtSignature).toBeUndefined();
   });
 
   test("does not clobber an existing signature on the outgoing part", () => {
-    observeAntigravityReplay(MODEL, SESSION, [fcPart("get_x", {}, SIG)]);
+    observeGoogleReplay(MODEL, SESSION, [fcPart("get_x", {}, SIG)]);
     const contents = [{ role: "model", parts: [{ functionCall: { name: "get_x", args: {} }, thoughtSignature: "existing-sig-abcdef" }] }];
-    applyAntigravityReplay(MODEL, SESSION, contents);
+    applyGoogleReplay(MODEL, SESSION, contents);
     expect((contents[0].parts[0] as { thoughtSignature?: string }).thoughtSignature).toBe("existing-sig-abcdef");
   });
 
   test("reads the nested extra_content.google.thought_signature alias", () => {
-    observeAntigravityReplay(MODEL, SESSION, [fcPart("get_x", {}, SIG, true)]);
+    observeGoogleReplay(MODEL, SESSION, [fcPart("get_x", {}, SIG, true)]);
     const contents = [{ role: "model", parts: [{ functionCall: { name: "get_x", args: {} } }] }];
-    applyAntigravityReplay(MODEL, SESSION, contents);
+    applyGoogleReplay(MODEL, SESSION, contents);
     expect((contents[0].parts[0] as { thoughtSignature?: string }).thoughtSignature).toBe(SIG);
   });
 
   test("a signature on a standalone thought part replays onto the next functionCall (#897)", () => {
-    observeAntigravityReplay(MODEL, SESSION, [
+    observeGoogleReplay(MODEL, SESSION, [
       { thought: true, thoughtSignature: SIG },
       fcPart("get_x", { a: 1 }),
     ]);
     const contents = [{ role: "model", parts: [{ functionCall: { name: "get_x", args: { a: 1 } } }] }];
-    applyAntigravityReplay(MODEL, SESSION, contents);
+    applyGoogleReplay(MODEL, SESSION, contents);
     expect((contents[0].parts[0] as { thoughtSignature?: string }).thoughtSignature).toBe(SIG);
   });
 
   test("a signature on a standalone thought part replays onto all subsequent functionCalls in the same turn", () => {
-    observeAntigravityReplay(MODEL, SESSION, [
+    observeGoogleReplay(MODEL, SESSION, [
       { thought: true, thoughtSignature: SIG },
       fcPart("get_x", { a: 1 }),
       fcPart("get_y", { b: 2 }),
@@ -121,33 +119,33 @@ describe("antigravity reasoning-replay cache", () => {
         { functionCall: { name: "get_y", args: { b: 2 } } },
       ],
     }];
-    applyAntigravityReplay(MODEL, SESSION, contents);
+    applyGoogleReplay(MODEL, SESSION, contents);
     expect((contents[0].parts[0] as { thoughtSignature?: string }).thoughtSignature).toBe(SIG);
     expect((contents[0].parts[1] as { thoughtSignature?: string }).thoughtSignature).toBe(SIG);
   });
 
   test("carried thought signature across separate stream chunks pairs with subsequent functionCalls", () => {
-    const carried = observeAntigravityReplay(MODEL, SESSION, [{ thought: true, thought_signature: SIG }]);
+    const carried = observeGoogleReplay(MODEL, SESSION, [{ thought: true, thought_signature: SIG }]);
     expect(carried).toBe(SIG);
-    observeAntigravityReplay(MODEL, SESSION, [fcPart("get_x", { a: 1 })], carried);
+    observeGoogleReplay(MODEL, SESSION, [fcPart("get_x", { a: 1 })], carried);
     const contents = [{ role: "model", parts: [{ functionCall: { name: "get_x", args: { a: 1 } } }] }];
-    applyAntigravityReplay(MODEL, SESSION, contents);
+    applyGoogleReplay(MODEL, SESSION, contents);
     expect((contents[0].parts[0] as { thoughtSignature?: string }).thoughtSignature).toBe(SIG);
   });
 
   test("a call's own signature wins over a preceding standalone thought signature", () => {
-    observeAntigravityReplay(MODEL, SESSION, [
+    observeGoogleReplay(MODEL, SESSION, [
       { thought: true, thoughtSignature: "sig-standalone-aaaa" },
       fcPart("get_x", {}, SIG),
     ]);
     const contents = [{ role: "model", parts: [{ functionCall: { name: "get_x", args: {} } }] }];
-    applyAntigravityReplay(MODEL, SESSION, contents);
+    applyGoogleReplay(MODEL, SESSION, contents);
     expect((contents[0].parts[0] as { thoughtSignature?: string }).thoughtSignature).toBe(SIG);
   });
 
   test("a standalone thought signature does not pair backwards or leak into a later observe", () => {
-    observeAntigravityReplay(MODEL, SESSION, [fcPart("get_x", {}), { thought: true, thoughtSignature: SIG }]);
-    observeAntigravityReplay(MODEL, SESSION, [fcPart("get_y", {})]);
+    observeGoogleReplay(MODEL, SESSION, [fcPart("get_x", {}), { thought: true, thoughtSignature: SIG }]);
+    observeGoogleReplay(MODEL, SESSION, [fcPart("get_y", {})]);
     const contents = [{
       role: "model",
       parts: [
@@ -155,81 +153,81 @@ describe("antigravity reasoning-replay cache", () => {
         { functionCall: { name: "get_y", args: {} } },
       ],
     }];
-    applyAntigravityReplay(MODEL, SESSION, contents);
+    applyGoogleReplay(MODEL, SESSION, contents);
     expect((contents[0].parts[0] as { thoughtSignature?: string }).thoughtSignature).toBeUndefined();
     expect((contents[0].parts[1] as { thoughtSignature?: string }).thoughtSignature).toBeUndefined();
   });
 
   test("a signature on a non-thought part does not attach to the next call", () => {
     // Text parts survive replayed history with their own signature; only thought parts are stripped.
-    observeAntigravityReplay(MODEL, SESSION, [
+    observeGoogleReplay(MODEL, SESSION, [
       { text: "answer", thoughtSignature: SIG },
       fcPart("get_x", {}),
     ]);
     const contents = [{ role: "model", parts: [{ functionCall: { name: "get_x", args: {} } }] }];
-    applyAntigravityReplay(MODEL, SESSION, contents);
+    applyGoogleReplay(MODEL, SESSION, contents);
     expect((contents[0].parts[0] as { thoughtSignature?: string }).thoughtSignature).toBeUndefined();
   });
 
   test("clear-on-invalid empties the entry", () => {
-    observeAntigravityReplay(MODEL, SESSION, [fcPart("get_x", {}, SIG)]);
-    clearAntigravityReplay(MODEL, SESSION);
+    observeGoogleReplay(MODEL, SESSION, [fcPart("get_x", {}, SIG)]);
+    clearGoogleReplay(MODEL, SESSION);
     const contents = [{ role: "model", parts: [{ functionCall: { name: "get_x", args: {} } }] }];
-    applyAntigravityReplay(MODEL, SESSION, contents);
+    applyGoogleReplay(MODEL, SESSION, contents);
     expect((contents[0].parts[0] as { thoughtSignature?: string }).thoughtSignature).toBeUndefined();
   });
 
   test("retains EVERY signature across a sequential tool loop (regression)", () => {
     // Step 1: FC1 returns sig A.
-    observeAntigravityReplay(MODEL, SESSION, [fcPart("fc1", { i: 1 }, "sig-aaaaaaaaaaaaaaaa")]);
+    observeGoogleReplay(MODEL, SESSION, [fcPart("fc1", { i: 1 }, "sig-aaaaaaaaaaaaaaaa")]);
     // Step 2: FC2 returns sig B (different identity, same partIndex 0).
-    observeAntigravityReplay(MODEL, SESSION, [fcPart("fc2", { i: 2 }, "sig-bbbbbbbbbbbbbbbb")]);
+    observeGoogleReplay(MODEL, SESSION, [fcPart("fc2", { i: 2 }, "sig-bbbbbbbbbbbbbbbb")]);
     // Next request history has both model turns; BOTH must get their own signature back.
     const contents = [
       { role: "model", parts: [{ functionCall: { name: "fc1", args: { i: 1 } } }] },
       { role: "user", parts: [{ text: "result1" }] },
       { role: "model", parts: [{ functionCall: { name: "fc2", args: { i: 2 } } }] },
     ];
-    applyAntigravityReplay(MODEL, SESSION, contents);
+    applyGoogleReplay(MODEL, SESSION, contents);
     expect((contents[0].parts[0] as { thoughtSignature?: string }).thoughtSignature).toBe("sig-aaaaaaaaaaaaaaaa");
     expect((contents[2].parts[0] as { thoughtSignature?: string }).thoughtSignature).toBe("sig-bbbbbbbbbbbbbbbb");
   });
 
   test("nested arg objects do not collide on the identity key (regression)", () => {
     // Same tool name + same top-level key shape, but different NESTED values → distinct signatures.
-    observeAntigravityReplay(MODEL, SESSION, [fcPart("edit", { outer: { x: 1, y: 2 }, z: 3 }, "sig-nested-aaaa0000")]);
-    observeAntigravityReplay(MODEL, SESSION, [fcPart("edit", { outer: { x: 9, y: 8 }, z: 3 }, "sig-nested-bbbb1111")]);
+    observeGoogleReplay(MODEL, SESSION, [fcPart("edit", { outer: { x: 1, y: 2 }, z: 3 }, "sig-nested-aaaa0000")]);
+    observeGoogleReplay(MODEL, SESSION, [fcPart("edit", { outer: { x: 9, y: 8 }, z: 3 }, "sig-nested-bbbb1111")]);
     const contents = [
       { role: "model", parts: [{ functionCall: { name: "edit", args: { outer: { x: 1, y: 2 }, z: 3 } } }] },
       { role: "model", parts: [{ functionCall: { name: "edit", args: { outer: { x: 9, y: 8 }, z: 3 } } }] },
     ];
-    applyAntigravityReplay(MODEL, SESSION, contents);
+    applyGoogleReplay(MODEL, SESSION, contents);
     expect((contents[0].parts[0] as { thoughtSignature?: string }).thoughtSignature).toBe("sig-nested-aaaa0000");
     expect((contents[1].parts[0] as { thoughtSignature?: string }).thoughtSignature).toBe("sig-nested-bbbb1111");
   });
 
   test("key is order-independent for nested object keys (observe vs history key order)", () => {
-    observeAntigravityReplay(MODEL, SESSION, [fcPart("e", { a: { p: 1, q: 2 } }, "sig-orderindep00000")]);
+    observeGoogleReplay(MODEL, SESSION, [fcPart("e", { a: { p: 1, q: 2 } }, "sig-orderindep00000")]);
     // History serializes the same args with a different key order.
     const contents = [{ role: "model", parts: [{ functionCall: { name: "e", args: { a: { q: 2, p: 1 } } } }] }];
-    applyAntigravityReplay(MODEL, SESSION, contents);
+    applyGoogleReplay(MODEL, SESSION, contents);
     expect((contents[0].parts[0] as { thoughtSignature?: string }).thoughtSignature).toBe("sig-orderindep00000");
   });
 
   test("matches freeform/custom_tool_call {input: string} against observed parsed JSON args", () => {
     // Upstream saw functionCall with parsed args { cmd: "ls -la" }
-    observeAntigravityReplay(MODEL, SESSION, [fcPart("default_api:exec", { cmd: "ls -la" }, "sig-freeform-exec-1111")]);
+    observeGoogleReplay(MODEL, SESSION, [fcPart("default_api:exec", { cmd: "ls -la" }, "sig-freeform-exec-1111")]);
     // Client replays custom_tool_call with serialized input { input: '{"cmd":"ls -la"}' }
     const contents = [{
       role: "model",
       parts: [{ functionCall: { name: "default_api:exec", args: { input: JSON.stringify({ cmd: "ls -la" }) } } }],
     }];
-    applyAntigravityReplay(MODEL, SESSION, contents);
+    applyGoogleReplay(MODEL, SESSION, contents);
     expect((contents[0].parts[0] as { thoughtSignature?: string }).thoughtSignature).toBe("sig-freeform-exec-1111");
   });
 
   test("matches alternate key even when wrapped representation exceeds canonical key limit (ck undefined)", () => {
-    observeAntigravityReplay(MODEL, SESSION, [fcPart("default_api:exec", { cmd: "x" }, "sig-whitespace-overflow")]);
+    observeGoogleReplay(MODEL, SESSION, [fcPart("default_api:exec", { cmd: "x" }, "sig-whitespace-overflow")]);
     // 2 MiB of leading/trailing whitespace makes the raw string large, but trimmed payload is small (under 64 KiB).
     // It must parse the trimmed slice directly rather than passing the 2 MiB string to JSON.parse.
     const smallJson = JSON.stringify({ cmd: "x" });
@@ -247,7 +245,7 @@ describe("antigravity reasoning-replay cache", () => {
       parts: [{ functionCall: { name: "default_api:exec", args: { input: bigWhitespaceJson } } }],
     }];
     try {
-      applyAntigravityReplay(MODEL, SESSION, contents);
+      applyGoogleReplay(MODEL, SESSION, contents);
       expect((contents[0].parts[0] as { thoughtSignature?: string }).thoughtSignature).toBe("sig-whitespace-overflow");
       expect(parsedString).toBe(smallJson);
     } finally {
@@ -256,7 +254,7 @@ describe("antigravity reasoning-replay cache", () => {
   });
 
   test("rejects oversized input before JSON.parse without matching or allocating", () => {
-    observeAntigravityReplay(MODEL, SESSION, [fcPart("default_api:exec", { data: "huge" }, "sig-should-not-match")]);
+    observeGoogleReplay(MODEL, SESSION, [fcPart("default_api:exec", { data: "huge" }, "sig-should-not-match")]);
     // 100 KiB of valid JSON payload exceeds REPLAY_MAX_CANONICAL_ARGS_BYTES and must be rejected before TextEncoder.encode / JSON.parse.
     let parseCalled = false;
     let encodeCalledOnPayload = false;
@@ -280,7 +278,7 @@ describe("antigravity reasoning-replay cache", () => {
       parts: [{ functionCall: { name: "default_api:exec", args: { input: oversizedPayload } } }],
     }];
     try {
-      applyAntigravityReplay(MODEL, SESSION, contents);
+      applyGoogleReplay(MODEL, SESSION, contents);
       expect((contents[0].parts[0] as { thoughtSignature?: string }).thoughtSignature).toBeUndefined();
       expect(parseCalled).toBe(false);
       expect(encodeCalledOnPayload).toBe(false);
@@ -290,32 +288,23 @@ describe("antigravity reasoning-replay cache", () => {
     }
   });
 
-  test("claude models do not use the replay cache", () => {
-    expect(antigravityUsesReplayCache("claude-opus-4.6")).toBe(false);
-    expect(antigravityUsesReplayCache("gemini-3-pro")).toBe(true);
-    observeAntigravityReplay("claude-opus-4.6", SESSION, [fcPart("get_x", {}, SIG)]);
-    const contents = [{ role: "model", parts: [{ functionCall: { name: "get_x", args: {} } }] }];
-    applyAntigravityReplay("claude-opus-4.6", SESSION, contents);
-    expect((contents[0].parts[0] as { thoughtSignature?: string }).thoughtSignature).toBeUndefined();
-  });
-
   test("preserves 20+ live signed calls below count and byte caps", () => {
     for (let i = 0; i < 24; i++) {
-      observeAntigravityReplay(MODEL, SESSION, [fcPart(`call-${i}`, { i }, `sig-${i}-${"x".repeat(20)}`)]);
+      observeGoogleReplay(MODEL, SESSION, [fcPart(`call-${i}`, { i }, `sig-${i}-${"x".repeat(20)}`)]);
     }
-    expect(antigravityReplayMetrics()).toMatchObject({ sessions: 1, calls: 24 });
+    expect(googleReplayMetrics()).toMatchObject({ sessions: 1, calls: 24 });
     const contents = Array.from({ length: 24 }, (_, i) => ({ role: "model", parts: [fcPart(`call-${i}`, { i })] }));
-    applyAntigravityReplay(MODEL, SESSION, contents);
+    applyGoogleReplay(MODEL, SESSION, contents);
     expect(contents.every(c => typeof (c.parts[0] as { thoughtSignature?: string }).thoughtSignature === "string")).toBe(true);
   });
 
   test("evicts oldest inner call at the exact per-session count boundary", () => {
-    setAntigravityReplayLimitsForTests({ maxCallsPerSession: 2 });
-    observeAntigravityReplay(MODEL, SESSION, [fcPart("one", {}, "sig-one-aaaaaaaaaaaa")]);
-    observeAntigravityReplay(MODEL, SESSION, [fcPart("two", {}, "sig-two-bbbbbbbbbbbb")]);
-    observeAntigravityReplay(MODEL, SESSION, [fcPart("three", {}, "sig-three-cccccccccc")]);
+    setGoogleReplayLimitsForTests({ maxCallsPerSession: 2 });
+    observeGoogleReplay(MODEL, SESSION, [fcPart("one", {}, "sig-one-aaaaaaaaaaaa")]);
+    observeGoogleReplay(MODEL, SESSION, [fcPart("two", {}, "sig-two-bbbbbbbbbbbb")]);
+    observeGoogleReplay(MODEL, SESSION, [fcPart("three", {}, "sig-three-cccccccccc")]);
     const contents = ["one", "two", "three"].map(name => ({ role: "model", parts: [fcPart(name, {})] }));
-    applyAntigravityReplay(MODEL, SESSION, contents);
+    applyGoogleReplay(MODEL, SESSION, contents);
     expect((contents[0].parts[0] as { thoughtSignature?: string }).thoughtSignature).toBeUndefined();
     expect((contents[1].parts[0] as { thoughtSignature?: string }).thoughtSignature).toContain("sig-two");
     expect((contents[2].parts[0] as { thoughtSignature?: string }).thoughtSignature).toContain("sig-three");
@@ -324,22 +313,22 @@ describe("antigravity reasoning-replay cache", () => {
   test("evicts oldest inner calls to satisfy aggregate session bytes", () => {
     // Fixed-key arithmetic: 64-byte session key + (64-byte call key + 40-byte
     // signature) per call — two calls fit 300, three do not.
-    setAntigravityReplayLimitsForTests({ maxBytesPerSession: 300 });
+    setGoogleReplayLimitsForTests({ maxBytesPerSession: 300 });
     for (const name of ["one", "two", "three"]) {
-      observeAntigravityReplay(MODEL, SESSION, [fcPart(name, {}, `sig-${name}-${"x".repeat(32)}`)]);
+      observeGoogleReplay(MODEL, SESSION, [fcPart(name, {}, `sig-${name}-${"x".repeat(32)}`)]);
     }
-    const metrics = antigravityReplayMetrics();
+    const metrics = googleReplayMetrics();
     expect(metrics.totalBytes).toBeLessThanOrEqual(300);
     expect(metrics.calls).toBe(2);
     const contents = ["one", "two", "three"].map(name => ({ role: "model", parts: [fcPart(name, {})] }));
-    applyAntigravityReplay(MODEL, SESSION, contents);
+    applyGoogleReplay(MODEL, SESSION, contents);
     expect((contents[0].parts[0] as { thoughtSignature?: string }).thoughtSignature).toBeUndefined();
   });
 
   test("does not cache one oversized signature", () => {
-    setAntigravityReplayLimitsForTests({ maxSignatureBytes: 20 });
-    observeAntigravityReplay(MODEL, SESSION, [fcPart("huge", {}, "x".repeat(21))]);
-    expect(antigravityReplayMetrics()).toEqual({ sessions: 0, calls: 0, totalBytes: 0, largestSessionBytes: 0 });
+    setGoogleReplayLimitsForTests({ maxSignatureBytes: 20 });
+    observeGoogleReplay(MODEL, SESSION, [fcPart("huge", {}, "x".repeat(21))]);
+    expect(googleReplayMetrics()).toEqual({ sessions: 0, calls: 0, totalBytes: 0, largestSessionBytes: 0 });
   });
 
   test("apply refreshes matched call recency without extending session TTL", () => {
@@ -347,16 +336,16 @@ describe("antigravity reasoning-replay cache", () => {
     let now = 1_000;
     Date.now = () => now;
     try {
-      observeAntigravityReplay(MODEL, SESSION, [fcPart("one", {}, "sig-one-aaaaaaaaaaaa")]);
+      observeGoogleReplay(MODEL, SESSION, [fcPart("one", {}, "sig-one-aaaaaaaaaaaa")]);
       now = 1_001;
-      observeAntigravityReplay(MODEL, SESSION, [fcPart("two", {}, "sig-two-bbbbbbbbbbbb")]);
-      expect(antigravityReplayRetainedStoreSnapshot().oldestAt).toBe(1_000);
+      observeGoogleReplay(MODEL, SESSION, [fcPart("two", {}, "sig-two-bbbbbbbbbbbb")]);
+      expect(googleReplayRetainedStoreSnapshot().oldestAt).toBe(1_000);
       now = 1_002;
-      applyAntigravityReplay(MODEL, SESSION, [{ role: "model", parts: [fcPart("one", {})] }]);
-      expect(antigravityReplayRetainedStoreSnapshot().oldestAt).toBe(1_001);
+      applyGoogleReplay(MODEL, SESSION, [{ role: "model", parts: [fcPart("one", {})] }]);
+      expect(googleReplayRetainedStoreSnapshot().oldestAt).toBe(1_001);
       now = 1_001 + 60 * 60 * 1000;
       const expired = [{ role: "model", parts: [fcPart("one", {})] }];
-      applyAntigravityReplay(MODEL, SESSION, expired);
+      applyGoogleReplay(MODEL, SESSION, expired);
       expect((expired[0].parts[0] as { thoughtSignature?: string }).thoughtSignature).toBeUndefined();
     } finally {
       Date.now = originalNow;
@@ -364,10 +353,10 @@ describe("antigravity reasoning-replay cache", () => {
   });
 
   test("clear-on-invalid drops the bounded session and all byte accounting", () => {
-    observeAntigravityReplay(MODEL, SESSION, [fcPart("one", {}, "sig-one-aaaaaaaaaaaa")]);
-    expect(antigravityReplayMetrics().totalBytes).toBeGreaterThan(0);
-    clearAntigravityReplay(MODEL, SESSION);
-    expect(antigravityReplayMetrics()).toEqual({ sessions: 0, calls: 0, totalBytes: 0, largestSessionBytes: 0 });
+    observeGoogleReplay(MODEL, SESSION, [fcPart("one", {}, "sig-one-aaaaaaaaaaaa")]);
+    expect(googleReplayMetrics().totalBytes).toBeGreaterThan(0);
+    clearGoogleReplay(MODEL, SESSION);
+    expect(googleReplayMetrics()).toEqual({ sessions: 0, calls: 0, totalBytes: 0, largestSessionBytes: 0 });
   });
 
   test("040 snapshot is observe-only and oldest-session eviction returns exact released bytes", () => {
@@ -375,16 +364,16 @@ describe("antigravity reasoning-replay cache", () => {
     let now = 10;
     Date.now = () => now;
     try {
-      observeAntigravityReplay(MODEL, "old", [fcPart("one", {}, "sig-one-aaaaaaaaaaaa")]);
+      observeGoogleReplay(MODEL, "old", [fcPart("one", {}, "sig-one-aaaaaaaaaaaa")]);
       now = 20;
-      observeAntigravityReplay(MODEL, "new", [fcPart("two", {}, "sig-two-bbbbbbbbbbbb")]);
-      const before = antigravityReplayRetainedStoreSnapshot();
-      expect(antigravityReplayRetainedStoreSnapshot()).toEqual(before);
-      const released = evictOldestAntigravityReplayForBudget();
+      observeGoogleReplay(MODEL, "new", [fcPart("two", {}, "sig-two-bbbbbbbbbbbb")]);
+      const before = googleReplayRetainedStoreSnapshot();
+      expect(googleReplayRetainedStoreSnapshot()).toEqual(before);
+      const released = evictOldestGoogleReplayForBudget();
       expect(released).toBeGreaterThan(0);
-      expect(antigravityReplayRetainedStoreSnapshot().bytes).toBe(before.bytes - released);
+      expect(googleReplayRetainedStoreSnapshot().bytes).toBe(before.bytes - released);
       const old = [{ role: "model", parts: [fcPart("one", {})] }];
-      applyAntigravityReplay(MODEL, "old", old);
+      applyGoogleReplay(MODEL, "old", old);
       expect((old[0].parts[0] as { thoughtSignature?: string }).thoughtSignature).toBeUndefined();
     } finally {
       Date.now = originalNow;
@@ -393,14 +382,14 @@ describe("antigravity reasoning-replay cache", () => {
 
   test("retained-store snapshot does not iterate a large replay map", () => {
     for (let i = 0; i < 512; i += 1) {
-      observeAntigravityReplay(MODEL, `large-${i}`, [fcPart(`call-${i}`, { i }, `sig-${i}-${"x".repeat(20)}`)]);
+      observeGoogleReplay(MODEL, `large-${i}`, [fcPart(`call-${i}`, { i }, `sig-${i}-${"x".repeat(20)}`)]);
     }
     const values = spyOn(Map.prototype, "values").mockImplementation(() => {
       throw new Error("snapshot iterated Map entries");
     });
-    let snapshot: ReturnType<typeof antigravityReplayRetainedStoreSnapshot>;
+    let snapshot: ReturnType<typeof googleReplayRetainedStoreSnapshot>;
     try {
-      snapshot = antigravityReplayRetainedStoreSnapshot();
+      snapshot = googleReplayRetainedStoreSnapshot();
     } finally {
       values.mockRestore();
     }
@@ -408,36 +397,7 @@ describe("antigravity reasoning-replay cache", () => {
   });
 });
 
-describe("claude-on-antigravity inline signature sanitization", () => {
-  test("drops thinking blocks lacking a valid signature on model turns", () => {
-    const contents = [
-      { role: "model", parts: [{ thought: true, text: "no sig" }, { text: "answer" }] },
-    ];
-    sanitizeAntigravityClaudeSignatures(contents);
-    expect(contents[0].parts).toHaveLength(1);
-    expect((contents[0].parts[0] as { text?: string }).text).toBe("answer");
-  });
-
-  test("keeps thinking blocks that carry a signature", () => {
-    const contents = [
-      { role: "model", parts: [{ thought: true, text: "kept", thoughtSignature: SIG }] },
-    ];
-    sanitizeAntigravityClaudeSignatures(contents);
-    expect(contents[0].parts).toHaveLength(1);
-  });
-
-  test("strips signature fields from non-model (user) parts", () => {
-    const contents = [
-      { role: "user", parts: [{ text: "hi", thoughtSignature: SIG, thought_signature: SIG }] },
-    ];
-    sanitizeAntigravityClaudeSignatures(contents);
-    const part = contents[0].parts[0] as { thoughtSignature?: string; thought_signature?: string };
-    expect(part.thoughtSignature).toBeUndefined();
-    expect(part.thought_signature).toBeUndefined();
-  });
-});
-
-describe("antigravity replay fixed-size key identities", () => {
+describe("google replay fixed-size key identities", () => {
   const fcPart = (name: string, args: unknown, sig?: string) => {
     const part: Record<string, unknown> = { functionCall: { name, args } };
     if (sig) part.thoughtSignature = sig;
@@ -449,63 +409,63 @@ describe("antigravity replay fixed-size key identities", () => {
   test("enormous model/session identities derive a fixed 64-hex key and stay uncounted-safe", () => {
     const hugeModel = "m".repeat(1024 * 1024);
     const hugeSession = "s".repeat(1024 * 1024);
-    const derived = antigravityReplayKeyForTests(hugeModel, hugeSession);
+    const derived = googleReplayKeyForTests(hugeModel, hugeSession);
     expect(derived).toMatch(/^[0-9a-f]{64}$/);
     // Retained bytes for such a session = fixed key + fixed call key + payload
     // only — the 2 MiB of raw identity strings never enter the store.
-    observeAntigravityReplay(hugeModel, hugeSession, [fcPart("f", {}, "sig-1234567890abcdef")]);
-    const metrics = antigravityReplayMetrics();
+    observeGoogleReplay(hugeModel, hugeSession, [fcPart("f", {}, "sig-1234567890abcdef")]);
+    const metrics = googleReplayMetrics();
     expect(metrics.sessions).toBe(1);
     expect(metrics.totalBytes).toBe(64 + 64 + "sig-1234567890abcdef".length);
     // The INTERNAL map keys are the derived identities, never the raw strings.
-    expect(antigravityReplaySessionKeysForTests()).toEqual([derived]);
+    expect(googleReplaySessionKeysForTests()).toEqual([derived]);
   });
 
   test("sparse arrays and undefined elements canonicalize differently", () => {
     // eslint-disable-next-line no-sparse-arrays
     const sparse = [1, , 3];
     const explicit = [1, undefined, 3];
-    expect(antigravityFunctionCallKeyForTests("f", { a: sparse }))
-      .not.toBe(antigravityFunctionCallKeyForTests("f", { a: explicit }));
+    expect(googleFunctionCallKeyForTests("f", { a: sparse }))
+      .not.toBe(googleFunctionCallKeyForTests("f", { a: explicit }));
   });
 
   test("string escaping stays byte-identical across nasty content", () => {
     const nasty = "quo\"te\\back\bslash\fform\nnew\rline\ttabcontrol unicode é한🎆\ud800";
-    const a = antigravityFunctionCallKeyForTests(nasty, { k: nasty });
-    expect(antigravityFunctionCallKeyForTests(nasty, { k: nasty })).toBe(a);
-    expect(antigravityFunctionCallKeyForTests(nasty, { k: `${nasty}x` })).not.toBe(a);
+    const a = googleFunctionCallKeyForTests(nasty, { k: nasty });
+    expect(googleFunctionCallKeyForTests(nasty, { k: nasty })).toBe(a);
+    expect(googleFunctionCallKeyForTests(nasty, { k: `${nasty}x` })).not.toBe(a);
   });
 
   test("a lone surrogate never collides with U+FFFD (ES2019 escaping)", () => {
     const lone = "bad\ud800arg";
     const replacement = "bad�arg";
-    const keyLone = antigravityFunctionCallKeyForTests("f", { k: lone });
-    const keyReplacement = antigravityFunctionCallKeyForTests("f", { k: replacement });
+    const keyLone = googleFunctionCallKeyForTests("f", { k: lone });
+    const keyReplacement = googleFunctionCallKeyForTests("f", { k: replacement });
     expect(keyLone).not.toBe(keyReplacement);
     // End-to-end: two same-name calls differing only by surrogate vs U+FFFD
     // keep DISTINCT signatures, and apply injects each onto its own call.
     const sigLone = "sig-lone-aaaaaaaaaaa";
     const sigReplacement = "sig-repl-bbbbbbbbbb";
-    observeAntigravityReplay(MODEL, SESSION, [fcPart("f", { k: lone }, sigLone)]);
-    observeAntigravityReplay(MODEL, SESSION, [fcPart("f", { k: replacement }, sigReplacement)]);
+    observeGoogleReplay(MODEL, SESSION, [fcPart("f", { k: lone }, sigLone)]);
+    observeGoogleReplay(MODEL, SESSION, [fcPart("f", { k: replacement }, sigReplacement)]);
     const contents = [{
       role: "model",
       parts: [fcPart("f", { k: lone }), fcPart("f", { k: replacement })],
     }];
-    applyAntigravityReplay(MODEL, SESSION, contents);
+    applyGoogleReplay(MODEL, SESSION, contents);
     const parts = contents[0].parts as Array<{ thoughtSignature?: string }>;
     expect(parts[0]!.thoughtSignature).toBe(sigLone);
     expect(parts[1]!.thoughtSignature).toBe(sigReplacement);
     // Valid surrogate pairs keep deriving stably alongside.
-    expect(antigravityFunctionCallKeyForTests("f", { k: "pair🎆ok" }))
-      .toBe(antigravityFunctionCallKeyForTests("f", { k: "pair🎆ok" }));
+    expect(googleFunctionCallKeyForTests("f", { k: "pair🎆ok" }))
+      .toBe(googleFunctionCallKeyForTests("f", { k: "pair🎆ok" }));
   });
 
   test("a session whose overhead exceeds its byte cap retains no zero-call shell", () => {
-    setAntigravityReplayLimitsForTests({ maxBytesPerSession: 100 });
+    setGoogleReplayLimitsForTests({ maxBytesPerSession: 100 });
     // 64 key + (64 key + sig) call > 100: admitted then evicted by the overhead.
-    observeAntigravityReplay(MODEL, SESSION, [fcPart("f", {}, `sig-${"x".repeat(40)}`)]);
-    const metrics = antigravityReplayMetrics();
+    observeGoogleReplay(MODEL, SESSION, [fcPart("f", {}, `sig-${"x".repeat(40)}`)]);
+    const metrics = googleReplayMetrics();
     expect(metrics.sessions).toBe(0);
     expect(metrics.calls).toBe(0);
     expect(metrics.totalBytes).toBe(0);
@@ -514,9 +474,9 @@ describe("antigravity replay fixed-size key identities", () => {
   test("worst-case key storage stays fixed at full session capacity", () => {
     const SIG = "sig-1234567890abcdef";
     for (let index = 0; index < 10_240; index += 1) {
-      observeAntigravityReplay(MODEL, `session-${index}`, [fcPart("f", { i: index }, SIG)]);
+      observeGoogleReplay(MODEL, `session-${index}`, [fcPart("f", { i: index }, SIG)]);
     }
-    const metrics = antigravityReplayMetrics();
+    const metrics = googleReplayMetrics();
     expect(metrics.sessions).toBe(10_240);
     // 10,240 sessions x (64 session key + 64 call key + 20-byte signature) —
     // keys never scale with input length, all within the 64 MiB global cap.
@@ -525,73 +485,73 @@ describe("antigravity replay fixed-size key identities", () => {
   }, 30_000);
 
   test("lazy expiry scan is throttled; the sweeper remains authoritative", () => {
-    observeAntigravityReplay(MODEL, "s-1", [fcPart("f", {}, "sig-1234567890abcdef")]);
+    observeGoogleReplay(MODEL, "s-1", [fcPart("f", {}, "sig-1234567890abcdef")]);
     const originalNow = Date.now;
     try {
       // An expired session is NOT re-scanned within the 30s lazy interval.
       Date.now = () => originalNow() + 1000;
-      observeAntigravityReplay(MODEL, "s-2", [fcPart("f", {}, "sig-1234567890abcdef")]);
-      expect(antigravityReplayMetrics().sessions).toBe(2);
+      observeGoogleReplay(MODEL, "s-2", [fcPart("f", {}, "sig-1234567890abcdef")]);
+      expect(googleReplayMetrics().sessions).toBe(2);
       // The periodic sweeper still removes expired sessions on its own pass.
       Date.now = () => originalNow() + 60 * 60 * 1000 + 1000;
-      const removed = sweepExpiredAntigravityReplay(Date.now());
+      const removed = sweepExpiredGoogleReplay(Date.now());
       expect(removed).toBe(2);
-      expect(antigravityReplayMetrics().sessions).toBe(0);
+      expect(googleReplayMetrics().sessions).toBe(0);
     } finally {
       Date.now = originalNow;
     }
   });
 
   test("length-prefixed components are unambiguous across separator content", () => {
-    expect(antigravityReplayKeyForTests("a\0b", "c")).not.toBe(antigravityReplayKeyForTests("a", "b\0c"));
-    expect(antigravityReplayKeyForTests("ab", "c")).not.toBe(antigravityReplayKeyForTests("a", "bc"));
-    expect(antigravityReplayKeyForTests(MODEL, SESSION)).toBe(antigravityReplayKeyForTests(MODEL, SESSION));
+    expect(googleReplayKeyForTests("a\0b", "c")).not.toBe(googleReplayKeyForTests("a", "b\0c"));
+    expect(googleReplayKeyForTests("ab", "c")).not.toBe(googleReplayKeyForTests("a", "bc"));
+    expect(googleReplayKeyForTests(MODEL, SESSION)).toBe(googleReplayKeyForTests(MODEL, SESSION));
   });
 
   test("canonicalization overflow skips the call without an unbounded intermediate", () => {
     // Args whose canonical form exceeds 64 KiB: rejected DURING the walk.
     const bigArgs = { blob: "x".repeat(256 * 1024) };
-    expect(antigravityFunctionCallKeyForTests("f", bigArgs)).toBeUndefined();
-    observeAntigravityReplay(MODEL, SESSION, [fcPart("f", bigArgs, "sig-1234567890abcdef")]);
-    const metrics = antigravityReplayMetrics();
+    expect(googleFunctionCallKeyForTests("f", bigArgs)).toBeUndefined();
+    observeGoogleReplay(MODEL, SESSION, [fcPart("f", bigArgs, "sig-1234567890abcdef")]);
+    const metrics = googleReplayMetrics();
     expect(metrics.calls).toBe(0);
     expect(metrics.sessions).toBe(0);
     expect(metrics.totalBytes).toBe(0);
     // A conforming call right after still caches normally.
-    observeAntigravityReplay(MODEL, SESSION, [fcPart("g", { a: 1 }, "sig-1234567890abcdef")]);
-    expect(antigravityReplayMetrics().calls).toBe(1);
+    observeGoogleReplay(MODEL, SESSION, [fcPart("g", { a: 1 }, "sig-1234567890abcdef")]);
+    expect(googleReplayMetrics().calls).toBe(1);
   });
 
   test("canonical equality is preserved for nested structures", () => {
-    const a = antigravityFunctionCallKeyForTests("f", { x: [1, { b: 2, a: 3 }], y: "z" });
-    const b = antigravityFunctionCallKeyForTests("f", { y: "z", x: [1, { a: 3, b: 2 }] });
+    const a = googleFunctionCallKeyForTests("f", { x: [1, { b: 2, a: 3 }], y: "z" });
+    const b = googleFunctionCallKeyForTests("f", { y: "z", x: [1, { a: 3, b: 2 }] });
     expect(a).toBe(b);
-    const different = antigravityFunctionCallKeyForTests("f", { x: [1, { a: 3, b: 9 }], y: "z" });
+    const different = googleFunctionCallKeyForTests("f", { x: [1, { a: 3, b: 9 }], y: "z" });
     expect(different).not.toBe(a);
   });
 
   test("session and function-name keys never fold lone surrogates into U+FFFD", () => {
     // The hash-level injectivity contract: UTF-8 encoding would map both to
     // the same bytes; code-unit streaming must keep them distinct.
-    expect(antigravityReplayKeyForTests("m", "bad\ud800session"))
-      .not.toBe(antigravityReplayKeyForTests("m", "bad�session"));
-    expect(antigravityFunctionCallKeyForTests("bad\ud800name", {}))
-      .not.toBe(antigravityFunctionCallKeyForTests("bad�name", {}));
+    expect(googleReplayKeyForTests("m", "bad\ud800session"))
+      .not.toBe(googleReplayKeyForTests("m", "bad�session"));
+    expect(googleFunctionCallKeyForTests("bad\ud800name", {}))
+      .not.toBe(googleFunctionCallKeyForTests("bad�name", {}));
     // End-to-end: the two sessions stay separate caches.
-    observeAntigravityReplay(MODEL, "bad\ud800session", [fcPart("f", {}, "sig-1234567890abcdef")]);
-    observeAntigravityReplay(MODEL, "bad�session", [fcPart("f", {}, "sig-1234567890abcdef")]);
-    expect(antigravityReplayMetrics().sessions).toBe(2);
+    observeGoogleReplay(MODEL, "bad\ud800session", [fcPart("f", {}, "sig-1234567890abcdef")]);
+    observeGoogleReplay(MODEL, "bad�session", [fcPart("f", {}, "sig-1234567890abcdef")]);
+    expect(googleReplayMetrics().sessions).toBe(2);
   });
 
   test("bounded canonicalization rejects mid-walk without materializing the escape", () => {
     const hugeString = "y".repeat(10 * 1024 * 1024);
     // A 100-byte budget must refuse almost immediately — an implementation
     // that materialized the escaped string first would succeed-or-OOM, never null.
-    expect(antigravityCanonicalJsonBoundedForTests(hugeString, 100)).toBeNull();
+    expect(googleCanonicalJsonBoundedForTests(hugeString, 100)).toBeNull();
     const hugeNested = { blob: hugeString };
-    expect(antigravityCanonicalJsonBoundedForTests(hugeNested, 100)).toBeNull();
+    expect(googleCanonicalJsonBoundedForTests(hugeNested, 100)).toBeNull();
     // Under the budget the exact canonical form is produced.
-    expect(antigravityCanonicalJsonBoundedForTests({ a: [1, "x"] }, 1024)).toBe('{"a":[1,"x"]}');
+    expect(googleCanonicalJsonBoundedForTests({ a: [1, "x"] }, 1024)).toBe('{"a":[1,"x"]}');
   });
 
   test("pathological nesting is refused by the depth cap, not by a stack overflow", () => {
@@ -599,7 +559,7 @@ describe("antigravity replay fixed-size key identities", () => {
     // shape is tiny on the wire. Without the depth cap this walk exhausts the
     // stack and throws RangeError out of a replay observation, which is a crash
     // path rather than a skipped replay. Removing MAX_CANONICAL_DEPTH left every
-    // other antigravity test green, so this is the only case that pins it.
+    // other google test green, so this is the only case that pins it.
     const nest = (levels: number): unknown => {
       let value: unknown = 1;
       for (let i = 0; i < levels; i++) value = { n: value };
@@ -607,16 +567,16 @@ describe("antigravity replay fixed-size key identities", () => {
     };
 
     // Comfortably inside the cap: canonicalizes normally.
-    expect(antigravityCanonicalJsonBoundedForTests(nest(120), 1024 * 1024)).toContain('{"n":');
+    expect(googleCanonicalJsonBoundedForTests(nest(120), 1024 * 1024)).toContain('{"n":');
     // Past the cap: a null refusal, never a thrown RangeError.
-    expect(antigravityCanonicalJsonBoundedForTests(nest(200), 1024 * 1024)).toBeNull();
-    expect(antigravityCanonicalJsonBoundedForTests(nest(50_000), 8 * 1024 * 1024)).toBeNull();
+    expect(googleCanonicalJsonBoundedForTests(nest(200), 1024 * 1024)).toBeNull();
+    expect(googleCanonicalJsonBoundedForTests(nest(50_000), 8 * 1024 * 1024)).toBeNull();
   });
 
   test("overflow aborts the walk near the cap, proven by scan instrumentation", () => {
     resetCanonicalScanUnitsForTests();
     const hugeString = "y".repeat(10 * 1024 * 1024);
-    expect(antigravityCanonicalJsonBoundedForTests(hugeString, 100)).toBeNull();
+    expect(googleCanonicalJsonBoundedForTests(hugeString, 100)).toBeNull();
     // EXACT abort point: 1 node + 4096 code points (first 4 KiB flush crosses
     // the 100-byte budget). A stringify-then-measure regression reads 0 here,
     // an unbounded walk reads 10 MiB — only mid-walk abort reads 4097.
@@ -628,70 +588,70 @@ describe("antigravity replay fixed-size key identities", () => {
     const wide: Record<string, number> = {};
     for (let index = 0; index < 20_000; index += 1) wide[`k${index}`] = index;
     const sortSpy = spyOn(Array.prototype, "sort");
-    expect(antigravityCanonicalJsonBoundedForTests(wide, 64 * 1024)).toBeNull();
+    expect(googleCanonicalJsonBoundedForTests(wide, 64 * 1024)).toBeNull();
     // Exactly one node visited (the object itself) and NO sort happened.
     expect(canonicalScanUnitsForTestsValue()).toBe(1);
     expect(sortSpy).not.toHaveBeenCalled();
     sortSpy.mockRestore();
     // A conforming object still sorts and walks normally.
-    expect(antigravityCanonicalJsonBoundedForTests({ b: 1, a: 2 }, 1024)).toBe('{"a":2,"b":1}');
+    expect(googleCanonicalJsonBoundedForTests({ b: 1, a: 2 }, 1024)).toBe('{"a":2,"b":1}');
   });
 
   test("fixed session keys are counted per session and released exactly", () => {
-    setAntigravityReplayLimitsForTests({ maxCallsPerSession: 3 });
+    setGoogleReplayLimitsForTests({ maxCallsPerSession: 3 });
     for (let session = 0; session < 4; session += 1) {
       for (let call = 0; call < 3; call += 1) {
-        observeAntigravityReplay(MODEL, `session-${session}`, [fcPart(`f${call}`, {}, "sig-1234567890abcdef")]);
+        observeGoogleReplay(MODEL, `session-${session}`, [fcPart(`f${call}`, {}, "sig-1234567890abcdef")]);
       }
     }
-    const metrics = antigravityReplayMetrics();
+    const metrics = googleReplayMetrics();
     expect(metrics.sessions).toBe(4);
     expect(metrics.calls).toBe(12);
     // 4 sessions x 64-byte fixed outer key + 12 call records (fixed 64-byte
     // call key + 20-byte signature each).
     expect(metrics.totalBytes).toBe(4 * 64 + 12 * (64 + "sig-1234567890abcdef".length));
     for (let session = 0; session < 4; session += 1) {
-      clearAntigravityReplay(MODEL, `session-${session}`);
+      clearGoogleReplay(MODEL, `session-${session}`);
     }
-    expect(antigravityReplayMetrics().totalBytes).toBe(0);
+    expect(googleReplayMetrics().totalBytes).toBe(0);
   });
 });
 
-describe("durable antigravity replay snapshot", () => {
-  const snapshotPath = () => join(getConfigDir(), "antigravity-replay.json");
+describe("durable google replay snapshot", () => {
+  const snapshotPath = () => join(getConfigDir(), "google-replay.json");
 
   test("observed signatures survive a cache reset via the disk snapshot", async () => {
-    observeAntigravityReplay(MODEL, SESSION, [fcPart("get_x", { a: 1 }, SIG)]);
-    await flushAntigravityReplay();
+    observeGoogleReplay(MODEL, SESSION, [fcPart("get_x", { a: 1 }, SIG)]);
+    await flushGoogleReplay();
     expect(existsSync(snapshotPath())).toBe(true);
     // Proxy-restart simulation: wipe the in-process cache, then reload lazily.
-    setAntigravityReplayLimitsForTests();
+    setGoogleReplayLimitsForTests();
     const contents = [{ role: "model", parts: [{ functionCall: { name: "get_x", args: { a: 1 } } }] }];
-    applyAntigravityReplay(MODEL, SESSION, contents);
+    applyGoogleReplay(MODEL, SESSION, contents);
     expect((contents[0].parts[0] as { thoughtSignature?: string }).thoughtSignature).toBe(SIG);
   });
 
   test("flush writes the pending snapshot without waiting for the debounce", async () => {
-    observeAntigravityReplay(MODEL, SESSION, [fcPart("get_x", { a: 1 }, SIG)]);
-    await flushAntigravityReplay();
+    observeGoogleReplay(MODEL, SESSION, [fcPart("get_x", { a: 1 }, SIG)]);
+    await flushGoogleReplay();
     const raw = JSON.parse(readFileSync(snapshotPath(), "utf8")) as { version?: unknown; sessions?: unknown[] };
     expect(raw.version).toBe(1);
     expect(raw.sessions).toHaveLength(1);
-    expect((raw.sessions![0] as unknown[])[0]).toBe(antigravityReplayKeyForTests(MODEL, SESSION));
+    expect((raw.sessions![0] as unknown[])[0]).toBe(googleReplayKeyForTests(MODEL, SESSION));
   });
 
   test("expired sessions are dropped when the snapshot is loaded", async () => {
     const now = Date.now();
-    const callKey = antigravityFunctionCallKeyForTests("get_x", { a: 1 });
-    const staleCallKey = antigravityFunctionCallKeyForTests("get_stale", {});
+    const callKey = googleFunctionCallKeyForTests("get_x", { a: 1 });
+    const staleCallKey = googleFunctionCallKeyForTests("get_stale", {});
     writeFileSync(snapshotPath(), JSON.stringify({
       version: 1,
       sessions: [
-        [antigravityReplayKeyForTests(MODEL, "-stale"), {
+        [googleReplayKeyForTests(MODEL, "-stale"), {
           expiresAtMs: now - 1_000,
           byCall: [[staleCallKey, { signature: SIG, sizeBytes: SIG.length, touchedAtMs: now }]],
         }],
-        [antigravityReplayKeyForTests(MODEL, SESSION), {
+        [googleReplayKeyForTests(MODEL, SESSION), {
           expiresAtMs: now + 60_000,
           byCall: [[callKey, { signature: SIG, sizeBytes: SIG.length, touchedAtMs: now }]],
         }],
@@ -700,29 +660,29 @@ describe("durable antigravity replay snapshot", () => {
     const staleContents = [{ role: "model", parts: [{ functionCall: { name: "get_stale", args: {} } }] }];
     // Load alone drops the expired session and persists the cleanup, before any
     // replay-induced dirty state exists.
-    expect(antigravityReplayMetrics().sessions).toBe(1);
-    await flushAntigravityReplay();
+    expect(googleReplayMetrics().sessions).toBe(1);
+    await flushGoogleReplay();
     const raw = JSON.parse(readFileSync(snapshotPath(), "utf8")) as { sessions?: unknown[] };
     const keys = raw.sessions!.map(session => (session as unknown[])[0]);
-    expect(keys).not.toContain(antigravityReplayKeyForTests(MODEL, "-stale"));
-    expect(keys).toContain(antigravityReplayKeyForTests(MODEL, SESSION));
+    expect(keys).not.toContain(googleReplayKeyForTests(MODEL, "-stale"));
+    expect(keys).toContain(googleReplayKeyForTests(MODEL, SESSION));
     // The surviving session still replays.
-    applyAntigravityReplay(MODEL, "-stale", staleContents);
+    applyGoogleReplay(MODEL, "-stale", staleContents);
     expect((staleContents[0].parts[0] as { thoughtSignature?: string }).thoughtSignature).toBeUndefined();
     const contents = [{ role: "model", parts: [{ functionCall: { name: "get_x", args: { a: 1 } } }] }];
-    applyAntigravityReplay(MODEL, SESSION, contents);
+    applyGoogleReplay(MODEL, SESSION, contents);
     expect((contents[0].parts[0] as { thoughtSignature?: string }).thoughtSignature).toBe(SIG);
     // Persist the apply-time touch so no debounced write is left pending.
-    await flushAntigravityReplay();
+    await flushGoogleReplay();
   });
 
   test("sweeping expired sessions removes them from the durable snapshot", async () => {
-    observeAntigravityReplay(MODEL, SESSION, [fcPart("get_x", { a: 1 }, SIG)]);
-    await flushAntigravityReplay();
+    observeGoogleReplay(MODEL, SESSION, [fcPart("get_x", { a: 1 }, SIG)]);
+    await flushGoogleReplay();
     expect(readFileSync(snapshotPath(), "utf8")).toContain(SIG);
 
-    expect(sweepExpiredAntigravityReplay(Number.MAX_SAFE_INTEGER)).toBe(1);
-    await flushAntigravityReplay();
+    expect(sweepExpiredGoogleReplay(Number.MAX_SAFE_INTEGER)).toBe(1);
+    await flushGoogleReplay();
 
     const rawText = readFileSync(snapshotPath(), "utf8");
     const snapshot = JSON.parse(rawText) as { sessions?: unknown[] };
@@ -733,27 +693,27 @@ describe("durable antigravity replay snapshot", () => {
   test("snapshot cap keeps the most recently active sessions", async () => {
     // A (two calls, ~899 serialized bytes) fits under the cap; A+B (~1,347)
     // does not, so the cap must pick exactly one session by activity.
-    setAntigravityReplaySnapshotMaxBytesForTests(1_200);
+    setGoogleReplaySnapshotMaxBytesForTests(1_200);
     const sigA = "a".repeat(200);
     const sigB = "b".repeat(200);
     // A is inserted first, B second, then A is re-observed: A is now the
     // active session, so it must be the one retained under the byte cap.
-    observeAntigravityReplay(MODEL, SESSION, [fcPart("get_x", { a: 1 }, sigA)]);
-    observeAntigravityReplay(MODEL, "-second", [fcPart("get_y", {}, sigB)]);
+    observeGoogleReplay(MODEL, SESSION, [fcPart("get_x", { a: 1 }, sigA)]);
+    observeGoogleReplay(MODEL, "-second", [fcPart("get_y", {}, sigB)]);
     await Bun.sleep(2);
-    observeAntigravityReplay(MODEL, SESSION, [fcPart("get_z", { c: 2 }, sigA)]);
-    await flushAntigravityReplay();
+    observeGoogleReplay(MODEL, SESSION, [fcPart("get_z", { c: 2 }, sigA)]);
+    await flushGoogleReplay();
     const raw = JSON.parse(readFileSync(snapshotPath(), "utf8")) as { sessions?: unknown[] };
     const keys = raw.sessions!.map(session => (session as unknown[])[0]);
-    expect(keys).toContain(antigravityReplayKeyForTests(MODEL, SESSION));
-    expect(keys).not.toContain(antigravityReplayKeyForTests(MODEL, "-second"));
+    expect(keys).toContain(googleReplayKeyForTests(MODEL, SESSION));
+    expect(keys).not.toContain(googleReplayKeyForTests(MODEL, "-second"));
   });
 
   test("loaded sessions are trimmed to the current per-session caps", () => {
-    setAntigravityReplayLimitsForTests({ maxBytesPerSession: 300 });
+    setGoogleReplayLimitsForTests({ maxBytesPerSession: 300 });
     const now = Date.now();
-    const callKey = antigravityFunctionCallKeyForTests("get_x", { a: 1 });
-    const trimKey = antigravityFunctionCallKeyForTests("get_y", {});
+    const callKey = googleFunctionCallKeyForTests("get_x", { a: 1 });
+    const trimKey = googleFunctionCallKeyForTests("get_y", {});
     // 100-byte signatures: one call (64+64+100 = 228) fits the 300-byte cap,
     // two calls (392) do not, so the oldest is evicted on load.
     const sigA = "a".repeat(100);
@@ -761,7 +721,7 @@ describe("durable antigravity replay snapshot", () => {
     writeFileSync(snapshotPath(), JSON.stringify({
       version: 1,
       sessions: [
-        [antigravityReplayKeyForTests(MODEL, SESSION), {
+        [googleReplayKeyForTests(MODEL, SESSION), {
           expiresAtMs: now + 60_000,
           // Oldest (get_y) is evicted first on load: only get_x survives the cap.
           byCall: [
@@ -772,9 +732,9 @@ describe("durable antigravity replay snapshot", () => {
       ],
     }));
     const contents = [{ role: "model", parts: [{ functionCall: { name: "get_x", args: { a: 1 } } }] }];
-    applyAntigravityReplay(MODEL, SESSION, contents);
+    applyGoogleReplay(MODEL, SESSION, contents);
     expect((contents[0].parts[0] as { thoughtSignature?: string }).thoughtSignature).toBe(sigA);
-    const metrics = antigravityReplayMetrics();
+    const metrics = googleReplayMetrics();
     expect(metrics.sessions).toBe(1);
     expect(metrics.calls).toBe(1);
     // Recomputed from the signature: 64-byte session key + 64-byte call key + 100-byte signature.
@@ -783,21 +743,21 @@ describe("durable antigravity replay snapshot", () => {
 
   test("load recomputes call sizes from the signature and ignores serialized sizeBytes", () => {
     const now = Date.now();
-    const callKey = antigravityFunctionCallKeyForTests("get_x", { a: 1 });
+    const callKey = googleFunctionCallKeyForTests("get_x", { a: 1 });
     const unicodeSig = "\u00e9".repeat(16);
     const oversizedUnicodeSig = "\u{1f600}".repeat(16_500);
     writeFileSync(snapshotPath(), JSON.stringify({
       version: 1,
       sessions: [
-        [antigravityReplayKeyForTests(MODEL, SESSION), {
+        [googleReplayKeyForTests(MODEL, SESSION), {
           expiresAtMs: now + 60_000,
           // Forged tiny sizeBytes must not shrink the accounted UTF-8 bytes.
           byCall: [[callKey, { signature: unicodeSig, sizeBytes: 1, touchedAtMs: now }]],
         }],
-        [antigravityReplayKeyForTests(MODEL, "-forged"), {
+        [googleReplayKeyForTests(MODEL, "-forged"), {
           expiresAtMs: now + 60_000,
           // The UTF-16 length is below 64 KiB, but the UTF-8 byte length is not.
-          byCall: [[antigravityFunctionCallKeyForTests("get_y", {}), {
+          byCall: [[googleFunctionCallKeyForTests("get_y", {}), {
             signature: oversizedUnicodeSig,
             sizeBytes: 1,
             touchedAtMs: now,
@@ -806,9 +766,9 @@ describe("durable antigravity replay snapshot", () => {
       ],
     }));
     const contents = [{ role: "model", parts: [{ functionCall: { name: "get_x", args: { a: 1 } } }] }];
-    applyAntigravityReplay(MODEL, SESSION, contents);
+    applyGoogleReplay(MODEL, SESSION, contents);
     expect((contents[0].parts[0] as { thoughtSignature?: string }).thoughtSignature).toBe(unicodeSig);
-    const metrics = antigravityReplayMetrics();
+    const metrics = googleReplayMetrics();
     expect(metrics.sessions).toBe(1);
     // 64-byte session key + 64-byte call key + 32-byte UTF-8 signature.
     expect(metrics.totalBytes).toBe(64 + 64 + new TextEncoder().encode(unicodeSig).byteLength);
@@ -816,11 +776,11 @@ describe("durable antigravity replay snapshot", () => {
 
   test("duplicate call keys in a snapshot are collapsed to one admitted call", async () => {
     const now = Date.now();
-    const callKey = antigravityFunctionCallKeyForTests("get_x", { a: 1 });
+    const callKey = googleFunctionCallKeyForTests("get_x", { a: 1 });
     writeFileSync(snapshotPath(), JSON.stringify({
       version: 1,
       sessions: [
-        [antigravityReplayKeyForTests(MODEL, SESSION), {
+        [googleReplayKeyForTests(MODEL, SESSION), {
           expiresAtMs: now + 60_000,
           byCall: [
             [callKey, { signature: SIG, touchedAtMs: now }],
@@ -830,44 +790,44 @@ describe("durable antigravity replay snapshot", () => {
       ],
     }));
     // Metrics first: the load itself must collapse the duplicate and count once.
-    const metrics = antigravityReplayMetrics();
+    const metrics = googleReplayMetrics();
     expect(metrics.calls).toBe(1);
     // 64-byte session key + one 64-byte call key + 20-byte signature: no double count.
     expect(metrics.totalBytes).toBe(64 + 64 + SIG.length);
     // Load-time cleanup is persisted back to the snapshot.
-    await flushAntigravityReplay();
+    await flushGoogleReplay();
     const raw = JSON.parse(readFileSync(snapshotPath(), "utf8")) as { sessions?: unknown[] };
     const session = raw.sessions![0] as [unknown, { byCall?: unknown[] }];
     expect(session[1].byCall).toHaveLength(1);
     // The surviving call still replays.
     const contents = [{ role: "model", parts: [{ functionCall: { name: "get_x", args: { a: 1 } } }] }];
-    applyAntigravityReplay(MODEL, SESSION, contents);
+    applyGoogleReplay(MODEL, SESSION, contents);
     expect((contents[0].parts[0] as { thoughtSignature?: string }).thoughtSignature).toBe(SIG);
     // Persist the apply-time touch so no debounced write is left pending.
-    await flushAntigravityReplay();
+    await flushGoogleReplay();
   });
 
   test("snapshot never serializes sizeBytes", async () => {
-    observeAntigravityReplay(MODEL, SESSION, [fcPart("get_x", { a: 1 }, SIG)]);
-    await flushAntigravityReplay();
+    observeGoogleReplay(MODEL, SESSION, [fcPart("get_x", { a: 1 }, SIG)]);
+    await flushGoogleReplay();
     expect(readFileSync(snapshotPath(), "utf8")).not.toContain("sizeBytes");
   });
 
   test("corrupt or unknown-version snapshots start the cache empty", () => {
     writeFileSync(snapshotPath(), "{not valid json");
     const contents = [{ role: "model", parts: [{ functionCall: { name: "get_x", args: { a: 1 } } }] }];
-    applyAntigravityReplay(MODEL, SESSION, contents);
+    applyGoogleReplay(MODEL, SESSION, contents);
     expect((contents[0].parts[0] as { thoughtSignature?: string }).thoughtSignature).toBeUndefined();
-    setAntigravityReplayLimitsForTests();
+    setGoogleReplayLimitsForTests();
     writeFileSync(snapshotPath(), JSON.stringify({ version: 99, sessions: [] }));
-    applyAntigravityReplay(MODEL, SESSION, contents);
+    applyGoogleReplay(MODEL, SESSION, contents);
     expect((contents[0].parts[0] as { thoughtSignature?: string }).thoughtSignature).toBeUndefined();
   });
 
   test("clear-on-invalid removes the session from the next snapshot", async () => {
-    observeAntigravityReplay(MODEL, SESSION, [fcPart("get_x", { a: 1 }, SIG)]);
-    clearAntigravityReplay(MODEL, SESSION);
-    await flushAntigravityReplay();
+    observeGoogleReplay(MODEL, SESSION, [fcPart("get_x", { a: 1 }, SIG)]);
+    clearGoogleReplay(MODEL, SESSION);
+    await flushGoogleReplay();
     const raw = JSON.parse(readFileSync(snapshotPath(), "utf8")) as { sessions?: unknown[] };
     expect(raw.sessions).toHaveLength(0);
   });
@@ -875,7 +835,7 @@ describe("durable antigravity replay snapshot", () => {
   test("oversized snapshot files are refused before parsing", () => {
     writeFileSync(snapshotPath(), "x".repeat(33 * 1024 * 1024));
     const contents = [{ role: "model", parts: [{ functionCall: { name: "get_x", args: { a: 1 } } }] }];
-    applyAntigravityReplay(MODEL, SESSION, contents);
+    applyGoogleReplay(MODEL, SESSION, contents);
     expect((contents[0].parts[0] as { thoughtSignature?: string }).thoughtSignature).toBeUndefined();
   });
 
@@ -885,7 +845,7 @@ describe("durable antigravity replay snapshot", () => {
     let firstWriteRelease!: () => void;
     const release = new Promise<void>(resolve => { firstWriteRelease = resolve; });
     let writes = 0;
-    setAntigravityReplayWriteSeamForTests({
+    setGoogleReplayWriteSeamForTests({
       afterTempWrite: async () => {
         writes += 1;
         if (writes === 1) {
@@ -894,26 +854,26 @@ describe("durable antigravity replay snapshot", () => {
         }
       },
     });
-    observeAntigravityReplay(MODEL, SESSION, [fcPart("get_x", { a: 1 }, SIG)]);
-    const flushing = flushAntigravityReplay();
+    observeGoogleReplay(MODEL, SESSION, [fcPart("get_x", { a: 1 }, SIG)]);
+    const flushing = flushGoogleReplay();
     await reached;
     // A mutation lands while the first snapshot write is still blocked.
-    observeAntigravityReplay(MODEL, "-second", [fcPart("get_y", {}, SIG)]);
+    observeGoogleReplay(MODEL, "-second", [fcPart("get_y", {}, SIG)]);
     firstWriteRelease();
     await flushing;
     const raw = JSON.parse(readFileSync(snapshotPath(), "utf8")) as { sessions?: unknown[] };
     const keys = raw.sessions!.map(session => (session as unknown[])[0]);
     expect(keys).toHaveLength(2);
-    expect(keys).toContain(antigravityReplayKeyForTests(MODEL, SESSION));
-    expect(keys).toContain(antigravityReplayKeyForTests(MODEL, "-second"));
+    expect(keys).toContain(googleReplayKeyForTests(MODEL, SESSION));
+    expect(keys).toContain(googleReplayKeyForTests(MODEL, "-second"));
   });
 
   test("flush surfaces snapshot write failures for shutdown diagnostics", async () => {
-    setAntigravityReplayWriteSeamForTests({
+    setGoogleReplayWriteSeamForTests({
       afterTempWrite: async () => { throw new Error("simulated disk failure"); },
     });
-    observeAntigravityReplay(MODEL, SESSION, [fcPart("get_x", { a: 1 }, SIG)]);
-    await expect(flushAntigravityReplay()).rejects.toThrow("simulated disk failure");
+    observeGoogleReplay(MODEL, SESSION, [fcPart("get_x", { a: 1 }, SIG)]);
+    await expect(flushGoogleReplay()).rejects.toThrow("simulated disk failure");
   });
 
   test("flush rejects when its retry budget cannot converge", async () => {
@@ -922,17 +882,17 @@ describe("durable antigravity replay snapshot", () => {
     // the snapshot is durable while the latest thought signature may never have
     // reached disk, so shutdown would report a durability we cannot demonstrate.
     let writes = 0;
-    setAntigravityReplayWriteSeamForTests({
+    setGoogleReplayWriteSeamForTests({
       afterTempWrite: async () => {
         writes += 1;
         // Dirty the cache again inside every write, so each attempt finishes
         // behind the newest mutation.
-        observeAntigravityReplay(MODEL, `-racer-${writes}`, [fcPart("get_y", { n: writes }, SIG)]);
+        observeGoogleReplay(MODEL, `-racer-${writes}`, [fcPart("get_y", { n: writes }, SIG)]);
       },
     });
-    observeAntigravityReplay(MODEL, SESSION, [fcPart("get_x", { a: 1 }, SIG)]);
-    await expect(flushAntigravityReplay()).rejects.toThrow(
-      "Antigravity replay snapshot flush did not converge.",
+    observeGoogleReplay(MODEL, SESSION, [fcPart("get_x", { a: 1 }, SIG)]);
+    await expect(flushGoogleReplay()).rejects.toThrow(
+      "Google replay snapshot flush did not converge.",
     );
     // The bound is still honored: it gives up rather than spinning forever.
     expect(writes).toBe(8);
@@ -944,12 +904,12 @@ describe("durable antigravity replay snapshot", () => {
     // comma between entries, so the written document exceeded the advertised cap
     // by a margin that grew with every additional session.
     const sig = "s".repeat(120);
-    observeAntigravityReplay(MODEL, "-one", [fcPart("get_a", { i: 1 }, sig)]);
+    observeGoogleReplay(MODEL, "-one", [fcPart("get_a", { i: 1 }, sig)]);
     await Bun.sleep(2);
-    observeAntigravityReplay(MODEL, "-two", [fcPart("get_b", { i: 2 }, sig)]);
+    observeGoogleReplay(MODEL, "-two", [fcPart("get_b", { i: 2 }, sig)]);
     await Bun.sleep(2);
-    observeAntigravityReplay(MODEL, "-three", [fcPart("get_c", { i: 3 }, sig)]);
-    await flushAntigravityReplay();
+    observeGoogleReplay(MODEL, "-three", [fcPart("get_c", { i: 3 }, sig)]);
+    await flushGoogleReplay();
 
     // Set the cap to exactly the sum of the entry sizes. Per-entry accounting
     // admits all three and writes `framing` bytes too many; correct accounting
@@ -963,11 +923,11 @@ describe("durable antigravity replay snapshot", () => {
     );
     // The framing is what this test is about, so assert it is actually there.
     expect(Buffer.byteLength(full, "utf8")).toBeGreaterThan(entrySum);
-    setAntigravityReplaySnapshotMaxBytesForTests(entrySum);
+    setGoogleReplaySnapshotMaxBytesForTests(entrySum);
 
     // Re-observe the identical call: the cache dirties without any size changing.
-    observeAntigravityReplay(MODEL, "-three", [fcPart("get_c", { i: 3 }, sig)]);
-    await flushAntigravityReplay();
+    observeGoogleReplay(MODEL, "-three", [fcPart("get_c", { i: 3 }, sig)]);
+    await flushGoogleReplay();
 
     const written = readFileSync(snapshotPath(), "utf8");
     // The whole file honors the cap, not merely the entries inside it.
@@ -979,26 +939,26 @@ describe("durable antigravity replay snapshot", () => {
   });
 
   test("background snapshot failures log a redacted warning and keep the service running", async () => {
-    const FAKE_SECRET = "FAKE_SECRET_antigravity_replay_12345";
+    const FAKE_SECRET = "FAKE_SECRET_google_replay_12345";
     let warned!: () => void;
     const warningSeen = new Promise<void>(resolve => { warned = resolve; });
     const warn = spyOn(console, "warn").mockImplementation((...args) => {
-      if (String(args[0]).includes("antigravity")) warned();
+      if (String(args[0]).includes("google")) warned();
     });
     try {
-      setAntigravityReplayWriteSeamForTests({
+      setGoogleReplayWriteSeamForTests({
         afterTempWrite: async () => { throw new Error(`simulated disk failure ${FAKE_SECRET}`); },
       });
-      observeAntigravityReplay(MODEL, SESSION, [fcPart("get_x", { a: 1 }, SIG)]);
+      observeGoogleReplay(MODEL, SESSION, [fcPart("get_x", { a: 1 }, SIG)]);
       // Deterministic: wait until the debounced write actually failed and
       // warned (bounded), instead of racing a fixed sleep against the timer.
       await Promise.race([warningSeen, Bun.sleep(5_000)]);
-      expect(warn.mock.calls.some(call => String(call[0]).includes("antigravity"))).toBe(true);
+      expect(warn.mock.calls.some(call => String(call[0]).includes("google"))).toBe(true);
       // The warning is redacted: error payload must never reach the log.
       expect(warn.mock.calls.every(call => !call.some(arg => String(arg).includes(FAKE_SECRET)))).toBe(true);
       // The failure must not wedge the cache: a later mutation still works.
-      observeAntigravityReplay(MODEL, SESSION, [fcPart("get_y", {}, SIG)]);
-      expect(antigravityReplayMetrics().calls).toBe(2);
+      observeGoogleReplay(MODEL, SESSION, [fcPart("get_y", {}, SIG)]);
+      expect(googleReplayMetrics().calls).toBe(2);
     } finally {
       warn.mockRestore();
     }
@@ -1014,13 +974,13 @@ describe("thought-signature validator-bypass fallback (#2693)", () => {
     // The original attempt tracked a turn-wide "any part is signed" boolean, so a second call
     // matching the cache voted away the sentinel the first call still required. Gemini rejects
     // that turn: the requirement is about the first functionCall, not about the turn.
-    observeAntigravityReplay(MODEL, SESSION, [fcPart("second", {}, SIG)]);
+    observeGoogleReplay(MODEL, SESSION, [fcPart("second", {}, SIG)]);
     const contents = modelTurn([
       { functionCall: { name: "first", args: {} } },
       { functionCall: { name: "second", args: {} } },
     ]);
-    applyAntigravityReplay(MODEL, SESSION, contents);
-    applyAntigravityThoughtSignatureFallback(MODEL, contents);
+    applyGoogleReplay(MODEL, SESSION, contents);
+    applyGoogleThoughtSignatureFallback(MODEL, contents);
     expect(sigOf(contents[0].parts[1])).toBe(SIG);
     expect(sigOf(contents[0].parts[0])).toBe(BYPASS);
   });
@@ -1029,7 +989,7 @@ describe("thought-signature validator-bypass fallback (#2693)", () => {
     // extra_content.google.thought_signature is a wire shape this module already supports, but a
     // bare key-presence check cannot see it, so it added a second, conflicting signature.
     const contents = modelTurn([fcPart("get_x", {}, SIG, true)]);
-    applyAntigravityThoughtSignatureFallback(MODEL, contents);
+    applyGoogleThoughtSignatureFallback(MODEL, contents);
     expect(sigOf(contents[0].parts[0])).toBeUndefined();
     expect((contents[0].parts[0] as { extra_content?: { google?: { thought_signature?: string } } })
       .extra_content?.google?.thought_signature).toBe(SIG);
@@ -1039,34 +999,33 @@ describe("thought-signature validator-bypass fallback (#2693)", () => {
     // "short" is below MIN_SIGNATURE_LEN, so extractSignature rejects it. A presence check reads
     // the key as set and suppresses the fallback on a turn that genuinely needs it.
     const contents = modelTurn([fcPart("get_x", {}, "short")]);
-    applyAntigravityThoughtSignatureFallback(MODEL, contents);
+    applyGoogleThoughtSignatureFallback(MODEL, contents);
     expect(sigOf(contents[0].parts[0])).toBe(BYPASS);
   });
 
   test("a non-Gemini model never receives the Gemini-only sentinel", () => {
-    // antigravityUsesReplayCache is !/claude/i, so gating on it injected this token into
-    // gpt-oss-120b-medium. Replay scope is broad by design; sentinel scope must not be.
+    // Replay scope is broad by design; sentinel scope must not be.
     const contents = modelTurn([{ functionCall: { name: "get_x", args: {} } }]);
-    applyAntigravityThoughtSignatureFallback("gpt-oss-120b-medium", contents);
+    applyGoogleThoughtSignatureFallback("gpt-oss-120b-medium", contents);
     expect(sigOf(contents[0].parts[0])).toBeUndefined();
   });
 
   test("a Gemini turn with no cache entry at all still gets the sentinel", () => {
     // The feature's whole point: nothing was recorded for this session, so replay cannot help.
     const contents = modelTurn([{ functionCall: { name: "never_seen", args: {} } }]);
-    applyAntigravityReplay(MODEL, "session-with-no-entry", contents);
-    applyAntigravityThoughtSignatureFallback(MODEL, contents);
+    applyGoogleReplay(MODEL, "session-with-no-entry", contents);
+    applyGoogleThoughtSignatureFallback(MODEL, contents);
     expect(sigOf(contents[0].parts[0])).toBe(BYPASS);
   });
 
   test("the Vertex transport-prefixed model id is recognised as Gemini", () => {
     // src/adapters/google.ts builds vertex:<project>:<location>:<modelId>. A predicate matching
     // only "/" would skip every Vertex Gemini request while looking correct on CCA ids.
-    expect(antigravitySupportsThoughtSignatureSentinel("vertex:proj:global:gemini-3-pro")).toBe(true);
-    expect(antigravitySupportsThoughtSignatureSentinel("google/gemini-3-pro")).toBe(true);
-    expect(antigravitySupportsThoughtSignatureSentinel("gemini-3-pro")).toBe(true);
-    expect(antigravitySupportsThoughtSignatureSentinel("vertex:proj:global:gpt-oss-120b")).toBe(false);
-    expect(antigravitySupportsThoughtSignatureSentinel("geminibot")).toBe(false);
+    expect(googleSupportsThoughtSignatureSentinel("vertex:proj:global:gemini-3-pro")).toBe(true);
+    expect(googleSupportsThoughtSignatureSentinel("google/gemini-3-pro")).toBe(true);
+    expect(googleSupportsThoughtSignatureSentinel("gemini-3-pro")).toBe(true);
+    expect(googleSupportsThoughtSignatureSentinel("vertex:proj:global:gpt-oss-120b")).toBe(false);
+    expect(googleSupportsThoughtSignatureSentinel("geminibot")).toBe(false);
   });
 
 
@@ -1081,7 +1040,7 @@ describe("thought-signature validator-bypass fallback (#2693)", () => {
         { functionCall: { name: "second", args: {} }, thoughtSignature: SIG },
       ],
     }];
-    applyAntigravityThoughtSignatureFallback(MODEL, contents);
+    applyGoogleThoughtSignatureFallback(MODEL, contents);
     expect(sigOf(contents[0].parts[0])).toBe(BYPASS);
     expect(sigOf(contents[0].parts[1])).toBe(SIG);
   });
@@ -1092,12 +1051,12 @@ describe("thought-signature validator-bypass fallback (#2693)", () => {
     // function with the real identity instead.
     const vertexModel = "vertex:api-key:global:gemini-3-pro";
     const contents = [{ role: "model", parts: [{ functionCall: { name: "get_x", args: {} } }] }];
-    applyAntigravityThoughtSignatureFallback(vertexModel, contents);
+    applyGoogleThoughtSignatureFallback(vertexModel, contents);
     expect(sigOf(contents[0].parts[0])).toBe(BYPASS);
 
     const vertexNonGemini = "vertex:api-key:global:gpt-oss-120b-medium";
     const other = [{ role: "model", parts: [{ functionCall: { name: "get_x", args: {} } }] }];
-    applyAntigravityThoughtSignatureFallback(vertexNonGemini, other);
+    applyGoogleThoughtSignatureFallback(vertexNonGemini, other);
     expect(sigOf(other[0].parts[0])).toBeUndefined();
   });
 
@@ -1106,27 +1065,27 @@ describe("thought-signature validator-bypass fallback (#2693)", () => {
     // operator-chosen. Scanning the whole identity meant a project called "gemini-prod" armed
     // the Gemini-only sentinel for gpt-oss-120b — the same class of defect the predicate exists
     // to prevent, one layer up. Reduce to the model component before matching.
-    expect(antigravitySupportsThoughtSignatureSentinel("vertex:gemini-prod:global:gpt-oss-120b"))
+    expect(googleSupportsThoughtSignatureSentinel("vertex:gemini-prod:global:gpt-oss-120b"))
       .toBe(false);
-    expect(antigravitySupportsThoughtSignatureSentinel("vertex:gemini-team:us:claude-fable-5"))
+    expect(googleSupportsThoughtSignatureSentinel("vertex:gemini-team:us:claude-fable-5"))
       .toBe(false);
 
     const contents = [{
       role: "model",
       parts: [{ functionCall: { name: "get_x", args: {} } }],
     }];
-    applyAntigravityThoughtSignatureFallback("vertex:gemini-prod:global:gpt-oss-120b", contents);
+    applyGoogleThoughtSignatureFallback("vertex:gemini-prod:global:gpt-oss-120b", contents);
     expect(sigOf(contents[0].parts[0])).toBeUndefined();
 
     // The positive control still holds under the same parsing.
     const gemini = [{ role: "model", parts: [{ functionCall: { name: "get_x", args: {} } }] }];
-    applyAntigravityThoughtSignatureFallback("vertex:gemini-prod:global:gemini-3-pro", gemini);
+    applyGoogleThoughtSignatureFallback("vertex:gemini-prod:global:gemini-3-pro", gemini);
     expect(sigOf(gemini[0].parts[0])).toBe(BYPASS);
   });
 
   test("a user-role turn is untouched", () => {
     const contents = [{ role: "user", parts: [{ functionCall: { name: "get_x", args: {} } }] }];
-    applyAntigravityThoughtSignatureFallback(MODEL, contents);
+    applyGoogleThoughtSignatureFallback(MODEL, contents);
     expect(sigOf(contents[0].parts[0])).toBeUndefined();
   });
 
@@ -1135,21 +1094,21 @@ describe("thought-signature validator-bypass fallback (#2693)", () => {
     let clock = 10_000_000;
     Date.now = () => clock;
     try {
-      observeAntigravityReplay(MODEL, "sess-short-ttl", [
+      observeGoogleReplay(MODEL, "sess-short-ttl", [
         { functionCall: { name: "lookup", args: { id: 1 } }, thoughtSignature: SIG },
       ]);
       // Trigger another sweep just before expiry so the 30s lazy-sweep cooldown is active.
       clock += 60 * 60 * 1000 - 1_000;
-      observeAntigravityReplay(MODEL, "sess-keepalive", [
+      observeGoogleReplay(MODEL, "sess-keepalive", [
         { functionCall: { name: "ping", args: {} }, thoughtSignature: SIG },
       ]);
       clock += 2_000; // Now past sess-short-ttl's 1h TTL, but only 2s since last lazy sweep.
 
       const contents = [{ role: "model", parts: [{ functionCall: { name: "lookup", args: { id: 1 } } }] }];
-      applyAntigravityReplay(MODEL, "sess-short-ttl", contents);
+      applyGoogleReplay(MODEL, "sess-short-ttl", contents);
       expect(sigOf(contents[0].parts[0])).toBeUndefined();
-      expect(antigravityReplaySessionKeysForTests()).not.toContain(
-        antigravityReplayKeyForTests(MODEL, "sess-short-ttl"),
+      expect(googleReplaySessionKeysForTests()).not.toContain(
+        googleReplayKeyForTests(MODEL, "sess-short-ttl"),
       );
     } finally {
       Date.now = originalNow;

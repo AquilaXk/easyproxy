@@ -1,5 +1,4 @@
 import { baseProviderLabel } from "../providers/label";
-import { canonicalAntigravityUsageModel } from "../providers/antigravity-models";
 import { usageDisplayTotalTokens } from "./totals";
 import { usageApp, type UsageApp, type UsageAppSummary } from "./app-breakdown";
 import { isLegacyCodexUsage, matchesUsageSource, snapshotConfiguredKeyIds, type UsageSourceFilter } from "./source-filter";
@@ -448,31 +447,6 @@ export interface UsageAttribution {
 }
 
 
-/**
- * Usage row identity for model breakdowns.
- * Google Antigravity collapses wire/compat/suffix ids to picker/call base models so
- * historical effort-variant logs merge with current base-model invocations.
- */
-function usageModelIdentity(
-  provider: string,
-  model: string,
-  resolvedModel?: string,
-): { model: string; resolvedModel?: string } {
-  if (baseProviderLabel(provider) !== "google-antigravity") {
-    return resolvedModel ? { model, resolvedModel } : { model };
-  }
-  const fromModel = canonicalAntigravityUsageModel(model);
-  const fromResolved = resolvedModel
-    ? canonicalAntigravityUsageModel(resolvedModel)
-    : undefined;
-  // Prefer an explicit base mapping from model; if model is unknown but resolved maps
-  // to a known base, use that (covers base call + upstream wire resolvedModel pairs).
-  const canonical = fromModel !== model
-    ? fromModel
-    : (fromResolved && fromResolved !== resolvedModel ? fromResolved : fromModel);
-  return { model: canonical };
-}
-
 function usageModelKey(providerKey: string, model: string): string {
   return `${providerKey}\0${model}`;
 }
@@ -482,7 +456,8 @@ export function usageAttributions(entry: PersistedUsageEntry): UsageAttribution[
     return [{
       requestId: entry.requestId,
       provider: entry.provider,
-      ...usageModelIdentity(entry.provider, entry.model, entry.resolvedModel),
+      model: entry.model,
+      ...(entry.resolvedModel ? { resolvedModel: entry.resolvedModel } : {}),
       ...(isUnresolvedRequestedModel(entry, entry) ? { hasUnresolvedRequestedModel: true as const } : {}),
       ...(entry.accountLogLabel ? { accountLogLabel: entry.accountLogLabel } : {}),
       usageStatus: entry.usageStatus,
@@ -500,7 +475,7 @@ export function usageAttributions(entry: PersistedUsageEntry): UsageAttribution[
     return {
       requestId: entry.requestId,
       provider: attempt.provider,
-      ...usageModelIdentity(attempt.provider, attempt.model),
+      model: attempt.model,
       ...(isUnresolvedRequestedModel(entry, attempt) ? { hasUnresolvedRequestedModel: true as const } : {}),
       ...(attempt.accountLogLabel ? { accountLogLabel: attempt.accountLogLabel } : {}),
       usageStatus: attempt.usageStatus,
@@ -1135,14 +1110,12 @@ function projectedEntryForFilter(
   if (filter.apiKeyId !== null && entry.apiKeyId !== filter.apiKeyId) return null;
   if (filter.sourceFilter && !matchesUsageSource(entry, filter.sourceFilter, filter.configuredApiKeyIdSet)) return null;
   if (!entry.attempts?.length) {
-    const identity = usageModelIdentity(entry.provider, entry.model, entry.resolvedModel);
-    return filterMatchesAttribution(filter, entry.provider, identity.model)
+    return filterMatchesAttribution(filter, entry.provider, entry.model)
       ? { entry, comboOverlap: false }
       : null;
   }
   const attempts = entry.attempts.filter(attempt => {
-    const identity = usageModelIdentity(attempt.provider, attempt.model);
-    return filterMatchesAttribution(filter, attempt.provider, identity.model);
+    return filterMatchesAttribution(filter, attempt.provider, attempt.model);
   });
   if (attempts.length === 0) return null;
   const projectedStatus = attempts.length !== entry.attempts.length;

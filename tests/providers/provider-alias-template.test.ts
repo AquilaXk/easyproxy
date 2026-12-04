@@ -10,6 +10,7 @@ import { effectiveModelAliases, templateAliasPlan } from "../../src/providers/de
 import { routeModel } from "../../src/router";
 import { sanitizeAliasesForLoad } from "../../src/config/load-degrade";
 import type { EpxConfig, EpxProviderConfig } from "../../src/types";
+import { lendRegistryAlias } from "../helpers/registry-test-alias";
 
 const TEMPLATE = "{providerAlias}-{modelBasename}";
 
@@ -177,10 +178,13 @@ describe("loading a hand-edited alias template", () => {
 
 describe("registry provider aliases", () => {
   test("a provider's registry alias is reserved even when it sets none of its own", () => {
-    const c = config(["vendor/agy", "vendor/beam"], { aliasTemplate: "{modelBasename}" });
-    c.providers["google-antigravity"] = { adapter: "google-antigravity", baseUrl: "https://agy.test/v1" } as EpxProviderConfig;
-    const plan = templateAliasPlan(c, c.providers.cc!, "cc", ["vendor/agy", "vendor/beam"], new Map());
-    expect([...plan.accepted]).toEqual([["vendor/beam", "beam"]]);
-    expect(plan.skipped).toEqual([{ id: "vendor/agy", candidate: "agy", reason: "reserved" }]);
+    const giveBack = lendRegistryAlias("google", "gm");
+    try {
+      const c = config(["vendor/gm", "vendor/beam"], { aliasTemplate: "{modelBasename}" });
+      c.providers.google = { adapter: "google", baseUrl: "https://generativelanguage.googleapis.com" } as EpxProviderConfig;
+      const plan = templateAliasPlan(c, c.providers.cc!, "cc", ["vendor/gm", "vendor/beam"], new Map());
+      expect([...plan.accepted]).toEqual([["vendor/beam", "beam"]]);
+      expect(plan.skipped).toEqual([{ id: "vendor/gm", candidate: "gm", reason: "reserved" }]);
+    } finally { giveBack(); }
   });
 });

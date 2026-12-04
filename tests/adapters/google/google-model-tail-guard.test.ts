@@ -8,13 +8,11 @@ const createGoogleAdapter = (...args: Parameters<typeof createGoogleAdapterProdu
 
 const provider = {
   adapter: "google",
-  baseUrl: "https://daily-cloudcode-pa.googleapis.com",
-  googleMode: "cloud-code-assist",
-  project: "proj-123",
-  apiKey: "ya29.token",
+  baseUrl: "https://generativelanguage.googleapis.com",
+  apiKey: "key-123",
 } as EpxProviderConfig;
 
-function parsed(messages: EpxMessage[], modelId = "claude-opus-4-6-thinking"): EpxParsedRequest {
+function parsed(messages: EpxMessage[], modelId = "gemini-3.8-flash"): EpxParsedRequest {
   return {
     modelId,
     stream: false,
@@ -25,12 +23,11 @@ function parsed(messages: EpxMessage[], modelId = "claude-opus-4-6-thinking"): E
 
 async function envelopeContents(p: EpxParsedRequest): Promise<{ role: string; parts: unknown[] }[]> {
   const { body } = await createGoogleAdapter(provider).buildRequest(p);
-  const envelope = JSON.parse(body);
-  return envelope.request.contents;
+  return JSON.parse(body).contents;
 }
 
-describe("google claude prefill guard", () => {
-  test("appends a user continue nudge when CCA Claude context ends with model turn", async () => {
+describe("google model-tail guard", () => {
+  test("appends a user continue nudge when context ends with model turn", async () => {
     const contents = await envelopeContents(parsed([
       { role: "user", content: "start", timestamp: 0 },
       { role: "assistant", content: [{ type: "text", text: "partial answer" }], model: "claude", timestamp: 0 },
@@ -49,7 +46,7 @@ describe("google claude prefill guard", () => {
     expect(JSON.stringify(contents.at(-1))).not.toContain("(continue)");
   });
 
-  test("appends nudge when CCA Claude context is empty", async () => {
+  test("appends nudge when context is empty", async () => {
     const contents = await envelopeContents(parsed([]));
 
     expect(contents.at(-1)).toEqual({ role: "user", parts: [{ text: "(continue)" }] });
@@ -76,41 +73,5 @@ describe("google claude prefill guard", () => {
     // toolResult maps to role:"user" in Gemini format, so no nudge needed
     expect(contents.at(-1)!.role).toBe("user");
     expect(JSON.stringify(contents.at(-1))).not.toContain("(continue)");
-  });
-
-  test("appends a user continue nudge when Gemini context ends with model turn", async () => {
-    const contents = await envelopeContents(parsed([
-      { role: "user", content: "start", timestamp: 0 },
-      { role: "assistant", content: [{ type: "text", text: "answer" }], model: "gemini", timestamp: 0 },
-    ], "gemini-3.7-flash"));
-
-    // Google Gemini strictly rejects requests ending with a model turn with HTTP 400
-    // "Requests ending with a model turn are not supported." A user continue nudge is required.
-    expect(contents.at(-1)).toEqual({ role: "user", parts: [{ text: "(continue)" }] });
-  });
-
-  test("appends a user continue nudge for Gemini 3.8 Flash on Antigravity", async () => {
-    const contents = await envelopeContents(parsed([
-      { role: "user", content: "start", timestamp: 0 },
-      { role: "assistant", content: [{ type: "text", text: "answer" }], model: "gemini", timestamp: 0 },
-    ], "gemini-3.8-flash"));
-
-    expect(contents.at(-1)).toEqual({ role: "user", parts: [{ text: "(continue)" }] });
-  });
-
-  test("appends a user continue nudge in AI Studio mode", async () => {
-    const aiStudioProvider = {
-      adapter: "google",
-      baseUrl: "https://generativelanguage.googleapis.com",
-      apiKey: "key-123",
-    } as EpxProviderConfig;
-
-    const { body } = await createGoogleAdapter(aiStudioProvider).buildRequest(parsed([
-      { role: "user", content: "hello", timestamp: 0 },
-      { role: "assistant", content: [{ type: "text", text: "assistant reply" }], model: "gemini", timestamp: 0 },
-    ], "gemini-2.5-flash"));
-
-    const payload = JSON.parse(body);
-    expect(payload.contents.at(-1)).toEqual({ role: "user", parts: [{ text: "(continue)" }] });
   });
 });

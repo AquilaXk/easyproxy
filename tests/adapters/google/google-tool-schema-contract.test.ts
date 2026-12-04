@@ -2,7 +2,6 @@ import { afterEach, describe, expect, test } from "bun:test";
 import { createGoogleAdapter as createGoogleAdapterProduction } from "../../../src/adapters/google";
 import type { AdapterRequest } from "../../../src/adapters/base";
 import {
-  fetchAntigravityWithRetry,
   fetchDirectGeminiWithRetry,
   fetchVertexWithRetry,
 } from "../../../src/adapters/google-http";
@@ -20,7 +19,7 @@ import { withTestTranslatorBudget } from "../../helpers/translator-budget";
 const createGoogleAdapter = (...args: Parameters<typeof createGoogleAdapterProduction>) =>
   withTestTranslatorBudget(createGoogleAdapterProduction(...args));
 
-const ENDPOINTS: GoogleToolSchemaEndpointClass[] = ["ai-studio", "vertex", "cloud-code-assist"];
+const ENDPOINTS: GoogleToolSchemaEndpointClass[] = ["ai-studio", "vertex"];
 const ENDPOINT_CASES: Array<{
   endpointClass: GoogleToolSchemaEndpointClass;
   provider: EpxProviderConfig;
@@ -41,16 +40,6 @@ const ENDPOINT_CASES: Array<{
       baseUrl: "https://aiplatform.googleapis.com",
       apiKey: "test-key",
       googleMode: "vertex",
-    } as EpxProviderConfig,
-  },
-  {
-    endpointClass: "cloud-code-assist",
-    provider: {
-      adapter: "google",
-      baseUrl: "https://daily-cloudcode-pa.googleapis.com",
-      apiKey: "test-token",
-      googleMode: "cloud-code-assist",
-      project: "test-project",
     } as EpxProviderConfig,
   },
 ];
@@ -139,20 +128,7 @@ function endpointRequest(lossy: boolean): EpxParsedRequest {
   } as EpxParsedRequest;
 }
 
-function stableWireBody(body: string, endpointClass: GoogleToolSchemaEndpointClass): string {
-  const parsed = JSON.parse(body) as Record<string, unknown>;
-  if (endpointClass === "cloud-code-assist") parsed.requestId = "<generated-request-id>";
-  return JSON.stringify(parsed);
-}
-
-function compiledRequest(body: string, endpointClass: GoogleToolSchemaEndpointClass): Record<string, unknown> {
-  const parsed = JSON.parse(body) as Record<string, unknown>;
-  return endpointClass === "cloud-code-assist"
-    ? parsed.request as Record<string, unknown>
-    : parsed;
-}
-
-function repairRequest(enveloped = false): AdapterRequest {
+function repairRequest(): AdapterRequest {
   const request = {
     contents: [{ role: "user", parts: [{ text: "REPAIR_PROMPT_CANARY_5112" }] }],
     tools: [{ functionDeclarations: [
@@ -176,7 +152,7 @@ function repairRequest(enveloped = false): AdapterRequest {
     url: "https://google.example.test/generate",
     method: "POST",
     headers: { "content-type": "application/json" },
-    body: JSON.stringify(enveloped ? { request } : request),
+    body: JSON.stringify(request),
   };
 }
 
@@ -698,12 +674,12 @@ describe("Google tool-schema loss report", () => {
           },
         },
       }] }],
-    }, { endpointClass: "cloud-code-assist" });
+    }, { endpointClass: "vertex" });
     const report = JSON.stringify(compiled.toolSchemaLossReport);
     for (const canary of Object.values(canaries)) expect(report).not.toContain(canary);
     expect(compiled.toolSchemaLossReport).toEqual({
       version: 1,
-      endpointClass: "cloud-code-assist",
+      endpointClass: "vertex",
       lossy: true,
       truncated: false,
       uncertainComparisons: 0,
@@ -771,7 +747,7 @@ describe("Google tool-schema loss report", () => {
   test.each(ENDPOINT_CASES)("reject-lossy accepts lossless $endpointClass tools and native output schemas", async ({ endpointClass, provider }) => {
     const built = await createGoogleAdapter({ ...provider, googleToolSchemaPolicy: "reject-lossy" })
       .buildRequest(endpointRequest(false));
-    const request = compiledRequest(built.body, endpointClass);
+    const request = JSON.parse(built.body) as Record<string, unknown>;
     const generationConfig = request.generationConfig as Record<string, unknown>;
     expect(generationConfig.responseMimeType).toBe("application/json");
     expect(generationConfig.responseJsonSchema).toEqual({
@@ -784,7 +760,7 @@ describe("Google tool-schema loss report", () => {
     const omitted = await createGoogleAdapter(provider).buildRequest(endpointRequest(true));
     const compatible = await createGoogleAdapter({ ...provider, googleToolSchemaPolicy: "compatible" })
       .buildRequest(endpointRequest(true));
-    expect(stableWireBody(compatible.body, endpointClass)).toBe(stableWireBody(omitted.body, endpointClass));
+    expect(compatible.body).toBe(omitted.body);
   });
 
   test("reject-lossy withholds indexed Vertex repair and reports only content-free facts", async () => {
@@ -817,39 +793,6 @@ describe("Google tool-schema loss report", () => {
       for (const canary of ["REPAIR_", "input_schema", "JSON schema", "CANARY_5112"]) {
         expect(lines[0]).not.toContain(canary);
       }
-    } finally {
-      console.error = realError;
-    }
-  });
-
-  test("reject-lossy withholds unindexed Cloud Code Assist repair for every declaration", async () => {
-    const rawError = "function declarations contain an invalid schema REPAIR_ERROR_CANARY_5112";
-    const fixture = responseSequence([
-      googleError(rawError),
-      new Response("unexpected repair"),
-    ]);
-    const realError = console.error;
-    console.error = () => {};
-    try {
-      setDebugSettings({ debug: true });
-      const response = await fetchAntigravityWithRetry(repairRequest(true), {
-        executor: fixture.executor,
-        timeoutMs: 5_000,
-        returnRawErrors: true,
-      }, { toolSchemaPolicy: "reject-lossy" });
-      expect(response.status).toBe(400);
-      // The returned body is the original upstream 400 payload, not a replacement.
-      expect(await response.json()).toEqual({
-        error: { code: 400, status: "INVALID_ARGUMENT", message: rawError },
-      });
-      expect(fixture.calls).toHaveLength(1);
-      const line = getDebugLogEntries().map(entry => entry.line)
-        .find(entry => entry.includes("google-tool-schema-repair"));
-      expect(line).toContain('"endpointClass":"cloud-code-assist"');
-      expect(line).toContain('"repair-opened-schema":2');
-      expect(line).toContain('"declarationCount":2');
-      expect(line).toContain('"changedSendAllowed":false');
-      expect(line).not.toContain("REPAIR_ERROR_CANARY_5112");
     } finally {
       console.error = realError;
     }
@@ -943,7 +886,7 @@ describe("Google tool-schema loss report", () => {
         .filter(entry => entry.includes("google-tool-schema-loss"));
       expect(lines).toHaveLength(1);
       const line = lines[0]!;
-      expect(stableWireBody(on.body, endpointClass)).toBe(stableWireBody(off.body, endpointClass));
+      expect(on.body).toBe(off.body);
       expect(on.url).toBe(off.url);
       expect(on.headers).toEqual(off.headers);
       for (const canary of [
@@ -957,7 +900,7 @@ describe("Google tool-schema loss report", () => {
       expect(line).toContain(`"endpointClass":"${endpointClass}"`);
       expect(line).toContain('"enum-value-filtered":1');
 
-      const request = compiledRequest(on.body, endpointClass);
+      const request = JSON.parse(on.body) as Record<string, unknown>;
       const declarations = (request.tools as Array<{ functionDeclarations: Array<Record<string, unknown>> }>)[0]!
         .functionDeclarations;
       expect(declarations[0]!.parameters).toEqual({

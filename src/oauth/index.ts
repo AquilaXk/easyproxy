@@ -45,11 +45,7 @@ import { anthropicOAuthDefinition, assertAnthropicInstanceLoginConfig, Anthropic
 import { loginKimi, refreshKimiToken } from "./kimi";
 import { loginNous, NousTokenError, refreshNousToken, clearNousRefreshIntent } from "./nous";
 import { loginChatGPT, refreshChatGPTToken, type ChatGPTLoginFlow } from "./chatgpt";
-import { loginAntigravity, refreshAntigravityToken, type AntigravityOAuthEgressOptions } from "./google-antigravity";
-import { antigravityDiscoveryUserAgent } from "../adapters/google-antigravity-wire";
-import type { AntigravityHostPlatform } from "../adapters/client-fingerprint";
 import { redactUrlForLog } from "../lib/redact";
-import { AntigravityProjectDiscoveryError } from "./antigravity-discovery-diagnostics";
 import { loginCursor, refreshCursorToken } from "./cursor";
 import { loginZed, refreshZedToken } from "./zed";
 import { assertDevinCliAdoptionOwnership, loginDevin, refreshDevinToken } from "./devin";
@@ -63,7 +59,6 @@ import { loginWorkBuddy, refreshWorkBuddyToken } from "./workbuddy";
 import { WORKBUDDY_CONFIG_URL, workBuddyHeaders } from "../providers/workbuddy";
 import { DSH_ACCOUNT_AUTH } from "./dsh";
 import { loginOrcaRouter, orcaRouterInferenceBaseUrl, refreshOrcaRouterKey } from "./orcarouter";
-import { ANTIGRAVITY_DISCOVERY_UA } from "../adapters/google-antigravity-wire";
 import { deriveOAuthDefaultModel, deriveOAuthProviderConfig } from "../providers/derive";
 import { isOAuthCredentialSiblingOf, oauthCredentialSlot } from "./credential-siblings";
 import { apiKeyPoolEntryId, sanitizeApiKeyValue } from "../providers/api-keys";
@@ -124,8 +119,6 @@ export interface OAuthAccessSnapshot {
   accountId: string;
   generation: string;
   accessToken: string;
-  /** Cloud Code Assist project selected during Antigravity login. */
-  projectId?: string;
   /** Safe request-routing subset; refresh-only Kiro client secrets never leave the credential store. */
   kiro?: Pick<KiroOAuthMetadata, "profileArn" | "apiRegion" | "ssoRegion" | "authType">;
   /**
@@ -141,8 +134,6 @@ export interface OAuthAccessSnapshot {
   providerUserId?: string;
   /** Account-level proxy URL override when pinned on this credential slot. */
   proxy?: string;
-  /** Account-pinned Antigravity host OS/architecture so `ide` and `cli` requests agree. */
-  hostPlatform?: AntigravityHostPlatform;
 }
 
 export interface ObservedOAuthAccessSnapshot extends OAuthAccessSnapshot {
@@ -242,8 +233,6 @@ export interface OAuthProviderDef {
     credential?: OAuthCredentials,
     /** Store row being refreshed; passed by the generic lock only. */
     accountId?: string,
-    /** Account-level egress/platform pinning passed by the generic lock. */
-    egress?: AntigravityOAuthEgressOptions,
   ): Promise<OAuthCredentials>;
   /** provider entry written into config.json on first login. */
   providerConfig: EpxProviderConfig;
@@ -369,15 +358,6 @@ export const OAUTH_PROVIDERS: Record<string, OAuthProviderDef> = {
     providerConfig: oauthConfig("kiro"),
     defaultModel: oauthDefaultModel("kiro"),
   },
-  "google-antigravity": {
-    login: (ctrl, opts, providerConfig) => loginAntigravity(ctrl, {
-      forceAccountSelect: opts?.forceLogin === true,
-      ...(providerConfig ? { egress: { provider: providerConfig } } : {}),
-    }),
-    refresh: (rt, signal, _credential, _accountId, egress) => refreshAntigravityToken(rt, signal, egress),
-    providerConfig: oauthConfig("google-antigravity"),
-    defaultModel: oauthDefaultModel("google-antigravity"),
-  },
   cursor: {
     login: (ctrl, opts) => loginCursor(ctrl, undefined, { forceLogin: opts?.forceLogin }),
     refresh: refreshCursorToken,
@@ -455,11 +435,6 @@ export function resolveRefreshPolicy(provider: string, config: EpxConfig): Refre
   return def?.defaultRefreshPolicy ?? "lazy-only";
 }
 
-/** The discovered project id stored on an OAuth credential (Antigravity CCA), if any. */
-export function getOAuthCredentialProjectId(provider: string): string | undefined {
-  return getCredential(provider)?.projectId;
-}
-
 /** Allowlisted Copilot API origin from the active credential, if still valid. */
 export function getOAuthCredentialApiBaseUrl(provider: string): string | undefined {
   return validateCopilotApiBaseUrl(getCredential(provider)?.apiBaseUrl);
@@ -474,13 +449,11 @@ export { OAuthAccountPausedError, OAuthLoginRequiredError, OAuthProviderNamespac
 /** Project arbitrary OAuth failures onto the small, stable public error vocabulary. */
 export function publicOAuthErrorPresentation(error: unknown): import("../lib/client-error-body").ProxyErrorPresentation | undefined {
   if (error instanceof OAuthLoginRequiredError) return "oauth_login";
-  if (error instanceof AntigravityProjectDiscoveryError) return "discovery";
   if (error instanceof MuseLoginError && error.kind === "validation-http" && error.status !== undefined) return "muse_http";
   return undefined;
 }
 
 export function publicOAuthAuthenticationErrorMessage(error: unknown): string {
-  if (error instanceof AntigravityProjectDiscoveryError) return error.publicMessage;
   if (error instanceof M365BrowserUnavailableError) return error.message;
   if (error instanceof MuseLoginError) return museLoginErrorMessage(error.kind, error.status);
   if (error instanceof OAuthMutationBusyError) {
@@ -514,7 +487,7 @@ function accessSnapshot(
   accountId: string,
   cred: OAuthCredentials,
   oauthProvider = provider,
-  accountMeta?: { proxy?: string; hostPlatform?: AntigravityHostPlatform },
+  accountMeta?: { proxy?: string },
 ): OAuthAccessSnapshot {
   // Derived, not read back: a stored `authType` is trusted when present, but a credential imported
   // before the field existed still routes correctly because the client pair implies SSO OIDC.
@@ -547,11 +520,9 @@ function accessSnapshot(
     accessToken: cred.access,
     ...(oauthProvider === "workbuddy-ai" && cred.workbuddy ? { workbuddy: { ...cred.workbuddy } } : {}),
     ...(oauthProvider === "m365-copilot" && cred.m365 ? { m365: { ...cred.m365 } } : {}),
-    ...(cred.projectId ? { projectId: cred.projectId } : {}),
     ...(accountApiBaseUrl ? { apiBaseUrl: accountApiBaseUrl } : {}),
     ...(oauthProvider === "zed" && cred.accountId ? { providerUserId: cred.accountId } : {}),
     ...(accountMeta?.proxy ? { proxy: accountMeta.proxy } : {}),
-    ...(accountMeta?.hostPlatform ? { hostPlatform: accountMeta.hostPlatform } : {}),
     // Stored account metadata remains authoritative. Metadata-less legacy/environment credentials
     // may use explicit environment routing, but never borrow the currently signed-in local CLI account.
     ...(provider === "kiro"
@@ -598,7 +569,6 @@ export function observeActiveOAuthAccessToken(
     snapshot: {
       ...accessSnapshot(provider, account.id, account.credential, provider, {
         ...(account.proxy ? { proxy: account.proxy } : {}),
-        ...(account.hostPlatform ? { hostPlatform: account.hostPlatform } : {}),
       }),
       ...(apiBaseUrl ? { apiBaseUrl } : {}),
     },
@@ -630,7 +600,6 @@ async function resolveAccessSnapshotForAccount(
   const cred = row.credential;
   const current = accessSnapshot(provider, accountId, cred, oauthProvider, {
     ...(row.proxy ? { proxy: row.proxy } : {}),
-    ...(row.hostPlatform ? { hostPlatform: row.hostPlatform } : {}),
   });
   if (rejectedGeneration !== undefined && current.generation !== rejectedGeneration) return current;
   if (rejectedGeneration === undefined && cred.expires > Date.now() + REFRESH_SKEW_MS) return current;
@@ -696,7 +665,6 @@ async function resolveAccessSnapshotForAccount(
       }
       return accessSnapshot(provider, accountId, persisted, oauthProvider, {
         ...(persistedRow.proxy ? { proxy: persistedRow.proxy } : {}),
-        ...(persistedRow.hostPlatform ? { hostPlatform: persistedRow.hostPlatform } : {}),
       });
     })().catch(error => {
       if (abort.signal.reason instanceof OAuthTokenRefreshStaleError) throw abort.signal.reason;
@@ -735,7 +703,6 @@ const FORCE_REFRESH_PROVIDERS = new Set([
   "xai",
   "github-copilot",
   "kiro",
-  "google-antigravity",
   "cursor",
   "orcarouter-oauth",
   "devin",
@@ -766,9 +733,7 @@ export async function getValidAccessTokenForAccount(provider: string, accountId:
 /**
  * Account-scoped resolver returning the FULL snapshot, not just the bearer.
  *
- * A rotator that swaps only the token silently mixes credential generations: Antigravity pairs
- * an account-matched `projectId` with its token (see the pairing comment in
- * server/responses/core.ts), Kiro carries routing metadata, and Copilot's observed snapshot
+ * A rotator that swaps only the token silently mixes credential generations: Kiro carries routing metadata, and Copilot's observed snapshot
  * carries an account-specific API origin. Reading those back from "whichever account is active"
  * after a rotation is exactly the mixing this returns in one piece to prevent (#2568).
  */
@@ -1011,13 +976,7 @@ export async function refreshGenericAccountWithLock(
     const generation = credentialGeneration(stored);
     try {
       if (deps.authorityCurrent && !deps.authorityCurrent()) throw new OAuthDiscoveryRefreshCancelledError();
-      const refreshEgress: AntigravityOAuthEgressOptions | undefined = row.proxy || row.hostPlatform
-        ? {
-            ...(row.proxy ? { accountProxy: row.proxy } : {}),
-            ...(row.hostPlatform ? { hostPlatform: row.hostPlatform } : {}),
-          }
-        : undefined;
-      const refreshed = await def.refresh(stored.refresh, deps.signal, stored, accountId, refreshEgress);
+      const refreshed = await def.refresh(stored.refresh, deps.signal, stored, accountId);
       const fresh = merged(refreshed, stored);
       const outcome = await mergeAccountCredential(provider, accountId, fresh, {
         expectedGeneration: generation,
@@ -1168,13 +1127,11 @@ function modelDiscoveryTransportSeed(providerName: string, prov: EpxProviderConf
  * mode — not a bare Bearer. Google (ai-studio mode)
  * is the other special case: `x-goog-api-key` + `/v1beta/models`, returning `{ models: [...] }`.
  * The catalog authority gate intentionally degrades that non-OpenAI shape to stale/static data.
- * Antigravity uses its CCA `:fetchAvailableModels` RPC; everyone else uses the OpenAI-style
- * `/models` + Bearer with a `{ data: [{ id, owned_by? }] }` response.
+ * Everyone else uses the OpenAI-style `/models` + Bearer with a `{ data: [{ id, owned_by? }] }` response.
  */
 export interface ModelsRequestObservedAuth {
   readonly workbuddy?: import("./types").WorkBuddyOAuthMetadata;
   readonly oauthApiBaseUrl?: string;
-  readonly hostPlatform?: AntigravityHostPlatform;
 }
 
 export function buildModelsRequest(
@@ -1182,7 +1139,7 @@ export function buildModelsRequest(
   apiKey: string | undefined,
   providerName = "",
   observedAuth?: ModelsRequestObservedAuth,
-): { method?: "POST"; url: string; headers: Record<string, string> } {
+): { url: string; headers: Record<string, string> } {
   if (providerName === "workbuddy-ai" || prov.adapter === "workbuddy-ai") {
     const allowed = mayResolveModelsOAuth(providerName, prov);
     return { url: WORKBUDDY_CONFIG_URL, headers: workBuddyHeaders(allowed && observedAuth?.workbuddy ? apiKey : undefined, observedAuth?.workbuddy) };
@@ -1217,24 +1174,11 @@ export function buildModelsRequest(
   );
   const guarded = <T extends { url: string; headers: Record<string, string> }>(request: T): T =>
     guardModelsOAuthRequest(providerName, prov, request, authorizedTarget);
-  if (effectiveGoogleMode(providerName, effectiveProvider) === "cloud-code-assist") {
-    headers.Accept = "application/json";
-    headers["Content-Type"] = "application/json";
-    // CLI UA: CCA lists Gemini 4 Argon's wire ids only to the CLI client family. Inference keeps
-    // choosing per wire model (antigravityUserAgentForWireModel).
-    headers["User-Agent"] = antigravityDiscoveryUserAgent(observedAuth?.hostPlatform);
-    if (apiKey) headers.Authorization = `Bearer ${apiKey}`;
-    return guarded({
-      method: "POST" as const,
-      url: discoveryUrl(`${effectiveProvider.baseUrl.replace(/\/+$/, "")}/v1internal:fetchAvailableModels`),
-      headers,
-    });
-  }
   if (effectiveGoogleMode(providerName, effectiveProvider) === "ai-studio") {
     // Generative Language API: API key goes in x-goog-api-key (never Authorization: Bearer),
     // models live under /v1beta (v1 misses preview models), and pageSize maxes at 1000 —
-    // enough to list everything without a pageToken loop. Vertex/antigravity keep the
-    // generic branch (they fall back to their static model lists).
+    // enough to list everything without a pageToken loop. Vertex keeps the
+    // generic branch (it falls back to its static model list).
     if (apiKey) headers["x-goog-api-key"] = apiKey;
     return guarded({ url: discoveryUrl(`${effectiveProvider.baseUrl}/v1beta/models?pageSize=1000`), headers });
   }
@@ -1315,34 +1259,11 @@ const OAUTH_PRESERVE_WHEN_PRESET_UNSET: ReadonlySet<keyof EpxProviderConfig> = n
   "reasoningEfforts",
 ]);
 
-const GOOGLE_ANTIGRAVITY_PROVIDER = "google-antigravity";
-const GOOGLE_ANTIGRAVITY_LIVE_DISCOVERY_VERSION = 2 as const;
-
 /** Only migrate the three-model experimental seed; an operator's later `liveModels: false` wins. */
 function isLegacyCommandCodeStaticCatalog(provider: EpxProviderConfig): boolean {
   return provider.liveModels === false
     && provider.defaultModel === "deepseek-v4-flash"
     && JSON.stringify(provider.models) === JSON.stringify(["deepseek-v4-flash", "kimi-k3", "glm-5.2"]);
-}
-
-function isLegacyAntigravityStaticCatalog(provider: EpxProviderConfig): boolean {
-  // A fingerprint of the shape version 1 actually shipped, NOT of the current registry.
-  // These literals must stay frozen as the model list moves on: matching them is how we
-  // know the row is the untouched v1 seed rather than a user's own selection.
-  return provider.liveModels === false
-    && provider.adapter === "google"
-    && provider.baseUrl === "https://daily-cloudcode-pa.googleapis.com"
-    && provider.authMode === "oauth"
-    && provider.googleMode === "cloud-code-assist"
-    && provider.defaultModel === "gemini-3.6-flash"
-    && JSON.stringify(provider.models) === JSON.stringify([
-      "gemini-3.6-flash",
-      "gemini-3.1-pro",
-      "gemini-3.1-flash-image",
-      "claude-sonnet-4-6",
-      "claude-opus-4-6-thinking",
-      "gpt-oss-120b-medium",
-    ]);
 }
 
 /** Refresh registry-owned catalog fields while preserving valid operator selections. */
@@ -1392,33 +1313,17 @@ function applyOAuthPresetCatalog(
   }
 }
 
-/** Promote only the versioned canonical static seed; unmarked `liveModels: false` remains user intent. */
-function migrateLegacyAntigravityStaticCatalog(config: EpxConfig): boolean {
-  if (config.googleAntigravityStaticCatalogVersion !== 1) return false;
-  const provider = config.providers[GOOGLE_ANTIGRAVITY_PROVIDER];
-  if (provider && isLegacyAntigravityStaticCatalog(provider)) provider.liveModels = true;
-  config.googleAntigravityStaticCatalogVersion = GOOGLE_ANTIGRAVITY_LIVE_DISCOVERY_VERSION;
-  return true;
-}
-
 interface OAuthReconcileProjection {
   config: EpxConfig;
   changed: boolean;
   touchedProviders: string[];
-  touchedAntigravityVersion: boolean;
 }
 
 /** Pure projection over a clone: apply every reconciliation rule and report what it touched. */
 function projectOAuthProviderReconciliation(config: EpxConfig): OAuthReconcileProjection {
   const projected = structuredClone(config);
   const touchedProviders = new Set<string>();
-  const beforeAntigravity = JSON.stringify(projected.providers[GOOGLE_ANTIGRAVITY_PROVIDER]);
-  const beforeAntigravityVersion = projected.googleAntigravityStaticCatalogVersion;
-  let changed = migrateLegacyAntigravityStaticCatalog(projected);
-  if (JSON.stringify(projected.providers[GOOGLE_ANTIGRAVITY_PROVIDER]) !== beforeAntigravity) {
-    touchedProviders.add(GOOGLE_ANTIGRAVITY_PROVIDER);
-  }
-  const touchedAntigravityVersion = projected.googleAntigravityStaticCatalogVersion !== beforeAntigravityVersion;
+  let changed = false;
 
   for (const [name, prov] of Object.entries(projected.providers)) {
     if (name === "anthropic2" && !anthropicInstanceRowShapeMatches(name, prov)) continue;
@@ -1443,7 +1348,6 @@ function projectOAuthProviderReconciliation(config: EpxConfig): OAuthReconcilePr
     config: projected,
     changed,
     touchedProviders: [...touchedProviders],
-    touchedAntigravityVersion,
   };
 }
 
@@ -1458,9 +1362,6 @@ function adoptOAuthReconciliation(config: EpxConfig, projection: OAuthReconcileP
     const provider = projection.config.providers[name];
     if (provider) config.providers[name] = structuredClone(provider);
     else delete config.providers[name];
-  }
-  if (projection.touchedAntigravityVersion) {
-    config.googleAntigravityStaticCatalogVersion = projection.config.googleAntigravityStaticCatalogVersion;
   }
 }
 
@@ -1478,7 +1379,6 @@ function withOAuthReconciliationTouchedKeys(
   return {
     ...projection,
     touchedProviders: [...new Set([...projection.touchedProviders, ...required.touchedProviders])],
-    touchedAntigravityVersion: projection.touchedAntigravityVersion || required.touchedAntigravityVersion,
   };
 }
 
@@ -1532,7 +1432,6 @@ export function upsertOAuthProvider(config: EpxConfig, provider: string, row = p
   if (provider === "chatgpt") return;
   const def = OAUTH_PROVIDERS[provider];
   if (!def || (row !== provider && !isOAuthCredentialSiblingOf(row, provider))) { if (def) throw new UnsupportedOAuthProviderError(row); return; }
-  if (provider === GOOGLE_ANTIGRAVITY_PROVIDER) migrateLegacyAntigravityStaticCatalog(config);
   const namespaceCollision = codexAccountNamespaceProviderCollisionError(config.codexAccountNamespaces, row);
   if (namespaceCollision) throw new OAuthProviderNamespaceCollisionError(namespaceCollision);
   const existing = config.providers[row];
@@ -1544,9 +1443,6 @@ export function upsertOAuthProvider(config: EpxConfig, provider: string, row = p
     if (value === undefined) delete next[field];
     else next[field] = structuredClone(value) as never;
   }
-  // A login may activate a different account. CCA dispatch must take that account's
-  // project from its credential snapshot, never retain the previous account's project.
-  if (next.googleMode === "cloud-code-assist") delete next.project;
   // Login used to rebuild the whole row from the preset, so catalog data refreshed
   // immediately. Keep that timing without overwriting unrelated operator-owned fields.
   applyOAuthPresetCatalog(next, providerConfig);
@@ -1786,7 +1682,7 @@ export interface OAuthAccountSummary {
    * invite a consumer to assume a tier.
    *
    * Reports the validated upstream tier stored with the credential. Anthropic profile reads
-   * supply the organization tier; Antigravity loadCodeAssist reads prefer paidTier to currentTier.
+   * supply the organization tier.
    * Missing or invalid labels remain null; quota percentages never establish a subscription.
    */
   plan: string | null;
@@ -1798,8 +1694,6 @@ export interface OAuthAccountSummary {
   hasProxy?: boolean;
   /** Redacted proxy endpoint label (`scheme://host:port`), never including credentials. */
   proxyLabel?: string;
-  /** Account-pinned Antigravity host OS/architecture (`darwin|windows|linux` / `arm64|amd64`). */
-  hostPlatform?: AntigravityHostPlatform;
 }
 
 /**
@@ -1831,7 +1725,6 @@ export function getLoginStatus(provider: string, maskEmails = true, flowId?: str
       ? { planLabel: anthropicSubscriptionLabel(a.credential.plan) } : {}),
     ...((provider === "anthropic" || provider === "anthropic2") ? oauthOrganizationNameSummary(a.credential) : {}),
     ...(hasConfiguredProxyUrl(a.proxy) ? { hasProxy: true, proxyLabel: redactUrlForLog(a.proxy) } : {}),
-    ...(a.hostPlatform ? { hostPlatform: a.hostPlatform } : {}),
   }));
 
   // Expired access tokens can still count as logged in with a usable refresh token.

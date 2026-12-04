@@ -342,21 +342,19 @@ export function providerEgressConfigError(
 }
 
 const UNPINNED_PROXY_SYM: unique symbol = Symbol("easyproxy.unpinnedProviderProxy");
-const HOST_PLATFORM_SYM: unique symbol = Symbol("easyproxy.providerHostPlatform");
 
 type ProviderWithEgressMeta = EpxProviderConfig & {
   [UNPINNED_PROXY_SYM]?: string | null;
-  [HOST_PLATFORM_SYM]?: string;
 };
 
 /**
- * Derive an ephemeral provider config bound to an OAuth account's pinned proxy, projectId,
- * accessToken, and hostPlatform without polluting persisted config or leaking one account's proxy
- * or hostPlatform across fallback rotation, while preserving bindings across `{ ...provider }` spreads.
+ * Derive an ephemeral provider config bound to an OAuth account's pinned proxy and accessToken
+ * without polluting persisted config or leaking one account's proxy across fallback rotation,
+ * while preserving bindings across `{ ...provider }` spreads.
  */
 export function bindOAuthSnapshotToProvider(
   provider: EpxProviderConfig,
-  snapshot: { accessToken?: string; projectId?: string; proxy?: string; hostPlatform?: string },
+  snapshot: { accessToken?: string; proxy?: string },
   options: { setApiKey?: boolean; baseProvider?: EpxProviderConfig } = {},
 ): EpxProviderConfig {
   const origin = (options.baseProvider ?? provider) as ProviderWithEgressMeta;
@@ -367,16 +365,9 @@ export function bindOAuthSnapshotToProvider(
   const next: ProviderWithEgressMeta = {
     ...provider,
     ...(options.setApiKey && snapshot.accessToken ? { apiKey: snapshot.accessToken } : {}),
-    ...(snapshot.projectId ? { project: snapshot.projectId } : {}),
   };
   if (effectiveProxy !== undefined) next.proxy = effectiveProxy;
   else delete next.proxy;
   next[UNPINNED_PROXY_SYM] = baseProxy;
-  if (snapshot.hostPlatform) next[HOST_PLATFORM_SYM] = snapshot.hostPlatform;
-  else delete next[HOST_PLATFORM_SYM];
   return next;
-}
-
-export function getProviderHostPlatform(provider: EpxProviderConfig): string | undefined {
-  return (provider as ProviderWithEgressMeta)[HOST_PLATFORM_SYM];
 }

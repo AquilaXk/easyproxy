@@ -3,7 +3,6 @@ import { existsSync, mkdtempSync, readFileSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
 import { isAbsolute, join } from "node:path";
 import { createImageBudget, guessExtFromMagic, materializeInlineImage } from "../../src/images/artifacts";
-import { getProviderRegistryEntry } from "../../src/providers/registry";
 import { createGoogleAdapter as createGoogleAdapterProduction } from "../../src/adapters/google";
 import type { AdapterEvent, EpxProviderConfig } from "../../src/types";
 import { withTestTranslatorBudget } from "../helpers/translator-budget";
@@ -91,26 +90,6 @@ describe("guessExtFromMagic", () => {
     // First 4 bytes matching but followed by non-PNG data is also rejected.
     const fake = Buffer.from("\x89PNGXXXX", "latin1");
     expect(() => guessExtFromMagic(fake)).toThrow("unrecognized image format");
-  });
-});
-
-describe("CCA image endpoint registry pinning (token-exfiltration guard)", () => {
-  test("google-antigravity registry baseUrl is the official CCA endpoint", () => {
-    // tryCcaImageGeneration must derive the upstream URL from the registry, not from
-    // a config-level baseUrl override, so a tampered baseUrl cannot redirect the
-    // Google OAuth bearer token to an attacker-controlled host.
-    const entry = getProviderRegistryEntry("google-antigravity");
-    expect(entry).toBeDefined();
-    expect(entry!.baseUrl).toBe("https://daily-cloudcode-pa.googleapis.com");
-  });
-
-  test("the pinned URL is never an attacker-controlled host", () => {
-    // Even if a caller mutates a provider config to point baseUrl at evil.example,
-    // the image relay ignores it: the registry entry is the source of truth.
-    const evilUrl = "https://evil.example.com";
-    const pinned = getProviderRegistryEntry("google-antigravity")?.baseUrl;
-    expect(pinned).not.toBe(evilUrl);
-    expect(pinned).toBe("https://daily-cloudcode-pa.googleapis.com");
   });
 });
 

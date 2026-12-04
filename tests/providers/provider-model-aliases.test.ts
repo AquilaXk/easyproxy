@@ -1,11 +1,14 @@
-import { clearModelCache } from "../../src/codex/model-cache";
 import { gatherRoutedModels } from "../../src/codex/catalog/provider-fetch";
-import { applyProviderConfigHints } from "../../src/codex/catalog/provider-fetch";
 import { buildCatalogEntries } from "../../src/codex/catalog/sync";
-import { describe, expect, test } from "bun:test";
+import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { effectiveModelAliases } from "../../src/providers/default-aliases";
 import { routeModel } from "../../src/router";
 import type { EpxConfig } from "../../src/types";
+import { lendRegistryAlias } from "../helpers/registry-test-alias";
+
+const returnAliases: Array<() => void> = [];
+beforeAll(() => { returnAliases.push(lendRegistryAlias("google", "gm")); });
+afterAll(() => { for (const giveBack of returnAliases.splice(0)) giveBack(); });
 
 function config(): EpxConfig {
   return {
@@ -62,36 +65,35 @@ describe("provider and model aliases", () => {
       ["anthropic/claude-opus-5-a", { alias: "opus", source: "builtin" }],
     ]);
   });
-  test("google-antigravity provider compact alias agy resolves to native google-antigravity", () => {
+  test("google provider compact alias gm resolves to native google", () => {
     const c = {
       port: 10100,
-      defaultProvider: "google-antigravity",
+      defaultProvider: "google",
       providers: {
-        "google-antigravity": {
+        "google": {
           adapter: "google",
-          baseUrl: "https://daily-cloudcode-pa.googleapis.com",
-          authMode: "oauth",
+          baseUrl: "https://generativelanguage.googleapis.com",
           models: ["gemini-3.8-flash", "claude-sonnet-4-6"],
         },
       },
     } as unknown as EpxConfig;
 
-    // Resolves with agy prefix
-    expect(routeModel(c, "agy/gemini-3.8-flash")).toMatchObject({
-      providerName: "google-antigravity",
+    // Resolves with gm prefix
+    expect(routeModel(c, "gm/gemini-3.8-flash")).toMatchObject({
+      providerName: "google",
       modelId: "gemini-3.8-flash",
       routeReason: "explicit-provider-namespace",
     });
 
     // Case-insensitive alias
-    expect(routeModel(c, "AGY/gemini-3.8-flash")).toMatchObject({
-      providerName: "google-antigravity",
+    expect(routeModel(c, "GM/gemini-3.8-flash")).toMatchObject({
+      providerName: "google",
       modelId: "gemini-3.8-flash",
     });
 
     // Canonical full name remains valid and unaffected
-    expect(routeModel(c, "google-antigravity/gemini-3.8-flash")).toMatchObject({
-      providerName: "google-antigravity",
+    expect(routeModel(c, "google/gemini-3.8-flash")).toMatchObject({
+      providerName: "google",
       modelId: "gemini-3.8-flash",
     });
   });
@@ -101,39 +103,38 @@ describe("provider and model aliases", () => {
       port: 10100,
       defaultProvider: "openai",
       providers: {
-        "google-antigravity": {
+        "google": {
           adapter: "google",
-          baseUrl: "https://daily-cloudcode-pa.googleapis.com",
-          authMode: "oauth",
-          alias: "antigrav",
+          baseUrl: "https://generativelanguage.googleapis.com",
+          alias: "gmx",
           models: ["gemini-3.8-flash"],
         },
       },
     } as unknown as EpxConfig;
 
-    expect(routeModel(custom, "antigrav/gemini-3.8-flash")).toMatchObject({
-      providerName: "google-antigravity",
+    expect(routeModel(custom, "gmx/gemini-3.8-flash")).toMatchObject({
+      providerName: "google",
       modelId: "gemini-3.8-flash",
       routeReason: "explicit-provider-namespace",
     });
     // Negative assertion: explicit user alias disables the built-in registry alias
-    expect(() => routeModel(custom, "agy/gemini-3.8-flash")).toThrow("No provider configured for model: agy/gemini-3.8-flash");
+    expect(() => routeModel(custom, "gm/gemini-3.8-flash")).toThrow("No provider configured for model: gm/gemini-3.8-flash");
   });
 
   test("explicit configured alias wins over registry fallback independent of insertion order", () => {
     const order1 = {
       port: 10100,
-      defaultProvider: "google-antigravity",
+      defaultProvider: "google",
       providers: {
         other: {
           adapter: "openai-chat",
           baseUrl: "https://other.test/v1",
-          alias: "agy",
+          alias: "gm",
           models: ["model-x"],
         },
-        "google-antigravity": {
+        "google": {
           adapter: "google",
-          baseUrl: "https://daily-cloudcode-pa.googleapis.com",
+          baseUrl: "https://generativelanguage.googleapis.com",
           models: ["gemini-3.8-flash"],
         },
       },
@@ -141,32 +142,32 @@ describe("provider and model aliases", () => {
 
     const order2 = {
       port: 10100,
-      defaultProvider: "google-antigravity",
+      defaultProvider: "google",
       providers: {
-        "google-antigravity": {
+        "google": {
           adapter: "google",
-          baseUrl: "https://daily-cloudcode-pa.googleapis.com",
+          baseUrl: "https://generativelanguage.googleapis.com",
           models: ["gemini-3.8-flash"],
         },
         other: {
           adapter: "openai-chat",
           baseUrl: "https://other.test/v1",
-          alias: "agy",
+          alias: "gm",
           models: ["model-x"],
         },
       },
     } as unknown as EpxConfig;
 
-    expect(routeModel(order1, "agy/model-x")).toMatchObject({
+    expect(routeModel(order1, "gm/model-x")).toMatchObject({
       providerName: "other",
       modelId: "model-x",
     });
-    expect(routeModel(order2, "agy/model-x")).toMatchObject({
+    expect(routeModel(order2, "gm/model-x")).toMatchObject({
       providerName: "other",
       modelId: "model-x",
     });
   });
-  test("cross-provider alias ownership: when other explicitly claims agy, Google row suppresses agy and advertised namespace routes back to google-antigravity", async () => {
+  test("cross-provider alias ownership: when other explicitly claims gm, Google row suppresses gm and advertised namespace routes back to google", async () => {
     const c = {
       port: 10100,
       defaultProvider: "openai",
@@ -174,53 +175,52 @@ describe("provider and model aliases", () => {
         other: {
           adapter: "openai-chat",
           baseUrl: "https://other.test/v1",
-          alias: "agy",
+          alias: "gm",
           models: ["model-x"],
         },
-        "google-antigravity": {
+        "google": {
           adapter: "google",
-          baseUrl: "https://daily-cloudcode-pa.googleapis.com",
-          authMode: "oauth",
+          baseUrl: "https://generativelanguage.googleapis.com",
           models: ["gemini-3.8-flash"],
         },
       },
     } as unknown as EpxConfig;
 
     c.providers.other.liveModels = false;
-    c.providers["google-antigravity"].liveModels = false;
+    c.providers["google"].liveModels = false;
 
     // Real gather exercises captureGatherFlight and threads immutable effectiveAlias
     const models = await gatherRoutedModels(c);
-    const googleModel = models.find(m => m.provider === "google-antigravity" && m.id === "gemini-3.8-flash")!;
+    const googleModel = models.find(m => m.provider === "google" && m.id === "gemini-3.8-flash")!;
     const otherModel = models.find(m => m.provider === "other" && m.id === "model-x")!;
 
     const entries = buildCatalogEntries(null, [], [googleModel, otherModel]);
-    const googleEntry = entries.find(e => e.slug === "google-antigravity/gemini-3.8-flash")!;
+    const googleEntry = entries.find(e => e.slug === "google/gemini-3.8-flash")!;
     const otherEntry = entries.find(e => e.slug === "other/model-x")!;
 
-    // 1. Ownership collision: 'other' explicitly claimed 'agy', so Google row suppresses 'agy'
-    // and falls back to the canonical slug 'google-antigravity/gemini-3.8-flash'.
-    expect(googleEntry.display_name).toBe("google-antigravity/gemini-3.8-flash");
+    // 1. Ownership collision: 'other' explicitly claimed 'gm', so Google row suppresses 'gm'
+    // and falls back to the canonical slug 'google/gemini-3.8-flash'.
+    expect(googleEntry.display_name).toBe("google/gemini-3.8-flash");
     expect(otherEntry.display_name).toBe("other/model-x");
 
-    // 2. Routing fidelity: Every advertised Google namespace routes back to google-antigravity!
+    // 2. Routing fidelity: Every advertised Google namespace routes back to google!
     expect(routeModel(c, googleEntry.display_name)).toMatchObject({
-      providerName: "google-antigravity",
+      providerName: "google",
       modelId: "gemini-3.8-flash",
       routeReason: "explicit-provider-namespace",
     });
 
-    // 3. 'agy/model-x' routes to 'other' (explicit configured alias ownership)
-    expect(routeModel(c, "agy/model-x")).toMatchObject({
+    // 3. 'gm/model-x' routes to 'other' (explicit configured alias ownership)
+    expect(routeModel(c, "gm/model-x")).toMatchObject({
       providerName: "other",
       modelId: "model-x",
       routeReason: "explicit-provider-namespace",
     });
   });
-  test.each(["agy", "AgY"])("canonical provider name %s suppresses a colliding built-in alias", async canonicalName => {
+  test.each(["gm", "Gm"])("canonical provider name %s suppresses a colliding built-in alias", async canonicalName => {
     const c = {
       port: 10100,
-      defaultProvider: "google-antigravity",
+      defaultProvider: "google",
       providers: {
         [canonicalName]: {
           adapter: "openai-chat",
@@ -228,10 +228,9 @@ describe("provider and model aliases", () => {
           models: ["gemini-3.8-flash"],
           liveModels: false,
         },
-        "google-antigravity": {
+        "google": {
           adapter: "google",
-          baseUrl: "https://daily-cloudcode-pa.googleapis.com",
-          authMode: "oauth",
+          baseUrl: "https://generativelanguage.googleapis.com",
           models: ["gemini-3.8-flash"],
           liveModels: false,
         },
@@ -239,13 +238,13 @@ describe("provider and model aliases", () => {
     } as unknown as EpxConfig;
 
     const models = await gatherRoutedModels(c);
-    const googleModel = models.find(m => m.provider === "google-antigravity" && m.id === "gemini-3.8-flash")!;
+    const googleModel = models.find(m => m.provider === "google" && m.id === "gemini-3.8-flash")!;
     expect(googleModel.providerAlias).toBeNull();
 
     const [googleEntry] = buildCatalogEntries(null, [], [googleModel]);
-    expect(googleEntry!.display_name).toBe("google-antigravity/gemini-3.8-flash");
+    expect(googleEntry!.display_name).toBe("google/gemini-3.8-flash");
     expect(routeModel(c, googleEntry!.display_name)).toMatchObject({
-      providerName: "google-antigravity",
+      providerName: "google",
       modelId: "gemini-3.8-flash",
     });
     expect(routeModel(c, `${canonicalName}/gemini-3.8-flash`)).toMatchObject({
@@ -255,13 +254,13 @@ describe("provider and model aliases", () => {
 
     // Canonical names stay case-sensitive. A case variant must not activate the
     // claimed registry alias; preserve the unknown slash-id default fallback.
-    expect(routeModel({ ...c, defaultProvider: canonicalName }, "AGY/gemini-3.8-flash")).toMatchObject({
+    expect(routeModel({ ...c, defaultProvider: canonicalName }, "GM/gemini-3.8-flash")).toMatchObject({
       providerName: canonicalName,
-      modelId: "AGY/gemini-3.8-flash",
+      modelId: "GM/gemini-3.8-flash",
       routeReason: "default-provider",
     });
   });
-  test("static gather (liveModels: false) suppresses agy when other provider explicitly owns it", async () => {
+  test("static gather (liveModels: false) suppresses gm when other provider explicitly owns it", async () => {
     const c = {
       port: 10100,
       defaultProvider: "openai",
@@ -269,14 +268,13 @@ describe("provider and model aliases", () => {
         other: {
           adapter: "openai-chat",
           baseUrl: "https://other.test/v1",
-          alias: "agy",
+          alias: "gm",
           models: ["model-x"],
           liveModels: false,
         },
-        "google-antigravity": {
+        "google": {
           adapter: "google",
-          baseUrl: "https://daily-cloudcode-pa.googleapis.com",
-          authMode: "oauth",
+          baseUrl: "https://generativelanguage.googleapis.com",
           models: ["gemini-3.8-flash"],
           liveModels: false,
         },
@@ -284,112 +282,33 @@ describe("provider and model aliases", () => {
     } as unknown as EpxConfig;
 
     const models = await gatherRoutedModels(c);
-    const googleModel = models.find(m => m.provider === "google-antigravity" && m.id === "gemini-3.8-flash")!;
+    const googleModel = models.find(m => m.provider === "google" && m.id === "gemini-3.8-flash")!;
     expect(googleModel).toBeDefined();
     // Static gather applies captured effectiveAlias (null due to cross-provider collision)
     expect(googleModel.providerAlias).toBeNull();
 
     const entries = buildCatalogEntries(null, [], [googleModel]);
-    expect(entries[0]!.display_name).toBe("google-antigravity/gemini-3.8-flash");
+    expect(entries[0]!.display_name).toBe("google/gemini-3.8-flash");
   });
-  test("real cache-boundary regression: live discovery primes cache and warm cache re-hints in both directions", async () => {
-    clearModelCache("google-antigravity");
-    clearModelCache("other");
-
-    let fetchCalls = 0;
-    const stubFetch = (async () => {
-      fetchCalls++;
-      return new Response(JSON.stringify({
-        data: [{ id: "gemini-3.8-flash" }],
-      }), { status: 200, headers: { "Content-Type": "application/json" } });
-    }) as unknown as typeof fetch;
-
-    try {
-      const cAlone = {
-        port: 10100,
-        defaultProvider: "google-antigravity",
-        modelCacheTtlMs: 60000,
-        providers: {
-          "google-antigravity": {
-            adapter: "openai-chat",
-            baseUrl: "https://mock.google.test/v1",
-            authMode: "key",
-            apiKey: "test-key",
-            liveModels: true,
-            fetch: stubFetch,
-          },
-        },
-      } as unknown as EpxConfig;
-
-      // 1. Initial live gather primes the cache under default alias ownership
-      const models1 = await gatherRoutedModels(cAlone);
-      expect(fetchCalls).toBe(1); // Exactly one outbound fetch
-      const entries1 = buildCatalogEntries(null, [], models1);
-      const e1 = entries1.find(e => e.slug === "google-antigravity/gemini-3.8-flash")!;
-      expect(e1.display_name).toBe("agy/gemini-3.8-flash");
-
-      // 2. Second gather inside TTL with conflicting ownership: cached row is re-hinted to canonical Google display
-      const cConflicting = {
-        port: 10100,
-        defaultProvider: "google-antigravity",
-        modelCacheTtlMs: 60000,
-        providers: {
-          other: {
-            adapter: "openai-chat",
-            baseUrl: "https://other.test/v1",
-            alias: "agy",
-            models: ["model-x"],
-            liveModels: false,
-          },
-          "google-antigravity": {
-            adapter: "openai-chat",
-            baseUrl: "https://mock.google.test/v1",
-            authMode: "key",
-            apiKey: "test-key",
-            liveModels: true,
-            fetch: stubFetch,
-          },
-        },
-      } as unknown as EpxConfig;
-
-      const models2 = await gatherRoutedModels(cConflicting);
-      expect(fetchCalls).toBe(1); // Cache hit, zero additional fetches
-      const entries2 = buildCatalogEntries(null, [], models2);
-      const e2 = entries2.find(e => e.slug === "google-antigravity/gemini-3.8-flash")!;
-      expect(e2.display_name).toBe("google-antigravity/gemini-3.8-flash");
-
-      // 3. Third gather inside TTL (inverse direction): conflict removed, cached row re-hints back to agy
-      const models3 = await gatherRoutedModels(cAlone);
-      expect(fetchCalls).toBe(1); // Cache hit, zero additional fetches
-      const entries3 = buildCatalogEntries(null, [], models3);
-      const e3 = entries3.find(e => e.slug === "google-antigravity/gemini-3.8-flash")!;
-      expect(e3.display_name).toBe("agy/gemini-3.8-flash");
-    } finally {
-      clearModelCache("google-antigravity");
-      clearModelCache("other");
-    }
-  });
-
   test("empty or cleared custom alias disables both custom and built-in registry alias", () => {
     const c = {
       port: 10100,
       defaultProvider: "openai",
       providers: {
-        "google-antigravity": {
+        "google": {
           adapter: "google",
-          baseUrl: "https://daily-cloudcode-pa.googleapis.com",
-          authMode: "oauth",
+          baseUrl: "https://generativelanguage.googleapis.com",
           alias: "", // explicit empty/cleared alias
           models: ["gemini-3.8-flash"],
         },
       },
     } as unknown as EpxConfig;
 
-    // Setting empty alias disables built-in agy fallback
-    expect(() => routeModel(c, "agy/gemini-3.8-flash")).toThrow("No provider configured for model: agy/gemini-3.8-flash");
+    // Setting empty alias disables built-in gm fallback
+    expect(() => routeModel(c, "gm/gemini-3.8-flash")).toThrow("No provider configured for model: gm/gemini-3.8-flash");
     // Canonical name routes cleanly
-    expect(routeModel(c, "google-antigravity/gemini-3.8-flash")).toMatchObject({
-      providerName: "google-antigravity",
+    expect(routeModel(c, "google/gemini-3.8-flash")).toMatchObject({
+      providerName: "google",
       modelId: "gemini-3.8-flash",
     });
   });
@@ -401,14 +320,13 @@ describe("provider and model aliases", () => {
         other: {
           adapter: "openai-chat",
           baseUrl: "https://other.test/v1",
-          alias: "agy",
+          alias: "gm",
           models: ["model-x"],
           liveModels: false,
         },
-        "google-antigravity": {
+        "google": {
           adapter: "google",
-          baseUrl: "https://daily-cloudcode-pa.googleapis.com",
-          authMode: "oauth",
+          baseUrl: "https://generativelanguage.googleapis.com",
           models: ["gemini-3.8-flash"],
           liveModels: false,
         },
@@ -422,14 +340,14 @@ describe("provider and model aliases", () => {
     } as unknown as EpxConfig;
 
     const models = await gatherRoutedModels(c);
-    const googleModel = models.find(m => m.provider === "google-antigravity" && m.id === "gemini-3.8-flash")!;
+    const googleModel = models.find(m => m.provider === "google" && m.id === "gemini-3.8-flash")!;
     const xaiModel = models.find(m => m.provider === "xai" && m.id === "grok-4.6")!;
 
     // 1. Collision-suppressed Google has providerAlias: null and stays canonical in display
     expect(googleModel).toBeDefined();
     expect(googleModel.providerAlias).toBeNull();
     const entries = buildCatalogEntries(null, [], [googleModel]);
-    expect(entries[0]!.display_name).toBe("google-antigravity/gemini-3.8-flash");
+    expect(entries[0]!.display_name).toBe("google/gemini-3.8-flash");
 
     // 2. Provider with no built-in/configured alias retains its original model shape (no providerAlias property)
     expect(xaiModel).toBeDefined();

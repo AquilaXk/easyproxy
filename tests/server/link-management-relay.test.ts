@@ -607,11 +607,11 @@ describe("passive management reads (#6959)", () => {
   test("demote only memory-only stores when a usage read meets a full memory budget", async () => {
     const memory = await import("../../src/lib/app-owned-memory");
     const { runPassiveRead } = await import("../../src/lib/passive-read");
-    const replay = await import("../../src/adapters/google-antigravity-replay");
-    // A persisted replay session: evicting it rewrites antigravity-replay.json after a debounce.
-    replay.__resetAntigravityReplayCache();
-    replay.observeAntigravityReplay("gemini-3-pro", "-6959", [{ functionCall: { name: "get_x", args: { a: 1 } }, thoughtSignature: "sig-6959-0123456789abcdef" }]);
-    expect(replay.antigravityReplaySessionKeysForTests().length).toBe(1);
+    const replay = await import("../../src/adapters/google-thought-replay");
+    // A persisted replay session: evicting it rewrites google-replay.json after a debounce.
+    replay.__resetGoogleReplayCache();
+    replay.observeGoogleReplay("gemini-3-pro", "-6959", [{ functionCall: { name: "get_x", args: { a: 1 } }, thoughtSignature: "sig-6959-0123456789abcdef" }]);
+    expect(replay.googleReplaySessionKeysForTests().length).toBe(1);
     // A cache whose eviction is not declared memory-only.
     let undeclaredDemotions = 0;
     const unregisterCache = memory.registerRetainedStore({
@@ -647,17 +647,17 @@ describe("passive management reads (#6959)", () => {
       expect(await runPassiveRead(async () => memory.enforceAppOwnedMemoryBudget())).toBeDefined();
       // Past the replay snapshot debounce: a demotion would have scheduled its write by now.
       await Bun.sleep(2_500);
-      expect({ continuationDemotions, undeclaredDemotions, replaySessions: replay.antigravityReplaySessionKeysForTests().length, passiveEffects })
+      expect({ continuationDemotions, undeclaredDemotions, replaySessions: replay.googleReplaySessionKeysForTests().length, passiveEffects })
         .toEqual({ continuationDemotions: 0, undeclaredDemotions: 0, replaySessions: 1, passiveEffects: [] });
       // The Home's own enforcement demotes all three.
       memory.enforceAppOwnedMemoryBudget();
       expect(continuationDemotions).toBeGreaterThan(0);
       expect(undeclaredDemotions).toBeGreaterThan(0);
-      expect(replay.antigravityReplaySessionKeysForTests().length).toBe(0);
+      expect(replay.googleReplaySessionKeysForTests().length).toBe(0);
     } finally {
       unregister();
       unregisterCache();
-      replay.__resetAntigravityReplayCache();
+      replay.__resetGoogleReplayCache();
     }
   });
 

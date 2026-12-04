@@ -901,30 +901,6 @@ for (const stream of [false, true]) for (const slot of ["userinfo", "path", "que
   });
 }
 
-for (const stream of [false, true]) test(`Antigravity cached native model stays internal stream=${stream}`, async () => {
-  const { saveCredential, getAccountSet } = await import("../../src/oauth/store");
-  const { setCached, clearModelCache } = await import("../../src/codex/model-cache");
-  const { encodeRoutedModelId } = await import("../../src/providers/slug-codec");
-  const { recordAntigravityAccountRoster, clearAntigravityAccountRosters } = await import("../../src/providers/antigravity-account-roster");
-  const { getRequestLogEntries } = await import("../../src/server/request-log");
-  const provider = "google-antigravity"; const native = `https://${KEY}@provider.example/${KEY}?key=${KEY}`;
-  await saveCredential(provider, { access: "synthetic-model-label", refresh: "synthetic-model-refresh", expires: Date.now() + 3_600_000, projectId: "synthetic-project", source: "oauth" });
-  const account = getAccountSet(provider)!.activeAccountId;
-  recordAntigravityAccountRoster(provider, account, [{ id: "other", wireModelId: "other" } as never]);
-  setCached(provider, [{ id: native } as never]);
-  const config: EpxConfig = { port: 0, defaultProvider: provider, providers: { [provider]: { adapter: "google", authMode: "oauth", baseUrl: "https://daily-cloudcode-pa.googleapis.com", googleMode: "cloud-code-assist" } } };
-  const requestId = crypto.randomUUID();
-  try {
-    const response = await handleChatCompletions(new Request("http://localhost/v1/chat/completions", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ model: `${provider}/${encodeRoutedModelId(native)}`, stream, messages: [{ role: "user", content: "hi" }] }) }), config, { model: "", provider: "" }, { requestId, start: Date.now() });
-    expect(response.status).toBe(403); const text = await response.text(); const payload = JSON.parse(text);
-    expect(payload.error.type).toBe("permission_error"); expect(payload.error.code).toBe("permission_denied");
-    expect(text).not.toContain(KEY);
-    const rows = getRequestLogEntries().filter(row => row.requestId === requestId);
-    expect(rows).toHaveLength(1); expect(rows[0]!.status).toBe(403); expect(JSON.stringify(rows)).not.toContain(KEY);
-    await assertPersistedRefusal(requestId, 403);
-  } finally { clearModelCache(provider); clearAntigravityAccountRosters(); }
-});
-
 test("input admission uses the original selector after memory routing", async () => {
   const { handleResponses } = await import("../../src/server/responses");
   const { responseWithDeferredRequestLog } = await import("../../src/server/relay");

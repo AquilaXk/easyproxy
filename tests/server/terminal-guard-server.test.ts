@@ -925,23 +925,23 @@ describe("server terminal guard integration", () => {
     expect(messages.some(m => m.role === "developer" || m.role === "system")).toBe(true);
   });
 
-  test("synthetic Antigravity continuation 401 does not rotate accounts", async () => {
+  test("synthetic OAuth continuation 401 does not rotate accounts", async () => {
     const priorHome = process.env.EASYPROXY_HOME;
-    const isolated = mkdtempSync(join(tmpdir(), "epx-antigravity-continuation-"));
+    const isolated = mkdtempSync(join(tmpdir(), "epx-oauth-continuation-"));
     process.env.EASYPROXY_HOME = isolated;
     try {
-      await saveCredential("google-antigravity", { access: "access-a", refresh: "refresh-a",
-        expires: Date.now() + 3_600_000, accountId: "account-a", projectId: "project-a", source: "oauth" });
-      const a = getAccountSet("google-antigravity")!.activeAccountId;
-      await saveCredential("google-antigravity", { access: "access-b", refresh: "refresh-b",
-        expires: Date.now() + 3_600_000, accountId: "account-b", projectId: "project-b", source: "oauth" }, { addAccount: true });
-      await setActiveAccount("google-antigravity", a);
+      await saveCredential("kimi", { access: "access-a", refresh: "refresh-a",
+        expires: Date.now() + 3_600_000, accountId: "account-a", source: "oauth" });
+      const a = getAccountSet("kimi")!.activeAccountId;
+      await saveCredential("kimi", { access: "access-b", refresh: "refresh-b",
+        expires: Date.now() + 3_600_000, accountId: "account-b", source: "oauth" }, { addAccount: true });
+      await setActiveAccount("kimi", a);
       takeInheritedSpendHome();
-      const antigravityConfig: EpxConfig = { port: 0, defaultProvider: "google-antigravity", providers: {
-        "google-antigravity": {
-          adapter: "google", modelAdapters: { "gemini-3.8-flash": "openai-chat" },
-          baseUrl: "https://example.test/v1", authMode: "oauth", googleMode: "cloud-code-assist",
-          terminalContinuationGuard: true, models: ["gemini-3.8-flash"],
+      const oauthConfig: EpxConfig = { port: 0, defaultProvider: "kimi", providers: {
+        "kimi": {
+          adapter: "openai-chat",
+          baseUrl: "https://example.test/v1", authMode: "oauth",
+          terminalContinuationGuard: true, models: ["kimi-for-coding"],
         },
       } } as EpxConfig;
       const auth: string[] = [];
@@ -954,11 +954,11 @@ describe("server terminal guard integration", () => {
 
       const response = await handleResponses(new Request("http://localhost/v1/responses", {
         method: "POST", headers: { "content-type": "application/json" },
-        body: JSON.stringify({ model: "google-antigravity/gemini-3.8-flash",
+        body: JSON.stringify({ model: "kimi/kimi-for-coding",
           input: "Please fix the file", stream: true,
           tools: [{ type: "function", name: "exec_command", description: "run a command",
             parameters: { type: "object" } }] }),
-      }), antigravityConfig, { model: "", provider: "" });
+      }), oauthConfig, { model: "", provider: "" });
       const body = await response.text();
       expect(response.status).toBe(200);
       expect(body).toContain("Provider continuation error 401");

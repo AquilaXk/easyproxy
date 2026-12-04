@@ -11,11 +11,11 @@ const expected: Record<string, [number, string | null]> = {
   "cooldown-unpinned": [429, null], "hard-lock": [429, null], recovery: [429, null],
   "combo-count": [503, "combo_unavailable"],
   copilot: [403, null],
-  "chat-roster": [403, "permission_denied"], provider: [403, null], "body-overflow": [502, null], "body-overflow-count": [502, null], "body-stall": [504, null],
-  "scope-direct": [403, null], discovery: [401, null], muse: [401, null], "native-usage": [429, null],
-  roster: [403, null], "roster-count": [200, null], "oauth-login": [401, null], pacing: [429, null], scope: [403, null], combo: [503, "combo_unavailable"], workflow: [429, null], cooldown: [429, null], input: [400, "context_length_exceeded"], outbound: [413, null], inbound: [413, null], send: [429, null], model: [400, null], storage: [529, null],
+  provider: [403, null], "body-overflow": [502, null], "body-overflow-count": [502, null], "body-stall": [504, null],
+  "scope-direct": [403, null], muse: [401, null], "native-usage": [429, null],
+  pacing: [429, null], scope: [403, null], combo: [503, "combo_unavailable"], workflow: [429, null], cooldown: [429, null], input: [400, "context_length_exceeded"], outbound: [413, null], inbound: [413, null], send: [429, null], model: [400, null], storage: [529, null],
 };
-for (const kind of ["kiro-continuation", "config", "workflow-unbound", "pool-refresh", "native-pacing-send", "native-pacing-preflight", "cooldown-unpinned", "hard-lock", "recovery", "combo-count", "copilot", "chat-roster", "provider", "body-overflow", "body-overflow-count", "body-stall", "scope-direct", "discovery", "muse", "native-usage", "roster", "roster-count", "oauth-login", "pacing", "scope", "combo", "workflow", "cooldown", "input", "outbound", "inbound", "send", "model", "storage"]) test(`Messages fixed refusal ${kind}`, async () => {
+for (const kind of ["kiro-continuation", "config", "workflow-unbound", "pool-refresh", "native-pacing-send", "native-pacing-preflight", "cooldown-unpinned", "hard-lock", "recovery", "combo-count", "copilot", "provider", "body-overflow", "body-overflow-count", "body-stall", "scope-direct", "muse", "native-usage", "pacing", "scope", "combo", "workflow", "cooldown", "input", "outbound", "inbound", "send", "model", "storage"]) test(`Messages fixed refusal ${kind}`, async () => {
   const home = mkdtempSync(join(tmpdir(), "epx-local-refusal-")); mkdirSync(join(home, "epx")); mkdirSync(join(home, "codex"));
   try {
     const red = kind === "config" || kind === "native-pacing-preflight" ? join(home, "red") : undefined;
@@ -50,11 +50,8 @@ for (const kind of ["kiro-continuation", "config", "workflow-unbound", "pool-ref
       expect(result.fetched).toBe(1); expect(result.text).not.toContain(result.absent);
       const error = result.text.split("\n").filter((line: string) => line.startsWith("data: ")).map((line: string) => JSON.parse(line.slice(6))).find((row: any) => row.type === "error");
       expect(error.error.message).toBe("The requested model is not allowed for this API key.");
-    } else if (kind === "roster-count") { expect(result.status).toBe(200); expect(Number.isFinite(JSON.parse(result.text).input_tokens)).toBe(true); }
-    else if (kind === "chat-roster") expect(result.text).toContain(result.absent);
-    else { expect(result.text).not.toContain(result.absent); expect(result.status).toBeGreaterThanOrEqual(400); }
+    } else { expect(result.text).not.toContain(result.absent); expect(result.status).toBeGreaterThanOrEqual(400); }
     if (kind === "copilot") { expect(result.copilotCalls).toEqual(["/models", "/models/session"]); expect(result.text).not.toContain("zq7Vb2LmN4pX9tR1sK8wD3fH6jY0cA5e"); }
-    if (kind === "roster") { expect(result.status).toBe(403); expect(result.code).toBeNull(); }
   } finally { rmSync(home, { recursive: true, force: true }); }
 }, 30000);
 

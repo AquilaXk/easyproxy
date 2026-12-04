@@ -66,6 +66,12 @@ import { getRoutingProfile, resolvePolicyProfileId, POLICY_NAMESPACE } from "./r
 import { evaluatePolicyProfile, type PolicyRequestEvidence } from "./routing/evaluator";
 import { assemblePolicyCandidateEvidence } from "./routing/compatibility/assemble";
 import { resolveModelPolicy, type ResolvedModelPolicy } from "./providers/resolved-model-policy";
+import {
+  isRetiredGoogleAntigravity,
+  RETIRED_GOOGLE_ANTIGRAVITY_ALIAS,
+  RETIRED_GOOGLE_ANTIGRAVITY_MESSAGE,
+  RETIRED_GOOGLE_ANTIGRAVITY_PROVIDER,
+} from "./providers/retired-google-antigravity";
 
 /** Explicit Pool 2 admission refusal; ingress must not recover it through default routing. */
 export class AnthropicSecondaryInstanceUnavailableError extends Error {
@@ -721,6 +727,8 @@ function routeModelInternal(
 
     if (hasOwnProvider(config.providers, requestedProvider)) {
       provName = requestedProvider;
+    } else if (requestedLower === RETIRED_GOOGLE_ANTIGRAVITY_ALIAS && hasOwnProvider(config.providers, RETIRED_GOOGLE_ANTIGRAVITY_PROVIDER)) {
+      provName = RETIRED_GOOGLE_ANTIGRAVITY_PROVIDER;
     } else {
       const providerEntries = Object.entries(config.providers);
       // Pass 1: explicit configured provider aliases (operator override always wins)
@@ -764,7 +772,7 @@ function routeModelInternal(
     }
     if (hasOwnProvider(config.providers, provName)) {
       const prov = config.providers[provName];
-      if (prov.disabled === true) throw new Error(`Provider is disabled: ${provName}`);
+      if (prov.disabled === true) throw new Error(isRetiredGoogleAntigravity(provName) ? RETIRED_GOOGLE_ANTIGRAVITY_MESSAGE : `Provider is disabled: ${provName}`);
       const { list: known, set: knownSet } = resolveKnownModelIdsCached(provName, prov, config);
       // Self-namespaced native id — the vendor segment equals the provider id, so the FULL ref is
       // itself a known model (e.g. orcarouter/auto). Route it whole instead of stripping to the
@@ -871,7 +879,7 @@ function routeModelInternal(
   }
   if (hasOwnProvider(config.providers, config.defaultProvider)) {
     const defaultProv = config.providers[config.defaultProvider];
-    if (defaultProv.disabled === true) throw new Error(`Default provider is disabled: ${config.defaultProvider}`);
+    if (defaultProv.disabled === true) throw new Error(isRetiredGoogleAntigravity(config.defaultProvider) ? RETIRED_GOOGLE_ANTIGRAVITY_MESSAGE : `Default provider is disabled: ${config.defaultProvider}`);
     return routeResult(config, config.defaultProvider, defaultProv, modelId, "default-provider", "default-provider", redirectState);
   }
 

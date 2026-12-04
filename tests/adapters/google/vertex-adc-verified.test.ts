@@ -186,9 +186,7 @@ describe("Vertex ADC verification", () => {
       } finally { resolve.mockRestore(); }
     });
 
-  test("other static catalogs still skip credential resolution", async () => {
-    const antigravity = { adapter: "google", baseUrl: "https://cloudcode-pa.googleapis.com", googleMode: "cloud-code-assist", liveModels: false } as EpxProviderConfig;
-    expect(await staticCatalogConnectionTest("google-antigravity", antigravity)).toEqual({ applicable: false, reason: "static_catalog", latencyMs: 0 });
+  test("an API-key Vertex static catalog still skips credential resolution", async () => {
     expect(await staticCatalogConnectionTest("google-vertex", { ...VERTEX, apiKey: "fixture-key" })).toEqual({ applicable: false, reason: "static_catalog", latencyMs: 0 });
   });
 

@@ -199,7 +199,7 @@ for (const kind of ["legacy", "observerless", "foreign"] as const) for (const sc
         } else {
           const view = owner.adapterDispatchBudget!;
           const derivedView = deriveRequestExecutionBudget(view, view.policy);
-          for (const budget of [owner.adapterSendBudget!, view, owner.refundableAdapterDispatchBudget!, derivedView]) {
+          for (const budget of [owner.adapterSendBudget!, view, derivedView]) {
             expect(requestHasCapturedSpendCeiling(budget, { ...target, rootId })).toBe(limited);
             expect(budget.spendEnforced).toBe(false);
             expect(budget.spendPolicyStarted).toBe(false);

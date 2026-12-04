@@ -1,11 +1,11 @@
 /**
  * #7298: a combo hop can hand Gemini on AI Studio a functionCall another model issued. It carries
  * no Gemini thought signature, and Gemini 3 refuses an unsigned call in the current turn. AI Studio
- * now applies the same Gemini-only validator sentinel that Antigravity and Vertex already apply.
+ * now applies the same Gemini-only validator sentinel that Vertex already applies.
  */
 import { describe, expect, test } from "bun:test";
 import { createGoogleAdapter as createGoogleAdapterProduction } from "../../../src/adapters/google";
-import { THOUGHT_SIGNATURE_BYPASS } from "../../../src/adapters/google-antigravity-replay";
+import { THOUGHT_SIGNATURE_BYPASS } from "../../../src/adapters/google-thought-replay";
 import { parseRequest } from "../../../src/responses/parser";
 import type { EpxProviderConfig } from "../../../src/types";
 import { withTestTranslatorBudget } from "../../helpers/translator-budget";

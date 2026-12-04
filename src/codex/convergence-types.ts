@@ -445,7 +445,7 @@ export interface CatalogProviderDiscoveryPolicySnapshot {
     readonly path: CatalogDiscoveryPolicyField<string | undefined>;
     readonly query: CatalogDiscoveryPolicyField<Readonly<Record<string, string>> | undefined>;
   }>;
-  readonly finalMethod: "GET" | "POST";
+  readonly finalMethod: "GET";
   readonly finalUrl: string;
   readonly filter: CatalogDiscoveryPolicyField<ProviderModelDiscoveryFilter | undefined>;
   readonly preferFirst: CatalogDiscoveryPolicyField<readonly ProviderModelDiscoveryPredicate[] | undefined>;

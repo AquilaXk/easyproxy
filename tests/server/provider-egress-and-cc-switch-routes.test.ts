@@ -86,12 +86,12 @@ describe("Stage 3B provider egress, upstreamHistorySlim, and cc-switch managemen
           noProxy: ["localhost", ".internal"],
           models: ["gpt-5"],
         },
-        "google-antigravity": {
-          adapter: "google",
-          baseUrl: "https://cloudcode-pa.googleapis.com",
-          authMode: "oauth",
-          googleMode: "cloud-code-assist",
-          models: ["gemini-2.5-pro"],
+        beta: {
+          adapter: "openai-chat",
+          baseUrl: "https://beta.example.test/v1",
+          authMode: "key",
+          apiKey: "sk-beta-test",
+          models: ["gpt-5"],
         },
       },
     };
@@ -108,37 +108,29 @@ describe("Stage 3B provider egress, upstreamHistorySlim, and cc-switch managemen
     expect(alphaRow.proxyLabel).toBe("http://127.0.0.1:8888/");
     expect(alphaRow.noProxy).toEqual(["localhost", ".internal"]);
 
-    // Reject tlsProfile on non-antigravity provider.
-    const badTls = await callMgmt("PUT", "/api/providers/egress?name=alpha", cfg, {
-      tlsProfile: "antigravity-browser",
-    });
-    expect(badTls.status).toBe(400);
-
     // Reject unknown provider.
     const unknown = await callMgmt("PUT", "/api/providers/egress?name=missing", cfg, { proxy: null });
     expect(unknown.status).toBe(404);
 
-    // Update google-antigravity proxy + tlsProfile + noProxy.
-    const setAgy = await callMgmt("PUT", "/api/providers/egress?name=google-antigravity", cfg, {
+    // Update the second provider's proxy + noProxy.
+    const setBeta = await callMgmt("PUT", "/api/providers/egress?name=beta", cfg, {
       proxy: "http://user:pw@127.0.0.1:7890",
       noProxy: "127.0.0.1,localhost",
-      tlsProfile: "antigravity-browser",
     });
-    expect(setAgy.status).toBe(200);
-    const agyBody = setAgy.json as Record<string, unknown>;
-    expect(agyBody.hasProxy).toBe(true);
-    expect(String(agyBody.proxyLabel)).not.toContain("pw");
-    expect(agyBody.noProxy).toBe("127.0.0.1,localhost");
-    expect(cfg.providers["google-antigravity"]?.tlsProfile).toBe("antigravity-browser");
+    expect(setBeta.status).toBe(200);
+    const betaBody = setBeta.json as Record<string, unknown>;
+    expect(betaBody.hasProxy).toBe(true);
+    expect(String(betaBody.proxyLabel)).not.toContain("pw");
+    expect(betaBody.noProxy).toBe("127.0.0.1,localhost");
 
     // Clear proxy while preserving noProxy.
-    const cleared = await callMgmt("PUT", "/api/providers/egress?name=google-antigravity", cfg, {
+    const cleared = await callMgmt("PUT", "/api/providers/egress?name=beta", cfg, {
       proxy: null,
     });
     expect(cleared.status).toBe(200);
     expect((cleared.json as Record<string, unknown>).hasProxy).toBe(false);
-    expect(cfg.providers["google-antigravity"]?.proxy).toBeUndefined();
-    expect(cfg.providers["google-antigravity"]?.noProxy).toBe("127.0.0.1,localhost");
+    expect(cfg.providers.beta?.proxy).toBeUndefined();
+    expect(cfg.providers.beta?.noProxy).toBe("127.0.0.1,localhost");
   });
 
   test("GET/PUT /api/settings exposes, validates, persists, and binds upstreamHistorySlim", async () => {
@@ -820,107 +812,6 @@ describe("Stage 3B provider egress, upstreamHistorySlim, and cc-switch managemen
     expect(corsRes?.status).toBe(200);
     expect(corsRes?.headers.get("access-control-allow-origin")).toBe("http://127.0.0.1:10100");
     expect(corsRes?.headers.get("vary")).toContain("Origin");
-  });
-
-  test("PUT /api/providers/egress treats proxy='direct' as hasProxy:false and resets cached tlsProfile status to pending", async () => {
-    const {
-      getProviderTlsProfileStatus,
-      providerTlsFetch,
-      resetProviderTlsProfileForTests,
-      setProviderTlsRuntimeForTest,
-    } = await import("../../src/lib/provider-tls-profile");
-    resetProviderTlsProfileForTests();
-    try {
-      const cfg: EpxConfig = {
-        port: 10100,
-        hostname: "127.0.0.1",
-        defaultProvider: "google-antigravity",
-        providers: {
-          "google-antigravity": {
-            adapter: "google",
-            baseUrl: "https://daily-cloudcode-pa.googleapis.com",
-            authMode: "oauth",
-            googleMode: "cloud-code-assist",
-            tlsProfile: "antigravity-browser",
-            models: ["gemini-2.5-pro"],
-          },
-        },
-      };
-      saveConfig(cfg);
-
-      setProviderTlsRuntimeForTest({
-        env: {},
-        fetch: async () => new Response("ok"),
-      });
-      await providerTlsFetch("google-antigravity", cfg.providers["google-antigravity"]!, fetch)(
-        "https://daily-cloudcode-pa.googleapis.com/v1internal:fetchAvailableModels",
-      );
-      expect(getProviderTlsProfileStatus("google-antigravity", true)).toBe("active");
-
-      const directRes = await callMgmt("PUT", "/api/providers/egress?name=google-antigravity", cfg, {
-        proxy: "direct",
-        tlsProfile: "antigravity-browser",
-      });
-      expect(directRes.status).toBe(200);
-      expect(directRes.json).toMatchObject({
-        success: true,
-        name: "google-antigravity",
-        hasProxy: false,
-        tlsProfile: { profile: "antigravity-browser", status: "pending" },
-      });
-      expect((directRes.json as Record<string, unknown>).proxyLabel).toBeUndefined();
-
-      const listed = await callMgmt("GET", "/api/providers", cfg);
-      const row = (listed.json as Array<Record<string, unknown>>).find(r => r.name === "google-antigravity")!;
-      expect(row.hasProxy).toBe(false);
-      expect(row.proxyLabel).toBeUndefined();
-      expect(row.tlsProfile).toEqual({ profile: "antigravity-browser", status: "pending" });
-
-      setProviderTlsRuntimeForTest({
-        env: {},
-        fetch: async () => { throw new Error("tls handshake error"); },
-      });
-      await expect(
-        providerTlsFetch("google-antigravity", cfg.providers["google-antigravity"]!, fetch)(
-          "https://daily-cloudcode-pa.googleapis.com/v1internal:fetchAvailableModels",
-        ),
-      ).rejects.toThrow("tls handshake error");
-      expect(getProviderTlsProfileStatus("google-antigravity", true)).toBe("failed");
-
-      const offRes = await callMgmt("PUT", "/api/providers/egress?name=google-antigravity", cfg, { tlsProfile: null });
-      expect(offRes.status).toBe(200);
-      expect((offRes.json as Record<string, unknown>).tlsProfile).toBeUndefined();
-
-      const onRes = await callMgmt("PUT", "/api/providers/egress?name=google-antigravity", cfg, { tlsProfile: "antigravity-browser" });
-      expect(onRes.status).toBe(200);
-      expect((onRes.json as Record<string, unknown>).tlsProfile).toEqual({
-        profile: "antigravity-browser",
-        status: "pending",
-      });
-
-      await expect(
-        providerTlsFetch("google-antigravity", cfg.providers["google-antigravity"]!, fetch)(
-          "https://daily-cloudcode-pa.googleapis.com/v1internal:fetchAvailableModels",
-        ),
-      ).rejects.toThrow("tls handshake error");
-      expect(getProviderTlsProfileStatus("google-antigravity", true)).toBe("failed");
-
-      const postRes = await callMgmt("POST", "/api/providers", cfg, {
-        name: "google-antigravity",
-        provider: {
-          adapter: "google",
-          baseUrl: "https://daily-cloudcode-pa.googleapis.com",
-          authMode: "oauth",
-          googleMode: "cloud-code-assist",
-          tlsProfile: "antigravity-browser",
-          models: ["gemini-2.5-pro"],
-        },
-      });
-      expect(postRes.status).toBe(200);
-      expect(getProviderTlsProfileStatus("google-antigravity", true)).toBe("pending");
-    } finally {
-      resetProviderTlsProfileForTests();
-    }
   });
 
   test("POST /api/providers/cc-switch/apply and /restore invalidate runtime caches and refresh derived registries", async () => {

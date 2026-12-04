@@ -3,87 +3,8 @@ import * as retry from "../../../src/lib/upstream-retry";
 import { createRequestExecutionBudget } from "../../../src/lib/request-execution-budget";
 import { budgetOwner } from "../../helpers/send-budget-owner";
 import type { AdapterRequest } from "../../../src/adapters/base";
-import { fetchAntigravityWithRetry, fetchDirectGeminiWithRetry, fetchVertexWithRetry } from "../../../src/adapters/google-http";
-import { ANTIGRAVITY_ACCESS_DENIED_PREFIX, ANTIGRAVITY_AUTH_FAILED_PREFIX, ANTIGRAVITY_VALIDATION_REQUIRED_PREFIX, safeAntigravityHttpErrorMessage, safeVertexHttpErrorMessage, retryableGoogleStatus } from "../../../src/adapters/google-errors";
-import { isAntigravityAccessDeniedRefusal, isAntigravityRawValidationRefusal, isAntigravityValidationRefusal } from "../../../src/server/responses/antigravity-validation-refusal";
-
-describe("Antigravity 403 body boundary", () => {
-  test("a complete structured reason inside 4096 bytes survives normalization", async () => {
-    const payload = JSON.stringify({ error: { status: "PERMISSION_DENIED", message: "validate",
-      details: [{ reason: "VALIDATION_REQUIRED" }] } });
-    const result = await fetchAntigravityWithRetry(request, {
-      executor: (async () => new Response(payload, { status: 403 })) as typeof fetch,
-    });
-    expect((await result.text()).startsWith(`${ANTIGRAVITY_VALIDATION_REQUIRED_PREFIX}:`)).toBe(true);
-  });
-
-  test("only a complete normalized marker admits rotation and inspection preserves the response", async () => {
-    const accepted = new Response(`${ANTIGRAVITY_VALIDATION_REQUIRED_PREFIX}: validation needed`, { status: 403 });
-    expect(await isAntigravityValidationRefusal(accepted)).toBe(true);
-    expect(await accepted.text()).toContain("validation needed");
-    for (const text of [ANTIGRAVITY_VALIDATION_REQUIRED_PREFIX, `${ANTIGRAVITY_VALIDATION_REQUIRED_PREFIX}x: fake`,
-      `Antigravity access denied: ${ANTIGRAVITY_VALIDATION_REQUIRED_PREFIX}: fake`]) {
-      const refused = new Response(text, { status: 403 });
-      expect(await isAntigravityValidationRefusal(refused)).toBe(false);
-      expect(await refused.text()).toBe(text);
-    }
-    const controller = new AbortController();
-    controller.abort();
-    const aborted = new Response(`${ANTIGRAVITY_VALIDATION_REQUIRED_PREFIX}: validation needed`, { status: 403 });
-    expect(await isAntigravityValidationRefusal(aborted, controller.signal)).toBe(false);
-    expect(await aborted.text()).toContain("validation needed");
-  });
-
-  test("a plain access-denied 403 is rotatable but a verify-account or validation demand is not", async () => {
-    const denied = (message: string) => safeAntigravityHttpErrorMessage(403, JSON.stringify({ error: { code: 403, status: "PERMISSION_DENIED", message } }));
-    // The marker prefix must stay what the normalizer actually writes for a 403.
-    expect(denied("The caller does not have permission").startsWith(ANTIGRAVITY_ACCESS_DENIED_PREFIX)).toBe(true);
-    expect(await isAntigravityAccessDeniedRefusal(new Response(denied("The caller does not have permission"), { status: 403 }))).toBe(true);
-    // verify-account has its own durable quarantine path; this one must not pre-empt it.
-    expect(await isAntigravityAccessDeniedRefusal(new Response(denied("Please verify your account to continue."), { status: 403 }))).toBe(false);
-    expect(await isAntigravityAccessDeniedRefusal(new Response(`${ANTIGRAVITY_VALIDATION_REQUIRED_PREFIX}: x`, { status: 403 }))).toBe(false);
-    expect(await isAntigravityAccessDeniedRefusal(new Response(denied("The caller does not have permission"), { status: 401 }))).toBe(false);
-    // A 403 PERMISSION_DENIED worded as invalid credentials normalizes to "authentication failed"; it
-    // refuses this account just the same.
-    expect(await isAntigravityAccessDeniedRefusal(new Response(denied("Request had invalid authentication credentials."), { status: 403 }))).toBe(true);
-    // The same wording without Google's enum (a proxy page, an enum-less envelope) names no account.
-    for (const raw of ["<html>Session expired</html>", JSON.stringify({ error: { code: 403, message: "Token expired" } })]) {
-      const normalized = safeAntigravityHttpErrorMessage(403, raw);
-      expect(normalized.startsWith(ANTIGRAVITY_AUTH_FAILED_PREFIX)).toBe(true);
-      expect(await isAntigravityAccessDeniedRefusal(new Response(normalized, { status: 403 }))).toBe(false);
-      expect(await isAntigravityRawValidationRefusal(new Response(raw, { status: 403 }))).toBe(false);
-    }
-    const aborted = new AbortController();
-    aborted.abort();
-    expect(await isAntigravityAccessDeniedRefusal(new Response(denied("nope"), { status: 403 }), aborted.signal)).toBe(false);
-    // Sidecar dispatch sees the raw Google envelope and normalizes it itself.
-    expect(await isAntigravityRawValidationRefusal(new Response(JSON.stringify({ error: { code: 403, status: "PERMISSION_DENIED", message: "nope" } }), { status: 403 }))).toBe(true);
-    // The sidecar leaves a verify-account demand to the quarantine path too.
-    expect(await isAntigravityRawValidationRefusal(new Response(JSON.stringify({ error: { code: 403, status: "PERMISSION_DENIED", message: "Please verify your account to continue." } }), { status: 403 }))).toBe(false);
-    expect(await isAntigravityRawValidationRefusal(new Response(JSON.stringify({ error: { code: 500, status: "INTERNAL", message: "nope" } }), { status: 500 }))).toBe(false);
-  });
-
-  test("an oversized validation body is discarded before formatting", async () => {
-    const payload = JSON.stringify({ error: { status: "PERMISSION_DENIED", message: "secret-canary",
-      filler: "x".repeat(4200), details: [{ reason: "VALIDATION_REQUIRED" }] } });
-    const result = await fetchAntigravityWithRetry(request, {
-      executor: (async () => new Response(payload, { status: 403 })) as typeof fetch,
-    });
-    const text = await result.text();
-    expect(text).toBe("Antigravity access denied: HTTP 403");
-    expect(text).not.toContain("secret-canary");
-  });
-
-  test("a stalled validation body falls back after the 2 second bound", async () => {
-    const stalled = new ReadableStream<Uint8Array>({ start() {} });
-    const start = performance.now();
-    const result = await fetchAntigravityWithRetry(request, {
-      executor: (async () => new Response(stalled, { status: 403 })) as typeof fetch,
-    });
-    expect(performance.now() - start).toBeLessThan(3500);
-    expect(await result.text()).toBe("Antigravity access denied: HTTP 403");
-  });
-});
+import { fetchDirectGeminiWithRetry, fetchVertexWithRetry } from "../../../src/adapters/google-http";
+import { safeVertexHttpErrorMessage, retryableGoogleStatus } from "../../../src/adapters/google-errors";
 
 const realFetch = globalThis.fetch;
 afterEach(() => { globalThis.fetch = realFetch; });
@@ -127,7 +48,7 @@ describe("vertex retry fetch", () => {
     expect(sends).toBe(retry.TRANSIENT_RETRY_MAX_ATTEMPTS);
   });
 
-  for (const [name, fetchResponse] of [["Vertex", fetchVertexWithRetry], ["Antigravity", fetchAntigravityWithRetry]] as const) {
+  for (const [name, fetchResponse] of [["Vertex", fetchVertexWithRetry]] as const) {
     test.each([400, 429, 503, "reset"] as const)(`${name} prepaid final send prevents another inference or backoff (%s)`, async status => {
       const parent = createRequestExecutionBudget();
       parent.used = 3;
@@ -329,7 +250,7 @@ describe("vertex retry fetch", () => {
   // RESOURCE_EXHAUSTED — no Retry-After, no details[], no rate-limit wording — and the ladder's
   // blind replay sent the same body three times per turn for a refusal only a changed request
   // could clear. Evidence, not the status code, decides whether a replay can help.
-  for (const [name, fetchResponse] of [["Vertex", fetchVertexWithRetry], ["Antigravity", fetchAntigravityWithRetry]] as const) {
+  for (const [name, fetchResponse] of [["Vertex", fetchVertexWithRetry]] as const) {
     test(`${name} does NOT replay a 429 that carries no retry evidence`, async () => {
       const bare = vertexError(429, "RESOURCE_EXHAUSTED", "Resource has been exhausted (e.g. check quota).");
       const mock = mockFetch([new Response(bare, { status: 429 }), new Response("unexpected replay", { status: 200 })]);
@@ -485,35 +406,6 @@ describe("vertex retry fetch", () => {
     expect(mock.calls).toHaveLength(1);
   });
 
-  test("replays one structurally repaired request after a provider schema 400", async () => {
-    const repairableRequest: AdapterRequest = {
-      ...request,
-      body: JSON.stringify({
-        request: {
-          contents: [{ role: "user", parts: [{ text: "hi" }] }],
-          tools: [{ functionDeclarations: [{
-            name: "replace_in_files",
-            parameters: { type: "object", properties: { occurrence_ids: { type: "array", items: { type: "string" } } } },
-          }] }],
-        },
-      }),
-    };
-    const mock = mockFetch([
-      new Response(vertexError(400, "INVALID_ARGUMENT", "tools.0.custom.input_schema: JSON schema is invalid"), { status: 400 }),
-      new Response("ok", { status: 200 }),
-    ]);
-
-    const res = await fetchAntigravityWithRetry(repairableRequest, { timeoutMs: 5_000 });
-
-    expect(res.status).toBe(200);
-    expect(mock.calls).toHaveLength(2);
-    const replay = JSON.parse(mock.calls[1].body as string);
-    expect(replay.request.tools[0].functionDeclarations[0].parameters).toEqual({
-      type: "object",
-      properties: {},
-    });
-  });
-
   test("a repaired Vertex replay follows a later credential rebuild on transient retry", async () => {
     const original: AdapterRequest = { ...request, headers: { authorization: "Bearer old" }, body: JSON.stringify({
       contents: [{ role: "user", parts: [{ text: "hi" }] }],
@@ -559,27 +451,6 @@ describe("vertex retry fetch", () => {
     expect(res.status).toBe(429);
     expect(res.headers.get("x-raw-quota")).toBe("1");
     expect(await res.text()).toBe(raw);
-  });
-
-  test("Antigravity normal mode retains classified redacted errors", async () => {
-    mockFetch([new Response(vertexError(400, "INVALID_ARGUMENT", "bad Authorization: Bearer secret-token"), { status: 400 })]);
-    const res = await fetchAntigravityWithRetry(request, { timeoutMs: 5_000 });
-    const text = await res.text();
-    expect(text).toContain("Antigravity invalid request");
-    expect(text).not.toContain("secret-token");
-  });
-
-  test("Antigravity location denial surfaces as location-not-supported with the upstream 400 (#3467)", async () => {
-    const mock = mockFetch([new Response(
-      vertexError(400, "FAILED_PRECONDITION", "User location is not supported for the API use."),
-      { status: 400 },
-    )]);
-    const res = await fetchAntigravityWithRetry(request, { timeoutMs: 5_000 });
-    expect(res.status).toBe(400);
-    const text = await res.text();
-    expect(text).toContain("Antigravity location not supported");
-    expect(text).not.toContain("invalid request");
-    expect(mock.calls).toHaveLength(1);
   });
 
   test("does not retry 401/403 (single attempt)", async () => {
@@ -702,25 +573,21 @@ describe("safeVertexHttpErrorMessage classification + redaction", () => {
 });
 
 describe("adapter fetchResponse wiring", () => {
-  test("vertex and antigravity adapters expose fetchResponse; ai-studio direct delegates to canonical server transport", async () => {
+  test("vertex adapter exposes fetchResponse; ai-studio direct delegates to canonical server transport", async () => {
     const { createGoogleAdapter } = await import("../../../src/adapters/google");
     const vertex = createGoogleAdapter({ adapter: "google", baseUrl: "https://aiplatform.googleapis.com", googleMode: "vertex" } as never);
     const aistudio = createGoogleAdapter({ adapter: "google", baseUrl: "https://generativelanguage.googleapis.com", apiKey: "k" } as never);
-    const antigravity = createGoogleAdapter({ adapter: "google", baseUrl: "https://daily-cloudcode-pa.googleapis.com", googleMode: "cloud-code-assist" } as never);
     expect(typeof vertex.fetchResponse).toBe("function");
     expect(typeof vertex.formatErrorBody).toBe("function");
-    expect(typeof antigravity.fetchResponse).toBe("function");
-    expect(typeof antigravity.formatErrorBody).toBe("function");
     expect(aistudio.fetchResponse).toBeUndefined();
     expect(aistudio.formatErrorBody).toBeUndefined();
   });
 
-  test("Vertex and Antigravity formatter hooks are provider-classified and leak-negative", async () => {
+  test("Vertex formatter hook is provider-classified and leak-negative", async () => {
     const { createGoogleAdapter } = await import("../../../src/adapters/google");
     const payload = vertexError(400, "INVALID_ARGUMENT", "Bearer secret-token at /Users/example/key.json");
     const vertex = createGoogleAdapter({ adapter: "google", googleMode: "vertex" } as never);
-    const antigravity = createGoogleAdapter({ adapter: "google", googleMode: "cloud-code-assist" } as never);
-    for (const [adapter, label] of [[vertex, "Vertex AI"], [antigravity, "Antigravity"]] as const) {
+    for (const [adapter, label] of [[vertex, "Vertex AI"]] as const) {
       const text = adapter.formatErrorBody!(400, new Headers({ authorization: "Bearer header-secret" }), payload);
       expect(text).toContain(`${label} invalid request`);
       expect(text).not.toContain("secret-token");
@@ -733,7 +600,6 @@ describe("adapter fetchResponse wiring", () => {
 describe("Google Retry-After is a lower bound (#7802)", () => {
   const wrappers = [
     ["Vertex", fetchVertexWithRetry],
-    ["Antigravity", fetchAntigravityWithRetry],
     ["Gemini direct", fetchDirectGeminiWithRetry],
   ] as const;
   const transient = (status: 429 | 503, retryAfter: string) => new Response(

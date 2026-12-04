@@ -7,7 +7,6 @@ import { clearGenericFailoverHealth } from "../../src/oauth/generic-account-fail
 import * as oauth from "../../src/oauth";
 import { getAccountSet, saveAccountCredential, saveCredential, setAccountPaused, setActiveAccount } from "../../src/oauth/store";
 import { clearPoolRotationState } from "../../src/oauth/pool-kernel";
-import { clearAntigravityAccountRosters, recordAntigravityAccountRoster } from "../../src/providers/antigravity-account-roster";
 import { rotateGenericOAuthAccountOn429 } from "../../src/oauth/generic-account-failover";
 import { subscribeAccountSelections } from "../../src/lib/account-selection-events";
 import { encodeMessage } from "../../src/lib/eventstream-decoder";
@@ -16,11 +15,11 @@ import type { EpxConfig } from "../../src/types";
 import { installIsolatedCodexHome, type IsolatedCodexHome } from "../helpers/isolated-codex-home";
 import { acquireOwnedSpendHome } from "../helpers/owned-spend-home";
 import { removeTreeWithRetry } from "../helpers/remove-tree";
-import * as pacing from "../../src/providers/request-pacing";
 import * as retry from "../../src/lib/upstream-retry";
 
-const provider = "google-antigravity";
-const origin = "https://daily-cloudcode-pa.googleapis.com";
+const provider = "kimi";
+const origin = "https://api.kimi.com";
+const MODEL = "kimi-for-coding";
 let home: string;
 let previousHome: string | undefined;
 let codexHome: IsolatedCodexHome;
@@ -28,9 +27,8 @@ let release: () => void;
 let originalFetch: typeof fetch;
 let sleep: ReturnType<typeof spyOn>;
 let cfg: EpxConfig;
-let accounts: Array<{ id: string; auth: string; project: string }>;
-let seen: Array<{ auth: string; project: string }>;
-let refreshCount: number;
+let accounts: Array<{ id: string; auth: string }>;
+let seen: Array<{ auth: string }>;
 let refuse: ((auth: string) => Response | undefined) | undefined;
 
 beforeEach(async () => {
@@ -45,36 +43,31 @@ beforeEach(async () => {
   sleep = spyOn(retry, "sleepWithAbort").mockImplementation(async () => {});
   for (const slot of ["one", "two", "three"]) {
     await saveCredential(provider, { access: `synthetic-${slot}`, refresh: `synthetic-refresh-${slot}`,
-      expires: Date.now() + 3_600_000, accountId: `synthetic-${slot}`, projectId: `synthetic-project-${slot}` });
+      expires: Date.now() + 3_600_000, accountId: `synthetic-${slot}` });
   }
   accounts = getAccountSet(provider)!.accounts.map(row => ({ id: row.id,
-    auth: `Bearer ${row.credential.access}`, project: row.credential.projectId! }));
+    auth: `Bearer ${row.credential.access}` }));
   await setActiveAccount(provider, accounts[0]!.id);
   cfg = { defaultProvider: provider, pool: { kernel: true }, providers: { [provider]: {
-    adapter: "google", authMode: "oauth", baseUrl: origin, googleMode: "cloud-code-assist",
-    models: ["gemini-3.8-flash"], oauthAccountFailover: {
+    adapter: "openai-chat", authMode: "oauth", baseUrl: `${origin}/coding/v1`,
+    models: [MODEL], oauthAccountFailover: {
       enabled: true, strategy: "round-robin", sessionAffinity: "conversation",
     },
   } } } as unknown as EpxConfig;
   saveConfig(cfg);
   seen = [];
   refuse = undefined;
-  refreshCount = 0;
   globalThis.fetch = (async (input, init) => {
     const url = new URL(input instanceof Request ? input.url : String(input));
-    if (url.href === "https://oauth2.googleapis.com/token") {
-      refreshCount++;
-      return Response.json({ access_token: "synthetic-refreshed", expires_in: 3600, token_type: "Bearer" });
-    }
-    if (url.origin !== origin || !["/v1internal:generateContent", "/v1internal:streamGenerateContent"].includes(url.pathname))
+    if (url.origin !== origin || !url.pathname.endsWith("/chat/completions"))
       throw new Error("Unexpected external request in affinity regression");
     const auth = new Headers(init?.headers).get("authorization")!;
-    const body = JSON.parse(String(init?.body)) as { project: string };
-    seen.push({ auth, project: body.project });
-    return refuse?.(auth) ?? Response.json({ response: {
-      candidates: [{ content: { role: "model", parts: [{ text: "synthetic result" }] }, finishReason: "STOP" }],
-      usageMetadata: { promptTokenCount: 5, candidatesTokenCount: 3, totalTokenCount: 8 },
-    } });
+    seen.push({ auth });
+    return refuse?.(auth) ?? Response.json({
+      id: "chatcmpl-synthetic", object: "chat.completion", created: 1, model: MODEL,
+      choices: [{ index: 0, message: { role: "assistant", content: "synthetic result" }, finish_reason: "stop" }],
+      usage: { prompt_tokens: 5, completion_tokens: 3, total_tokens: 8 },
+    });
   }) as typeof fetch;
 });
 
@@ -83,7 +76,6 @@ afterEach(() => {
   sleep.mockRestore();
   release();
   clearGenericFailoverHealth();
-  clearAntigravityAccountRosters();
   clearPoolRotationState();
   codexHome.restore();
   if (previousHome === undefined) delete process.env.EASYPROXY_HOME;
@@ -94,19 +86,15 @@ afterEach(() => {
 async function turn(session?: string, extra: Record<string, unknown> = {}, options: Parameters<typeof handleResponses>[3] = {}, expectedStatus = 200): Promise<Response> {
   const response = await handleResponses(new Request("http://127.0.0.1/v1/responses", {
     method: "POST", headers: { "content-type": "application/json", ...(session ? { "session-id": session } : {}) },
-    body: JSON.stringify({ model: `${provider}/gemini-3.8-flash`, input: "synthetic input", stream: false, ...extra }),
-  }), cfg, { model: "gemini-3.8-flash", provider }, options);
+    body: JSON.stringify({ model: `${provider}/${MODEL}`, input: "synthetic input", stream: false, ...extra }),
+  }), cfg, { model: MODEL, provider }, options);
   const status = response.status;
   await response.text();
   expect(status).toBe(expectedStatus);
   return response;
 }
 
-function assertPairing(): void {
-  for (const send of seen) expect(send.project).toBe(accounts.find(row => row.auth === send.auth)!.project);
-}
-
-test("interleaved conversations retain their bearer/project without moving manual selection", async () => {
+test("interleaved conversations retain their bearer without moving manual selection", async () => {
   let selections = 0;
   const unsubscribe = subscribeAccountSelections(() => { selections++; });
   try {
@@ -121,15 +109,13 @@ test("interleaved conversations retain their bearer/project without moving manua
     expect(seen.at(-1)!.auth).toBe(second);
     expect(getAccountSet(provider)!.activeAccountId).toBe(accounts[0]!.id);
     expect(selections).toBe(0);
-    assertPairing();
   } finally { unsubscribe(); }
 });
 
 test("429 replacement stays bound after other conversations and cooldown expiry", async () => {
   await turn("conversation-a");
   const failed = seen.at(-1)!.auth;
-  refuse = auth => auth === failed ? Response.json({ error: { code: 429, status: "RESOURCE_EXHAUSTED",
-    message: "Quota exceeded for quota metric" } }, { status: 429, headers: { "retry-after": "60" } }) : undefined;
+  refuse = auth => auth === failed ? Response.json({ error: { message: "rate limit exceeded", type: "rate_limit_error" } }, { status: 429, headers: { "retry-after": "60" } }) : undefined;
   await turn("conversation-a");
   const replacement = seen.at(-1)!.auth;
   expect(replacement).not.toBe(failed);
@@ -138,7 +124,6 @@ test("429 replacement stays bound after other conversations and cooldown expiry"
   await turn("conversation-b");
   await turn("conversation-a");
   expect(seen.at(-1)!.auth).toBe(replacement);
-  assertPairing();
 });
 
 test("manual selection invalidates existing conversations including same-account reselection", async () => {
@@ -175,22 +160,6 @@ test("none retains the existing per-request round-robin behavior", async () => {
 });
 
 
-test("401 on an off-active bound account refreshes that account and retains its project", async () => {
-  await turn("conversation-a");
-  await turn("conversation-b");
-  const before = seen.at(-1)!;
-  const bound = accounts.find(row => row.auth === before.auth)!;
-  expect(bound.id).not.toBe(getAccountSet(provider)!.activeAccountId);
-  refuse = auth => auth === before.auth ? Response.json({ error: { code: 401,
-    status: "UNAUTHENTICATED", message: "synthetic rejection" } }, { status: 401 }) : undefined;
-  await turn("conversation-b");
-  expect(refreshCount).toBe(1);
-  expect(seen.at(-1)!.auth).toBe("Bearer synthetic-refreshed");
-  expect(seen.at(-1)!.project).toBe(before.project);
-  await turn("conversation-b");
-  expect(seen.at(-1)!.auth).toBe("Bearer synthetic-refreshed");
-});
-
 test.each(["manual", "credential"])("%s change during a bound credential wait preserves the correct authority", async change => {
   await turn("conversation-a");
   await turn("conversation-b");
@@ -216,7 +185,6 @@ test.each(["manual", "credential"])("%s change during a bound credential wait pr
     resume.resolve();
     await pending;
     expect(seen.at(-1)!.auth).toBe(change === "manual" ? accounts[0]!.auth : "Bearer synthetic-renewed");
-    expect(seen.at(-1)!.project).toBe(change === "manual" ? accounts[0]!.project : bound.project);
   } finally { resume.resolve(); delay.mockRestore(); }
 });
 
@@ -247,45 +215,6 @@ test("unkeyed and shared-cohort turns do not acquire affinity or move the active
   expect(getAccountSet(provider)!.selectionRevision).toBe(before);
 });
 
-test.each(["interleave", "manual", "credential", "pause", "disable"])("%s during pacing rebuilds the serving binding correctly", async change => {
-  await turn("conversation-a");
-  const first = seen.at(-1)!.auth;
-  await turn("conversation-b");
-  const bound = accounts.find(row => row.auth === seen.at(-1)!.auth)!;
-  const ready = Promise.withResolvers<void>();
-  const resume = Promise.withResolvers<void>();
-  const withSlot = pacing.withProviderRequestSlot;
-  let held = false;
-  const delayed: typeof pacing.withProviderRequestSlot = async (...args) => {
-    if (!held) { held = true; ready.resolve(); await resume.promise; }
-    return withSlot(...args);
-  };
-  const delay = spyOn(pacing, "withProviderRequestSlot").mockImplementation(delayed);
-  try {
-    const pending = turn("conversation-b");
-    await ready.promise;
-    const sendsBefore = seen.length;
-    if (change === "interleave") {
-      await turn("conversation-a");
-      expect(seen.at(-1)!.auth).toBe(first);
-    } else if (change === "disable") cfg.providers[provider]!.oauthAccountFailover!.enabled = false;
-    else if (change === "manual") await setActiveAccount(provider, accounts[0]!.id);
-    else if (change === "pause") await setAccountPaused(provider, bound.id, true);
-    else {
-      const row = getAccountSet(provider)!.accounts.find(row => row.id === bound.id)!;
-      await saveAccountCredential(provider, bound.id, { ...row.credential, access: "synthetic-renewed" });
-    }
-    resume.resolve();
-    await pending;
-    expect(seen.length).toBeGreaterThan(sendsBefore);
-    if (change === "manual") expect(seen.at(-1)!.auth).toBe(accounts[0]!.auth);
-    else if (change === "credential") expect(seen.at(-1)!.auth).toBe("Bearer synthetic-renewed");
-    else if (change === "pause") expect(seen.at(-1)!.auth).not.toBe(bound.auth);
-    else expect(seen.at(-1)!.auth).toBe(bound.auth);
-  } finally { resume.resolve(); delay.mockRestore(); }
-});
-
-
 test("disabling affinity during a refusal preserves reactive recovery and the manual selection", async () => {
   await turn("conversation-a");
   const before = getAccountSet(provider)!.selectionRevision;
@@ -293,7 +222,7 @@ test("disabling affinity during a refusal preserves reactive recovery and the ma
   refuse = auth => {
     if (auth !== failed) return;
     cfg.providers[provider]!.oauthAccountFailover!.enabled = false;
-    return Response.json({ error: { code: 429, status: "RESOURCE_EXHAUSTED", message: "Quota exceeded for quota metric" } },
+    return Response.json({ error: { message: "rate limit exceeded", type: "rate_limit_error" } },
       { status: 429, headers: { "retry-after": "60" } });
   };
   await turn("conversation-a");
@@ -303,41 +232,12 @@ test("disabling affinity during a refusal preserves reactive recovery and the ma
 
 
 test("an all-cooled pool retains the upstream 429 and Retry-After rather than a local conflict", async () => {
-  for (const row of accounts) rotateGenericOAuthAccountOn429(cfg, provider, row.id, "60", Date.now(), "gemini-3.8-flash");
-  refuse = () => Response.json({ error: { code: 429, status: "RESOURCE_EXHAUSTED",
-    message: "Quota exceeded for quota metric" } }, { status: 429, headers: { "retry-after": "60" } });
+  for (const row of accounts) rotateGenericOAuthAccountOn429(cfg, provider, row.id, "60", Date.now(), MODEL);
+  refuse = () => Response.json({ error: { message: "rate limit exceeded", type: "rate_limit_error" } }, { status: 429, headers: { "retry-after": "60" } });
   const response = await turn("conversation-a", {}, {}, 429);
   expect(Number(response.headers.get("retry-after"))).toBeGreaterThan(0);
   expect(seen).toHaveLength(1);
 });
-
-test("existing classified 403 recovery binds the replacement for the next turn", async () => {
-  await turn("conversation-a");
-  const failed = seen.at(-1)!.auth;
-  refuse = auth => auth === failed ? Response.json({ error: { code: 403, status: "PERMISSION_DENIED",
-    message: "synthetic validation required", details: [{ reason: "VALIDATION_REQUIRED" }] } }, { status: 403 }) : undefined;
-  await turn("conversation-a");
-  const replacement = seen.at(-1)!.auth;
-  expect(replacement).not.toBe(failed);
-  refuse = undefined;
-  clearGenericFailoverHealth();
-  await turn("conversation-b");
-  await turn("conversation-a");
-  expect(seen.at(-1)!.auth).toBe(replacement);
-  assertPairing();
-});
-
-test("a newly incompatible account model roster releases the conversation to a listing sibling", async () => {
-  await turn("conversation-a");
-  const bound = accounts.find(row => row.auth === seen.at(-1)!.auth)!;
-  for (const row of accounts) {
-    const model = row.id === bound.id ? "other-model" : "gemini-3.8-flash";
-    recordAntigravityAccountRoster(provider, row.id, [{ id: model, wireModelId: model } as never]);
-  }
-  await turn("conversation-a");
-  expect(seen.at(-1)!.auth).not.toBe(bound.auth);
-});
-
 
 test("Kiro terminal refresh on the active first choice still recovers to a sibling with affinity enabled", async () => {
   for (const slot of ["a", "b"]) await saveCredential("kiro", {
@@ -373,15 +273,4 @@ test("Kiro terminal refresh on the active first choice still recovers to a sibli
   expect(response.status).toBe(200);
   expect(sends).toEqual(["Bearer synthetic-b"]);
   expect(getAccountSet("kiro")!.selectionRevision).toBe(before);
-});
-
-
-test("project-less Antigravity credentials preserve the authentication refusal without dispatch", async () => {
-  for (const row of getAccountSet(provider)!.accounts) {
-    const credential = { ...row.credential };
-    delete credential.projectId;
-    await saveAccountCredential(provider, row.id, credential);
-  }
-  await turn("conversation-a", {}, {}, 401);
-  expect(seen).toHaveLength(0);
 });

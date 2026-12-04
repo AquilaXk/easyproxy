@@ -1,10 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import {
-  ANTIGRAVITY_IDE_VERSION,
   CLAUDE_CODE_HEADERS,
-  antigravityCliUserAgent,
-  antigravityHostPlatform,
-  antigravityUserAgent,
   claudeCodeSessionId,
   stainlessArchName,
   stainlessOsName,
@@ -28,63 +24,6 @@ function parsed(overrides: Partial<EpxParsedRequest> = {}): EpxParsedRequest {
 }
 
 describe("client fingerprint — helpers", () => {
-  const [hostOs, hostArch] = antigravityHostPlatform().split("/");
-
-  test("antigravity UA has the real IDE shape aligned to the host OS/arch", async () => {
-    const prevGoogle = process.env.GOOGLE_ANTIGRAVITY_USER_AGENT;
-    try {
-      delete process.env.GOOGLE_ANTIGRAVITY_USER_AGENT;
-      const ua = antigravityUserAgent();
-      const cliUa = antigravityCliUserAgent();
-      expect(ua).toBe(`antigravity/ide/${ANTIGRAVITY_IDE_VERSION} (os_type=${hostOs}; arch=${hostArch}; aidev_client; auth_method=oauth)`);
-      expect(cliUa).toContain(`os_type=${hostOs}; arch=${hostArch};`);
-      expect(ua).not.toBe("antigravity");
-    } finally {
-      if (prevGoogle !== undefined) process.env.GOOGLE_ANTIGRAVITY_USER_AGENT = prevGoogle;
-    }
-  });
-
-  test("antigravity UA honors explicit version, authMethod, and account platform overrides", async () => {
-    const prevGoogle = process.env.GOOGLE_ANTIGRAVITY_USER_AGENT;
-    try {
-      delete process.env.GOOGLE_ANTIGRAVITY_USER_AGENT;
-      expect(antigravityUserAgent("9.9.9")).toBe(`antigravity/ide/9.9.9 (os_type=${hostOs}; arch=${hostArch}; aidev_client; auth_method=oauth)`);
-      expect(antigravityUserAgent(ANTIGRAVITY_IDE_VERSION, "api_key")).toBe(
-        `antigravity/ide/${ANTIGRAVITY_IDE_VERSION} (os_type=${hostOs}; arch=${hostArch}; aidev_client; auth_method=api_key)`,
-      );
-      expect(antigravityUserAgent(ANTIGRAVITY_IDE_VERSION, "oauth", "linux/amd64")).toBe(
-        `antigravity/ide/${ANTIGRAVITY_IDE_VERSION} (os_type=linux; arch=amd64; aidev_client; auth_method=oauth)`,
-      );
-      expect(antigravityCliUserAgent(undefined, "oauth", "linux/amd64")).toContain("os_type=linux; arch=amd64;");
-    } finally {
-      if (prevGoogle !== undefined) process.env.GOOGLE_ANTIGRAVITY_USER_AGENT = prevGoogle;
-    }
-  });
-
-  test("GOOGLE_ANTIGRAVITY_USER_AGENT env override trims surrounding whitespace", async () => {
-    const prevGoogle = process.env.GOOGLE_ANTIGRAVITY_USER_AGENT;
-    try {
-      process.env.GOOGLE_ANTIGRAVITY_USER_AGENT = "  custom-ua/1.2.3  ";
-      expect(antigravityUserAgent()).toBe("custom-ua/1.2.3");
-    } finally {
-      if (prevGoogle === undefined) delete process.env.GOOGLE_ANTIGRAVITY_USER_AGENT;
-      else process.env.GOOGLE_ANTIGRAVITY_USER_AGENT = prevGoogle;
-    }
-  });
-
-  test("whitespace-only GOOGLE_ANTIGRAVITY_USER_AGENT falls back to default UA", async () => {
-    const prevGoogle = process.env.GOOGLE_ANTIGRAVITY_USER_AGENT;
-    try {
-      process.env.GOOGLE_ANTIGRAVITY_USER_AGENT = "   ";
-      expect(antigravityUserAgent()).toBe(
-        `antigravity/ide/${ANTIGRAVITY_IDE_VERSION} (os_type=${hostOs}; arch=${hostArch}; aidev_client; auth_method=oauth)`,
-      );
-    } finally {
-      if (prevGoogle === undefined) delete process.env.GOOGLE_ANTIGRAVITY_USER_AGENT;
-      else process.env.GOOGLE_ANTIGRAVITY_USER_AGENT = prevGoogle;
-    }
-  });
-
   test("claude session id is a stable v4-shaped uuid per token", async () => {
     const a = claudeCodeSessionId("tok-abc");
     const b = claudeCodeSessionId("tok-abc");

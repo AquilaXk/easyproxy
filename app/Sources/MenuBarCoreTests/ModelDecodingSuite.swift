@@ -155,8 +155,8 @@ enum ModelDecodingSuite {
             t.equal(normalized.percent, 12)
         }
 
-        // Live kimi reports weeklyPercent AND fiveHourPercent; live cursor and
-        // google-antigravity each carry two customWindows. Returning one window would
+        // Live kimi reports weeklyPercent AND fiveHourPercent; live cursor
+        // carries two customWindows. Returning one window would
         // hide real quota pressure.
         t.test("quotas: kimi exposes both its five-hour and weekly windows") {
             let json = """

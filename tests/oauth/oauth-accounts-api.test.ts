@@ -7,14 +7,12 @@ import { join } from "node:path";
 import { saveConfig } from "../../src/config";
 import { startServer } from "../../src/server";
 import { gatherRoutedModels as gatherRoutedModelsDirect } from "../../src/codex/catalog";
-import { clearModelCache, getStaleCached, setCached } from "../../src/codex/model-cache";
 import type { EpxConfig } from "../../src/types";
 import { installIsolatedCodexHome, type IsolatedCodexHome } from "../helpers/isolated-codex-home";
 import { removeTreeWithRetry } from "../helpers/remove-tree";
 import { withStubbedProviderFetch } from "../helpers/catalog-provider-fetch";
 import { getAccountSet } from "../../src/oauth/store";
 import { getValidAccessSnapshotForAccount } from "../../src/oauth";
-import { ACCOUNT_IMPORT_DEADLINE_MS, ACCOUNT_IMPORT_MAX_BYTES, ACCOUNT_IMPORT_MAX_REQUEST_BYTES } from "../../src/oauth/account-import/types";
 import { handleOauthAccountRoutes } from "../../src/server/management/oauth-account-routes";
 import { createManagementSessionControl, managementPrincipal, requireManagementAuth, type ManagementAuthState } from "../../src/server/management-auth";
 import { handleSessionRoutes } from "../../src/server/management/session-routes";
@@ -82,12 +80,12 @@ function writeAccounts(): void {
   }), { mode: 0o600 });
 }
 
-function enableGoogleAntigravityAccounts(configureProvider = true): void {
+function enableXaiAccounts(configureProvider = true): void {
   const config = baseConfig();
   if (configureProvider) {
-    config.providers["google-antigravity"] = {
+    config.providers.xai = {
       adapter: "openai-chat",
-      baseUrl: "https://cloudcode-pa.googleapis.com",
+      baseUrl: "https://api.x.ai/v1",
       authMode: "oauth",
     } as EpxConfig["providers"][string];
   }
@@ -95,11 +93,11 @@ function enableGoogleAntigravityAccounts(configureProvider = true): void {
 
   const authPath = join(testDir, "auth.json");
   const auth = JSON.parse(readFileSync(authPath, "utf8")) as Record<string, unknown>;
-  auth["google-antigravity"] = {
-    activeAccountId: "ga111111",
+  auth.xai = {
+    activeAccountId: "xa111111",
     accounts: [
-      { id: "ga111111", credential: { access: "antigravity-1", refresh: "refresh-1", expires: 9999999999999, email: "first@example.test", accountId: "ga-account-1", projectId: "project-1" } },
-      { id: "ga222222", credential: { access: "antigravity-2", refresh: "refresh-2", expires: 9999999999999, email: "second@example.test", accountId: "ga-account-2", projectId: "project-2" } },
+      { id: "xa111111", credential: { access: "xai-1", refresh: "refresh-1", expires: 9999999999999, email: "first@example.test", accountId: "xa-account-1" } },
+      { id: "xa222222", credential: { access: "xai-2", refresh: "refresh-2", expires: 9999999999999, email: "second@example.test", accountId: "xa-account-2" } },
     ],
   };
   writeFileSync(authPath, JSON.stringify(auth), { mode: 0o600 });
@@ -116,7 +114,6 @@ beforeEach(() => {
 
 afterEach(() => {
   globalThis.fetch = originalFetch;
-  clearModelCache("google-antigravity");
   if (previousHome === undefined) delete process.env.EASYPROXY_HOME;
   else process.env.EASYPROXY_HOME = previousHome;
   isolatedCodexHome?.restore();
@@ -529,71 +526,71 @@ describe("multiauth accounts API", () => {
   });
 
   test("generic OAuth pause persists, moves active selection when possible, and permits pausing every account", async () => {
-    enableGoogleAntigravityAccounts();
+    enableXaiAccounts();
     const server = startServer(0);
     try {
       const pause = await fetch(new URL("/api/oauth/accounts/pause", server.url), {
         method: "PUT", headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ provider: "google-antigravity", accountId: "ga111111", paused: true }),
+        body: JSON.stringify({ provider: "xai", accountId: "xa111111", paused: true }),
       });
       expect(pause.status).toBe(200);
-      expect(await pause.json()).toMatchObject({ ok: true, paused: true, activeAccountId: "ga222222" });
-      expect(getAccountSet("google-antigravity")?.accounts.find(account => account.id === "ga111111")?.paused).toBe(true);
+      expect(await pause.json()).toMatchObject({ ok: true, paused: true, activeAccountId: "xa222222" });
+      expect(getAccountSet("xai")?.accounts.find(account => account.id === "xa111111")?.paused).toBe(true);
 
-      const listed = await fetch(new URL("/api/oauth/accounts?provider=google-antigravity", server.url));
+      const listed = await fetch(new URL("/api/oauth/accounts?provider=xai", server.url));
       const rows = await listed.json() as { accounts: Array<{ id: string; paused?: boolean }> };
-      expect(rows.accounts.find(account => account.id === "ga111111")?.paused).toBe(true);
-      expect(rows.accounts.find(account => account.id === "ga222222")?.paused).toBe(false);
+      expect(rows.accounts.find(account => account.id === "xa111111")?.paused).toBe(true);
+      expect(rows.accounts.find(account => account.id === "xa222222")?.paused).toBe(false);
 
       const selectingPaused = await fetch(new URL("/api/oauth/accounts/active", server.url), {
         method: "PUT", headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ provider: "google-antigravity", accountId: "ga111111" }),
+        body: JSON.stringify({ provider: "xai", accountId: "xa111111" }),
       });
       expect(selectingPaused.status).toBe(409);
 
       const pauseLast = await fetch(new URL("/api/oauth/accounts/pause", server.url), {
         method: "PUT", headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ provider: "google-antigravity", accountId: "ga222222", paused: true }),
+        body: JSON.stringify({ provider: "xai", accountId: "xa222222", paused: true }),
       });
       expect(pauseLast.status).toBe(200);
-      expect(getAccountSet("google-antigravity")?.activeAccountId).toBe("ga222222");
-      expect(getAccountSet("google-antigravity")?.accounts.find(account => account.id === "ga222222")?.paused).toBe(true);
-      await expect(getValidAccessSnapshotForAccount("google-antigravity", "ga222222")).rejects.toThrow();
+      expect(getAccountSet("xai")?.activeAccountId).toBe("xa222222");
+      expect(getAccountSet("xai")?.accounts.find(account => account.id === "xa222222")?.paused).toBe(true);
+      await expect(getValidAccessSnapshotForAccount("xai", "xa222222")).rejects.toThrow();
 
       const resume = await fetch(new URL("/api/oauth/accounts/pause", server.url), {
         method: "PUT", headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ provider: "google-antigravity", accountId: "ga111111", paused: false }),
+        body: JSON.stringify({ provider: "xai", accountId: "xa111111", paused: false }),
       });
       expect(resume.status).toBe(200);
-      expect(getAccountSet("google-antigravity")?.accounts.find(account => account.id === "ga111111")?.paused).toBeUndefined();
+      expect(getAccountSet("xai")?.accounts.find(account => account.id === "xa111111")?.paused).toBeUndefined();
 
       const resumeLast = await fetch(new URL("/api/oauth/accounts/pause", server.url), {
         method: "PUT", headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ provider: "google-antigravity", accountId: "ga222222", paused: false }),
+        body: JSON.stringify({ provider: "xai", accountId: "xa222222", paused: false }),
       });
       expect(resumeLast.status).toBe(200);
-      expect(getAccountSet("google-antigravity")?.accounts.find(account => account.id === "ga222222")?.paused).toBeUndefined();
+      expect(getAccountSet("xai")?.accounts.find(account => account.id === "xa222222")?.paused).toBeUndefined();
     } finally {
       await server.stop(true);
     }
   });
 
   test("built-in generic OAuth pause works when the provider config row is absent", async () => {
-    enableGoogleAntigravityAccounts(false);
+    enableXaiAccounts(false);
     const server = startServer(0);
     try {
-      const listed = await fetch(new URL("/api/oauth/accounts?provider=google-antigravity", server.url));
+      const listed = await fetch(new URL("/api/oauth/accounts?provider=xai", server.url));
       expect(listed.status).toBe(200);
       const rows = await listed.json() as { accounts: Array<{ id: string; paused?: boolean }> };
-      expect(rows.accounts.find(account => account.id === "ga111111")?.paused).toBe(false);
+      expect(rows.accounts.find(account => account.id === "xa111111")?.paused).toBe(false);
 
       const paused = await fetch(new URL("/api/oauth/accounts/pause", server.url), {
         method: "PUT", headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ provider: "google-antigravity", accountId: "ga111111", paused: true }),
+        body: JSON.stringify({ provider: "xai", accountId: "xa111111", paused: true }),
       });
       expect(paused.status).toBe(200);
       expect(await paused.json()).toMatchObject({ ok: true, paused: true });
-      expect(getAccountSet("google-antigravity")?.accounts.find(account => account.id === "ga111111")?.paused).toBe(true);
+      expect(getAccountSet("xai")?.accounts.find(account => account.id === "xa111111")?.paused).toBe(true);
     } finally {
       await server.stop(true);
     }
@@ -625,10 +622,10 @@ describe("multiauth accounts API", () => {
   });
 
   test("pause API supports Anthropic but rejects a generic OAuth account behind an API-key route", async () => {
-    enableGoogleAntigravityAccounts();
+    enableXaiAccounts();
     const keyRouteConfig = baseConfig();
-    keyRouteConfig.providers["google-antigravity"] = {
-      adapter: "openai-chat", baseUrl: "https://cloudcode-pa.googleapis.com", authMode: "key",
+    keyRouteConfig.providers["xai"] = {
+      adapter: "openai-chat", baseUrl: "https://api.x.ai/v1", authMode: "key",
     } as EpxConfig["providers"][string];
     saveConfig(keyRouteConfig);
     const server = startServer(0);
@@ -646,414 +643,10 @@ describe("multiauth accounts API", () => {
 
       const keyRoutePause = await fetch(new URL("/api/oauth/accounts/pause", server.url), {
         method: "PUT", headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ provider: "google-antigravity", accountId: "ga111111", paused: true }),
+        body: JSON.stringify({ provider: "xai", accountId: "xa111111", paused: true }),
       });
       expect(keyRoutePause.status).toBe(400);
-      expect(getAccountSet("google-antigravity")?.accounts.find(account => account.id === "ga111111")?.paused).toBeUndefined();
-    } finally {
-      await server.stop(true);
-    }
-  });
-
-  test("POST Cockpit import admits only the exact provider, format, and array document", async () => {
-    const server = startServer(0);
-    try {
-      for (const [body, code] of [
-        [{ provider: "openai", format: "cockpit-tools", document: [] }, "unsupported_provider"],
-        [{ provider: "unknown", format: "cockpit-tools", document: [] }, "unsupported_provider"],
-        [{ provider: "google-antigravity", acknowledgeAntigravityRisk: true, format: "unknown", document: [] }, "unsupported_format"],
-        [{ provider: "google-antigravity", acknowledgeAntigravityRisk: true, format: "cockpit-tools", document: { accounts: [] } }, "invalid_document"],
-        [{ provider: "google-antigravity", acknowledgeAntigravityRisk: true, format: "cockpit-tools", document: "not-an-array" }, "invalid_document"],
-        [{ provider: "Google-Antigravity", format: "cockpit-tools", document: [] }, "unsupported_provider"],
-        [{ provider: " google-antigravity ", format: "cockpit-tools", document: [] }, "unsupported_provider"],
-        [{ provider: "google-antigravity", acknowledgeAntigravityRisk: true, format: "Cockpit-Tools", document: [] }, "unsupported_format"],
-      ] as const) {
-        const response = await fetch(new URL("/api/oauth/accounts/import", server.url), {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify(body),
-        });
-        expect(response.status).toBe(400);
-        expect(await response.json()).toEqual({ code });
-      }
-      const malformed = await fetch(new URL("/api/oauth/accounts/import", server.url), {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: "{",
-      });
-      expect(malformed.status).toBe(400);
-      expect(await malformed.json()).toEqual({ code: "invalid_document" });
-      expect(getAccountSet("google-antigravity")).toBeNull();
-    } finally {
-      await server.stop(true);
-    }
-  });
-
-  test("POST Cockpit import deadline bounds a still-streaming body and returns import_cancelled", async () => {
-    let bodyCancelled = false;
-    const request = new Request("http://localhost/api/oauth/accounts/import", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: new ReadableStream<Uint8Array>({
-        start(controller) {
-          controller.enqueue(new TextEncoder().encode('{"provider":"google-antigravity","acknowledgeAntigravityRisk":true,'));
-        },
-        cancel() { bodyCancelled = true; },
-      }),
-      duplex: "half",
-    } as RequestInit & { duplex: "half" });
-    const originalSetTimeout = globalThis.setTimeout;
-    globalThis.setTimeout = ((handler: TimerHandler, timeout?: number, ...args: unknown[]) =>
-      originalSetTimeout(handler, timeout === ACCOUNT_IMPORT_DEADLINE_MS ? 0 : timeout, ...args)) as typeof setTimeout;
-    try {
-      const response = await handleOauthAccountRoutes({
-        req: request,
-        url: new URL(request.url),
-        config: baseConfig(),
-        deps: {},
-        convergeCodexCatalog: async () => ({ status: "failed", reason: "disk" }),
-        syncClaudeAgentDefsBestEffort: async () => {},
-      });
-      expect(response?.status).toBe(408);
-      expect(await response?.json()).toEqual({ code: "import_cancelled" });
-      expect(request.signal.aborted).toBe(false);
-      expect(bodyCancelled).toBe(true);
-      expect(getAccountSet("google-antigravity")).toBeNull();
-    } finally {
-      globalThis.setTimeout = originalSetTimeout;
-    }
-  });
-
-  test("POST Cockpit import deadline returns 408 and reconciles caches after a partial commit", async () => {
-    let secondValidationStarted!: () => void;
-    const secondValidation = new Promise<void>(resolve => { secondValidationStarted = resolve; });
-    let fireDeadline!: () => void;
-    globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
-      const raw = input instanceof Request ? input.url : String(input);
-      if (raw.includes("/api/")) return originalFetch(input, init);
-      if (raw.includes("oauth2.googleapis.com/token")) {
-        const refresh = new URLSearchParams(String(init?.body)).get("refresh_token") ?? "";
-        if (refresh === "second-refresh") {
-          secondValidationStarted();
-          return await new Promise<Response>((_resolve, reject) => {
-            const signal = init?.signal;
-            const rejectAbort = () => reject(signal?.reason ?? new DOMException("aborted", "AbortError"));
-            if (signal?.aborted) rejectAbort();
-            else signal?.addEventListener("abort", rejectAbort, { once: true });
-          });
-        }
-        return Response.json({ access_token: `access-${refresh}`, expires_in: 3600 });
-      }
-      if (raw.includes("/oauth2/v2/userinfo")) return Response.json({ id: "google-subject-first", email: "first@example.com" });
-      if (raw.includes(":loadCodeAssist")) return Response.json({ cloudaicompanionProject: "project-import" });
-      return originalFetch(input, init);
-    }) as typeof fetch;
-
-    const server = startServer(0);
-    const originalSetTimeout = globalThis.setTimeout;
-    globalThis.setTimeout = ((handler: TimerHandler, timeout?: number, ...args: unknown[]) => {
-      if (timeout === ACCOUNT_IMPORT_DEADLINE_MS) {
-        if (typeof handler !== "function") throw new TypeError("deadline handler must be callable");
-        fireDeadline = () => handler(...args);
-        return originalSetTimeout(() => {}, 60_000);
-      }
-      return originalSetTimeout(handler, timeout, ...args);
-    }) as typeof setTimeout;
-    try {
-      setCached("google-antigravity", [{ provider: "google-antigravity", id: "stale-before-import" }]);
-      const importing = fetch(new URL("/api/oauth/accounts/import", server.url), {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          provider: "google-antigravity",
-          format: "cockpit-tools",
-          acknowledgeAntigravityRisk: true,
-          document: [
-            { email: "first@example.com", refresh_token: "first-refresh" },
-            { email: "second@example.com", refresh_token: "second-refresh" },
-          ],
-        }),
-      });
-      await secondValidation;
-      fireDeadline();
-      const response = await importing;
-      expect(response.status).toBe(408);
-      const responseText = await response.text();
-      expect(responseText).not.toContain("first-refresh");
-      expect(responseText).not.toContain("second-refresh");
-      expect(JSON.parse(responseText)).toEqual({ code: "import_cancelled" });
-      expect(getAccountSet("google-antigravity")?.accounts).toHaveLength(1);
-      expect(getAccountSet("google-antigravity")?.accounts[0]?.credential.refresh).toBe("first-refresh");
-      expect(getStaleCached("google-antigravity")).toBeNull();
-    } finally {
-      globalThis.setTimeout = originalSetTimeout;
-      await server.stop(true);
-    }
-  });
-
-  test("POST Cockpit import validates live identity/project, atomically updates duplicates, and returns a secret-free DTO", async () => {
-    const canary = "cockpit-api-canary-refresh-DO-NOT-LEAK";
-    globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
-      const raw = input instanceof Request ? input.url : String(input);
-      if (raw.includes("oauth2.googleapis.com/token")) {
-        const refresh = new URLSearchParams(String(init?.body)).get("refresh_token") ?? "";
-        return Response.json({ access_token: `access-${refresh}`, expires_in: 3600 });
-      }
-      if (raw.includes("/oauth2/v2/userinfo")) return Response.json({ id: "google-subject-imported", email: "imported@example.com" });
-      if (raw.includes(":loadCodeAssist")) return Response.json({ cloudaicompanionProject: "project-import" });
-      return originalFetch(input, init);
-    }) as typeof fetch;
-
-    const server = startServer(0);
-    try {
-      const send = (refreshToken: string) => fetch(new URL("/api/oauth/accounts/import", server.url), {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          provider: "google-antigravity",
-          format: "cockpit-tools",
-          acknowledgeAntigravityRisk: true,
-          document: [{ email: "IMPORTED@example.com", refresh_token: refreshToken, tags: ["tag"], notes: "ignored" }],
-        }),
-      });
-
-      const first = await send(canary);
-      expect(first.status).toBe(200);
-      const firstText = await first.text();
-      expect(firstText).not.toContain(canary);
-      expect(JSON.parse(firstText)).toEqual({
-        totalCount: 1,
-        importedCount: 1,
-        updatedCount: 0,
-        failedCount: 0,
-        unsupportedCount: 0,
-        results: [{ index: 0, status: "imported", code: "imported" }],
-      });
-
-      const second = await send("rotated-refresh-safe");
-      expect(second.status).toBe(200);
-      expect(await second.json()).toEqual({
-        totalCount: 1,
-        importedCount: 0,
-        updatedCount: 1,
-        failedCount: 0,
-        unsupportedCount: 0,
-        results: [{ index: 0, status: "updated", code: "updated" }],
-      });
-
-      const boundaryDocument = [{
-        email: "imported@example.com",
-        refresh_token: "boundary-refresh-safe",
-        notes: "",
-      }];
-      const encoder = new TextEncoder();
-      const emptyDocumentBytes = encoder.encode(JSON.stringify(boundaryDocument)).byteLength;
-      boundaryDocument[0]!.notes = "x".repeat(ACCOUNT_IMPORT_MAX_BYTES - emptyDocumentBytes);
-      const boundaryBody = JSON.stringify({
-        provider: "google-antigravity",
-        format: "cockpit-tools",
-        acknowledgeAntigravityRisk: true,
-        document: boundaryDocument,
-      });
-      expect(encoder.encode(JSON.stringify(boundaryDocument)).byteLength).toBe(ACCOUNT_IMPORT_MAX_BYTES);
-      expect(encoder.encode(boundaryBody).byteLength).toBeGreaterThan(ACCOUNT_IMPORT_MAX_BYTES);
-      expect(encoder.encode(boundaryBody).byteLength).toBeLessThanOrEqual(ACCOUNT_IMPORT_MAX_REQUEST_BYTES);
-      const boundary = await fetch(new URL("/api/oauth/accounts/import", server.url), {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: boundaryBody,
-      });
-      expect(boundary.status).toBe(200);
-      expect(await boundary.json()).toMatchObject({ updatedCount: 1, failedCount: 0 });
-
-      const set = getAccountSet("google-antigravity");
-      expect(set?.accounts).toHaveLength(1);
-      expect(set?.accounts[0]?.credential.refresh).toBe("boundary-refresh-safe");
-      expect(set?.accounts[0]?.credential.projectId).toBe("project-import");
-    } finally {
-      await server.stop(true);
-    }
-  });
-
-  test("POST Cockpit import never persists mismatched, rejected, missing-project, invalid, or oversized records", async () => {
-    const canary = "cockpit-negative-canary-DO-NOT-LEAK";
-    globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
-      const raw = input instanceof Request ? input.url : String(input);
-      if (raw.includes("oauth2.googleapis.com/token")) {
-        const refresh = new URLSearchParams(String(init?.body)).get("refresh_token") ?? "";
-        if (refresh === "rejected-token") return new Response("raw upstream secret detail", { status: 400 });
-        return Response.json({ access_token: `access-${refresh}`, expires_in: 3600 });
-      }
-      if (raw.includes("/oauth2/v2/userinfo")) {
-        const authorization = new Headers(init?.headers).get("Authorization") ?? "";
-        if (authorization.includes("missing-project")) {
-          return Response.json({ id: "google-subject-missing", email: "missing@example.com" });
-        }
-        return Response.json({ id: "google-subject-provider", email: "provider@example.com" });
-      }
-      if (raw.includes(":loadCodeAssist")) {
-        const authorization = new Headers(init?.headers).get("Authorization") ?? "";
-        return authorization.includes("missing-project")
-          ? Response.json({})
-          : Response.json({ cloudaicompanionProject: "project-safe" });
-      }
-      if (raw.includes(":onboardUser")) return new Response("forbidden", { status: 403 });
-      return originalFetch(input, init);
-    }) as typeof fetch;
-
-    const server = startServer(0);
-    try {
-      const response = await fetch(new URL("/api/oauth/accounts/import", server.url), {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          provider: "google-antigravity",
-          format: "cockpit-tools",
-          acknowledgeAntigravityRisk: true,
-          document: [
-            { email: "claimed@example.com", refresh_token: canary },
-            { email: "provider@example.com", refresh_token: "rejected-token" },
-            { email: "missing@example.com", refresh_token: "missing-project" },
-            { email: "bad@example.com", refresh_token: "control\nvalue" },
-          ],
-        }),
-      });
-      expect(response.status).toBe(200);
-      const text = await response.text();
-      expect(text).not.toContain(canary);
-      expect(text).not.toContain("raw upstream secret detail");
-      expect(JSON.parse(text)).toEqual({
-        totalCount: 4,
-        importedCount: 0,
-        updatedCount: 0,
-        failedCount: 4,
-        unsupportedCount: 0,
-        results: [
-          { index: 0, status: "failed", code: "identity_mismatch" },
-          { index: 1, status: "failed", code: "credential_rejected" },
-          { index: 2, status: "failed", code: "missing_project" },
-          { index: 3, status: "failed", code: "invalid_record" },
-        ],
-      });
-      expect(getAccountSet("google-antigravity")).toBeNull();
-
-      const oversized = await fetch(new URL("/api/oauth/accounts/import", server.url), {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          provider: "google-antigravity",
-          format: "cockpit-tools",
-          acknowledgeAntigravityRisk: true,
-          document: [{ email: "provider@example.com", refresh_token: "safe", notes: "x".repeat(ACCOUNT_IMPORT_MAX_BYTES) }],
-        }),
-      });
-      expect(oversized.status).toBe(400);
-      expect(await oversized.json()).toEqual({ code: "invalid_document" });
-      expect(getAccountSet("google-antigravity")).toBeNull();
-
-      const oversizedRaw = await fetch(new URL("/api/oauth/accounts/import", server.url), {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: `${" ".repeat(ACCOUNT_IMPORT_MAX_REQUEST_BYTES)}{}`,
-      });
-      expect(oversizedRaw.status).toBe(400);
-      expect(await oversizedRaw.json()).toEqual({ code: "invalid_document" });
-      expect(getAccountSet("google-antigravity")).toBeNull();
-    } finally {
-      await server.stop(true);
-    }
-  });
-
-  test("switching an Antigravity account clears its account-scoped live-model cache", async () => {
-    writeFileSync(join(testDir, "auth.json"), JSON.stringify({
-      "google-antigravity": {
-        activeAccountId: "antigravity-a",
-        accounts: [
-          { id: "antigravity-a", credential: { access: "a", refresh: "ra", expires: 9999999999999, projectId: "project-a" } },
-          { id: "antigravity-b", credential: { access: "b", refresh: "rb", expires: 9999999999999, projectId: "project-b" } },
-        ],
-      },
-    }), { mode: 0o600 });
-    const server = startServer(0);
-    try {
-      setCached("google-antigravity", [{ provider: "google-antigravity", id: "account-a-only-model" }]);
-      const response = await fetch(new URL("/api/oauth/accounts/active", server.url), {
-        method: "PUT", headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ provider: "google-antigravity", accountId: "antigravity-b" }),
-      });
-
-      expect(response.status).toBe(200);
-      expect(getStaleCached("google-antigravity")).toBeNull();
-    } finally {
-      await server.stop(true);
-    }
-  });
-
-  test("switching an Antigravity account discards an in-flight prior-account discovery", async () => {
-    writeFileSync(join(testDir, "auth.json"), JSON.stringify({
-      "google-antigravity": {
-        activeAccountId: "antigravity-a",
-        accounts: [
-          { id: "antigravity-a", credential: { access: "account-a-token", refresh: "ra", expires: 9999999999999, projectId: "project-a" } },
-          { id: "antigravity-b", credential: { access: "account-b-token", refresh: "rb", expires: 9999999999999, projectId: "project-b" } },
-        ],
-      },
-    }), { mode: 0o600 });
-    const config = {
-      providers: {
-        "google-antigravity": {
-          adapter: "google",
-          authMode: "oauth",
-          baseUrl: "https://daily-cloudcode-pa.googleapis.com",
-          liveModels: true,
-        },
-      },
-    } as unknown as EpxConfig;
-    let releaseAccountA!: () => void;
-    const accountAStarted = new Promise<void>(resolve => {
-      releaseAccountA = resolve;
-    });
-    let accountAFetchStarted!: () => void;
-    const accountAFetchObserved = new Promise<void>(resolve => {
-      accountAFetchStarted = resolve;
-    });
-    globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
-      if (String(input).includes("/api/")) return originalFetch(input, init);
-      const authorization = new Headers(init?.headers).get("Authorization");
-      expect(authorization).toBe("Bearer account-a-token");
-      accountAFetchStarted();
-      await accountAStarted;
-      return Response.json({
-        models: { "account-a-model": { maxTokens: 16_384 } },
-        agentModelSorts: [{ groups: [{ modelIds: ["account-a-model"] }] }],
-      });
-    }) as typeof fetch;
-
-    const server = startServer(0);
-    try {
-      const first = gatherRoutedModels(config);
-      await accountAFetchObserved;
-      const switched = await fetch(new URL("/api/oauth/accounts/active", server.url), {
-        method: "PUT", headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ provider: "google-antigravity", accountId: "antigravity-b" }),
-      });
-      expect(switched.status).toBe(200);
-      releaseAccountA();
-      await first;
-      expect(getStaleCached("google-antigravity")).toBeNull();
-
-      globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
-        if (String(input).includes("/api/")) return originalFetch(input, init);
-        expect(new Headers(init?.headers).get("Authorization")).toBe("Bearer account-b-token");
-        expect(JSON.parse(String(init?.body))).toEqual({ project: "project-b" });
-        return Response.json({
-          models: { "account-b-model": { maxTokens: 32_768 } },
-          agentModelSorts: [{ groups: [{ modelIds: ["account-b-model"] }] }],
-        });
-      }) as typeof fetch;
-      const second = await gatherRoutedModels(config);
-      expect(second.map(model => model.id)).toEqual(["account-b-model"]);
-      expect(getStaleCached("google-antigravity")?.map(model => model.id)).toEqual(["account-b-model"]);
+      expect(getAccountSet("xai")?.accounts.find(account => account.id === "xa111111")?.paused).toBeUndefined();
     } finally {
       await server.stop(true);
     }
@@ -1069,48 +662,6 @@ describe("multiauth accounts API", () => {
       expect(after.activeAccountId).toBe("bbbb2222");
     } finally {
       await server.stop(true);
-    }
-  });
-});
-
-
-describe("Antigravity quota diagnosis projection", () => {
-  let savedProxyEnv: Record<string, string | undefined>;
-  const proxyKeys = ["HTTP_PROXY", "HTTPS_PROXY", "ALL_PROXY", "NO_PROXY", "http_proxy", "https_proxy", "all_proxy", "no_proxy"];
-  beforeEach(() => {
-    savedProxyEnv = Object.fromEntries(proxyKeys.map(key => [key, process.env[key]]));
-    for (const key of proxyKeys) delete process.env[key];
-  });
-  afterEach(() => {
-    for (const key of proxyKeys) {
-      if (savedProxyEnv[key] === undefined) delete process.env[key];
-      else process.env[key] = savedProxyEnv[key];
-    }
-  });
-  test("authenticated account reads expose only the current safe failure category", async () => {
-    const { saveCredential } = await import("../../src/oauth/store");
-    const { clearAccountQuotaCache, setAntigravityAccountQuotaTransportForTests } = await import("../../src/providers/quota");
-    const cfg = baseConfig();
-    cfg.providers["google-antigravity"] = { adapter: "google", baseUrl: "https://daily-cloudcode-pa.googleapis.com", authMode: "oauth" };
-    saveConfig(cfg);
-    await saveCredential("google-antigravity", { access: "private-diagnostic-access", refresh: "private-diagnostic-refresh", expires: Date.now() + 3600_000, projectId: "private-diagnostic-project", accountId: "diag-account" });
-    clearAccountQuotaCache();
-    setAntigravityAccountQuotaTransportForTests({
-      resolveAddresses: async () => ({ hostname: "daily-cloudcode-pa.googleapis.com", addresses: [{ address: "142.250.0.1", family: 4 }], privateNetwork: false }),
-      pinnedPost: async () => new Response(null, { status: 403 }),
-    });
-    const server = startServer(0);
-    try {
-      const response = await fetch(new URL("/api/oauth/accounts?provider=google-antigravity&quota=1&refresh=1", server.url));
-      expect(response.status).toBe(200);
-      const body = await response.json() as { accounts: Array<{ quotaFailure?: string; quotaUnavailable?: boolean }> };
-      expect(body.accounts[0]).toMatchObject({ quotaFailure: "access_denied", quotaUnavailable: true });
-      const text = JSON.stringify(body);
-      for (const secret of ["private-diagnostic-access", "private-diagnostic-refresh", "private-diagnostic-project", "quotaFailureIsCurrent"]) expect(text).not.toContain(secret);
-    } finally {
-      await server.stop(true);
-      clearAccountQuotaCache();
-      setAntigravityAccountQuotaTransportForTests(null);
     }
   });
 });

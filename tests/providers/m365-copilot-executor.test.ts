@@ -11,7 +11,7 @@ const token = "header." + Buffer.from(JSON.stringify({
   oid: "11111111-1111-1111-1111-111111111111", tid: "22222222-2222-2222-2222-222222222222", exp: 4102444800,
 })).toString("base64url") + ".signature";
 
-async function runFixture(mode: "absent" | "opaque" | "routed" | "wrapped-custom" | "override" | "transparent" | "tls" | "foreign-provider" | "foreign-origin", image = false) {
+async function runFixture(mode: "absent" | "opaque" | "routed" | "wrapped-custom" | "override" | "transparent" | "foreign-provider" | "foreign-origin", image = false) {
   const NativeSocket = globalThis.WebSocket;
   let connections = 0, executorCalls = 0, admissions = 0;
   const events: AdapterEvent[] = [];
@@ -38,7 +38,6 @@ async function runFixture(mode: "absent" | "opaque" | "routed" | "wrapped-custom
       { preconnect: globalThis.fetch.preconnect }) as typeof fetch;
     const executor = mode === "absent" ? undefined : mode === "opaque" ? refuse : mode === "transparent" ? markEgressTransparentExecutor(refuse) : providerFetch(
       mode === "wrapped-custom" ? { ...provider, fetch: refuse } as EpxProviderConfig
-        : mode === "tls" ? { ...provider, tlsProfile: "chrome" } as EpxProviderConfig
         : mode === "foreign-origin" ? { ...provider, baseUrl: "https://foreign.invalid" } : provider,
       undefined, { providerName: mode === "foreign-provider" ? "foreign" : "m365-copilot", ...(mode === "override" ? { dispatchOverride: refuse } : {}) },
     );
@@ -75,7 +74,7 @@ test.each(["absent", "routed"] as const)("%s executor preserves normal native so
   expect(result.events.at(-1)).toMatchObject({ type: "done" });
 });
 
-test.each(["wrapped-custom", "override", "transparent", "tls", "foreign-provider", "foreign-origin"] as const)("%s executor cannot authorize a native socket", async mode => {
+test.each(["wrapped-custom", "override", "transparent", "foreign-provider", "foreign-origin"] as const)("%s executor cannot authorize a native socket", async mode => {
   const result = await runFixture(mode, true);
   expect(result.connections).toBe(0);
   expect(result.admissions).toBe(0);

@@ -44,7 +44,7 @@ describe("completion test applicability and input", () => {
     } finally { spy.mockRestore(); }
   });
   for (const [overrides, detail] of [
-    [{ tlsProfile: "chrome" }, "tls_profile"], [{ upstreamHttpVersion: "http1.1" }, "upstream_http_version"],
+    [{ upstreamHttpVersion: "http1.1" }, "upstream_http_version"],
     [{ requestPacing: { enabled: true } }, "request_pacing"], [{ proxy: false }, "custom_executor_egress"],
   ] as const) test(`unsupported ${detail} has no send`, async () => {
     const f = fixture(overrides as Partial<EpxProviderConfig>);

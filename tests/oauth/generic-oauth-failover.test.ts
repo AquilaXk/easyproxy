@@ -14,7 +14,6 @@ import {
   noteGenericPoolSelection,
   preferredInitialAccount,
   rotateGenericOAuthAccountOn429,
-  rotateAntigravityAccountOnAuthRefusal,
 } from "../../src/oauth/generic-account-failover";
 import { getValidAccessSnapshotForAccount, OAuthAccountPausedError } from "../../src/oauth";
 import { credentialGeneration, getAccountSet, markAccountNeedsReauth, replaceProviderAccountSet, saveCredential, setAccountPaused, setActiveAccount } from "../../src/oauth/store";
@@ -44,7 +43,6 @@ beforeEach(() => {
 afterEach(() => {
   clearGenericFailoverHealth();
   clearAccountQuotaCache("xai");
-  clearAccountQuotaCache("google-antigravity");
   if (originalHome === undefined) delete process.env.EASYPROXY_HOME;
   else process.env.EASYPROXY_HOME = originalHome;
   removeTreeWithRetry(home);
@@ -88,7 +86,7 @@ async function seed(count: number, offset = 0): Promise<string[]> {
 }
 
 describe("#2568 generic OAuth account failover", () => {
-  for (const provider of ["xai", "cursor", "kimi", "github-copilot", "google-antigravity", "nous", "kiro", "meta-muse"]) {
+  for (const provider of ["xai", "cursor", "kimi", "github-copilot", "nous", "kiro", "meta-muse"]) {
     test(`manual selection owns healthy dispatch for ${provider}, with pool off or on`, async () => {
       for (const accountId of ["selected", "spare"]) {
         await saveCredential(provider, {
@@ -421,17 +419,14 @@ describe("sidecar on429 wiring", () => {
   });
 
   test("every rotation site applies the credential through the one shared helper", () => {
-    // The pairing rules (Copilot's account-scoped origin, Antigravity's account-matched project,
-    // Kiro's routing metadata) live in exactly one place. A fourth rotation site that swaps the
+    // The pairing rules (Copilot's account-scoped origin, Kiro's routing metadata) live in exactly one place. A fourth rotation site that swaps the
     // bearer by hand would reintroduce the mixed-identity bug this helper exists to prevent.
     const snapshotUses = coreSource.match(/failoverAccountSnapshot\(/g) ?? [];
     const helperUses = coreSource.match(/applyFailoverSnapshot\(snapshot(?:, (?:next|retry)Parsed)?\)/g) ?? [];
-    // Ten includes Antigravity auth rotation, Kiro branches, native passthrough, the
-    // Antigravity 403 verify-account arm, which replays through the same snapshot helper
-    // so the rotated bearer keeps its account-matched project, and the web-search sidecar's
-    // structured VALIDATION_REQUIRED rotation (#6710), which uses the same helper.
+    // Seven includes the Kiro branches, native passthrough and the web-search sidecar rotation,
+    // which replay through the same snapshot helper.
     // The explicit count keeps a newly added rotation site from skipping identity pairing.
-    expect(snapshotUses.length).toBe(10);
+    expect(snapshotUses.length).toBe(7);
     expect(helperUses.length).toBe(snapshotUses.length);
     // The bearer is written in exactly one place — inside the helper. Any other occurrence is a
     // rotation site that skipped the pairing rules.
@@ -563,10 +558,7 @@ describe("sidecar on429 wiring", () => {
     //                native Responses passthrough, plus the combo failure attribution in
     //                core-combo.ts, which sends nothing: it records the refused account the
     //                request budget left uncooled and spares the combo target only when the
-    //                rotator names a sibling. The Antigravity 403 verify-account
-    //                arm deliberately does NOT use this rotator: a verification refusal
-    //                must not record rate-limit cooldown semantics, so it moves via
-    //                rotateAntigravityAccountOnAuthRefusal instead. The new default
+    //                rotator names a sibling. The new default
     //                only moves OAuth traffic; key-auth defaults and Anthropic's own
     //                wire/pool remain unchanged.
     //   anthropic = 3: its existing HTTP recovery sites; the self-authenticated Claude
@@ -590,39 +582,10 @@ describe("sidecar on429 wiring", () => {
     expect(counts.key).toBe(8);
   });
 
-  test("the verify-account arm moves via auth-refusal rotation, never rate-limit", () => {
-    // A verification refusal must not record rate-limit cooldown semantics: after
-    // reauthentication the account would otherwise stay excluded until a
-    // Retry-After or derived reset expires. The arm text is the contract.
-    const armStart = coreSource.indexOf("// Antigravity verify-account quarantine");
-    expect(armStart).toBeGreaterThan(-1);
-    const armEnd = coreSource.indexOf("// Unknown provenance", armStart);
-    expect(armEnd).toBeGreaterThan(armStart);
-    const arm = coreSource.slice(armStart, armEnd);
-    expect(arm).toContain("rotateAntigravityAccountOnAuthRefusal(");
-    expect(arm).not.toContain("rotateGenericOAuthAccountOn429(");
-    // Marking stays generation-fenced: no unfenced fallback may re-quarantine a
-    // credential that rotated after the 403 was sent.
-    expect(arm).toContain("markAccountNeedsReauthIfGeneration(");
-    expect(arm).not.toMatch(/await markAccountNeedsReauth\(route\.providerName/);
-    // Cross-account thought signatures are not a source-text claim. The dispatch
-    // test in server-google-antigravity-oauth-401-replay proves account A's
-    // durable signature is absent from the sibling replay.
-    // Recovery accounting stays truthful: this is the verify 403 path, not a rate limit.
-    expect(arm).toContain('rebuildAndRefetch("oauth-account-403"');
-    expect(arm).not.toContain('rebuildAndRefetch("oauth-account-429"');
-  });
-
   test("the helper fails closed rather than pairing a new bearer with an old identity", () => {
     const start = coreSource.indexOf("const applyFailoverSnapshot =");
     expect(start).toBeGreaterThan(-1);
     const body = coreSource.slice(start, coreSource.indexOf("\n  };", start));
-
-    // Antigravity: a rotated account with no project must abort the rotation, NOT inherit the
-    // failed account's project. Its refresh path tolerates discovery failure, so this is
-    // reachable with ordinary stored credentials.
-    expect(body).toContain("cloud-code-assist");
-    expect(body).toContain("!snapshot.projectId");
 
     // Copilot: the bearer is pinned to an account-scoped regional origin, so transport is
     // re-resolved with the rotated account's own apiBaseUrl.
@@ -640,31 +603,6 @@ describe("sidecar on429 wiring", () => {
     // shallow clone, so writing only the outer request pairs the rotated bearer with the failed
     // account's region/profile.
     expect(coreSource).toContain("applyFailoverSnapshot(snapshot, nextParsed)");
-  });
-
-  test("pre-dispatch selection replaces the CCA project instead of inheriting one", () => {
-    // The same pairing rule as the rotation helper, at the OTHER site that can change which
-    // account serves a request. The ordinary path is guarded by `!route.provider.project`,
-    // so without an explicit branch a preferred account would install its own bearer next
-    // to the configured account's project — #2841 in its original shape.
-    const start = coreSource.indexOf("const preferredAccountId =");
-    expect(start).toBeGreaterThan(-1);
-    const end = coreSource.indexOf("\n  route.provider = resolveProviderTransport(", start);
-    expect(end).toBeGreaterThan(start);
-    const region = coreSource.slice(start, end);
-    expect(region).toContain("project: resolved.projectId");
-    expect(region).not.toContain("!route.provider.project");
-    // A project-less preferred account falls BACK to the ordinary active-account resolution
-    // rather than erroring: a preference must never turn a working request into a failure,
-    // and Antigravity tolerates project discovery failing, so an account with no project is
-    // an ordinary stored state.
-    expect(region).toContain("usedPreferredAccount = false");
-    expect(region).not.toContain("has no Cloud Code Assist project");
-    // Both fallbacks — a project-less account and an unresolvable one — must reach the SAME
-    // active-account resolution, so neither can dispatch on a half-applied identity.
-    const fallbacks = region.match(/usedPreferredAccount = false;/g) ?? [];
-    expect(fallbacks.length).toBe(2);
-    expect(region).toContain("forgetGenericFailoverRoster(route.providerName)");
   });
 });
 
@@ -780,7 +718,7 @@ describe("#695 the generic pool consumes its persisted strategy behind pool.kern
   });
 
   test("paused generic OAuth accounts are excluded from failover and cannot resolve directly", async () => {
-    const provider = "google-antigravity";
+    const provider = "xai";
     const ids = await seedProvider(provider, 3);
     await setAccountPaused(provider, ids[1]!, true);
 
@@ -789,8 +727,7 @@ describe("#695 the generic pool consumes its persisted strategy behind pool.kern
   });
 
   test("quota-based proactive preference never selects a paused account", async () => {
-    const provider = "google-antigravity";
-    const model = "gemini-3.8-flash";
+    const provider = "xai";
     const ids = await seedProvider(provider, 3);
     await setActiveAccount(provider, ids[0]!);
     await setAccountPaused(provider, ids[1]!, true);
@@ -804,21 +741,15 @@ describe("#695 the generic pool consumes its persisted strategy behind pool.kern
       },
     } as unknown as EpxConfig;
     const now = Date.now();
-    setCachedProviderAccountQuotaForTests(provider, ids[0]!, {
-      customWindows: [{ label: "Gem", percent: 100 }], updatedAt: now,
-    });
-    setCachedProviderAccountQuotaForTests(provider, ids[1]!, {
-      customWindows: [{ label: "Gem", percent: 10 }], updatedAt: now,
-    });
-    setCachedProviderAccountQuotaForTests(provider, ids[2]!, {
-      customWindows: [{ label: "Gem", percent: 20 }], updatedAt: now,
-    });
+    setCachedProviderAccountQuotaForTests(provider, ids[0]!, { weeklyPercent: 100, updatedAt: now });
+    setCachedProviderAccountQuotaForTests(provider, ids[1]!, { weeklyPercent: 10, updatedAt: now });
+    setCachedProviderAccountQuotaForTests(provider, ids[2]!, { weeklyPercent: 20, updatedAt: now });
 
-    expect(preferredInitialAccount(cfg, provider, now, model)).toBe(ids[2]!);
+    expect(preferredInitialAccount(cfg, provider, now)).toBe(ids[2]!);
   });
 
   test("an active paused OAuth account is replaced even when quota preference is disabled", async () => {
-    const provider = "google-antigravity";
+    const provider = "xai";
     const ids = await seedProvider(provider, 2);
     await setActiveAccount(provider, ids[0]!);
     await setAccountPaused(provider, ids[0]!, true);
@@ -828,7 +759,7 @@ describe("#695 the generic pool consumes its persisted strategy behind pool.kern
   });
 
   test("resuming an account restores it as active when the current account remains paused", async () => {
-    const provider = "google-antigravity";
+    const provider = "xai";
     const ids = await seedProvider(provider, 2);
     await setActiveAccount(provider, ids[0]!);
     await setAccountPaused(provider, ids[0]!, true);
@@ -841,7 +772,7 @@ describe("#695 the generic pool consumes its persisted strategy behind pool.kern
   });
 
   test("provider account-set replacement preserves operator pause state", async () => {
-    const provider = "google-antigravity";
+    const provider = "xai";
     const ids = await seedProvider(provider, 2);
     await setAccountPaused(provider, ids[1]!, true);
     const accountSet = getAccountSet(provider)!;
@@ -853,7 +784,7 @@ describe("#695 the generic pool consumes its persisted strategy behind pool.kern
   });
 
   test("pausing a non-active OAuth account publishes a roster invalidation after persistence", async () => {
-    const provider = "google-antigravity";
+    const provider = "xai";
     const ids = await seedProvider(provider, 2);
     await setActiveAccount(provider, ids[0]!);
     const events: Array<{ provider: string; kind: string }> = [];
@@ -974,91 +905,29 @@ describe("#695 the generic pool consumes its persisted strategy behind pool.kern
   });
 });
 
-describe("Antigravity authentication refusal selection", () => {
-  test("captured activation survives a failed row becoming needsReauth", async () => {
-    const [a, b] = await seedProvider("google-antigravity", 2);
-    const generation = credentialGeneration(getAccountSet("google-antigravity")!.accounts[0]!.credential);
-    await markAccountNeedsReauth("google-antigravity", a!, true);
-    expect(rotateAntigravityAccountOnAuthRefusal(true, a!, generation, "gemini-3.8-flash")).toBe(b);
-    expect(eligibleFailoverAccounts("google-antigravity")).toEqual([b!]);
-  });
-
-  test("one account and uncaptured activation cannot rotate", async () => {
-    const [a] = await seedProvider("google-antigravity", 1);
-    const generation = credentialGeneration(getAccountSet("google-antigravity")!.accounts[0]!.credential);
-    expect(rotateAntigravityAccountOnAuthRefusal(true, a!, generation, null)).toBeNull();
-    await seedProvider("google-antigravity", 1, 1);
-    expect(rotateAntigravityAccountOnAuthRefusal(false, a!, generation, null)).toBeNull();
-  });
-
-  test("another OAuth provider's roster cannot activate Antigravity auth rotation", async () => {
-    const [a] = await seedProvider("xai", 2);
-    expect(rotateAntigravityAccountOnAuthRefusal(true, a!, "sent-generation", null)).toBeNull();
-    expect(eligibleFailoverAccounts("xai")).toHaveLength(2);
-  });
-
-  test("paused and cooled siblings are skipped in stable roster order", async () => {
-    const [a, b, c] = await seedProvider("google-antigravity", 3);
-    const generation = credentialGeneration(getAccountSet("google-antigravity")!.accounts[0]!.credential);
-    await setAccountPaused("google-antigravity", b!, true);
-    expect(rotateAntigravityAccountOnAuthRefusal(true, a!, generation, null)).toBe(c);
-    expect(rotateAntigravityAccountOnAuthRefusal(true, c!,
-      credentialGeneration(getAccountSet("google-antigravity")!.accounts[2]!.credential), null)).toBeNull();
-  });
-
-  test("a replaced failed credential is not cooled by stale evidence", async () => {
-    const [a, b] = await seedProvider("google-antigravity", 2);
-    const old = credentialGeneration(getAccountSet("google-antigravity")!.accounts[0]!.credential);
-    await saveCredential("google-antigravity", {
-      access: "new-access", refresh: "new-refresh", expires: Date.now() + 3_600_000,
-      accountId: "uuid-0",
-    } as never);
-    expect(rotateAntigravityAccountOnAuthRefusal(true, a!, old, null)).toBe(b);
-    expect(eligibleFailoverAccounts("google-antigravity")).toContain(a!);
-  });
-
-  test("re-login retires only superseded auth evidence, preserving rate cooldowns", async () => {
-    const [a, b] = await seedProvider("google-antigravity", 2);
-    const cfg = { providers: { "google-antigravity": { authMode: "oauth" } } } as unknown as EpxConfig;
-    // Unrelated rate evidence on A (cla family and family-less default) plus auth
-    // evidence on A (gem family).
-    expect(rotateGenericOAuthAccountOn429(cfg, "google-antigravity", a!, "120", Date.now(), "claude-sonnet-4-6")).toBe(b);
-    expect(rotateGenericOAuthAccountOn429(cfg, "google-antigravity", a!, null, Date.now(), null)).toBe(b);
-    const generation = credentialGeneration(getAccountSet("google-antigravity")!.accounts[0]!.credential);
-    rotateAntigravityAccountOnAuthRefusal(true, a!, generation, "gemini-3.8-flash");
-    expect(eligibleFailoverAccounts("google-antigravity", Date.now(), "gem")).not.toContain(a!);
-    // Explicit re-login with fresh tokens retires the superseded auth entry only.
-    await saveCredential("google-antigravity", {
-      access: "access-new", refresh: "refresh-new", expires: Date.now() + 3_600_000,
-      accountId: "uuid-0",
-    } as never);
-    expect(eligibleFailoverAccounts("google-antigravity", Date.now(), "gem")).toContain(a!);
-    expect(eligibleFailoverAccounts("google-antigravity", Date.now(), "cla")).not.toContain(a!);
-    expect(eligibleFailoverAccounts("google-antigravity")).toEqual([b!]);
-  });
-
+describe("generic session affinity eviction", () => {
   test("clearGenericSessionAffinityForAccount evicts sessions pinned to a cooled or refused account while keeping sibling sessions", async () => {
     const {
       bindGenericSessionAccount,
       clearGenericSessionAffinityForAccount,
       genericSessionAccount,
     } = await import("../../src/oauth/generic-session-affinity");
-    const [a, b] = await seedProvider("google-antigravity", 2);
+    const [a, b] = await seedProvider("xai", 2);
     const cfg = {
       oauthAccountFailover: { enabled: true },
       providers: {
-        "google-antigravity": {
+        "xai": {
           authMode: "oauth",
           oauthAccountFailover: { enabled: true, sessionAffinity: "conversation" },
         },
       },
     } as unknown as EpxConfig;
-    bindGenericSessionAccount(cfg, "google-antigravity", "sess-a", a!);
-    bindGenericSessionAccount(cfg, "google-antigravity", "sess-b", b!);
-    expect(genericSessionAccount(cfg, "google-antigravity", "sess-a")).toBe(a!);
-    expect(genericSessionAccount(cfg, "google-antigravity", "sess-b")).toBe(b!);
-    clearGenericSessionAffinityForAccount("google-antigravity", a!);
-    expect(genericSessionAccount(cfg, "google-antigravity", "sess-a")).toBeNull();
-    expect(genericSessionAccount(cfg, "google-antigravity", "sess-b")).toBe(b!);
+    bindGenericSessionAccount(cfg, "xai", "sess-a", a!);
+    bindGenericSessionAccount(cfg, "xai", "sess-b", b!);
+    expect(genericSessionAccount(cfg, "xai", "sess-a")).toBe(a!);
+    expect(genericSessionAccount(cfg, "xai", "sess-b")).toBe(b!);
+    clearGenericSessionAffinityForAccount("xai", a!);
+    expect(genericSessionAccount(cfg, "xai", "sess-a")).toBeNull();
+    expect(genericSessionAccount(cfg, "xai", "sess-b")).toBe(b!);
   });
 });

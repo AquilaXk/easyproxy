@@ -351,7 +351,7 @@ export function buildVertexProviderModelsRequest(
   providerName: string,
   prov: EpxProviderConfig,
   apiKey: string | undefined,
-): { method?: "POST"; url: string; headers: Record<string, string> } | undefined {
+): { url: string; headers: Record<string, string> } | undefined {
   if (prov.authMode === "oauth") return undefined;
   const effectiveProvider = resolveProviderTransport(providerName, prov);
   if (effectiveGoogleMode(providerName, effectiveProvider) !== "vertex") return undefined;

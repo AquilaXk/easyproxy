@@ -145,24 +145,6 @@ export const MODEL_RENAMES: readonly ModelRename[] = [
       },
     },
   },
-  // Antigravity Flash generations. Google takes the previous Flash model off Cloud Code
-  // Assist almost immediately when the next ships, so a saved 3.6 (or older 3.5) id is a
-  // dead selection rather than a merely outdated one. Routing already redirects these ids
-  // at request time; this migration repairs the saved config so the picker, the allowlist
-  // and the capability maps stop naming a model the backend no longer serves. The target is
-  // the live 3.8 base: 3.7 left the static lineup on 2026-10-14 (CCA 404s its wire id), and
-  // registrySeedsTarget refuses to write an id the registry no longer seeds.
-  ...(["gemini-3.6-flash", "gemini-3.6-flash-low", "gemini-3.6-flash-medium", "gemini-3.6-flash-high",
-    "gemini-3.5-flash-extra-low", "gemini-3.5-flash-low", "gemini-3.5-flash-mid", "gemini-3.5-flash-high",
-    "gemini-3-flash-agent"] as const).map(from => ({
-    provider: "google-antigravity",
-    from,
-    to: "gemini-3.8-flash",
-    reason: "Google retires the previous Antigravity Flash generation from Cloud Code Assist when its successor ships, so the saved id no longer resolves to a live model",
-    // The retired Flash tiers were wire ids, so any saved per-model record keyed by one
-    // may also hold one as a value. 3.8 resolves tiers from its own suffix ladder instead.
-    dropReasoningEffortMap: true,
-  })),
   // MiniMax shipped M3.1-Flash as generally available on 2026-10-19 and retired the preview
   // id, so a saved MiniMax-M3.1-Flash-Preview selection would answer model-not-found. The
   // stale-roster refresh only matches exact old seeds; this repairs the preview id itself.
@@ -334,13 +316,12 @@ function publishes(container: unknown, id: string): boolean {
  * `applyOAuthPresetCatalog` fills missing preset keys into the saved metadata maps.
  * The deletion is undone inside the same boot, the config is written twice, and the user
  * is told about a rename that never sticks on every single start. Issue #5066 is exactly that:
- * `ANTIGRAVITY_MODEL_CONTEXT_WINDOWS` derives a window for every compatibility alias, so
- * `modelContextWindows` holds a key for all nine retired Flash ids beside the live ones — the
- * nine `[model-rename-migration]` lines the reporter saw at every `epx start`, none of which
- * required them to have selected any of those nine models.
+ * a registry seed that derives a window for every compatibility alias leaves `modelContextWindows`
+ * holding a key for each retired id beside the live ones, and one `[model-rename-migration]` line
+ * per key at every `epx start`, none of which required the user to have selected those models.
  *
- * Those registry entries are deliberate and stay: a request that still names `gemini-3.6-flash`
- * routes to 3.7 and needs a context window under the id it asked for. The second condition is
+ * Those registry entries are deliberate and stay: a request that still names a retired id
+ * routes to its successor and needs a context window under the id it asked for. The second condition is
  * what keeps this narrow. A row that saved `{ "gemini-3.6-flash": 1048576 }` and nothing else
  * still gets the value carried onto the supported id, because dropping it there would blank the
  * record instead of moving it (`tests/adapters/google/gemini-37-flash-migration.test.ts`).

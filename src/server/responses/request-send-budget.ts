@@ -334,10 +334,6 @@ export function createResponsesSendBudget(
   };
   const adapterDispatchBudget = adapterSendBudget === undefined
     ? undefined : adapterDispatchBudgetView(adapterSendBudget, permits);
-  // Preserve the existing opted-in view for direct callers, including its admitted replacement
-  // of an already-settled hop. Exact-owned Combo and sidecar handoffs use the ordinary view.
-  const refundableAdapterDispatchBudget = adapterSendBudget === undefined
-    ? undefined : adapterDispatchBudgetView(adapterSendBudget, permits, true);
   /**
    * How many sends a recovery leg may make, and the permit that authorises the last one.
    *
@@ -500,7 +496,6 @@ export function createResponsesSendBudget(
     hasCapturedSpendCeiling,
     dispatchSidecarSend,
     adapterDispatchBudget,
-    refundableAdapterDispatchBudget,
     noteAdapterPhysicalSend,
     noteAdapterRecoveryWithheld,
     sendBudgetExhausted,
@@ -537,7 +532,6 @@ function adapterDispatchBudgetView(
     claimInitialPermit: () => SingleUseDispatchPermit | undefined;
     claimHopPermit: () => SingleUseDispatchPermit | undefined;
   },
-  legacyHopReplacement = false,
 ): RequestExecutionBudget {
   return {
     get physicalStarted() { return budget.physicalStarted; },
@@ -593,26 +587,6 @@ function adapterDispatchBudgetView(
         // only physical consumption closes external reporting and makes it non-refundable.
         // The underlying permit enforces single use, including settlement by another owner.
         if (hopPermit !== undefined) {
-          if (legacyHopReplacement) {
-            let settled = false;
-            let executionPermit = hopPermit;
-            const confirm = (): boolean => {
-              if (settled) return false;
-              settled = true;
-              if (hopPermit.assumeCharge()) return true;
-              // Preserve the old fallback for a permit another leg already settled.
-              const fresh = budget.reserveDispatch(intent);
-              if (!fresh.allowed) return false;
-              executionPermit = fresh.permit;
-              return fresh.permit.assumeCharge();
-            };
-            return { allowed: true, permit: {
-              sendClass: hopPermit.sendClass,
-              execute: run => executionPermit.execute ? executionPermit.execute(run) : run(),
-              use: confirm, assumeCharge: confirm,
-              release: () => { if (!settled) { settled = true; hopPermit.release(); } },
-            } };
-          }
           return { allowed: true, permit: {
             sendClass: hopPermit.sendClass,
             execute: run => hopPermit.execute ? hopPermit.execute(run) : run(),

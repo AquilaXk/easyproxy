@@ -163,7 +163,7 @@ describe("account discovery follows actual family-specific workflows", () => {
     expect(calls).toEqual([]);
   });
 
-  test("auth secrets, unsupported imports and spending stay behind safe refusal cases", async () => {
+  test("auth secrets and spending stay behind safe refusal cases", async () => {
     const calls: Captured[] = [];
     const deps = fake(calls);
     expect(capability("account reauth").routes).toContainEqual({ method: "POST", path: "/api/codex-auth/login" });
@@ -173,8 +173,6 @@ describe("account discovery follows actual family-specific workflows", () => {
     expect(await cmdNativeMainAccount(["reauth", "cancel", "--json"], deps)).not.toBe(0);
     expect(capability("account main reauth cancel").flags.find(flag => flag.name === "--flow")?.required).toBe(true);
     expect(await handleAccountAuthCommand("reset-credits", ["main", "--consume", "--json"], deps)).not.toBe(0);
-    expect(capability("account import").usage).toContain("google-antigravity --format cockpit-tools");
-    expect(await cmdAccount(["import", "unsupported", "--format", "cockpit-tools", "--file", home.path("nonexistent")], deps)).not.toBe(0);
     expect(capability("account add-key").routes).toEqual([{ method: "POST", path: "/api/providers/keys" }]);
     const stdin = Object.assign(Readable.from([]), { isTTY: true });
     expect(await cmdAccount(["add-key", "fixture", "--json"], { ...deps, stdinImpl: stdin })).not.toBe(0);

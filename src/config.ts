@@ -151,12 +151,7 @@ export {
 
 // create-only path — never persist-unlocked / atomicWriteFile
 import { InitialConfigPublicationError, publishInitialConfigNoReplace, type InitialConfigPublicationIO } from "./config/initialize";
-import { observeInitialConfigState } from "./config/diagnostics";
-import {
-  configDiagnosticsFromRaw,
-  mergeConfigDefaults,
-  validateConfigCandidate,
-} from "./config/diagnostics";
+import { configDiagnosticsFromRaw, mergeConfigDefaults, observeInitialConfigState, validateConfigCandidate } from "./config/diagnostics";
 // replace path — never publishInitialConfigNoReplace
 import { persistConfigUnlocked, readRawConfigJson } from "./config/persist-unlocked";
 import { withConfigMutationLockSync, bumpGenerationForCooperatingConfigWrite } from "./config/mutation-lock";
@@ -166,6 +161,7 @@ import { adoptPersistedTelemetry } from "./config/live-reconcile";
 import { carryPersistedTelemetry } from "./config/telemetry-carry";
 import { sanitizeOpenCodeOverridesForLoad } from "./config/opencode-wire-upgrade";
 import { projectRemovedOpenCodeFreeSnapshot } from "./config/removed-opencode-free-backup";
+import { disableRetiredGoogleAntigravityProvider } from "./providers/retired-google-antigravity";
 import {
   hardenExistingSecret,
   normalizeApiKeyIds,
@@ -229,6 +225,7 @@ function loadConfigUnobserved(): EpxConfig {
     const bytes = readFileSync(configPath);
     const parsed = JSON.parse(bytes.toString("utf-8").replace(/^\uFEFF/, ""));
     projectRemovedOpenCodeFreeSnapshot(parsed, { path: configPath, bytes });
+    disableRetiredGoogleAntigravityProvider(parsed);
     sanitizeOpenCodeOverridesForLoad(parsed);
     sanitizeAliasesForLoad(parsed);
     sanitizeReasoningPinsForLoad(parsed);

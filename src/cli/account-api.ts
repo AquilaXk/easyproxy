@@ -9,6 +9,7 @@ import { parseWeeklyWindowConflicts, type WeeklyWindowConflict } from "../codex/
 import { findLiveProxy, probeHostname } from "../server/proxy-liveness";
 import { runningProxyUpdateHeaders } from "../oauth/login-cli";
 import { isPublicOAuthProvider } from "../oauth/index";
+import { isRetiredGoogleAntigravity } from "../providers/retired-google-antigravity";
 import { getProviderRegistryEntry, providerCodexAccountMode } from "../providers/registry";
 import type { EpxConfig } from "../types";
 import { projectCodexQuotaRefreshOutcome, type CodexQuotaRefreshOutcome } from "../codex/quota-refresh-outcome";
@@ -91,19 +92,13 @@ export interface StageLeaseClock {
   clearTimeout(timer: ReturnType<typeof setTimeout>): void;
 }
 
-import type { AntigravityRiskSeams } from "../oauth/antigravity-risk";
-
 export interface AccountDeps {
-  /** Test seams for the Google Antigravity acknowledgement (agent detection, prompt visibility). */
-  antigravityRisk?: AntigravityRiskSeams;
   /** Test injection: skip findLiveProxy and call the API at this base URL. */
   baseUrl?: string;
   fetchImpl?: typeof fetch;
   loadConfigImpl?: () => EpxConfig;
   stdinImpl?: AccountStdin;
   stdinTimeoutMs?: number;
-  /** Internal test seam for the account-import POST; production is capped at ten minutes. */
-  importTimeoutMs?: number;
   /** Test/platform injection for the official Codex login in a restricted staging home. */
   spawnCodexLoginImpl?: (codexHome: string) => NativeMainLoginChild;
   /** Legacy test seam. Production always uses the spawned child handle above. */
@@ -129,7 +124,7 @@ export function classifyAccount(config: EpxConfig, name: string): ClassifyResult
     return { type: "api-key" };
   }
   if (name === "anthropic2" && !configuredAnthropicInstance(config, name)) return { error: "Anthropic pool instance is not configured" };
-  if (isPublicOAuthProvider(name)) return { type: "oauth" };
+  if (isPublicOAuthProvider(name) || isRetiredGoogleAntigravity(name)) return { type: "oauth" };
   if (provider) return { type: "api-key" };
   return { error: `unknown provider "${name}"` };
 }

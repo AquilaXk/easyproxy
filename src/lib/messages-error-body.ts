@@ -120,7 +120,6 @@ export function messagesUnknownEndpointMessage(req: Request): string {
 
 /** Surface projection uses construction metadata; shared producer bodies retain their own wire. */
 const FIXED_MESSAGES: ReadonlyMap<ProxyErrorPresentation, string> = new Map([
-  ["roster", "The selected Google Antigravity account does not list the requested model. Choose a model your accounts list, select an account with access, or review account failover settings before retrying."],
   ["pacing", "The provider request queue is full or has expired. Wait for queued requests to finish, then retry."],
   ["input", "The input exceeds the configured admission limit. Start a new session or choose a model with a larger input limit."],
   ["outbound", "The provider request body exceeds the configured limit. Reduce the request size before retrying."],
@@ -133,7 +132,6 @@ const FIXED_MESSAGES: ReadonlyMap<ProxyErrorPresentation, string> = new Map([
   ["usage", "The configured account usage limit was reached. Wait for its reset or adjust the usage limits before retrying."],
   ["model_availability", "The requested model is unavailable for the selected account. Choose a supported model or retry when it becomes available."],
   ["oauth_login", "The configured provider needs sign-in. Run epx login for that provider, then retry."],
-  ["discovery", "Antigravity login could not discover a Cloud Code Assist project for this account. Ensure the account has Antigravity/Cloud Code Assist access and try again."],
   ["muse_http", "The Muse Code credential was rejected by the Meta Model API. Renew it with `muse login` or copy it again from https://dev.meta.ai, then retry."],
   ["config", "The configured OAuth provider is unsupported. Remove or reconfigure the provider in the EasyProxy configuration."],
   ["workflow", "The configured token ceiling is spent, so this send was refused before contacting a provider. Review the task, account and pool spending limits to grant more."],

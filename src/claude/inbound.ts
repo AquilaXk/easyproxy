@@ -32,9 +32,8 @@ import { cacheControlWireField, parseEpxCacheControl, type EpxCacheControl } fro
 /**
  * The reference an Anthropic image block carries, as the Responses `image_url` string the bridge
  * builds from it, or `null` for a source this route does not read. A file-backed source refuses.
- * Shared with the direct Messages decoder (`src/protocols/codecs/messages-ir.ts`).
  */
-export function anthropicImageBlockUrl(block: Rec): string | null {
+function anthropicImageBlockUrl(block: Rec): string | null {
   const source = block.source;
   if (!isRec(source)) return null;
   if (source.type === "file") {
@@ -57,12 +56,12 @@ function imageBlockToInputImage(block: Rec): Rec | null {
   return url === null ? null : { type: "input_image", image_url: url, ...cacheControlWireField(block.cache_control) };
 }
 
-export function documentTitle(block: Rec): string | undefined {
+function documentTitle(block: Rec): string | undefined {
   return typeof block.title === "string" && block.title.length > 0 ? block.title : undefined;
 }
 
 /** A base64 document's bytes as a `data:` URL plus its title, or `null` for any other source. */
-export function anthropicDocumentData(block: Rec): { fileData: string; title?: string } | null {
+function anthropicDocumentData(block: Rec): { fileData: string; title?: string } | null {
   const source = block.source;
   if (!isRec(source) || source.type !== "base64") return null;
   const mediaType = typeof source.media_type === "string" && source.media_type.length > 0
@@ -168,7 +167,7 @@ const NO_ELISION: SkillElisionContext = { callIds: new Set(), names: [] };
  * `Base directory for this skill: <dir>/<skill-name>`. Stub that block when the
  * directory basename matches a blocked skill.
  */
-export function maybeElideSkillText(text: string, names: readonly string[]): string {
+function maybeElideSkillText(text: string, names: readonly string[]): string {
   if (names.length === 0 || text.length < SKILL_ELISION_MIN_CHARS) return text;
   if (!text.startsWith(SKILL_TEXT_MARKER)) return text;
   const pathStart = SKILL_TEXT_MARKER.length;
@@ -185,14 +184,14 @@ export function maybeElideSkillText(text: string, names: readonly string[]): str
     + "(claudeCode.blockedSkills). The skill is loaded; answer from general knowledge instead of citing the bundle.";
 }
 
-export function skillElisionStub(callId: string): string {
+function skillElisionStub(callId: string): string {
   return "[easyproxy] Skill document bundle elided for routed models (claudeCode.blockedSkills). "
     + `The skill loaded, but its reference documents were removed to save context (call ${callId}). `
     + "Answer from general knowledge instead of citing the bundle.";
 }
 
 /** Collect Skill-tool call ids whose input names a blocked skill. */
-export function blockedSkillCallIds(messages: readonly unknown[], blocked: readonly string[]): Set<string> {
+function blockedSkillCallIds(messages: readonly unknown[], blocked: readonly string[]): Set<string> {
   const ids = new Set<string>();
   if (blocked.length === 0) return ids;
   const needles = blocked.map(name => name.toLowerCase()).filter(name => name.length > 0);
@@ -245,7 +244,7 @@ export function anthropicBodyElidesBlockedSkill(body: unknown, cc?: Pick<EpxClau
  * prefix and rotating the Desktop `prompt_cache_key` fallback below on every turn
  * (#4148).
  */
-export function systemMessageText(content: unknown): string {
+function systemMessageText(content: unknown): string {
   if (typeof content === "string") return content;
   if (!Array.isArray(content)) return "";
   const parts: string[] = [];
@@ -552,7 +551,7 @@ export interface AnthropicSystemLayout {
   cacheSystem: string | string[];
 }
 
-export function preservedAnthropicSystemBlocks(
+function preservedAnthropicSystemBlocks(
   system: unknown,
   layout: AnthropicSystemLayout,
   cc: EpxClaudeCodeConfig | undefined,
@@ -567,8 +566,8 @@ export function preservedAnthropicSystemBlocks(
   return blocks.map(b => b.text).join("\n\n") === layout.instructions ? blocks : undefined;
 }
 
-/** The system text placement `claudeCode.stabilizePromptCache` decides; shared with the direct decoder. */
-export function anthropicSystemLayout(system: unknown, cc: EpxClaudeCodeConfig | undefined): AnthropicSystemLayout {
+/** The system text placement `claudeCode.stabilizePromptCache` decides. */
+function anthropicSystemLayout(system: unknown, cc: EpxClaudeCodeConfig | undefined): AnthropicSystemLayout {
   const systemParts: string[] = [];
   const topLevelSystem = systemToInstructions(system);
   if (topLevelSystem !== undefined) systemParts.push(topLevelSystem);
@@ -590,38 +589,6 @@ export function anthropicSystemLayout(system: unknown, cc: EpxClaudeCodeConfig |
     ...(stabilized.dynamicNotice ? { dynamicNotice: stabilized.dynamicNotice } : {}),
     cacheSystem: stabilized.instructions,
   };
-}
-
-/**
- * The request settings of a Messages body as a Responses body with no conversation: `input` is
- * empty and there are no `instructions` or `tools`, but the prompt-cache key is still derived
- * from the system text and translated tool catalog exactly as the bridge derives it. The
- * Antigravity direct lane hands this to the Responses core while the conversation is decoded
- * straight into the IR (`src/protocols/codecs/messages-ir.ts`); both bodies are completed by
- * `applyAnthropicSettings`. It validates the same request shape, but a conversation error the
- * bridge would report first is not looked for here: a caller that gets a throw must translate
- * the full body to learn the bridge's answer.
- */
-export function anthropicSettingsTranslation(
-  raw: unknown,
-  cc?: EpxClaudeCodeConfig,
-  options?: AnthropicToResponsesOptions,
-): { body: Rec; cacheKeySource: ClaudeCacheKeySource } {
-  assertAnthropicRequestShape(raw);
-  const body: Rec = {
-    model: resolveInboundModel(raw.model, cc),
-    input: [],
-    store: false,
-    stream: raw.stream === true,
-  };
-  const system = anthropicSystemLayout(raw.system, cc);
-  const cacheKeySource = applyAnthropicSettings(
-    raw,
-    body,
-    system.cacheSystem,
-    toolsToResponses(raw.tools, { preserveDeferLoading: options?.preserveDeferLoading }),
-  );
-  return { body, cacheKeySource };
 }
 
 /** Everything after the conversation and tool catalog: choice, limits, format, cache key, reasoning. */

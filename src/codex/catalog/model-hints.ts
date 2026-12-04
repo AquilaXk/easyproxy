@@ -46,7 +46,6 @@ import {
 } from "../../providers/service-tier";
 import type { FastPolicyAuthority } from "../../providers/fastwire";
 import { effectiveGoogleMode, getProviderRegistryEntry, providerMatchesRegistryTransport, registryEntryForProviderDestination } from "../../providers/registry";
-import { parseAntigravityAvailableModels, registerAntigravityDiscoveredWireModels } from "../../providers/antigravity-models";
 import { applyProviderContextCap, providerContextCap, resolveUnknownRoutedContextWindow } from "../../providers/context-cap";
 import { githubCopilotCatalogContextWindow } from "../../providers/github-copilot-context";
 import { clampAutoCompactTokenLimit } from "../../providers/auto-compact-budget";
@@ -347,8 +346,7 @@ export function applyProviderConfigHints(
   }
   const reasoningEfforts = reasoningCapabilities.supportsReasoningEffort === false ? []
     : configuredReasoningEfforts(prov, model.id) ?? reasoningSource.reasoningEfforts;
-  const suppressSyntheticMax = modelRecordValue(prov.modelSuppressSyntheticMax, model.id)
-    ?? (model.antigravityEffortWireModelIds !== undefined);
+  const suppressSyntheticMax = modelRecordValue(prov.modelSuppressSyntheticMax, model.id);
   const defaultReasoningEffort = reasoningCapabilities.supportsReasoningEffort === false ? undefined
     : staticPolicy.model.defaultReasoningEffort ?? reasoningSource.defaultReasoningEffort;
   const supportsReasoningSummaries = staticPolicy.model.supportsReasoningSummaries;
@@ -509,9 +507,7 @@ export function suppressedSyntheticMaxCatalogSlugs(
   }
   return slugs;
 }
-// google-antigravity: the static lineup is an entitlement superset (Claude 5.5 and Gemini 4 Argon
-// are per-account), so a live roster that omits some of it is the expected case, not drift.
-export const QUIET_AUTHORITATIVE_CATALOG_PROVIDERS = new Set(["kimi", "xai", "google-antigravity"]);
+export const QUIET_AUTHORITATIVE_CATALOG_PROVIDERS = new Set(["kimi", "xai"]);
 
 export const CALLABLE_CONFIGURED_COMPATIBILITY_MODELS: Readonly<Record<string, ReadonlySet<string>>> = {
   // CodeBuddy's vendor defaults are real callable selectors — both the bundled manifests

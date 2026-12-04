@@ -65,25 +65,25 @@ describe("headroom ranking", () => {
   test("the account with more remaining allowance goes first", () => {
     seedPercent("kiro", "a", 10);
     seedPercent("kiro", "b", 90);
-    expect(rankAccountsByHeadroom("kiro", ["b", "a"], undefined, roster("a", "b"))).toEqual(["a", "b"]);
+    expect(rankAccountsByHeadroom("kiro", ["b", "a"], roster("a", "b"))).toEqual(["a", "b"]);
   });
 
   test("a measured-healthy account outranks an unknown one even when heavily used", () => {
     // 95% used is still healthy: only a provider exhaustion verdict demotes an account.
     seedPercent("kiro", "b", 95);
-    expect(rankAccountsByHeadroom("kiro", ["a", "b"], undefined, roster("a", "b"))).toEqual(["b", "a"]);
+    expect(rankAccountsByHeadroom("kiro", ["a", "b"], roster("a", "b"))).toEqual(["b", "a"]);
   });
 
   test("an unknown account outranks one known to be exhausted", () => {
     seedExhausted("b");
-    expect(rankAccountsByHeadroom("kiro", ["b", "a"], undefined, roster("a", "b"))).toEqual(["a", "b"]);
+    expect(rankAccountsByHeadroom("kiro", ["b", "a"], roster("a", "b"))).toEqual(["a", "b"]);
   });
 
   test("an exhausted account sorts last even with a low percentage on record", () => {
     seedPercent("kiro", "a", 80);
     seedPercent("kiro", "b", 5);
     seedExhausted("b");
-    expect(rankAccountsByHeadroom("kiro", ["b", "a"], undefined, roster("a", "b"))).toEqual(["a", "b"]);
+    expect(rankAccountsByHeadroom("kiro", ["b", "a"], roster("a", "b"))).toEqual(["a", "b"]);
   });
 
   test("an explicit non-exhausted verdict overrides a 100 percent bar", () => {
@@ -91,7 +91,7 @@ describe("headroom ranking", () => {
     commitKiroAccountUsageState("kiro\0a", {
       quota: { monthlyPercent: 100, updatedAt: Date.now() }, exhausted: false,
     }, kiroEvidenceIdentity(account("a")));
-    expect(rankAccountsByHeadroom("kiro", ["b", "a"], undefined, roster("a", "b")))
+    expect(rankAccountsByHeadroom("kiro", ["b", "a"], roster("a", "b")))
       .toEqual(["a", "b"]);
   });
 
@@ -102,7 +102,7 @@ describe("headroom ranking", () => {
   test("equal headroom preserves ring order", () => {
     seedPercent("kiro", "a", 40);
     seedPercent("kiro", "b", 40);
-    expect(rankAccountsByHeadroom("kiro", ["b", "a"], undefined, roster("a", "b"))).toEqual(["b", "a"]);
+    expect(rankAccountsByHeadroom("kiro", ["b", "a"], roster("a", "b"))).toEqual(["b", "a"]);
   });
 
   test("the tightest window decides, not the roomiest", () => {
@@ -119,12 +119,12 @@ describe("headroom ranking", () => {
     let called = false;
     globalThis.fetch = (async () => { called = true; return new Response("{}"); }) as typeof fetch;
     seedPercent("kiro", "a", 10);
-    rankAccountsByHeadroom("kiro", ["a", "b"], undefined, roster("a", "b"));
+    rankAccountsByHeadroom("kiro", ["a", "b"], roster("a", "b"));
     expect(called).toBe(false);
   });
 
   test("a single candidate is returned as-is", () => {
-    expect(rankAccountsByHeadroom("kiro", ["only"], undefined, roster("only"))).toEqual(["only"]);
+    expect(rankAccountsByHeadroom("kiro", ["only"], roster("only"))).toEqual(["only"]);
   });
 });
 
@@ -494,6 +494,6 @@ test("reset-first retains account-bound Kiro headroom and exhaustion when resets
   seedPercent("kiro", "a", 90);
   seedPercent("kiro", "b", 10);
   seedExhausted("c");
-  expect(rankAccountsByResetFirst("kiro", ["a", "c", "b"], undefined, Date.now(), roster("a", "b", "c")))
+  expect(rankAccountsByResetFirst("kiro", ["a", "c", "b"], Date.now(), roster("a", "b", "c")))
     .toEqual(["b", "a", "c"]);
 });

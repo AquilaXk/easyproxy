@@ -8,13 +8,10 @@ import { inputAdmissionRefusalMessage } from "./input-admission";
 import { clientFacingModelLabel, clientFacingModelText } from "../../lib/error-destination";
 import { markProxyError } from "../../lib/client-error-body";
 import { completeClaudeBridgePoolIdentity } from "../claude-bridge-pool-session";
-import type { HandleResponsesOptions, ResponsesRequestContext, ResponsesAdmissionState, ResponsesDispatchers } from "./core-options";
-import type { PolicyRequestEvidence } from "../../routing/evaluator";
-import type { RequestLogContext } from "../request-log";
-import { addProtocolEntryReason, markProtocolEntry, protocolMarkFeatures } from "../../protocols/trace";
+import type { ResponsesRequestContext, ResponsesAdmissionState, ResponsesDispatchers } from "./core-options";
+import { addProtocolEntryReason } from "../../protocols/trace";
 import { admitsHostedAdvisor, scopedAnthropicServerTools } from "../messages-native-scope";
 import { advisorServerToolDestination } from "../../adapters/anthropic/advisor-tool";
-import { isAntigravityRoute } from "../antigravity-direct-eligibility";
 import { capturePolicyRequestRoute, assertPolicyNormalizedRoute, recordPolicyPreparedDestination, policyCandidateRefusalResponse, markPolicyCandidateRefusal, MandatoryToolChoiceUnavailableError, mandatoryToolChoiceUnavailableResponse } from "./policy-request-scope";
 import {
   agentTaskRecoveryConfig,
@@ -202,48 +199,6 @@ import {
 import { redactHostedImageDisplayPaths } from "../responses-hosted-image-display";
 import { eagerCodexToolCatalogSurface, warnEagerCodexToolCatalog } from "./codex-tool-catalog";
 import { codexTurnStartsNewHistory } from "../../adapters/anthropic/per-message-effort";
-
-/** Policy-routing evidence. The direct lane's settings-only body has no conversation to scan. */
-function routeEvidence(options: Pick<HandleResponsesOptions, "directRequest">, parsed: EpxParsedRequest): PolicyRequestEvidence {
-  return options.directRequest?.evidence ?? evidenceFromBody(parsed._rawBody);
-}
-
-/**
- * Leave the Antigravity direct lane for this request: put the bridge conversation back on the
- * Responses body so every `_rawBody` reader sees what the bridge would have sent, and trace the
- * request as the bridge. The IR conversation already decoded stays: it equals what
- * `parseRequest` builds from the restored body (`tests/protocols/chat-ir-parity.test.ts`).
- */
-function restoreDirectRequestConversation(options: HandleResponsesOptions, body: unknown, logCtx: RequestLogContext): void {
-  const direct = options.directRequest;
-  if (!direct) return;
-  options.directRequest = undefined;
-  if (body && typeof body === "object" && !Array.isArray(body)) Object.assign(body, direct.bridgeConversation());
-  if (options.clientEncoder) options.clientEncoder = { ...options.clientEncoder, requestLane: "bridge" };
-  markProtocolEntry(logCtx, {
-    inbound: direct.protocol,
-    lane: "bridge",
-    reasonCodes: ["not-migrated"],
-    features: protocolMarkFeatures(logCtx) ?? [],
-  });
-}
-
-/**
- * Leave the direct lane as soon as the route stops being the Antigravity route it was decided
- * for. Called after every route assignment, so readers that run between a reroute and dispatch
- * (canonical sanitization, ciphertext stripping, final normalization) see the bridge body.
- */
-function leaveDirectLaneIfRerouted(
-  options: HandleResponsesOptions,
-  route: Pick<RouteResult, "providerName" | "modelId" | "provider">,
-  parsed: EpxParsedRequest,
-  logCtx: RequestLogContext,
-): void {
-  const direct = options.directRequest;
-  if (!direct) return;
-  if (route.providerName === direct.providerName && route.modelId === direct.modelId && isAntigravityRoute(route)) return;
-  restoreDirectRequestConversation(options, parsed._rawBody, logCtx);
-}
 
 /** Parses, selects, and admits one request without changing the dispatch policy. */
 export async function prepareResponsesRequest(
@@ -451,9 +406,6 @@ export async function prepareResponsesRequest(
   }
   if (comboId && Object.hasOwn(config.combos ?? {}, comboId)) {
     options.onRequestBodyRead?.();
-    // The Antigravity direct lane is decided for one concrete route; a body that reached a combo
-    // goes through the combo's own child loop with the full bridge conversation.
-    restoreDirectRequestConversation(options, body, logCtx);
     return requestDispatchers.handleComboResponses(req, body, comboId, config, logCtx, {
       ...options,
       outboundPayloadHygieneApplied: inboundHygieneDone,
@@ -595,17 +547,9 @@ export async function prepareResponsesRequest(
   let hadSyntheticEffortRow = false;
   try {
     parsed = parseRequest(body);
-    // Antigravity direct lane: the body carried only the request settings, so the parse above
-    // produced them with an empty conversation; the conversation itself comes straight from the
-    // client body. Inside this try so a decode error answers exactly like a parse error.
-    if (options.directRequest) parsed = options.directRequest.decode(parsed);
     parsed._nativeReasoningRetention = resolveNativeReasoningRetention(config);
     // Capture before route rewrites or hosted sidecars can add tools; replayed catalogs are history.
-    // Direct decoders already own current function names (including legacy Chat functions).
-    // Project only those names; bridging the conversation would retain its reasoning twice.
-    const catalogBody = options.directRequest && parsed.context.tools?.length
-      ? { tools: parsed.context.tools.map(tool => ({ type: "function", name: tool.name })) } : parsed._rawBody;
-    const currentCatalog = currentTurnWireToolCatalogBody(catalogBody, parsed._replayPrefixLen);
+    const currentCatalog = currentTurnWireToolCatalogBody(parsed._rawBody, parsed._replayPrefixLen);
     // A hosted tool declared this turn authorizes the function name its translation uses.
     const translatedHostedNames = collectTranslatedHostedToolNames(currentCatalog);
     clientToolCatalogRestriction = {
@@ -860,15 +804,15 @@ export async function prepareResponsesRequest(
       const scenarioContext = options.scenarioMatchOverride
         ? { body: undefined, override: options.scenarioMatchOverride }
         : {
-          body: options.directRequest ? () => options.directRequest!.bridgeConversation() : parsed._rawBody,
+          body: parsed._rawBody,
           headers: req.headers,
           isCompaction: parsed._compactionRequest === true,
         };
       const resolved = concreteSelection
         ? routeConcreteModel(config, modelId)
         : parsed._compactionRequest === true
-          ? routeCompactionModel(config, modelId, routeEvidence(options, parsed), scenarioContext)
-          : routeModel(config, modelId, routeEvidence(options, parsed), scenarioContext);
+          ? routeCompactionModel(config, modelId, evidenceFromBody(parsed._rawBody), scenarioContext)
+          : routeModel(config, modelId, evidenceFromBody(parsed._rawBody), scenarioContext);
       // A Pool 2 selector may leave Pool 2 only through an operator-configured cross-provider
       // blocked-model redirect, which the router marks as a credential-domain rewrite. Any other
       // destination means the selector fell through to default resolution, which stays refused.
@@ -957,7 +901,6 @@ export async function prepareResponsesRequest(
       if (!hop.ok) return hop.response;
       hop.commit();
     }
-    leaveDirectLaneIfRerouted(options, route, parsed, logCtx);
     // Name the phase in the persisted route decision, so the request log says why this turn went to
     // the memory destination instead of leaving it looking like a plain user selection. Set here, on
     // the resolved route, so a combo child's own route carries it too.
@@ -1236,9 +1179,8 @@ export async function prepareResponsesRequest(
     if (fallback?.to && !slugsEquivalent(fallback.to, route.modelId)) {
       try {
         route = captureInboundRoutePolicy(
-          routeModel(config, fallback.to, routeEvidence(options, parsed)),
+          routeModel(config, fallback.to, evidenceFromBody(parsed._rawBody)),
         );
-        leaveDirectLaneIfRerouted(options, route, parsed, logCtx);
         credentialDomainWasRewritten = true;
         logCtx.routeDecision = route.routeDecision;
         logCtx.policyEligibility = route.policyEligibility;
@@ -1481,9 +1423,8 @@ export async function prepareResponsesRequest(
           if (fallback?.to && !slugsEquivalent(fallback.to, route.modelId)) {
             try {
               route = captureInboundRoutePolicy(
-                routeModel(config, fallback.to, routeEvidence(options, parsed)),
+                routeModel(config, fallback.to, evidenceFromBody(parsed._rawBody)),
               );
-              leaveDirectLaneIfRerouted(options, route, parsed, logCtx);
               credentialDomainWasRewritten = true;
               logCtx.routeDecision = route.routeDecision;
               logCtx.policyEligibility = route.policyEligibility;
@@ -1642,7 +1583,6 @@ export async function prepareResponsesRequest(
   const clientRequestedStream = parsed.stream;
   const admittedPolicyRoute = { providerName: route.providerName, modelId: route.modelId };
   // Final guard before normalization may inject guidance into the raw body.
-  leaveDirectLaneIfRerouted(options, route, parsed, logCtx);
   await applyFinalRouteRequestNormalization({
     parsed,
     route,

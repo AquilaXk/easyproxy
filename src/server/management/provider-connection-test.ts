@@ -6,14 +6,12 @@ import { hasOwnProvider, isValidProviderName } from "../../config";
 import {
   ProviderOutboundPolicyError,
   providerOutboundGet,
-  providerOutboundPost,
   providerRedirectError,
   verifyBespokeDestination,
 } from "../../lib/provider-outbound";
 import { isPinnedHttp1 } from "../../lib/upstream-http-version";
 import { resolveDevinApiBaseUrl } from "../../oauth/devin/api-base";
 import { captureModelsOAuthTarget, mayResolveModelsOAuth, modelsOAuthTargetMatches } from "../../oauth/model-discovery-auth";
-import { parseAntigravityAvailableModels } from "../../providers/antigravity-models";
 import {
   buildVertexProviderModelsRequest,
   collectVertexPublisherModelPages,
@@ -73,12 +71,11 @@ export async function handleProviderTestRoute(ctx: ManagementContext): Promise<R
   }
   if (prov.liveModels === false) {
     // No live discovery endpoint. Only Vertex ADC still has a credential to verify; every other
-    // static catalog must stay before credential resolution/network access (e.g. Antigravity).
+    // static catalog must stay before credential resolution/network access.
     const { staticCatalogConnectionTest } = await import("./static-catalog-probe");
     return jsonResponse(await staticCatalogConnectionTest(name, prov, req.signal));
   }
   const { buildModelsRequest, getModelsOAuthAccessSnapshot, resolveModelsAuthToken } = await import("../../oauth");
-  const antigravity = effectiveGoogleMode(name, prov) === "cloud-code-assist";
   const snapshot = prov.authMode === "oauth" && mayResolveModelsOAuth(name, config.providers[name])
     ? await getModelsOAuthAccessSnapshot(name, prov).catch(() => undefined)
     : undefined;
@@ -200,11 +197,7 @@ export async function handleProviderTestRoute(ctx: ManagementContext): Promise<R
     // A late success re-syncs the catalog through the same convergence every mutation uses.
     return (await import("./qoder-provider-probe")).probeQoderProvider(name, prov, apiKey, convergeCodexCatalog);
   }
-  const project = prov.project ?? snapshot?.projectId;
-  if (antigravity && !project) {
-    return jsonResponse({ ok: false, latencyMs: 0, error: "Antigravity project unavailable — re-run `epx login google-antigravity`" });
-  }
-  const { method, url: modelsUrl, headers } = buildVertexProviderModelsRequest(name, prov, apiKey)
+  const { url: modelsUrl, headers } = buildVertexProviderModelsRequest(name, prov, apiKey)
     ?? buildModelsRequest(prov, apiKey, name, { oauthApiBaseUrl: snapshot?.apiBaseUrl, workbuddy: snapshot?.workbuddy });
   const discovery = resolveProviderModelDiscovery(name, prov);
   const started = Date.now();
@@ -217,16 +210,10 @@ export async function handleProviderTestRoute(ctx: ManagementContext): Promise<R
         && (prov.authMode !== "oauth" || (mayResolveModelsOAuth(name, config.providers[name])
         && modelsOAuthTargetMatches(name, config.providers[name], authorizedTarget)
         && (name !== "anthropic2" || new URL(requestUrl).href === authorizedTarget))) });
-    const res = method === "POST"
-      ? await providerOutboundPost(name, prov, modelsUrl, {
-        headers,
-        body: JSON.stringify({ project }),
-        signal: AbortSignal.timeout(8000),
-      }, outboundDependencies(modelsUrl))
-      : await providerOutboundGet(name, prov, modelsUrl, {
-        headers,
-        signal: vertexDeadline ?? AbortSignal.timeout(8000),
-      }, outboundDependencies(modelsUrl));
+    const res = await providerOutboundGet(name, prov, modelsUrl, {
+      headers,
+      signal: vertexDeadline ?? AbortSignal.timeout(8000),
+    }, outboundDependencies(modelsUrl));
     const latencyMs = Date.now() - started;
     const redirectError = await providerRedirectError(res, modelsUrl);
     if (redirectError) {
@@ -258,11 +245,7 @@ export async function handleProviderTestRoute(ctx: ManagementContext): Promise<R
             : "upstream model discovery returned invalid JSON",
       });
     }
-    const ccaModels = antigravity ? parseAntigravityAvailableModels(bounded.value, discovery.maxModels) : undefined;
-    if (antigravity && !ccaModels) {
-      return jsonResponse({ ok: false, latencyMs, error: "upstream CCA model discovery returned an unexpected shape" });
-    }
-    const listing = !ccaModels && vertexDeadline
+    const listing = vertexDeadline
       ? await collectVertexPublisherModelPages(modelsUrl, bounded.value,
         { ...discovery, firstPageBytes: vertexFirstPage?.bytes(), signal: vertexDeadline },
         (pageUrl, signal) => providerOutboundGet(name, prov, pageUrl, { headers, signal }, outboundDependencies(pageUrl)))
@@ -274,16 +257,12 @@ export async function handleProviderTestRoute(ctx: ManagementContext): Promise<R
     const record = listing.value !== null && typeof listing.value === "object" && !Array.isArray(listing.value)
       ? listing.value as Record<string, unknown>
       : undefined;
-    const googleNative = !ccaModels
-      ? extractGoogleNativeModelItems(name, prov, listing.value, discovery.maxModels)
-      : undefined;
-    const extracted = ccaModels
-      ? undefined
-      : googleNative
+    const googleNative = extractGoogleNativeModelItems(name, prov, listing.value, discovery.maxModels);
+    const extracted = googleNative
       ?? (Array.isArray(listing.value) || Array.isArray(record?.data)
         ? extractProviderModelItems(listing.value, discovery)
         : extractModelEnvelopeRows(listing.value, discovery.maxModels, ["models"]));
-    if (extracted && !extracted.ok) {
+    if (!extracted.ok) {
       return jsonResponse({
         ok: false,
         latencyMs,
@@ -292,12 +271,12 @@ export async function handleProviderTestRoute(ctx: ManagementContext): Promise<R
           : `upstream /models returned an unexpected shape${invalidModelDiscoveryHint("diagnostic" in extracted && typeof extracted.diagnostic === "string" ? extracted.diagnostic : undefined, discovery.skipInvalidRows === true)}`,
       });
     }
-    const models = ccaModels?.length ?? ("items" in extracted! ? extracted!.items.length : extracted!.rows.length);
+    const models = "items" in extracted ? extracted.items.length : extracted.rows.length;
     return jsonResponse({
       ok: true,
       latencyMs,
       models,
-      message: `Connected — ${models} model${models === 1 ? "" : "s"} available${extracted && "skippedInvalidRows" in extracted && extracted.skippedInvalidRows ? ` (${extracted.skippedInvalidRows} invalid row${extracted.skippedInvalidRows === 1 ? "" : "s"} skipped)` : ""}.`,
+      message: `Connected — ${models} model${models === 1 ? "" : "s"} available${"skippedInvalidRows" in extracted && extracted.skippedInvalidRows ? ` (${extracted.skippedInvalidRows} invalid row${extracted.skippedInvalidRows === 1 ? "" : "s"} skipped)` : ""}.`,
     });
   } catch (err) {
     return jsonResponse({

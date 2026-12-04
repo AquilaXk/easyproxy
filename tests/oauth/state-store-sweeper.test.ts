@@ -47,10 +47,10 @@ import {
   RESPONSE_TTL_MS,
 } from "../../src/responses/state";
 import {
-  __resetAntigravityReplayCache,
-  antigravityReplayMetrics,
-  observeAntigravityReplay,
-} from "../../src/adapters/google-antigravity-replay";
+  __resetGoogleReplayCache,
+  googleReplayMetrics,
+  observeGoogleReplay,
+} from "../../src/adapters/google-thought-replay";
 import { removeTreeWithRetry } from "../helpers/remove-tree";
 
 function context(
@@ -84,14 +84,14 @@ beforeEach(() => {
   clearComboRecallForTests();
   resetAppOwnedMemoryForTests();
   clearResponseStateMemoryForTests();
-  __resetAntigravityReplayCache();
+  __resetGoogleReplayCache();
 });
 afterEach(() => {
   resetStateStoreSweeperForTests();
   clearComboRecallForTests();
   resetAppOwnedMemoryForTests();
   clearResponseStateMemoryForTests();
-  __resetAntigravityReplayCache();
+  __resetGoogleReplayCache();
   setEpxStartProcessCacheForTests([]);
   setEpxStartProcessProbeForTests(null);
   if (previousSweeperHome === undefined) delete process.env.EASYPROXY_HOME;
@@ -143,7 +143,7 @@ describe("state-store sweeper", () => {
       // an owner and a sweep policy.
       "codex-quota-401-recovery",
       "responses-continuation",
-      "antigravity-replay",
+      "google-replay",
       "config-warning-memos",
       "catalog-warning-memos",
       "provider-fetch-warning-memos",
@@ -286,24 +286,24 @@ describe("state-store sweeper", () => {
     });
   });
 
-  test("a sweeper tick expires continuation and Antigravity rows without store traffic", () => {
+  test("a sweeper tick expires continuation and Google replay rows without store traffic", () => {
     rememberResponseState({ input: "old" }, { id: "resp_sweeper_ttl", output: [], status: "completed" });
-    observeAntigravityReplay("gemini-3-pro", "session-old", [{
+    observeGoogleReplay("gemini-3-pro", "session-old", [{
       thoughtSignature: "signature-long-enough-for-sweep",
       functionCall: { name: "lookup", args: { q: "old" } },
     }]);
     expect(responseStateMetrics().count).toBe(1);
-    expect(antigravityReplayMetrics().sessions).toBe(1);
+    expect(googleReplayMetrics().sessions).toBe(1);
 
-    for (const name of ["responses-continuation", "antigravity-replay"]) {
+    for (const name of ["responses-continuation", "google-replay"]) {
       registerStateStore(STATE_STORE_REGISTRATIONS.find(registration => registration.name === name)!);
     }
-    // Past both retentions: the Antigravity replay cache expires after an hour, the responses
+    // Past both retentions: the Google replay cache expires after an hour, the responses
     // continuation store after RESPONSE_TTL_MS. One tick has to clear both rows.
     const result = sweepExpired(Date.now() + RESPONSE_TTL_MS + 60 * 60 * 1_000);
     expect(result.rowsRemoved).toBe(2);
     expect(responseStateMetrics().count).toBe(0);
-    expect(antigravityReplayMetrics().sessions).toBe(0);
+    expect(googleReplayMetrics().sessions).toBe(0);
   });
 
   test("global fake-clock sweep invokes every production clock registration", () => {

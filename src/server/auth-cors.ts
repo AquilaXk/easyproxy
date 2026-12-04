@@ -45,7 +45,6 @@ import { providerDestinationConfigError } from "../lib/destination-policy";
 import { gcpCredentialMarkerAccount, vertexAdcCredentialVerified, vertexConfiguredCredentialKind } from "../lib/gcp-adc";
 import { selectVertexDiscoveryCredential } from "../providers/google-vertex-model-discovery";
 import { providerEgressConfigError } from "../lib/provider-egress";
-import { providerTlsProfileConfigError } from "../lib/provider-tls-profile";
 import { redactSecretString } from "../lib/redact";
 import { parseStrictTimestampMs } from "../lib/strict-timestamp";
 import { DECLARABLE_HOSTED_TOOL_TYPES } from "../responses/hosted-tool-policy";
@@ -1265,11 +1264,6 @@ export function providerManagementConfigError(
   const typed = provider as unknown as EpxProviderConfig;
   const markerError = anthropicOAuthInstanceConfigError({ providers: { [name]: provider } });
   if (markerError) return markerError;
-  // Every write path (POST, PUT, reload, both PATCH passes) funnels through here, so a PATCH
-  // that changes authMode/baseUrl/adapter under a retained tlsProfile is refused before it
-  // persists a row the config schema would later reject as document-fatal.
-  const tlsProfileError = providerTlsProfileConfigError(name, typed);
-  if (tlsProfileError) return `provider ${JSON.stringify(redactSecretString(name))} ${tlsProfileError}`;
   const baseUrlError = providerBaseUrlConfigError(typed.baseUrl);
   if (baseUrlError) return `provider ${name} ${baseUrlError}`;
   if (effectiveGoogleMode(name, typed) === "vertex" && typed.location !== undefined) {
@@ -1652,7 +1646,6 @@ const PROVIDER_CONFIG_FIELD_POLICY = {
   nativeLocalExec: "editor",
   messagePhaseInference: "editor",
   estimateMissingUsage: "editor",
-  tlsProfile: "editor",
   anthropicOAuthUserInstructions: "editor",
 } as const satisfies Record<keyof EpxProviderConfig, ProviderConfigFieldPolicy>;
 

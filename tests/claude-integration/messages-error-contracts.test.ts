@@ -158,7 +158,6 @@ function readSourceUses(): Promise<SourceUses[]> {
 
 const ingressProducerRows: [string, number, string[]][] = [
   ["src/claude/inbound.ts", 10, ["File-backed images require native Anthropic passthrough", "tool_result requires tool_use_id", "tool_use requires id and name", "malformed epxr1 reasoning signature", "EasyProxy reasoning continuity cannot be replayed as an Anthropic signature", "each message must be an object", "unsupported message role: unsupported", "request body must be a JSON object", "model is required", "messages must be a non-empty array"]],
-  ["src/protocols/codecs/messages-ir.ts", 9, ["tool_result requires tool_use_id", "tool_use requires id and name", "MALFORMED_REASONING_SIGNATURE", "EasyProxy reasoning continuity cannot be replayed as an Anthropic signature", "each message must be an object", "unsupported message role: unsupported", "request body must be a JSON object", "model is required", "messages must be a non-empty array"]],
   ["src/claude/inbound-content-options.ts", 2, ["tool_choice.tool requires a name", "Restricted web search cannot be forced on a translated route without an available search declaration"]],
   ["src/claude/inbound-model-options.ts", 1, ["Unknown Claude Desktop alias; reapply the Desktop profile from the connected hub"]],
   ["src/server/messages-shared.ts", 1, ["tool_use block has an empty id", "tool_result block has an empty tool_use_id"]],

@@ -31,7 +31,6 @@ import type { AdapterEvent, EpxConfig, EpxParsedRequest, EpxProviderConfig, EpxP
 import {
   forceRefreshOAuthAccessSnapshot,
   getOAuthCredentialApiBaseUrl,
-  getOAuthCredentialProjectId,
   getValidAccessTokenSnapshot,
   type OAuthAccessSnapshot,
   UnsupportedOAuthProviderError,

@@ -67,7 +67,6 @@ pub fn sources(config: &Value) -> Option<Vec<Source>> {
                         "anthropic" => "Anthropic Claude",
                         "xai" => "xAI Grok",
                         "google" => "Google Gemini",
-                        "google-antigravity" => "Google Antigravity",
                         _ => name,
                     }
                 };

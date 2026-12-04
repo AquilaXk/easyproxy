@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { chmodSync, existsSync, mkdirSync, readFileSync, statSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, readFileSync, rmSync, statSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { atomicWriteFileAsync, getConfigDir, type AtomicWriteAsyncTestSeam } from "../config";
 import { enforceAppOwnedMemoryBudget } from "../lib/app-owned-memory";
@@ -9,8 +9,7 @@ import { enforceAppOwnedMemoryBudget } from "../lib/app-owned-memory";
  *
  * Interleaved-thinking responses emit opaque `thoughtSignature` tokens on standalone thought parts
  * or functionCall parts; subsequent turns must echo those signatures back on matching
- * `functionCall` entries to satisfy upstream validation. Claude-on-Antigravity turns instead use
- * inline turn sanitization in `google-antigravity-wire.ts`.
+ * `functionCall` entries to satisfy upstream validation.
  */
 
 const MIN_SIGNATURE_CHARS = 16;
@@ -22,14 +21,16 @@ const DEFAULT_MAX_SIGNATURE_BYTES = 64 * 1024;
 const SESSION_KEY_OVERHEAD_BYTES = 64;
 const LAZY_SWEEP_INTERVAL_MS = 30_000;
 
-export const ANTIGRAVITY_REPLAY_MAX_ENTRIES = 10_240;
-export const ANTIGRAVITY_REPLAY_MAX_BYTES_PER_SESSION = 2 * 1024 * 1024;
-export const ANTIGRAVITY_REPLAY_MAX_TOTAL_BYTES = 64 * 1024 * 1024;
+export const GOOGLE_REPLAY_MAX_ENTRIES = 10_240;
+export const GOOGLE_REPLAY_MAX_BYTES_PER_SESSION = 2 * 1024 * 1024;
+export const GOOGLE_REPLAY_MAX_TOTAL_BYTES = 64 * 1024 * 1024;
 
 export const THOUGHT_SIGNATURE_BYPASS = "skip_thought_signature_validator";
 export const THOUGHT_SIGNATURE_CONTEXT_BYPASS = "context_engineering_is_the_way_to_go";
 
-const SNAPSHOT_FILENAME = "antigravity-replay.json";
+const SNAPSHOT_FILENAME = "google-replay.json";
+/** Name the ledger used before it was shared between Gemini and Vertex; a stale copy is only a cache. */
+const LEGACY_SNAPSHOT_FILENAME = "antigravity-replay.json";
 const SNAPSHOT_SCHEMA_VERSION = 1;
 const SNAPSHOT_DEBOUNCE_MS = 2_000;
 const SNAPSHOT_FLUSH_MAX_ROUNDS = 8;
@@ -68,7 +69,7 @@ interface StoredSessionLedger {
 
 const DEFAULT_LIMITS: ReplayLimitsConfig = {
   maxCallsPerSession: DEFAULT_MAX_CALLS_PER_SESSION,
-  maxBytesPerSession: ANTIGRAVITY_REPLAY_MAX_BYTES_PER_SESSION,
+  maxBytesPerSession: GOOGLE_REPLAY_MAX_BYTES_PER_SESSION,
   maxSignatureBytes: DEFAULT_MAX_SIGNATURE_BYTES,
 };
 
@@ -320,7 +321,7 @@ function trimSessionCalls(ledger: StoredSessionLedger): void {
 }
 
 function enforceGlobalLedgerCaps(): void {
-  if (sessionLedgers.size > ANTIGRAVITY_REPLAY_MAX_ENTRIES) {
+  if (sessionLedgers.size > GOOGLE_REPLAY_MAX_ENTRIES) {
     const victimKeys = [...sessionLedgers.entries()]
       .sort((a, b) => a[1].expiresAtMs - b[1].expiresAtMs)
       .slice(0, EVICTION_BATCH_SIZE);
@@ -328,7 +329,7 @@ function enforceGlobalLedgerCaps(): void {
       removeSession(k);
     }
   }
-  while (retainedBytes > ANTIGRAVITY_REPLAY_MAX_TOTAL_BYTES) {
+  while (retainedBytes > GOOGLE_REPLAY_MAX_TOTAL_BYTES) {
     let minKey: string | undefined;
     let minExpires = Number.POSITIVE_INFINITY;
     for (const [k, ledger] of sessionLedgers) {
@@ -366,7 +367,7 @@ function scheduleSnapshotPersist(): void {
   if (snapshotTimer) return;
   snapshotTimer = setTimeout(() => {
     void writeSnapshotToDisk().catch(() => {
-      console.warn("[antigravity] replay snapshot persist failed; cached signatures will not survive a restart");
+      console.warn("[google] replay snapshot persist failed; cached signatures will not survive a restart");
     });
   }, SNAPSHOT_DEBOUNCE_MS);
   (snapshotTimer as { unref?: () => void }).unref?.();
@@ -419,7 +420,7 @@ async function writeSnapshotToDisk(): Promise<void> {
     serializedRows.reverse();
     const documentText = `${docPrefix}${serializedRows.join(",")}${docSuffix}`;
     if (Buffer.byteLength(documentText, "utf8") > snapshotWriteCapBytes) {
-      throw new Error("Antigravity replay snapshot exceeded its configured byte cap.");
+      throw new Error("Google replay snapshot exceeded its configured byte cap.");
     }
 
     const filePath = snapshotFilePath();
@@ -539,6 +540,11 @@ function ensureSnapshotLoaded(): void {
   snapshotLoadTrimmed = false;
 
   try {
+    rmSync(join(getConfigDir(), LEGACY_SNAPSHOT_FILENAME), { force: true });
+  } catch {
+    // A leftover cache file is harmless.
+  }
+  try {
     const filePath = snapshotFilePath();
     if (!existsSync(filePath)) return;
     const stats = statSync(filePath);
@@ -560,7 +566,7 @@ function ensureSnapshotLoaded(): void {
   enforceAppOwnedMemoryBudget();
 }
 
-export async function flushAntigravityReplay(): Promise<void> {
+export async function flushGoogleReplay(): Promise<void> {
   for (let round = 0; round < SNAPSHOT_FLUSH_MAX_ROUNDS; round += 1) {
     if (snapshotTimer || mutationEpoch > persistedEpoch) {
       await writeSnapshotToDisk();
@@ -568,23 +574,18 @@ export async function flushAntigravityReplay(): Promise<void> {
     await snapshotWriteGate;
     if (mutationEpoch === persistedEpoch && snapshotTimer === null) return;
   }
-  throw new Error("Antigravity replay snapshot flush did not converge.");
+  throw new Error("Google replay snapshot flush did not converge.");
 }
 
-export function sweepExpiredAntigravityReplay(now = Date.now()): number {
+export function sweepExpiredGoogleReplay(now = Date.now()): number {
   return purgeExpiredSessions(now);
-}
-
-/** True for non-Claude models that participate in Cloud Code Assist / Vertex signature replay. */
-export function antigravityUsesReplayCache(model: string): boolean {
-  return !/claude/i.test(model);
 }
 
 /**
  * True when the target wire model speaks Gemini tool-calling semantics that require a
  * `thoughtSignature` (or validator-bypass sentinel) on the first `functionCall` of each model turn.
  */
-export function antigravitySupportsThoughtSignatureSentinel(model: string): boolean {
+export function googleSupportsThoughtSignatureSentinel(model: string): boolean {
   const afterTransport = model.slice(model.lastIndexOf(":") + 1);
   const wireModel = afterTransport.slice(afterTransport.lastIndexOf("/") + 1);
   return GEMINI_WIRE_MODEL_RE.test(wireModel);
@@ -594,8 +595,8 @@ export function antigravitySupportsThoughtSignatureSentinel(model: string): bool
  * Ensures the first `functionCall` of every Gemini model turn carries a valid `thoughtSignature`,
  * filling in `THOUGHT_SIGNATURE_BYPASS` only when replay and upstream metadata both left it blank.
  */
-export function applyAntigravityThoughtSignatureFallback(model: string, contents: unknown[]): unknown[] {
-  if (!antigravitySupportsThoughtSignatureSentinel(model) || !Array.isArray(contents)) {
+export function applyGoogleThoughtSignatureFallback(model: string, contents: unknown[]): unknown[] {
+  if (!googleSupportsThoughtSignatureSentinel(model) || !Array.isArray(contents)) {
     return contents;
   }
   for (const rawTurn of contents) {
@@ -617,13 +618,13 @@ export function applyAntigravityThoughtSignatureFallback(model: string, contents
  * Observes `candidates[0].content.parts` from an upstream response chunk and records emitted
  * `thoughtSignature` values keyed by `(model, sessionId)` and canonical `functionCall` identity.
  */
-export function observeAntigravityReplay(
+export function observeGoogleReplay(
   model: string,
   sessionId: string,
   parts: unknown[],
   carriedThoughtSig?: string,
 ): string | undefined {
-  if (!antigravityUsesReplayCache(model) || !Array.isArray(parts) || parts.length === 0) {
+  if (!Array.isArray(parts) || parts.length === 0) {
     return carriedThoughtSig;
   }
 
@@ -755,8 +756,8 @@ function lookupFreeformInputCall(
  * Re-attaches cached `thoughtSignature` values onto outgoing `request.contents` across all model
  * turns from newest occurrence backwards so compacted histories keep chronological alignment.
  */
-export function applyAntigravityReplay(model: string, sessionId: string, contents: unknown[]): unknown[] {
-  if (!antigravityUsesReplayCache(model) || !Array.isArray(contents)) {
+export function applyGoogleReplay(model: string, sessionId: string, contents: unknown[]): unknown[] {
+  if (!Array.isArray(contents)) {
     return contents;
   }
 
@@ -832,14 +833,14 @@ export function applyAntigravityReplay(model: string, sessionId: string, content
   return contents;
 }
 
-export function clearAntigravityReplay(model: string, sessionId: string): void {
+export function clearGoogleReplay(model: string, sessionId: string): void {
   ensureSnapshotLoaded();
   if (removeSession(deriveSessionKey(model, sessionId)) > 0) {
     scheduleSnapshotPersist();
   }
 }
 
-export function antigravityReplayMetrics(): {
+export function googleReplayMetrics(): {
   sessions: number;
   calls: number;
   totalBytes: number;
@@ -862,7 +863,7 @@ export function antigravityReplayMetrics(): {
   };
 }
 
-export function antigravityReplayRetainedStoreSnapshot(): {
+export function googleReplayRetainedStoreSnapshot(): {
   count: number;
   bytes: number;
   evictableBytes: number;
@@ -879,7 +880,7 @@ export function antigravityReplayRetainedStoreSnapshot(): {
   };
 }
 
-export function evictOldestAntigravityReplayForBudget(): number {
+export function evictOldestGoogleReplayForBudget(): number {
   ensureSnapshotLoaded();
   const evicted = oldestCandidateKey === undefined ? 0 : removeSession(oldestCandidateKey);
   if (evicted > 0) scheduleSnapshotPersist();
@@ -894,36 +895,36 @@ export function resetCanonicalScanUnitsForTests(): void {
   canonicalScanUnits = 0;
 }
 
-export function antigravityReplayKeyForTests(model: string, sessionId: string): string {
+export function googleReplayKeyForTests(model: string, sessionId: string): string {
   return deriveSessionKey(model, sessionId);
 }
 
-export function antigravityFunctionCallKeyForTests(name: unknown, args: unknown): string | undefined {
+export function googleFunctionCallKeyForTests(name: unknown, args: unknown): string | undefined {
   return deriveFunctionCallKey(name, args);
 }
 
-export function antigravityCanonicalJsonBoundedForTests(value: unknown, maxBytes: number): string | null {
+export function googleCanonicalJsonBoundedForTests(value: unknown, maxBytes: number): string | null {
   return serializeCanonicalJsonBounded(value, maxBytes);
 }
 
-export function antigravityReplaySessionKeysForTests(): string[] {
+export function googleReplaySessionKeysForTests(): string[] {
   return [...sessionLedgers.keys()];
 }
 
-export function setAntigravityReplayLimitsForTests(limits?: Partial<ReplayLimitsConfig>): void {
-  __resetAntigravityReplayCache();
+export function setGoogleReplayLimitsForTests(limits?: Partial<ReplayLimitsConfig>): void {
+  __resetGoogleReplayCache();
   activeLimits = limits ? { ...DEFAULT_LIMITS, ...limits } : { ...DEFAULT_LIMITS };
 }
 
-export function setAntigravityReplayWriteSeamForTests(seam: AtomicWriteAsyncTestSeam | undefined): void {
+export function setGoogleReplayWriteSeamForTests(seam: AtomicWriteAsyncTestSeam | undefined): void {
   writeSeamOverride = seam;
 }
 
-export function setAntigravityReplaySnapshotMaxBytesForTests(maxBytes: number): void {
+export function setGoogleReplaySnapshotMaxBytesForTests(maxBytes: number): void {
   snapshotWriteCapBytes = maxBytes;
 }
 
-export function __resetAntigravityReplayCache(): void {
+export function __resetGoogleReplayCache(): void {
   if (snapshotTimer) {
     clearTimeout(snapshotTimer);
     snapshotTimer = null;

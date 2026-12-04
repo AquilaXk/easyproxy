@@ -8,11 +8,11 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createGoogleAdapter as createGoogleAdapterProduction } from "../../../src/adapters/google";
 import {
-  __resetAntigravityReplayCache,
-  applyAntigravityReplay,
-  observeAntigravityReplay,
+  __resetGoogleReplayCache,
+  applyGoogleReplay,
+  observeGoogleReplay,
   THOUGHT_SIGNATURE_BYPASS,
-} from "../../../src/adapters/google-antigravity-replay";
+} from "../../../src/adapters/google-thought-replay";
 import { parseRequest } from "../../../src/responses/parser";
 import {
   flushThoughtSignatureReplayForTests,
@@ -132,7 +132,7 @@ describe("#1735 thought signature survives history replay", () => {
   beforeEach(() => {
     setIcaclsRunnerForTests(() => ({ success: true, exitCode: 0, timedOut: false, stdout: "processed file: 1" }));
     setAsyncIcaclsRunnerForTests(async () => ({ success: true, exitCode: 0, timedOut: false, stdout: "processed file: 1" }));
-    __resetAntigravityReplayCache();
+    __resetGoogleReplayCache();
     resetThoughtSignatureReplayForTests();
     previousHome = process.env.EASYPROXY_HOME;
     testDir = mkdtempSync(join(tmpdir(), "epx-thought-sig-"));
@@ -345,7 +345,7 @@ describe("#1735 thought signature survives history replay", () => {
     await rememberExtraContentForReplay("call_custom_1", { google: { thoughtSignature: SIGNATURE_B } }, captured);
     await flushThoughtSignatureReplayForTests();
     resetThoughtSignatureReplayForTests();
-    __resetAntigravityReplayCache();
+    __resetGoogleReplayCache();
     const replay: EpxReasoningReplayScopeRef = { clientThreadId: "thread-a" };
     bindReasoningReplayScope(replay, scopeFor().current);
     const parsed = parseRequestScoped({
@@ -360,44 +360,6 @@ describe("#1735 thought signature survives history replay", () => {
     const request = await createGoogleAdapter(provider).buildRequest(parsed);
     const part = modelParts(request.body as string).find(candidate => "functionCall" in candidate);
     expect(part?.thoughtSignature).toBe(SIGNATURE_B);
-  });
-
-  test("a custom_tool_call without call_id store entry falls back to in-memory replay cache by unwrapped args", async () => {
-    const adapter = createGoogleAdapter({
-      ...provider,
-      googleMode: "cloud-code-assist",
-      baseUrl: "https://daily-cloudcode-pa.googleapis.com",
-      project: "test-proj",
-      apiKey: "test-token",
-    });
-    const parsedDummy = parseRequestScoped({
-      model: MODEL,
-      input: [{ type: "message", role: "user", content: [{ type: "input_text", text: "test-session-freeform" }] }],
-      tools: [{ type: "function", name: "default_api:exec", description: "run", parameters: { type: "object" } }],
-    }, undefined);
-    const dummyReq = await adapter.buildRequest(parsedDummy);
-    const wireModel = JSON.parse(dummyReq.body as string).model;
-    const wireSession = JSON.parse(dummyReq.body as string).request.sessionId;
-    const wireToolName = JSON.parse(dummyReq.body as string).request.tools[0].functionDeclarations[0].name;
-
-    // Warm up the Antigravity replay cache with parsed function args:
-    observeAntigravityReplay(wireModel, wireSession, [
-      { functionCall: { name: wireToolName, args: { cmd: "whoami" } }, thoughtSignature: SIGNATURE },
-    ]);
-    const parsed = parseRequestScoped({
-      model: MODEL,
-      input: [
-        { type: "message", role: "user", content: [{ type: "input_text", text: "test-session-freeform" }] },
-        { type: "custom_tool_call", call_id: "call_custom_unscoped", name: "default_api:exec", input: JSON.stringify({ cmd: "whoami" }) },
-        { type: "custom_tool_call_output", call_id: "call_custom_unscoped", output: "agent" },
-      ],
-      tools: [{ type: "function", name: "default_api:exec", description: "run", parameters: { type: "object" } }],
-    }, undefined); // unscoped so durable store cannot hit
-    const request = await adapter.buildRequest(parsed);
-    const reqObj = JSON.parse(request.body as string);
-    const contents = reqObj.request.contents;
-    const modelTurn = contents.find((c: { role: string }) => c.role === "model");
-    expect(modelTurn.parts[0].thoughtSignature).toBe(SIGNATURE);
   });
 
   test("a tool_search_call replay is re-signed from the proxy-side store", async () => {
@@ -457,7 +419,7 @@ describe("#1735 thought signature survives history replay", () => {
   test("a different account or model is a different scope (#1823)", () => {
     rememberThoughtSignatureForReplay("call_scoped", SIGNATURE, scopeFor("thread-a", MODEL, "google"));
     expect(lookupReplayThoughtSignature("call_scoped", scopeFor("thread-a", MODEL, "google"))).toBe(SIGNATURE);
-    expect(lookupReplayThoughtSignature("call_scoped", scopeFor("thread-a", MODEL, "antigravity"))).toBeUndefined();
+    expect(lookupReplayThoughtSignature("call_scoped", scopeFor("thread-a", MODEL, "google-vertex"))).toBeUndefined();
     expect(lookupReplayThoughtSignature("call_scoped", scopeFor("thread-a", "gemini-3.6-pro", "google"))).toBeUndefined();
   });
 
@@ -625,11 +587,9 @@ describe("#1735 thought signature survives history replay", () => {
     { label: "INVALID_ARGUMENT text", message: "Request contains an invalid argument." },
     { label: "status-only", message: "bad model" },
   ] as const;
-  for (const mode of ["cloud-code-assist", "vertex"] as const) for (const rejection of rejections) {
+  for (const mode of ["vertex"] as const) for (const rejection of rejections) {
     test(`${mode}: a real HTTP 400 (${rejection.label}) drops the cached signature so the next turn uses the sentinel`, async () => {
-      const modeProvider = mode === "cloud-code-assist"
-        ? { ...provider, googleMode: mode, baseUrl: "https://daily-cloudcode-pa.googleapis.com", project: "test-proj", apiKey: "test-token" } as EpxProviderConfig
-        : provider;
+      const modeProvider = provider;
       const user = { role: "user", content: [{ type: "input_text", text: "issue-8054 session" }] };
       const tools = [{ type: "function", name: "shell_command", description: "run", parameters: { type: "object" } }];
       // Unscoped, so the durable store stays empty and only the session replay cache can sign.
@@ -644,16 +604,14 @@ describe("#1735 thought signature survives history replay", () => {
         tools,
       });
       const firstCallSignature = (body: string) => {
-        const envelope = JSON.parse(body) as { request?: { contents: unknown[] } };
-        const wire = mode === "cloud-code-assist" ? JSON.stringify(envelope.request) : body;
-        return modelParts(wire).find(part => "functionCall" in part)?.thoughtSignature;
+        return modelParts(body).find(part => "functionCall" in part)?.thoughtSignature;
       };
 
       // Turn 1: upstream mints a signature, which the replay cache observes.
       const first = createGoogleAdapter(modeProvider);
       await first.buildRequest(parseRequest({ model: MODEL, stream: false, input: [user], tools }));
       const minted = googleBody([fcPart("shell_command", { cmd: "pwd" }, SIGNATURE)]);
-      await first.parseResponse!(new Response(JSON.stringify(mode === "cloud-code-assist" ? { response: minted } : minted)));
+      await first.parseResponse!(new Response(JSON.stringify(minted)));
 
       // Turn 2 replays it and upstream rejects the request with a real 400.
       const second = createGoogleAdapter(modeProvider);
@@ -681,9 +639,9 @@ describe("#1735 thought signature survives history replay", () => {
   }
 });
 
-describe("Antigravity Multi-Signature History Stability (Mechanism ②)", () => {
+describe("Google Multi-Signature History Stability (Mechanism ②)", () => {
   beforeEach(() => {
-    __resetAntigravityReplayCache();
+    __resetGoogleReplayCache();
   });
 
   test("preserves chronological signatures across repeated identical tool calls", () => {
@@ -691,17 +649,17 @@ describe("Antigravity Multi-Signature History Stability (Mechanism ②)", () => 
     const model = "gemini-3.7-flash";
 
     // Round 1: Model calls bash(command: "ls"), returns sig1
-    observeAntigravityReplay(model, sessionId, [
+    observeGoogleReplay(model, sessionId, [
       fcPart("bash", { command: "ls" }, "sig-turn-1-abcdef123456"),
     ]);
 
     // Round 2: Model calls bash(command: "ls") again, returns sig2
-    observeAntigravityReplay(model, sessionId, [
+    observeGoogleReplay(model, sessionId, [
       fcPart("bash", { command: "ls" }, "sig-turn-2-ghijkl123456"),
     ]);
 
     // Round 3: Model calls bash(command: "ls") a third time, returns sig3
-    observeAntigravityReplay(model, sessionId, [
+    observeGoogleReplay(model, sessionId, [
       fcPart("bash", { command: "ls" }, "sig-turn-3-mnopqr123456"),
     ]);
 
@@ -729,7 +687,7 @@ describe("Antigravity Multi-Signature History Stability (Mechanism ②)", () => 
       },
     ];
 
-    applyAntigravityReplay(model, sessionId, contents);
+    applyGoogleReplay(model, sessionId, contents);
 
     // Verify each occurrence gets its corresponding historical signature without prefix mutation:
     const part1 = contents[0].parts[0] as { thoughtSignature?: string };
@@ -746,17 +704,17 @@ describe("Antigravity Multi-Signature History Stability (Mechanism ②)", () => 
     const model = "gemini-3.7-flash";
 
     // Round 1: Model calls read(file: "a.ts") -> sigA1
-    observeAntigravityReplay(model, sessionId, [
+    observeGoogleReplay(model, sessionId, [
       fcPart("read", { file: "a.ts" }, "sig-read-a-1-12345678"),
     ]);
 
     // Round 2: Model calls read(file: "b.ts") -> sigB1
-    observeAntigravityReplay(model, sessionId, [
+    observeGoogleReplay(model, sessionId, [
       fcPart("read", { file: "b.ts" }, "sig-read-b-1-12345678"),
     ]);
 
     // Round 3: Model calls read(file: "a.ts") again -> sigA2
-    observeAntigravityReplay(model, sessionId, [
+    observeGoogleReplay(model, sessionId, [
       fcPart("read", { file: "a.ts" }, "sig-read-a-2-12345678"),
     ]);
 
@@ -768,7 +726,7 @@ describe("Antigravity Multi-Signature History Stability (Mechanism ②)", () => 
       { role: "model", parts: [{ functionCall: { name: "read", args: { file: "a.ts" } } }] },
     ];
 
-    applyAntigravityReplay(model, sessionId, contents);
+    applyGoogleReplay(model, sessionId, contents);
 
     expect((contents[0].parts[0] as any).thoughtSignature).toBe("sig-read-a-1-12345678");
     expect((contents[2].parts[0] as any).thoughtSignature).toBe("sig-read-b-1-12345678");
@@ -781,7 +739,7 @@ describe("Antigravity Multi-Signature History Stability (Mechanism ②)", () => 
     const sessionId = "session-hist-3";
     const model = "gemini-3.7-flash";
 
-    observeAntigravityReplay(model, sessionId, [
+    observeGoogleReplay(model, sessionId, [
       fcPart("grep", { pattern: "test" }, "sig-cached-1234567890"),
     ]);
 
@@ -792,7 +750,7 @@ describe("Antigravity Multi-Signature History Stability (Mechanism ②)", () => 
       },
     ];
 
-    applyAntigravityReplay(model, sessionId, contents);
+    applyGoogleReplay(model, sessionId, contents);
 
     const part = contents[0].parts[0] as { thoughtSignature?: string };
     expect(part.thoughtSignature).toBe("client-provided-sig");
@@ -866,7 +824,7 @@ describe("#2513 rejected signatures are evicted on every Google mode", () => {
   beforeEach(() => {
     setIcaclsRunnerForTests(() => ({ success: true, exitCode: 0, timedOut: false, stdout: "processed file: 1" }));
     setAsyncIcaclsRunnerForTests(async () => ({ success: true, exitCode: 0, timedOut: false, stdout: "processed file: 1" }));
-    __resetAntigravityReplayCache();
+    __resetGoogleReplayCache();
     resetThoughtSignatureReplayForTests();
     previousHome = process.env.EASYPROXY_HOME;
     testDir = mkdtempSync(join(tmpdir(), "epx-tsig-mode-"));

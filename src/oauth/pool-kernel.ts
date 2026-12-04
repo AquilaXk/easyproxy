@@ -10,8 +10,8 @@ export const POOL_KEY_ANTHROPIC = "anthropic";
  * with the two dedicated kinds, and so `reconcilePoolRotationState` can recognise
  * the entry as sweepable rather than skipping it as unknown.
  */
-export function genericPoolKey(providerName: string, family?: string): string {
-  return family ? `generic:${providerName}:${family}` : `generic:${providerName}`;
+export function genericPoolKey(providerName: string): string {
+  return `generic:${providerName}`;
 }
 
 interface SelectionState {

@@ -548,7 +548,7 @@ export function createAdapterContinuations(
         }
       }
       // Generic OAuth rotation for the continuation loop. The streaming loop grew this arm with
-      // #2568 and this one did not, so an xAI/Cursor/Kimi/Copilot/Antigravity/Nous continuation
+      // #2568 and this one did not, so an xAI/Cursor/Kimi/Copilot/Nous continuation
       // 429 stayed terminal even with failover fully active -- the same class of divergence the
       // two sidecars already produced once. Request-local state is shared with the other arms so
       // the per-request bound cannot be silently re-armed by reaching a different loop.
@@ -604,10 +604,9 @@ export function createAdapterContinuations(
         if (nextAccountId) {
           sealCredentialRefusal(logCtx, response.status, "oauth-account-429");
           try {
-            // The FULL snapshot through the shared helper, never a bare bearer: Antigravity
-            // pairs an account-matched projectId with its token and Kiro carries routing
-            // metadata, so a token-only swap would mix one account's credential with another's
-            // routing data.
+            // The FULL snapshot through the shared helper, never a bare bearer: Kiro carries
+            // routing metadata, so a token-only swap would mix one account's credential with
+            // another's routing data.
             const snapshot = await failoverAccountSnapshot(route.providerName, nextAccountId);
             captureRefusalAttribution();
             const applied = await applyFailoverSnapshot(snapshot, nextParsed);
@@ -696,10 +695,9 @@ export function createAdapterContinuations(
           sealCredentialRefusal(logCtx, response.status, "oauth-account-429");
           try { void response.body?.cancel().catch(() => {}); } catch { /* already closed */ }
           try {
-            // The FULL snapshot through the shared helper, never a bare bearer: Antigravity
-            // pairs an account-matched projectId with its token and Kiro carries routing
-            // metadata, so a token-only swap would mix one account's credential with another's
-            // routing data.
+            // The FULL snapshot through the shared helper, never a bare bearer: Kiro carries
+            // routing metadata, so a token-only swap would mix one account's credential with
+            // another's routing data.
             const snapshot = await failoverAccountSnapshot(route.providerName, nextAccountId);
                 transportState.genericFailovers += 1;
             const applied = await applyFailoverSnapshot(snapshot, nextParsed);

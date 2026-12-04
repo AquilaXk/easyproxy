@@ -22,7 +22,6 @@ import {
 } from "../../providers/request-pacing";
 import { withUpstreamHttpVersion } from "../../lib/upstream-http-version";
 import { classifyIpLiteral } from "../../lib/ip-classification";
-import { providerTlsFetch } from "../../lib/provider-tls-profile";
 import { inheritPassiveKeyProof, markPassiveKeyTransparent } from "../../lib/passive-key-fetch-proof";
 import type { CodexWsQuotaObserver } from "./codex-ws-metadata";
 import { configuredOutboundFetch, resolveProxyRoute, type ProxyEnvMap } from "../../lib/proxy-env";
@@ -192,7 +191,6 @@ export type PreconnectGateResult =
       | "non-public-origin"
       | "provider-proxy"
       | "env-proxy"
-      | "tls-profile"
       | "fresh-connection-host";
   };
 
@@ -221,23 +219,19 @@ function isVerifiedPublicHostname(hostname: string): boolean {
 }
 
 /**
- * 4-gate preconnect guard: requires (1) no provider or env proxy on route, (2) no custom
- * `tlsProfile` fingerprint, (3) host absent from `EPX_FRESH_CONNECTION_HOSTS`, and
- * (4) verified public HTTPS origin (fail-closed on http:, userinfo, loopback, private, metadata).
+ * 3-gate preconnect guard: requires (1) no provider or env proxy on route, (2) host absent from
+ * `EPX_FRESH_CONNECTION_HOSTS`, and (3) verified public HTTPS origin (fail-closed on http:, userinfo,
+ * loopback, private, metadata).
  */
 export function evaluateSafePreconnectOrigin(
   input: Parameters<typeof globalThis.fetch>[0] | undefined,
   options: {
     provider: EpxProviderConfig;
     providerName?: string;
-    hasTlsProfileTransport?: boolean;
     hostsEnv?: string;
     proxyEnv?: ProxyEnvMap;
   },
 ): PreconnectGateResult {
-  if (options.hasTlsProfileTransport === true || options.provider.tlsProfile !== undefined) {
-    return { ok: false, reason: "tls-profile" };
-  }
   let parsed: URL;
   try {
     const rawUrl = typeof input === "string"
@@ -298,7 +292,6 @@ export function maybePreconnectIdleOrigin(
   options: {
     provider: EpxProviderConfig;
     providerName?: string;
-    hasTlsProfileTransport?: boolean;
     hostsEnv?: string;
     proxyEnv?: ProxyEnvMap;
     now?: number;
@@ -538,13 +531,11 @@ export function providerFetch(
   ) as typeof globalThis.fetch);
   markPassiveKeyTransparent(configuredFetch);
   const base = customExecutor ?? configuredFetch;
-  const transport = options.providerName ? providerTlsFetch(options.providerName, provider, base) : base;
   const preconnect = (...args: Parameters<typeof globalThis.fetch.preconnect>): void => {
-    // 4-gate guard blocks proxy/tlsProfile/fresh-host/non-public preconnects.
+    // 3-gate guard blocks proxy/fresh-host/non-public preconnects.
     maybePreconnectIdleOrigin(args[0], base.preconnect, {
       provider,
       providerName,
-      hasTlsProfileTransport: transport !== base,
       requireIdleWindow: false,
       preconnectInit: args[1],
     });
@@ -560,10 +551,10 @@ export function providerFetch(
   // that decided for itself has already marked the init and this pass defers to that decision.
   const dispatch = markEgressTransparentExecutor(Object.assign(
     (input: Parameters<typeof globalThis.fetch>[0], init?: RequestInit) =>
-      sendWithConnectionPolicy(transport, input, init, egressBinding),
+      sendWithConnectionPolicy(base, input, init, egressBinding),
     { preconnect },
   ) as typeof globalThis.fetch);
-  inheritPassiveKeyProof(dispatch, transport);
+  inheritPassiveKeyProof(dispatch, base);
   const httpFetch = Object.assign(
     async (input: Parameters<typeof globalThis.fetch>[0], init?: RequestInit,
       reacquirePacing?: (provider: EpxProviderConfig, modelId?: string) => Promise<void>,
@@ -579,11 +570,10 @@ export function providerFetch(
       // the override may rebuild against a different host and select a different transport, and
       // refusing on this destination would reject a request whose real route is fine.
       if (override) egressFor(input);
-      else providerEgressSendInit(egressBinding, transport, input);
+      else providerEgressSendInit(egressBinding, base, input);
       maybePreconnectIdleOrigin(input, base.preconnect, {
         provider,
         providerName,
-        hasTlsProfileTransport: transport !== base,
         requireIdleWindow: true,
       });
       // The hook inspects the outgoing headers and refuses the send by throwing; it is not a
@@ -746,7 +736,7 @@ export function providerFetch(
     unpacedFetch: markPhysicalSendReceiptExecutor(Object.assign(unpaced, { preconnect }) as typeof globalThis.fetch),
   });
   markEgressTransparentExecutor(paceAware as unknown as typeof globalThis.fetch);
-  if (customExecutor === undefined && transport === base && !options.dispatchOverride) bindProviderSocketRoute(paceAware, providerName, provider);
+  if (customExecutor === undefined && !options.dispatchOverride) bindProviderSocketRoute(paceAware, providerName, provider);
   const { onPhysicalDispatch, dispatchOverride, beforeDispatch, accountAutoPause, ...supportOptions } = options;
   if (onPhysicalDispatch || dispatchOverride || beforeDispatch || accountAutoPause) {
     let support: ProviderFetch | undefined;

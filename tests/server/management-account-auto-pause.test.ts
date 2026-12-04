@@ -66,18 +66,16 @@ function harness(policy?: EpxProviderConfig["accountAutoPause"]) {
 describe("account auto-pause management", () => {
   test("the OAuth account list returns sibling pause evidence and drops it after resume", async () => {
     const h = harness();
-    const provider = "google-antigravity";
+    const provider = "xai";
     h.config.providers[provider] = {
-      adapter: "google", googleMode: "cloud-code-assist", authMode: "oauth",
-      baseUrl: "https://daily-cloudcode-pa.googleapis.com",
+      adapter: "openai-chat", authMode: "oauth", baseUrl: "https://api.x.ai/v1",
     };
     await saveCredential(provider, {
       access: "synthetic-access", refresh: "synthetic-refresh", expires: Date.now() + 3_600_000, source: "oauth",
     });
     const account = getAccountSet(provider)!.accounts[0]!;
     const details = { reason: "account_permission_denied", pausedAt: Date.now() } as const;
-    const evidence = { statusCode: 403, message: "This service has been disabled in this account for violation of Terms of Service.",
-      appealUrl: "https://forms.gle/appeal-fixture", appealText: "Submit Appeal" };
+    const evidence = { statusCode: 403, message: "Your account is suspended." };
     expect((await setAccountPaused(provider, account.id, true, {
       generation: credentialGeneration(account.credential), details, evidence,
     })).status).toBe("updated");

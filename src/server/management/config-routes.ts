@@ -1,4 +1,5 @@
 import { readConfigForAdmittedMutation } from "../../config/persisted-mutation";
+import { isRetiredGoogleAntigravity, RETIRED_GOOGLE_ANTIGRAVITY_MESSAGE } from "../../providers/retired-google-antigravity";
 import { getConfigDir as configRoot, withConfigDirHardeningSettled as settleConfigRoot } from "../../config/paths";
 import { WindowsSecretAclSettleTimeoutError } from "../../lib/windows-secret-acl";
 import { MAIN_ACCOUNT_HARD_LOCK_MIN_PERCENT } from "../../codex/quota-types";
@@ -397,6 +398,7 @@ async function handleConfigRoutesImpl(ctx: ManagementContext): Promise<Response 
     for (const [name, provider] of Object.entries(config.providers)) {
       const publicProvider = dto.providers[name];
       if (publicProvider) publicProvider.hasApiKey = providerHasStoredApiKey(provider);
+      if (publicProvider && isRetiredGoogleAntigravity(name)) publicProvider.unsupportedReason = RETIRED_GOOGLE_ANTIGRAVITY_MESSAGE;
     }
     return jsonResponse(withProviderCatalogCapabilityDTO(dto, config));
   }
@@ -1121,10 +1123,10 @@ async function handleConfigRoutesImpl(ctx: ManagementContext): Promise<Response 
         timeoutMs?: unknown;
       };
     };
-    const WEB_SEARCH_BACKENDS_UNION = ["openai", "anthropic", "xai", "gemini", "exa"] as const;
+    const WEB_SEARCH_BACKENDS_UNION = ["openai", "anthropic", "xai", "exa"] as const;
     if (body.webSearch && body.webSearch.backend !== undefined && body.webSearch.backend !== null
       && !WEB_SEARCH_BACKENDS_UNION.includes(body.webSearch.backend as never)) {
-      return jsonResponse({ error: "webSearch.backend must be openai, anthropic, xai, gemini, exa, or null" }, 400);
+      return jsonResponse({ error: "webSearch.backend must be openai, anthropic, xai, exa, or null" }, 400);
     }
     if (body.webSearch?.model !== undefined && typeof body.webSearch.model !== "string") {
       return jsonResponse({ error: "webSearch.model must be a string" }, 400);
@@ -1222,8 +1224,8 @@ async function handleConfigRoutesImpl(ctx: ManagementContext): Promise<Response 
         // union — not just openai/anthropic (#2457). The union check above has
         // already refused unknown literals, so a surviving string is a member;
         // Array.includes does not narrow, hence the cast. Falling back to the
-        // stored backend for xai/gemini/exa both rejected legal pairs and
-        // accepted illegal ones: a submitted gemini was checked against a stored
+        // stored backend for xai/exa both rejected legal pairs and
+        // accepted illegal ones: a submitted exa was checked against a stored
         // openai. null means "unset the backend", and unset resolves to openai.
         const submittedBackend = body.webSearch.backend;
         const effectiveBackend = typeof submittedBackend === "string"

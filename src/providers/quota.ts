@@ -1,8 +1,6 @@
 import { listCodexAuthAccountsSnapshot } from "../codex/auth-api";
 import { isAnthropicInstanceId, configuredAnthropicInstance } from "./anthropic-instance";
-import { ANTIGRAVITY_OAUTH_STORE_KEY } from "./antigravity-quota-identity";
 import { fetchAnthropicAccountQuota } from "./quota/anthropic-account-quota";
-import { thrownQuotaFailure } from "./quota/failure-codes";
 import { resolveEnvValue } from "../config";
 import { getAccountCredential, getAccountSet } from "../oauth/store";
 import { apiKeyPoolEntryId } from "./api-keys";
@@ -12,14 +10,12 @@ import { replaceCachedProviderQuotas } from "./quota-routing-cache";
 import {
   commitKiroAccountUsageState,
   fetchKiroUsageSnapshot,
-  type KiroUsageSnapshot,
   kiroUsageContextForAccount,
 } from "./kiro-usage";
 import { mapQuotaRoster, readProviderApiKeyQuotas, type ProviderApiKeyQuota } from "./quota-key-accounts";
 import { mistralUnknownBudgetWindows } from "./quota-mistral-budget";
 import type { EpxConfig, EpxProviderConfig } from "../types";
 import { isPassiveRead, runPassiveReadSync } from "../lib/passive-read";
-import type { ProviderQuota, QuotaFailureCode } from "./quota-types";
 import {
   accountReportCurrent, observedQuotaFor, captureReportOwner, collectOwnedReport, providerQuotaBeforeObservationForTests, captureObservationAuthority,
   AUTHORITATIVE_EMPTY_QUOTA,
@@ -70,7 +66,6 @@ import {
   fetchXaiQuota,
 } from "./quota/vendor-probes-oauth";
 import { fetchCommandCodeQuota, fetchKimiQuota, keyQuotaReaderForProvider } from "./quota/vendor-probes-key";
-import { antigravityQuotaDiagnosticIdentity, fetchAntigravityQuota, probeAntigravityUsageQuota } from "./quota/antigravity";
 import { persistKiroAccountState } from "./kiro-account-state-disk";
 import { kiroProbeCurrent, kiroProbeIdentity } from "./quota/kiro-account-probe";
 export type { ProviderQuota, ProviderQuotaCreditsUsd, ProviderQuotaWindow } from "./quota-types";
@@ -99,7 +94,6 @@ export {
   sweepExpiredProviderAccountQuotaRows,
   type ProviderAccountQuota,
 } from "./quota/account-cache";
-export { fetchAntigravityUsageQuota, isCanonicalAntigravityQuotaUrl, setAntigravityAccountQuotaTransportForTests } from "./quota/antigravity";
 export { parseOllamaCloudBalance, parseOllamaCloudQuota, parseZaiQuotaLimits, providerApiKeyQuotaMode } from "./quota/vendor-probes-key";
 export { parseXaiCreditsResponse } from "./quota/vendor-probes-oauth";
 export async function fetchProviderApiKeyQuotas(config: EpxConfig, name: string, forceRefresh = false): Promise<ProviderApiKeyQuota[]> {
@@ -127,7 +121,6 @@ async function maybeFetchProviderQuota(
     }
     if (provider.authMode === "oauth" && explicitAccountReader(name)) return await fetchExplicitCurrentQuota(name, provider, config);
     if (provider.authMode === "oauth" && configuredAnthropicInstance(config, name)) return await fetchAnthropicQuota(name, config);
-    if (provider.authMode === "oauth" && name === ANTIGRAVITY_OAUTH_STORE_KEY) return await fetchAntigravityQuota(name, { ...provider });
     if (provider.authMode === "oauth" && name === "kiro") return await fetchKiroQuota(name);
     // meta-muse: a device-logged-in account can be probed at the key endpoint; an
     // imported or pasted one cannot, and falls back to its last in-band observation.
@@ -446,7 +439,6 @@ async function fetchAccountQuota(
   const cached = (provider !== "kiro" || cachedCandidate?.identity === kiroIdentity)
     && cachedCandidate?.isCurrent?.() !== false ? cachedCandidate : undefined;
   if (!forceRefresh && cached && Date.now() - cached.ts < ACCOUNT_QUOTA_TTL_MS) {
-    if (provider === "google-antigravity" && cached.quotaFailure && cached.quotaFailureIsCurrent?.() !== true) return { ...cached, quotaFailure: undefined };
     return cached;
   }
   const flightKey = key;
@@ -458,16 +450,7 @@ async function fetchAccountQuota(
     return provider !== "kiro" || joined.identity === kiroIdentity
       ? joined : fetchAccountQuota(provider, accountId, true, providerConfig);
   }
-  const epoch = explicitAccountEpoch;
   const probe = (async (): Promise<AccountQuotaCacheEntry> => {
-    let diagnosticIdentity: string | undefined;
-    let quotaFailure: QuotaFailureCode | undefined;
-    const quotaFailureIsCurrent = () => {
-      try { return epoch === explicitAccountEpoch && diagnosticIdentity !== undefined && diagnosticIdentity === antigravityQuotaDiagnosticIdentity(accountId); }
-      catch { return false; }
-    };
-    const antigravityIsCurrent = () => quotaFailureIsCurrent();
-    const diagnosticFields = () => quotaFailure && quotaFailureIsCurrent() ? { quotaFailure, quotaFailureIsCurrent } : {};
     const unavailable = (): AccountQuotaCacheEntry => {
       const entry: AccountQuotaCacheEntry = {
         ts: Date.now(),
@@ -475,10 +458,8 @@ async function fetchAccountQuota(
         quotaOwnerIsCurrent: cached?.quotaOwnerIsCurrent,
         unavailable: true,
         ...(provider === "kiro" ? { identity: kiroIdentity } : {}),
-        ...(provider === "google-antigravity" ? { isCurrent: antigravityIsCurrent } : {}),
-        ...diagnosticFields(),
       };
-      if (entry.isCurrent?.() !== false && mayCommitAccountQuotaKey(key, writerGeneration)
+      if (mayCommitAccountQuotaKey(key, writerGeneration)
         && (provider !== "kiro" || kiroProbeCurrent(accountId, kiroIdentity))) {
         accountQuotaCache.set(key, entry);
         if (provider === "kiro") persistKiroAccountState();
@@ -487,46 +468,19 @@ async function fetchAccountQuota(
       return entry;
     };
     try {
-      if (provider === "google-antigravity") diagnosticIdentity = antigravityQuotaDiagnosticIdentity(accountId);
-      let quota: ProviderQuota | null;
-      let kiroSnapshot: KiroUsageSnapshot | null = null;
-      if (provider === "kiro") {
-        kiroSnapshot = await fetchKiroUsageSnapshot(await kiroUsageContextForAccount(accountId));
-        quota = kiroSnapshot?.quota ?? null;
-      } else {
-        const token = await getTokenForAccountQuotaProbe(provider, accountId);
-        if (provider === "google-antigravity") {
-          const account = getAccountSet(provider)?.accounts.find(row => row.id === accountId);
-          const credential = account?.credential ?? getAccountCredential(provider, accountId);
-          diagnosticIdentity = credential?.access === token ? antigravityQuotaDiagnosticIdentity(accountId, credential) : undefined;
-          if (!diagnosticIdentity || !credential?.projectId) throw new Error("antigravity account unavailable");
-          const result = await probeAntigravityUsageQuota(token, credential.projectId, undefined, { config: providerConfig, accountProxy: account?.proxy, hostPlatform: account?.hostPlatform });
-          quota = result.kind === "available" ? result.quota : null;
-          if (result.kind === "unavailable") quotaFailure = result.failure;
-        } else {
-          return { ts: Date.now(), quota: null, unavailable: true };
-        }
-      }
-      if (provider === "google-antigravity" && !antigravityIsCurrent()) return { ts: Date.now(), quota: null, unavailable: true };
+      if (provider !== "kiro") return { ts: Date.now(), quota: null, unavailable: true };
+      const kiroSnapshot = await fetchKiroUsageSnapshot(await kiroUsageContextForAccount(accountId));
+      const quota = kiroSnapshot?.quota ?? null;
       if (!quota) return unavailable();
-      const entry: AccountQuotaCacheEntry = {
-        ts: Date.now(), quota,
-        ...(provider === "kiro" ? { identity: kiroIdentity } : {}),
-        ...(provider === "google-antigravity" ? { isCurrent: antigravityIsCurrent, quotaOwnerIsCurrent: antigravityIsCurrent } : {}),
-      };
-      if (mayCommitAccountQuotaKey(key, writerGeneration)
-        && entry.isCurrent?.() !== false
-        && (provider !== "kiro" || kiroProbeCurrent(accountId, kiroIdentity))) {
+      const entry: AccountQuotaCacheEntry = { ts: Date.now(), quota, identity: kiroIdentity };
+      if (mayCommitAccountQuotaKey(key, writerGeneration) && kiroProbeCurrent(accountId, kiroIdentity)) {
         accountQuotaCache.set(key, entry);
-        if (provider === "kiro") { commitKiroAccountUsageState(key, kiroSnapshot, kiroIdentity); persistKiroAccountState(); }
+        commitKiroAccountUsageState(key, kiroSnapshot, kiroIdentity);
+        persistKiroAccountState();
         sweepExpiredOnWrite(entry.ts);
       }
       return entry;
-    } catch (error) {
-      // The probe itself reports HTTP and transport failures as results; what throws here is the
-      // credential side (missing/paused account, failed refresh, no project). A refresh that hit
-      // its deadline is a timeout to retry, not an account the operator must re-sign.
-      if (provider === "google-antigravity") quotaFailure = thrownQuotaFailure(error) === "timeout" ? "timeout" : "account_unavailable";
+    } catch {
       return unavailable();
     }
   })().finally(() => {

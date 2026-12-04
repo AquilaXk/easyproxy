@@ -1,7 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { createGoogleAdapter as createGoogleAdapterProduction } from "../../../src/adapters/google";
 import { geminiProgressLead } from "../../../src/adapters/google-progress-history";
-import { ANTIGRAVITY_MODEL_EFFORTS } from "../../../src/providers/antigravity-models";
 import { parseRequest } from "../../../src/responses/parser";
 import type { EpxParsedRequest, EpxProviderConfig } from "../../../src/types";
 import { withTestTranslatorBudget } from "../../helpers/translator-budget";
@@ -12,10 +11,6 @@ import { withTestTranslatorBudget } from "../../helpers/translator-budget";
 const LEAKED = "앞선 배치에서 잘린 google.ts를 마저 읽겠습니다. Let's read google.ts 580-1700 first.";
 const LEAD = "앞선 배치에서 잘린 google.ts를 마저 읽겠습니다.";
 
-const antigravity = {
-  adapter: "google", baseUrl: "https://daily-cloudcode-pa.googleapis.com", googleMode: "cloud-code-assist",
-  project: "proj-123", apiKey: "ya29.token", modelReasoningEfforts: ANTIGRAVITY_MODEL_EFFORTS,
-} as EpxProviderConfig;
 const aiStudio = { adapter: "google", baseUrl: "https://generativelanguage.googleapis.com/v1beta", apiKey: "k" } as EpxProviderConfig;
 
 function history(phase?: "commentary" | "final_answer"): EpxParsedRequest["context"]["messages"] {
@@ -40,7 +35,7 @@ async function modelTexts(provider: EpxProviderConfig, modelId: string, phase?: 
   } as unknown as EpxParsedRequest;
   const req = await withTestTranslatorBudget(createGoogleAdapterProduction(provider)).buildRequest(parsed);
   const body = JSON.parse(req.body);
-  const contents = (body.request ?? body).contents as Array<{ role: string; parts: Array<{ text?: string }> }>;
+  const contents = body.contents as Array<{ role: string; parts: Array<{ text?: string }> }>;
   return contents.filter(c => c.role === "model")
     .map(c => c.parts.filter(p => typeof p.text === "string").map(p => p.text!));
 }
@@ -118,16 +113,16 @@ describe("Gemini progress-text history", () => {
   });
 
   test("Argon tool turns replay only the lead sentence before the call; final answers stay whole", async () => {
-    expect(await modelTexts(antigravity, "gemini-4-argon")).toEqual([
+    expect(await modelTexts(aiStudio, "gemini-4-argon")).toEqual([
       [LEAD, "After the call. Kept whole."], ["Final answer. It keeps every sentence."],
     ]);
-    expect(await modelTexts(antigravity, "gemini-4-argon", "commentary")).toEqual([
+    expect(await modelTexts(aiStudio, "gemini-4-argon", "commentary")).toEqual([
       [LEAD, "After the call. Kept whole."], ["Final answer. It keeps every sentence."],
     ]);
   });
 
   test("a turn Codex marks final_answer is replayed whole", async () => {
-    expect(await modelTexts(antigravity, "gemini-4-argon", "final_answer")).toEqual([
+    expect(await modelTexts(aiStudio, "gemini-4-argon", "final_answer")).toEqual([
       [LEAKED, "Maybe the classifier is wrong.", "After the call. Kept whole."], ["Final answer. It keeps every sentence."],
     ]);
   });
@@ -135,12 +130,6 @@ describe("Gemini progress-text history", () => {
   test("AI Studio Gemini gets the same history", async () => {
     expect(await modelTexts(aiStudio, "gemini-3.5-flash")).toEqual([
       [LEAD, "After the call. Kept whole."], ["Final answer. It keeps every sentence."],
-    ]);
-  });
-
-  test("Claude on Antigravity keeps its full progress text", async () => {
-    expect(await modelTexts(antigravity, "claude-sonnet-5-5")).toEqual([
-      [LEAKED, "Maybe the classifier is wrong.", "After the call. Kept whole."], ["Final answer. It keeps every sentence."],
     ]);
   });
 

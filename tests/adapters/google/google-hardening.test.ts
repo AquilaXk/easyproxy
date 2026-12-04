@@ -28,17 +28,6 @@ function provider(overrides: Partial<EpxProviderConfig> = {}): EpxProviderConfig
   };
 }
 
-function antigravityProvider(overrides: Partial<EpxProviderConfig> = {}): EpxProviderConfig {
-  return provider({
-    baseUrl: "https://daily-cloudcode-pa.googleapis.com",
-    apiKey: "antigravity-test-token",
-    authMode: "oauth",
-    googleMode: "cloud-code-assist",
-    project: "project-test",
-    ...overrides,
-  });
-}
-
 function sseResponse(chunks: unknown[]): Response {
   const body = chunks.map(chunk => `data: ${JSON.stringify(chunk)}\n`).join("\n") + "\n";
   return new Response(body, { status: 200, headers: { "content-type": "text/event-stream" } });
@@ -66,39 +55,6 @@ describe("google provider hardening", () => {
     await expect(adapter.buildRequest(parsed())).rejects.toThrow(
       "google (AI Studio) requires a non-empty API key",
     );
-  });
-
-  test("Antigravity rejects a blank OAuth token", async () => {
-    const adapter = createGoogleAdapter(antigravityProvider({ apiKey: "   " }));
-
-    await expect(adapter.buildRequest(parsed())).rejects.toThrow(
-      "google-antigravity oauth token missing — run epx login google-antigravity",
-    );
-  });
-
-  test("Antigravity rejects a blank baseUrl instead of substituting a default", async () => {
-    const adapter = createGoogleAdapter(antigravityProvider({ baseUrl: "   " }));
-
-    await expect(adapter.buildRequest(parsed())).rejects.toThrow(
-      "google-antigravity requires a non-empty baseUrl",
-    );
-  });
-
-  test("Antigravity rejects flat Gemini payloads without the response wrapper", async () => {
-    const adapter = createGoogleAdapter(antigravityProvider());
-    const flatPayload = { candidates: [{ content: { parts: [{ text: "unexpected" }] } }] };
-
-    const streamEvents = await collect(adapter.parseStream(sseResponse([flatPayload])));
-    const responseEvents = await adapter.parseResponse!(
-      new Response(JSON.stringify(flatPayload), { status: 200 }),
-    );
-
-    const expected = [{
-      type: "error",
-      message: "google-antigravity response missing response wrapper",
-    }];
-    expect(streamEvents).toEqual(expected);
-    expect(responseEvents).toEqual(expected);
   });
 
   test("truncated final JSON is a terminal stream error", async () => {
@@ -642,7 +598,7 @@ describe("google provider hardening", () => {
     expect(events).toContainEqual({ type: "text_delta", text: "visible answer" });
     expect(events.some(e => e.type === "heartbeat")).toBe(false);
   });
-  test("sends Gemini Flash thinkingLevel only for direct AI Studio requests", async () => {
+  test("sends Gemini Flash thinkingLevel for direct AI Studio requests", async () => {
     const direct = createGoogleAdapter(provider({
       modelReasoningEfforts: {
         "gemini-3.5-flash": ["minimal", "low", "medium", "high"],
@@ -663,21 +619,10 @@ describe("google provider hardening", () => {
       modelId: "gemini-3.5-flash",
       options: { reasoning: "medium" },
     });
-    const antigravity = await createGoogleAdapter(antigravityProvider()).buildRequest({
-      ...parsed(),
-      modelId: "gemini-3.6-flash-high",
-      options: { reasoning: "high" },
-    });
 
     expect(JSON.parse(high.body).generationConfig.thinkingConfig).toEqual({ thinkingLevel: "high" });
     expect(JSON.parse(unset.body).generationConfig).toBeUndefined();
     expect(JSON.parse(legacy.body).generationConfig.thinkingConfig).toEqual({ thinkingLevel: "medium" });
-    // Antigravity used to encode the tier in the wire id, so it sent no thinkingConfig.
-    // Now that Google has retired the suffixed 3.6 ids, that tier has nowhere to live
-    // except an explicit thinkingLevel on the current model.
-    expect(JSON.parse(antigravity.body).model).toBe("gemini-3.7-flash-tiered");
-    expect(JSON.parse(antigravity.body).request.generationConfig.thinkingConfig)
-      .toEqual({ thinkingLevel: "high" });
   });
 
   test("provider-wide effort ladder drives thinkingLevel for a non-image model", async () => {

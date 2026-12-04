@@ -15,7 +15,7 @@ import { CURSOR_BLOB_MAX_TOTAL_BYTES } from "../../src/adapters/cursor/native-ex
 import { MAX_STORED_RESPONSE_BYTES } from "../../src/responses/state";
 import { IMAGE_NORMALIZE_CACHE_MAX_BYTES } from "../../src/adapters/anthropic-image-normalize";
 import { VISION_DESCRIPTION_CACHE_MAX_BYTES } from "../../src/vision";
-import { ANTIGRAVITY_REPLAY_MAX_TOTAL_BYTES } from "../../src/adapters/google-antigravity-replay";
+import { GOOGLE_REPLAY_MAX_TOTAL_BYTES } from "../../src/adapters/google-thought-replay";
 import { MAX_NATIVE_CONTROL_REPLAY_TOTAL_BYTES } from "../../src/server/responses/native-steering-replay";
 import {
   clearRequestLogsForTests,
@@ -87,7 +87,7 @@ describe("app-owned retained memory", () => {
       + MAX_STORED_RESPONSE_BYTES
       + IMAGE_NORMALIZE_CACHE_MAX_BYTES
       + VISION_DESCRIPTION_CACHE_MAX_BYTES
-      + ANTIGRAVITY_REPLAY_MAX_TOTAL_BYTES
+      + GOOGLE_REPLAY_MAX_TOTAL_BYTES
       + MAX_NATIVE_CONTROL_REPLAY_TOTAL_BYTES;
     expect(boundedStoreBytes).toBeLessThan(APP_OWNED_WORST_CASE_PINNED_BYTES);
   });

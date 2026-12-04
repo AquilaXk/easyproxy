@@ -16,7 +16,6 @@ afterAll(() => {
 });
 let attempts: AdapterEvent[][] = [];
 let attemptKeys: string[] = [];
-let attemptProjects: Array<string | undefined> = [];
 let attemptCredentialIdentities: Array<string | undefined> = [];
 /** Set by the delivery test: an attempt that emits, then blocks before completing the turn. */
 let slowAttempt: ((emit: (event: AdapterEvent) => void) => Promise<void>) | undefined;
@@ -34,7 +33,6 @@ function fixtureAdapter(provider: EpxProviderConfig): ProviderAdapter {
     async runTurn(_parsed, incoming, emit) {
       const index = attemptKeys.length;
       attemptKeys.push(provider.apiKey ?? "");
-      attemptProjects.push(provider.project);
       attemptCredentialIdentities.push(_parsed._providerContinuationOwner?.credentialIdentity);
       const gate = beforePhysicalSend;
       beforePhysicalSend = undefined;
@@ -110,7 +108,6 @@ beforeEach(() => {
   clearGenericFailoverHealth();
   attempts = [];
   attemptKeys = [];
-  attemptProjects = [];
   attemptCredentialIdentities = [];
   slowAttempt = undefined;
   beforePhysicalSend = undefined;
@@ -171,30 +168,6 @@ describe("#2568 adapter-event OAuth failover", () => {
     expect(getCredential("cursor")?.access).toBe("cursor-access-0");
   });
 
-  test("every CCA request pairs the persisted active account with its own project", async () => {
-    for (const id of ["a", "b"]) await saveCredential("google-antigravity", {
-      access: `ga-access-${id}`, refresh: `ga-refresh-${id}`, expires: Date.now() + 3_600_000,
-      accountId: id, projectId: `project-${id}`,
-    });
-    const cfg = config();
-    cfg.defaultProvider = "google-antigravity";
-    cfg.providers = { "google-antigravity": { ...cfg.providers.cursor!, googleMode: "cloud-code-assist", project: "project-a" } };
-    attempts = [
-      [{ type: "text_delta", text: "first" }, { type: "done" }],
-      [{ type: "text_delta", text: "second" }, { type: "done" }],
-    ];
-    for (let i = 0; i < 2; i++) {
-      const req = new Request("http://localhost/v1/responses", {
-        method: "POST", headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ model: "google-antigravity/model", input: "answer", stream: false }),
-      });
-      const res = await handleResponses(req, cfg, { model: "", provider: "" });
-      const responseBody = await res.text();
-      expect(res.status, responseBody).toBe(200);
-    }
-    expect(attemptKeys).toEqual(["ga-access-b", "ga-access-b"]);
-    expect(attemptProjects).toEqual(["project-b", "project-b"]);
-  });
   for (const stream of [true, false]) {
     test(`${stream ? "streaming" : "non-streaming"} first-event 429 rotates and replays`, async () => {
       await seedAccounts(2);

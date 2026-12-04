@@ -228,7 +228,6 @@ recovery checks the attempt identity and send count on the inference response, a
 preserves that receipt when it wraps the body.
 Native compact and native Gemini create a shared attempt at the first physical dispatch and
 seal a 401 before starting credential refresh. See `src/server/responses/compact.ts` and
-`src/server/gemini-native.ts`.
 A Responses-to-Chat handoff carries this pending replay into translated dispatch and hosted
 sidecars. At replacement dispatch, `src/server/passive-route-linker.ts` resolves the passive Lab
 subject from the routed provider configuration, inbound wire and effective adapter. Matching
@@ -236,7 +235,6 @@ policy and production adapters retain the resolved service-tier flags. A change 
 alone can keep the same subject.
 A recovery before the first send creates no extra row. Same-account waits and transport resends remain on the existing attempt.
 `tests/usage/key-attribution.test.ts` covers the split and non-split kinds; the loopback server
-case in `tests/server/server-google-antigravity-oauth-401-replay.test.ts` records separate 401
 and 200 rows for a same-account refresh.
 
 ## Anthropic pool account tag
@@ -252,6 +250,4 @@ Per-account summaries still key on `accountLogLabel` and ignore the tag
 (`tests/usage/request-log-anthropic-account-tag.test.ts`).
 Remote Link rows may carry an optional `link` object (transport, continuation, hashed thread and turn refs) while the link WebSocket feature is on; it is validated in `src/usage/link-log-fields.ts` and spread into the row, the persisted entry and hydration, and described in `structure/remote-link.md`.
 
-Opted-in native Gemini delivery uses `src/server/gemini-native-log.ts` for client and admission attribution,
 status and latency. It does not inspect source payloads or report token usage; see
-[Native Gemini Inbound](data-planes/gemini-native.md).

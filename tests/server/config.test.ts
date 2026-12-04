@@ -850,16 +850,8 @@ describe("easyproxy config defaults", () => {
     }
   });
 
-  test("Antigravity static-catalog migration marker is schema-safe but not default-injected", () => {
-    expect(getDefaultConfig().googleAntigravityStaticCatalogVersion).toBeUndefined();
-
-    writeConfig({
-      port: 12345,
-      defaultProvider: "custom",
-      googleAntigravityStaticCatalogVersion: 1,
-      providers: { custom: { adapter: "openai-chat", baseUrl: "https://example.test/v1" } },
-    });
-    expect(loadConfig().googleAntigravityStaticCatalogVersion).toBe(1);
+  test("a legacy Antigravity static-catalog marker still loads and is never default-injected", () => {
+    expect((getDefaultConfig() as Record<string, unknown>).googleAntigravityStaticCatalogVersion).toBeUndefined();
 
     writeConfig({
       port: 12345,
@@ -867,16 +859,8 @@ describe("easyproxy config defaults", () => {
       googleAntigravityStaticCatalogVersion: 2,
       providers: { custom: { adapter: "openai-chat", baseUrl: "https://example.test/v1" } },
     });
-    expect(loadConfig().googleAntigravityStaticCatalogVersion).toBe(2);
+    expect(loadConfig().defaultProvider).toBe("custom");
     expect(backupNames()).toEqual([]);
-
-    expect(validateConfigCandidate({
-      ...getDefaultConfig(),
-      googleAntigravityStaticCatalogVersion: 3,
-    })).toMatchObject({
-      ok: false,
-      error: expect.stringContaining("googleAntigravityStaticCatalogVersion"),
-    });
   });
 
   test("Codex autostart can be disabled explicitly", () => {

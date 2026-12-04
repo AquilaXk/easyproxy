@@ -8,9 +8,7 @@ import { extractGoogleRetryAfterSeconds, hasGoogle429BodyRetryEvidence, isQuotaE
 import { repairGoogleInvalidRequestBodyWithReport } from "./google-wire-compiler";
 import type { GoogleToolSchemaPolicy, GoogleToolSchemaProfile } from "./google-tool-schema";
 import { normalizeUpstreamHttpErrorResponse, readDisplaySafeErrorPayloadText } from "./upstream-http-error";
-import { readBoundedResponseBody } from "../lib/bounded-body";
 import { parseHttpDate } from "../lib/http-date";
-import { markAntigravityModelNotFound } from "./antigravity-refusal";
 import {
   abortError,
   cancelResponseBodyBestEffort,
@@ -37,34 +35,13 @@ function googleRetryAfterDelayMs(headers: Headers): number | undefined {
 }
 
 export interface GoogleRetryOptions {
-  /** Repair-and-replay structurally invalid 400 bodies (Vertex/Antigravity behavior). */
+  /** Repair-and-replay structurally invalid 400 bodies (Vertex behavior). */
   repairInvalid400?: boolean;
   toolSchemaProfile?: GoogleToolSchemaProfile;
   toolSchemaPolicy?: GoogleToolSchemaPolicy;
 }
 
-async function normalizeFinalGoogleError(label: string, res: Response, request: AdapterRequest, signal?: AbortSignal): Promise<Response> {
-  if (label === "Antigravity" && (res.status === 403 || res.status === 404)) {
-    let payloadText = "";
-    try {
-      const body = await readBoundedResponseBody(res, {
-        maxBytes: 4096, totalTimeoutMs: 2000, firstByteTimeoutMs: 2000,
-        inactivityTimeoutMs: 2000, signal,
-      });
-      if (body.displaySafe && !body.truncated && !body.timedOut && !body.oversized) payloadText = body.text;
-    } catch (error) {
-      if (signal?.aborted) throw error;
-    }
-    const headers = new Headers(res.headers);
-    headers.delete("content-encoding");
-    headers.delete("content-length");
-    const normalized = inheritAccountAutoPauseResponse(res, new Response(safeGoogleHttpErrorMessage(label, res.status,
-      payloadText), {
-      status: res.status, statusText: res.statusText, headers,
-    }));
-    if (!signal?.aborted) markAntigravityModelNotFound(normalized, request.body, payloadText);
-    return normalized;
-  }
+async function normalizeFinalGoogleError(label: string, res: Response, signal?: AbortSignal): Promise<Response> {
   return normalizeUpstreamHttpErrorResponse(res, {
     signal,
     formatMessage: payloadText => safeGoogleHttpErrorMessage(label, res.status, payloadText),
@@ -137,7 +114,7 @@ export async function fetchGoogleWithRetry(
               changedSendAllowed,
             }));
             if (!changedSendAllowed) {
-              return ctx.returnRawErrors ? res : normalizeFinalGoogleError(label, res, activeRequest, ctx.abortSignal);
+              return ctx.returnRawErrors ? res : normalizeFinalGoogleError(label, res, ctx.abortSignal);
             }
           }
           compatibilityReplayUsed = true;
@@ -161,7 +138,7 @@ export async function fetchGoogleWithRetry(
           if (seconds !== undefined) retryAfterMs = Number(seconds) * 1000;
           res = replaceGoogleRetryAfter(res, seconds);
         }
-        if (!lastAttempt && isQuotaExhaustedBody(peek, label)) {
+        if (!lastAttempt && isQuotaExhaustedBody(peek)) {
           if (ctx.returnRawErrors) return res;
           return normalizeUpstreamHttpErrorResponse(res, {
             signal: ctx.abortSignal,
@@ -225,7 +202,7 @@ export async function fetchGoogleWithRetry(
 }
 
 function finalGoogleAnswer(label: string, res: Response, request: AdapterRequest, ctx: AdapterFetchContext): Response | Promise<Response> {
-  return ctx.returnRawErrors ? res : normalizeFinalGoogleError(label, res, request, ctx.abortSignal);
+  return ctx.returnRawErrors ? res : normalizeFinalGoogleError(label, res, ctx.abortSignal);
 }
 
 /** Replace an invalid header with body advice, or remove it when no delay survives. */
@@ -269,18 +246,6 @@ export function fetchVertexWithRetry(
 ): Promise<Response> {
   return fetchGoogleWithRetry("Vertex AI", request, ctx, {
     toolSchemaProfile: { endpointClass: "vertex" },
-    ...schemaPolicy,
-  });
-}
-
-/** Antigravity (Cloud Code Assist) retry wrapper. */
-export function fetchAntigravityWithRetry(
-  request: AdapterRequest,
-  ctx: AdapterFetchContext = {},
-  schemaPolicy: Pick<GoogleRetryOptions, "toolSchemaProfile" | "toolSchemaPolicy"> = {},
-): Promise<Response> {
-  return fetchGoogleWithRetry("Antigravity", request, ctx, {
-    toolSchemaProfile: { endpointClass: "cloud-code-assist" },
     ...schemaPolicy,
   });
 }

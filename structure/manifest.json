@@ -550,19 +550,6 @@
       "documents": ["src/claude/", "src/server/responses/", "src/types/claude-tool-loading.ts"]
     },
     {
-      "path": "data-planes/gemini-native.md",
-      "tier": 3,
-      "title": "Native Gemini Inbound",
-      "scope": "Opt-in source-preserving Gemini requests over Antigravity OAuth within the shared Gemini ingress.",
-      "documents": [
-        "src/server/gemini-native.ts",
-        "src/server/gemini-native-wire.ts",
-        "src/server/gemini-native-catalog.ts",
-        "src/server/gemini-native-log.ts",
-        "src/server/index/gemini-routes.ts"
-      ]
-    },
-    {
       "path": "data-planes/ollama-inbound.md",
       "tier": 3,
       "title": "Ollama-Compatible Inbound",
@@ -697,13 +684,6 @@
       "documents": ["src/oauth/", "src/server/management/provider-credential-release.ts"]
     },
     {
-      "path": "providers/antigravity-account-import.md",
-      "tier": 4,
-      "title": "Antigravity Account Import",
-      "scope": "Cockpit Tools import schema, identity check, probe-gated project_id fallback and no-write failure paths.",
-      "documents": ["src/oauth/"]
-    },
-    {
       "path": "providers/claude-cli-replay.md",
       "tier": 4,
       "title": "Claude CLI Replay",
@@ -761,8 +741,6 @@
         "src/server/",
         "src/usage/",
         "src/lib/decision-quota-sink.ts",
-        "src/providers/antigravity-quota-identity.ts",
-        "src/providers/quota-decision-antigravity.ts",
         "src/providers/quota-decision-snapshot.ts",
         "src/providers/quota-decision-publication.ts"
       ]

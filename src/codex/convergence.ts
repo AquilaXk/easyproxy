@@ -1,4 +1,3 @@
-import { projectAntigravitySelectedModels } from "../providers/antigravity-effort-families";
 import { configuredUltraFastSlugs, retainedFlexPolicyBySlug } from "./catalog/configured-tiers";
 import { join } from "node:path";
 import { compareCatalogHealPaths } from "./catalog/heal-observation";
@@ -379,7 +378,7 @@ function prepareCatalog(
   const selectedModelsByProvider = new Map<string, ReadonlySet<string>>(
     enabledProviders.flatMap(([name, provider]) => (
       Array.isArray(provider.selectedModels) && provider.selectedModels.length > 0
-        ? [[name, new Set(projectAntigravitySelectedModels(name, provider.selectedModels, routedModels))] as const]
+        ? [[name, new Set(provider.selectedModels)] as const]
         : []
     )),
   );

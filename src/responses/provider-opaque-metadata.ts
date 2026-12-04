@@ -24,7 +24,7 @@ function isObj(value: unknown): value is Record<string, unknown> {
 }
 
 /**
- * Same ceiling the Antigravity replay cache already enforces on a stored signature. An opaque
+ * Same ceiling the Google replay cache already enforces on a stored signature. An opaque
  * token this large is not a real signature, and accepting it would let a caller push unbounded
  * state through history replay.
  */

@@ -33,7 +33,6 @@ import {
 import { runAnthropicWebSearch } from "./anthropic-executor";
 import type { AuxiliaryModelSend } from "../lib/request-execution-budget";
 import { runXaiWebSearch } from "./xai-executor";
-import { runGeminiWebSearch } from "./gemini-executor";
 import { runExaWebSearch } from "./exa-executor";
 import { formatWebSearchResults } from "./format-result";
 import { cloneProviderOpaqueToolCallMetadata } from "../responses/provider-opaque-metadata";
@@ -281,10 +280,6 @@ export async function* runTurnWebSearchLoop(
           return plan.xaiSidecar
             ? await runXaiWebSearch(query, plan.xaiSidecar.providerName, plan.xaiSidecar.provider, plan.settings, plan.xaiSearchOptions ?? {}, signal)
             : { text: "", sources: [], error: "xai backend selected without a resolved Grok OAuth provider" };
-        case "gemini":
-          return plan.geminiSidecar
-            ? await runGeminiWebSearch(query, plan.geminiSidecar.providerName, plan.geminiSidecar.provider, plan.settings, signal)
-            : { text: "", sources: [], error: "gemini backend selected without a resolved Antigravity provider" };
         case "exa":
           return deps.exaApiKey
             ? await runExaWebSearch(query, deps.exaApiKey, plan.settings, signal)

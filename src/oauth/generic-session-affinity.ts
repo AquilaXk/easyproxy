@@ -3,7 +3,6 @@ import { createHash } from "node:crypto";
 import { getConfigDir } from "../config/paths";
 import { subscribeAccountSelections } from "../lib/account-selection-events";
 import type { EpxConfig } from "../types";
-import { classifyModelFamilyForQuota } from "./account-quota-rank";
 import { eligibleFailoverAccounts, isGenericFailoverProvider, preferKiroModelSupport, preferredInitialAccount } from "./generic-account-failover";
 import type { OAuthAccessSnapshot } from "./index";
 import { captureOAuthAccountSelection, credentialGeneration, getAccountCredentialWithStatus } from "./store";
@@ -13,8 +12,8 @@ const IDLE_TTL_MS = 24 * 60 * 60_000;
 const MAX_ENTRIES = 2_000;
 const bindings = new Map<string, { accountId: string; lastUsedAt: number; selection: OAuthAccountSelection }>();
 const prefix = (provider: string) => `${JSON.stringify([getConfigDir(), provider])}\u0000`;
-const key = (provider: string, session: string, family?: string) =>
-  prefix(provider) + (family ? `session:${family}:` : "session:") + createHash("sha256").update(session).digest("hex");
+const key = (provider: string, session: string) =>
+  prefix(provider) + "session:" + createHash("sha256").update(session).digest("hex");
 const cursorKey = (provider: string) => prefix(provider) + "fill-first";
 
 /** A persisted operator/roster/policy change revokes old session choices before its writer returns. */
@@ -45,7 +44,7 @@ export function genericSessionAffinityEnabled(config: EpxConfig, provider: strin
 export function genericSessionAccountEligible(
   config: EpxConfig, provider: string, accountId: string, model?: string | null, now = Date.now(), allowActiveFallback = false,
 ): boolean {
-  const eligible = eligibleFailoverAccounts(provider, now, classifyModelFamilyForQuota(provider, model));
+  const eligible = eligibleFailoverAccounts(provider, now);
   // Existing conversation ownership is independent of transient per-account load.
   if (preferKiroModelSupport(provider, eligible, model).includes(accountId)) return true;
   // Cached automatic exclusions remain preferences when no alternative exists. Preserve the
@@ -60,9 +59,7 @@ export function genericSessionAccount(
   config: EpxConfig, provider: string, session: string | null, model?: string | null, now = Date.now(),
 ): string | null {
   if (!genericSessionAffinityEnabled(config, provider) || !session) return null;
-  const family = classifyModelFamilyForQuota(provider, model);
-  return readBinding(config, provider, key(provider, session, family), model, now)
-    ?? (family ? readBinding(config, provider, key(provider, session), model, now) : null);
+  return readBinding(config, provider, key(provider, session), model, now);
 }
 
 function readBinding(config: EpxConfig, provider: string, id: string, model: string | null | undefined, now: number): string | null {
@@ -91,7 +88,7 @@ export function preferredGenericSessionAccount(
   if (preferred) return preferred;
   if (active && genericSessionAccountEligible(config, provider, active, model, now)) return active;
   return preferKiroModelSupport(provider,
-    eligibleFailoverAccounts(provider, now, classifyModelFamilyForQuota(provider, model)), model, config)[0]
+    eligibleFailoverAccounts(provider, now), model, config)[0]
     ?? captureOAuthAccountSelection(provider)?.accountId ?? null;
 }
 
@@ -130,10 +127,6 @@ export function bindGenericSessionAccount(
   const hit = session && genericSessionAccount(config, provider, session, model, now) === accountId;
   if (!hit && config.pool?.kernel === true && config.providers[provider]?.oauthAccountFailover?.strategy === "fill-first")
     keep(cursorKey(provider));
-  const family = classifyModelFamilyForQuota(provider, model);
-  if (session) {
-    keep(key(provider, session, family));
-    if (family) keep(key(provider, session));
-  }
+  if (session) keep(key(provider, session));
   while (bindings.size > MAX_ENTRIES) bindings.delete(bindings.keys().next().value!);
 }

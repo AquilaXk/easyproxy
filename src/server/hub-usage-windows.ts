@@ -23,7 +23,6 @@ const LABEL_CONTROL_CHARS = /[\u0000-\u001f\u007f-\u009f\u2028\u2029]/g;
 const CUSTOM_WINDOW_LABELS = new Map<string, readonly string[]>([
   ["cursor", ["First-party models", "API usage"]],
   ["devin", ["Daily"]],
-  ["google-antigravity", ["Gem", "Gem (Weekly)", "Cla", "Cla (Weekly)"]],
 ]);
 
 function knownCustomLabel(provider: string, label: string): string | undefined {
@@ -123,7 +122,7 @@ export function handleHubUsageWindows(req: Request, config: EpxConfig, policy: R
     collectWindow(windows, name, "Weekly", quota.weeklyPercent, quota.weeklyResetAt);
     collectWindow(windows, name, "Monthly", quota.monthlyPercent, quota.monthlyResetAt);
     const customWindows = (quota.customWindows ?? []).flatMap(custom => {
-      if (custom.scope === "model" || custom.modelId !== undefined) return [];
+      if (custom.scope === "model") return [];
       const label = knownCustomLabel(provider, custom.label);
       return label ? [{ ...custom, label }] : [];
     });

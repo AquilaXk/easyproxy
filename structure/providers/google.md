@@ -103,7 +103,7 @@ row's own `modelReasoningEfforts` / `noReasoningModels` still win in the catalog
 
 ## Vertex ADC verification state
 
-`src/lib/gcp-adc.ts` records, per credential scope (host ADC or one `gcp-sa:` marker account), the source key and observed generation of the last token exchange that succeeded in this process. `vertexAdcCredentialVerified` returns true only while the source the next resolve would use still matches that record, so replacing the ADC file or switching `GOOGLE_APPLICATION_CREDENTIALS` lapses the proof without a network call; with no record it returns false before reading any credential source. A failed exchange clears only its own record, never a newer exchange's. `safeConfigDTO` in `src/server/auth-cors.ts` exposes this as the boolean `vertexCredentialVerified` on ambient and marker rows only, and only when `selectVertexDiscoveryCredential` selects ADC for the row, read in that selection's marker scope: an ambient row with `GOOGLE_CLOUD_API_KEY` set sends that key, so it carries no field and an ADC token cannot mark it Ready. No credential material, source path or account reaches the DTO. The static-catalog branch of `POST /api/providers/test` calls `src/server/management/static-catalog-probe.ts`, which mints one Vertex ADC token through the existing discovery auth for keyless or marker Vertex rows and returns only ok/latency. The probe passes `forceExchange` to `getVertexAccessTokenWithAuthority`, which skips the completed-token cache (it still joins an exchange already in flight and refreshes the cache on success), so a revoked refresh credential fails the probe and clears the proof at once instead of passing on a cached token for up to an hour; inference and discovery keep the cache; every other static catalog, including Antigravity, answers `static_catalog` before any credential resolution, and so does an API-key Vertex row, whether the key is literal or a `keychain:`/`${ENV}` reference: `vertexConfiguredCredentialKind` (the rule behind the DTO's `vertexCredentialKind`) classifies the configured text before anything is resolved, so the probe never reads the credential store for a row it cannot test. A token response without a non-empty `access_token` fails the exchange and records no proof. A minted token proves the credential, not Vertex IAM permissions. `tests/adapters/google/vertex-adc-verified.test.ts` covers the lapse on source change, a refused refresh after the cached token expires, the exchange race, the ambient-key selection, the probe's forced exchange, the probe branches and the dashboard labels.
+`src/lib/gcp-adc.ts` records, per credential scope (host ADC or one `gcp-sa:` marker account), the source key and observed generation of the last token exchange that succeeded in this process. `vertexAdcCredentialVerified` returns true only while the source the next resolve would use still matches that record, so replacing the ADC file or switching `GOOGLE_APPLICATION_CREDENTIALS` lapses the proof without a network call; with no record it returns false before reading any credential source. A failed exchange clears only its own record, never a newer exchange's. `safeConfigDTO` in `src/server/auth-cors.ts` exposes this as the boolean `vertexCredentialVerified` on ambient and marker rows only, and only when `selectVertexDiscoveryCredential` selects ADC for the row, read in that selection's marker scope: an ambient row with `GOOGLE_CLOUD_API_KEY` set sends that key, so it carries no field and an ADC token cannot mark it Ready. No credential material, source path or account reaches the DTO. The static-catalog branch of `POST /api/providers/test` calls `src/server/management/static-catalog-probe.ts`, which mints one Vertex ADC token through the existing discovery auth for keyless or marker Vertex rows and returns only ok/latency. The probe passes `forceExchange` to `getVertexAccessTokenWithAuthority`, which skips the completed-token cache (it still joins an exchange already in flight and refreshes the cache on success), so a revoked refresh credential fails the probe and clears the proof at once instead of passing on a cached token for up to an hour; inference and discovery keep the cache; every other static catalog, including, answers `static_catalog` before any credential resolution, and so does an API-key Vertex row, whether the key is literal or a `keychain:`/`${ENV}` reference: `vertexConfiguredCredentialKind` (the rule behind the DTO's `vertexCredentialKind`) classifies the configured text before anything is resolved, so the probe never reads the credential store for a row it cannot test. A token response without a non-empty `access_token` fails the exchange and records no proof. A minted token proves the credential, not Vertex IAM permissions. `tests/adapters/google/vertex-adc-verified.test.ts` covers the lapse on source change, a refused refresh after the cached token expires, the exchange race, the ambient-key selection, the probe's forced exchange, the probe branches and the dashboard labels.
 
 ## Vertex credential markers
 
@@ -155,29 +155,28 @@ authorization. The existing Go session helper adds affinity for the settled Goog
 An empty key fails locally with an OpenCode Go diagnostic; AI Studio keeps its own diagnostic.
 The preset declares Gemini's `low`/`medium`/`high` thinking-level ladder; higher requested
 Codex efforts clamp to `high` through the existing effort resolver.
-AI Studio, Vertex and Antigravity retain their own transport contracts. Mocked dispatch
+AI Studio, Vertex retain their own transport contracts. Mocked dispatch
 and thought-signature continuation coverage lives in `tests/providers/opencode-go-gemini-wire.test.ts`;
 these fixtures do not attest live upstream availability.
 
 ## Google thought-text visibility boundary
 
-Google-family parts with `thought: true` stay separate from assistant output. After a CCA
+Google-family parts with `thought: true` stay separate from assistant output.
 Gemini request or a `showThinkingSummary`-opted-in Gemini request is built, the shared
 streaming/buffered classifier emits `thinking_delta` for these provider-authored summaries.
 Other Google wires without the opt-in, non-Gemini models and uninitialized adapters retain
 `reasoning_raw_delta`. Model provenance is refreshed on every build.
-`showThinkingSummary` defaults on only for the Antigravity preset; explicit provider false and
-explicit wire summary none win. Eligible CCA, Vertex and direct Gemini requests use
+`showThinkingSummary` defaults on only for the preset; explicit provider false and
+explicit wire summary none win.
 `includeThoughts: true` only when provider opt-in and per-request display both allow it. Thought signatures remain attached
 to their tool calls independently; they never become Anthropic thinking signatures.
-For CCA Argon summaries, the adapter also repeats the selected wire suffix tier as `thinkingLevel`;
 when summaries are disabled, Argon and the web-search sidecar retain their suffix-only request shape.
 
 The visibility marker is the boolean `thought: true`, not the presence of a `thoughtSignature`
 or the wording of the text. An unmarked signed text part remains ordinary assistant output;
 a signature-only part produces no text. Responses keeps summaries in reasoning items, Chat in
 `reasoning_content`, and Messages in thinking blocks. The handler-level synthetic matrix in
-`tests/responses/protocol-argon-thought-boundary.test.ts` checks Argon across buffered/SSE
+ checks Argon across buffered/SSE
 clients, coalesced/split upstream frames, direct/bridge lanes, explicit display suppression and
 tool calls. It verifies protocol separation, not live model behavior or another client's UI.
 
@@ -197,20 +196,19 @@ remain provider-native and are serialized as before.
 ## Google tool-call thought-signature replay
 
 Gemini may attach an opaque `thoughtSignature` to a `functionCall` and requires that exact value on
-the matching model turn when its tool result is submitted. Antigravity and Vertex share the existing
+the matching model turn when its tool result is submitted. Vertex share the existing
 bounded TTL/LRU replay store, keyed by compiled function-call name plus canonical arguments. Vertex
 prefixes its cache model key with the transport, project, and location identity, so a signature
-minted by Vertex cannot be sent to Antigravity even when both routes expose the same public model id.
+minted by Vertex cannot be sent to even when both routes expose the same public model id.
 Vertex prefers Codex's opaque `prompt_cache_key` for session identity and falls back to the existing
 first-user-message derivation for clients that omit it; only the fixed hash is retained.
 Both streaming and non-streaming responses feed the store; request compilation happens before replay
 so matching uses the provider-visible tool name.
 A first `functionCall` that still has no real signature after replay receives the Gemini-only
-`skip_thought_signature_validator` sentinel through `applyAntigravityThoughtSignatureFallback`, on
-Antigravity, Vertex and AI Studio alike. AI Studio gained it for combo hops that hand Gemini a call
+Vertex and AI Studio alike. AI Studio gained it for combo hops that hand Gemini a call
 another model issued (#7298); non-Gemini model ids never receive it.
 An upstream rejection clears the session's replay entry whether it arrives inside a 200 body or
-stream or as a real HTTP 400: the Antigravity/Vertex `fetchResponse` wrapper in
+stream or as a real HTTP 400: the Vertex `fetchResponse` wrapper in
 `src/adapters/google.ts` reads a clone of the final 400 body and runs the same clear-on-invalid
 check, because the dispatcher reports a non-ok response without calling the adapter parsers. The
 400 status itself counts as an invalid-argument rejection for the session clear, since the
@@ -239,11 +237,9 @@ Google-family requests serialize a model tool-call turn and its results as one a
 `model -> user` pair. The user turn contains exactly one `functionResponse` for every representable
 call in original call order. Missing results use an explicit unknown-history marker; duplicate,
 mismatched, and standalone results become marked text instead of unpaired function responses.
-For Cloud Code Assist routed `claude-*` models, the complete matched `functionResponse` batch
+For routed `claude-*` models, the complete matched `functionResponse` batch
 precedes its sibling images in the same user turn; images keep call order, MIME types and bytes.
-Interleaving an image before the remaining responses makes CCA Claude reject the batch as missing
-later tool results. Single-call and text-only batches keep their existing shape. CCA Gemini,
-non-Claude CCA models, AI Studio, Vertex Gemini 2.x and non-Gemini Vertex models retain interleaved image siblings.
+later tool results. Single-call and text-only batches keep their existing shape.
 `tests/adapters/google/google-tool-result-adjacency.test.ts` checks the final compiled request
 for three parallel calls, reversed results, distinct images and route isolation.
 For Vertex Gemini 3 and later (`/^gemini-(?:[3-9]|\d{2,})(?:[.-]|$)/i`, including `gemini-3.8-flash`, `gemini-4-argon`, `gemini-4-carbon`, `gemini-4-hydrogen`, `gemini-4-neon` and future live-discovered models), matched results carry representable data-URL images inside
@@ -291,11 +287,10 @@ brackets and Markdown emphasis kept. Boundaries that only close a leading list m
 intervening whitespace intervals once, keeping the split linear in text length. It never matches wording.
 
 Final answers (assistant turns without tool calls), non-Gemini models such as Claude on
-Antigravity, tool calls, their signatures and client-visible output are unchanged. A leak in the
+A leak in the
 current response is still delivered as ordinary text; the trim keeps it from propagating.
 The trade-off is that facts a model states only in pre-call text, beyond its first sentence, are
 not replayed; the call, its result and any final answer still are.
-`tests/adapters/google/gemini-progress-history.test.ts` covers CCA and AI Studio Gemini, the
 `final_answer` and Claude exemptions, text after a call and the split.
 
 ## Structured output on generateContent
@@ -313,11 +308,11 @@ The schema is carried verbatim. `sanitizeGeminiToolParameters` narrows a schema 
 the function-declaration subset and must never be applied to a caller-authored output
 schema. `compileGenerationConfig` in `google-wire-compiler.ts` is a whitelist, so
 both keys are listed there as well; setting them in the adapter alone would drop them
-before the wire. On Cloud Code Assist, Gemini models carry these same keys inside
+before the wire. On, Gemini models carry these same keys inside
 `envelope.request.generationConfig`.
 
 Three cases refuse explicitly rather than dropping the constraint silently:
-non-Gemini models on Cloud Code Assist (such as Claude models served through that
+non-Gemini models on (such as Claude models served through that
 envelope), which easyproxy does not implement or verify for this field (this is not
 a claim about what the upstream can do); an image-capable model, whose `responseModalities`
 configuration contradicts JSON-constrained text; and a `json_schema` format carrying
@@ -327,7 +322,7 @@ with no structured-output request keeps its existing `responseModalities` behavi
 ## Google tool-schema loss reporting
 
 `src/adapters/google-tool-schema.ts` compiles tool declarations against an explicit `ai-studio`,
-`vertex`, or `cloud-code-assist` endpoint profile. All three profiles currently use the same
+All three profiles currently use the same
 conservative documented subset. Compilation returns the compatible parameters plus a versioned
 loss report with exactly six fields: `version`, `endpointClass`, `lossy`, `truncated`,
 `uncertainComparisons`, and `categories`. Category values and the content-free uncertainty count
@@ -360,7 +355,7 @@ are output-schema fields and never enter tool-schema sanitation or loss accounti
 
 `googleToolSchemaPolicy` is provider-scoped. Omission and `compatible` retain the report-only body
 and existing repair replay. `reject-lossy` refuses an initially lossy or comparison-indeterminate
-compilation before `buildRequest` returns, so no physical send exists. Vertex and Cloud Code Assist carry the same
+compilation before `buildRequest` returns, so no physical send exists. Vertex carry the same
 resolved policy into their 400 compatibility repair: indexed repair reports one opened declaration,
 unindexed repair reports every declaration it would open, and strict policy returns the original
 400 without a changed repair send. The `google-tool-schema-repair` diagnostic inherits the complete
@@ -372,8 +367,7 @@ initial and repair policy.
 
 ## Google wire-shape projection
 
-`src/adapters/google-wire-shape.ts` describes a compiled Google request without carrying any of
-it. `summarizeGoogleWireShape` reads the body after `compileGoogleWireBody` and after Antigravity
+it.
 replay and signature adjustment, which is the object the envelope sends, and returns per-role turn
 counts, function call and response counts and their pairing, the position and class of the first
 ordering violation, signature presence and sentinel-only signing, the session anchor class, and a
@@ -382,13 +376,12 @@ first-appearance order.
 
 What it must never retain is the point of the module: prompt or system text, tool arguments and
 results, tool and function names, original or wire call ids, signature text or any hash of it,
-inline file bytes, project and account identifiers, the request id, the Cloud Code Assist session
+inline file bytes, project and account identifiers, the request id, the session
 id, Codex thread and session ids, and the first user message. Totals stay exact for the whole
 request while per-turn detail stops at a fixed ceiling and sets `truncated`, so a long agentic
 session still reports its real counts.
 
 It is a projection, not a validator. Nothing in the request path consults its output.
-`antigravitySessionAnchor` in `google-antigravity-wire.ts` is the matching content-free read of
 the session boundary: it reports which of the four anchor classes produced the session id without
 reporting the id, and it reads the same decision the id derivation reads, so the two cannot
 disagree about which regime a request is in.
@@ -443,20 +436,14 @@ reason is kept apart and never used for account decisions.
 
 `src/adapters/google-errors.ts` lets structured reasons outrank prose: `QUOTA_EXHAUSTED` and
 `INSUFFICIENT_G1_CREDITS_BALANCE` are quota exhaustion on every Google label (not retried), and `RATE_LIMIT_EXCEEDED`
-is a transient rate limit on Antigravity even when the prose sounds like quota, as CPA reads it; on AI Studio and
+is a transient rate limit on even when the prose sounds like quota, as CPA reads it; on AI Studio and
 Vertex the daily-quota prose still decides. `src/adapters/google-http.ts` validates the Fetch-normalized Retry-After
 once per retryable response. RFC 9110 delta-seconds (including zero) and HTTP-date forms take precedence.
 On a 429, an invalid or missing header falls back to the body delay. The effective delay supplies replay evidence
 and a floor for the next send.
 If it exceeds the retry ceiling, the request ends with the 429 carrying that advice as Retry-After. AI Studio keeps
-Google's body and status on raw 429s, including quota exhaustion. A 403 whose body is an object with code 403, `PERMISSION_DENIED`
-and a typed `ErrorInfo` `TOS_VIOLATION` entry becomes the fixed message
-`Antigravity account suspended (TOS_VIOLATION): ...`, which never echoes Google's appeal text; dispatch trusts only
-that leading prefix (`classifyAntigravityRefusal`) and quarantines only first-party Cloud Code Assist OAuth
-accounts when no upstream rewriter can have changed the destination. The account write uses the fenced path in
-[the transport inventory](../transports/inventory.md). Coverage: `tests/adapters/google/google-error-details.test.ts`,
-`google-errors.test.ts`, `google-retry-structured.test.ts`, `antigravity-refusal.test.ts`, and the TOS cases in
-`tests/server/server-google-antigravity-oauth-401-replay.test.ts`.
+Google's body and status on raw 429s, including quota exhaustion.
+Coverage: `tests/adapters/google/google-error-details.test.ts`,
 
 ## Google usage composition and finish outcomes
 
@@ -482,11 +469,11 @@ Codex does not retry and a combo does not fail over. It names only the reason en
 ## Google request media, tool errors and Vertex hosts
 
 `messagesToGeminiFormat` in `src/adapters/google.ts` sends WAV and MP3 audio parts as `inline_data` (`audio/wav`,
-`audio/mp3`) on every Google mode except Claude models on Cloud Code Assist, which Antigravity translates into an
+`audio/mp3`) on every Google mode except Claude models on, which translates into an
 Anthropic message with no audio block; those keep the part's text marker. `geminiToolResultParts` writes an
 `isError` tool result as `functionResponse.response.error` (Google's documented key for a failed call, and CPA's
-form on both its Gemini and Antigravity translators) and every other result as `response.result`; image placement is
-unchanged. Antigravity tool-result images keep the sibling layout above: CPA nests them in
+form on both its Gemini translators) and every other result as `response.result`; image placement is
+unchanged.
 `functionResponse.parts`, but ADR-7279 extends nesting only with live upstream evidence for the route, which this
 unit did not have. `vertexHostForLocation` in `src/adapters/google-vertex-endpoint.ts` maps an already validated
 location to its inference authority: `global` → `aiplatform.googleapis.com`, `us`/`eu` →

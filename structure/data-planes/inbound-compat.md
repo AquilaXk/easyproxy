@@ -3,7 +3,7 @@
 Native Chat/Messages and Claude passthrough use the
 [local timeout contract](../transports/timeouts.md):
 local JSON inactivity is independent of header arrival and total generation; public JSON defaults
-retain their previous allowance. No disabled header clock detaches client cancellation. Gemini `/v1beta` uses the shared dispatcher with an [optional source-preserving Antigravity leg](gemini-native.md).
+retain their previous allowance. No disabled header clock detaches client cancellation.
 
 Thinking enablement is separate from strength: `src/responses/schema.ts` accepts the EPX `reasoning.enabled` boolean and `src/responses/parser.ts` retains it as `options.thinkingEnabled`, independently of `options.reasoning`. Chat `thinking.type` and Anthropic `thinking.type` preserve this choice through their inbound translators; the existing Anthropic disabled-effort sentinel remains for legacy destinations. `src/clients/reasoning-controls.ts` decodes effort-only client aliases for declared toggle-only models before strength caps run. Route fallback restores the original choice alongside effort in `src/server/effort-policy.ts`; a cleared strength list does not clear a thinking switch. Regression coverage lives in `tests/responses/responses-parser.test.ts`, `tests/responses/chat-inbound-reasoning-none.test.ts`, `tests/claude-integration/claude-inbound.test.ts`, and `tests/codex-integration/effort-policy.test.ts`.
 
@@ -378,7 +378,6 @@ Buffered and converted error writers use the fixed `CLAUDE_CONTEXT_OVERFLOW_MESS
 The configured native streaming lane retains its separate `claudeOverflowSsePayload` rewrite after the log tap, so stall timing and observers read the original bytes; Anthropic pools skip that rewrite. Final client enqueue applies [first-field error-response normalization](error-detail.md#messages-error-bodies-and-headers), emitting eligible final errors with only the closed declaration, data and terminator under its 1 MiB bound; leading comments and within-bound non-error rename replay retain their bytes. FOLD-502 changes the native collected-error final status only; OVERSIZE-1M changes over-bound error data/recognition with issued status unchanged. Buffered native refusals use the fixed wording without adding a code.
 This adds no recovery send or context pruning; replay refusal and translation-buffer limits keep their handling.
 
-
 ## Claude affinity at final Go dispatch
 
 `src/server/claude-messages.ts` carries validated conversation affinity privately through
@@ -538,7 +537,6 @@ omitting the wire parameter, and the Pi client export maps Pi's `off` thinking l
 onto it. Dropping it let a provider default re-enable reasoning the caller had
 explicitly turned off, which is not neutral for the Anthropic families that think by
 default and require an explicit `thinking:{type:"disabled"}` to stop.
-
 
 ## Media at the Chat translation boundary
 

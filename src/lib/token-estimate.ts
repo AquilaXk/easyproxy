@@ -49,7 +49,7 @@ const DEFAULT_CHARS_PER_TOKEN = 4;
  *
  * Applied ONLY to `kiro/`-prefixed ids. The measurement is Kiro's charge for Kiro's payload
  * shape, and the id families below (`claude`, `deepseek`, `qwen`, ...) are also routed by
- * Cursor, Anthropic direct and Antigravity, whose consumers read this same helper to size
+ * Cursor and Anthropic direct, whose consumers read this same helper to size
  * admission ceilings, `count_tokens` answers, and overflow-vs-429 classification. Widening a
  * Kiro-derived constant to those callers would retune three unrelated subsystems from evidence
  * that says nothing about them.

@@ -409,17 +409,6 @@ export function applyProviderPatchFields(
     }
     touched = true;
   }
-  if (Object.hasOwn(rawBody, "tlsProfile")) {
-    const value = rawBody.tlsProfile;
-    if (value === null || value === "") {
-      delete next.tlsProfile;
-    } else if (value === "antigravity-browser") {
-      next.tlsProfile = value;
-    } else {
-      return { error: "tlsProfile must be antigravity-browser or null" };
-    }
-    touched = true;
-  }
   // The Models page edits the catalog hints in place; keep them on the existing
   // provider mutation path so validation, cache invalidation, and convergence stay unified (#1073).
   if (Object.hasOwn(rawBody, "contextWindow")) {

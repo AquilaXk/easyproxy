@@ -22,7 +22,7 @@ import { sidecarOptionsAuth } from "./web-search-sidecar-options";
 
 /**
  * Backends whose executor could actually run (#2188 roadmap 170): openai
- * forward, anthropic OAuth, xai OAuth, Antigravity OAuth — resolved by the
+ * forward, anthropic OAuth, xai OAuth — resolved by the
  * VISION_BACKENDS descriptor table so this module and the options path cannot
  * drift on what "active" means.
  *
@@ -144,7 +144,7 @@ export function visionDescriberIsProvablyBlind(
 
   // Bare id: probe the base vendor families plus every configured provider —
   // a positive text-only verdict from any source wins.
-  const families = new Set(["openai", "anthropic", "xai", "google-antigravity", ...Object.keys(config.providers ?? {})]);
+  const families = new Set(["openai", "anthropic", "xai", ...Object.keys(config.providers ?? {})]);
   const ordered = backendHint === "anthropic"
     ? ["anthropic", ...[...families].filter(family => family !== "anthropic")]
     : ["openai", ...[...families].filter(family => family !== "openai")];

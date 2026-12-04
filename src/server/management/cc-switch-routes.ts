@@ -6,7 +6,6 @@ import { refreshConfigDerivedRegistries } from "../../config/derived-registries"
 import { clearGatherRoutedModelsInflight } from "../../codex/catalog/provider-fetch";
 import { clearModelCache } from "../../codex/model-cache";
 import { assertPlainLocalPath } from "../../codex/orca-auth-source";
-import { resetProviderTlsProfileStatus } from "../../lib/provider-tls-profile";
 import { reconcileLiveStateStores } from "../../lib/state-store-registrations";
 import { probeProviderKeychain } from "../../providers/api-key-resolve";
 import { clearKeyCooldowns, forgetApiKeyRotationCursor } from "../../providers/key-failover";
@@ -151,7 +150,6 @@ function clearCachesAfterCcSwitchMutation(
     clearKeyCooldowns(name);
     forgetApiKeyRotationCursor(name);
     clearModelCache(name);
-    resetProviderTlsProfileStatus(name);
   }
   reconcileLiveStateStores();
   refreshConfigDerivedRegistries(config);

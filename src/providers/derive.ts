@@ -64,7 +64,7 @@ export interface DerivedKeyLoginProvider {
   openaiChatEofTolerance?: boolean;
   foldDeveloperRoleToSystem?: boolean;
   singleLeadingSystemMessage?: boolean;
-  googleMode?: "ai-studio" | "vertex" | "cloud-code-assist";
+  googleMode?: "ai-studio" | "vertex";
   project?: string;
   location?: string;
 }

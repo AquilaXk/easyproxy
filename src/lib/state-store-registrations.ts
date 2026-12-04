@@ -47,7 +47,7 @@ import { reconcileGuardianBackoff } from "../oauth/token-guardian";
 import { sweepExpiredApiKeyCooldowns } from "../providers/key-failover";
 import { reconcileProviderRequestPacing } from "../providers/request-pacing";
 import { sweepAbandonedResponseStateTemps, sweepExpiredResponseStates, sweepOrphanedResponseSpills } from "../responses/state";
-import { sweepExpiredAntigravityReplay } from "../adapters/google-antigravity-replay";
+import { sweepExpiredGoogleReplay } from "../adapters/google-thought-replay";
 import { reconcileProviderAccountQuotaRows } from "../providers/quota";
 import { reconcileRouterWarningMemos } from "../router";
 import { configureSharedSpendLedger, spendPolicyFromConfig } from "./spend-reservation-ledger";
@@ -155,7 +155,7 @@ export const STATE_STORE_REGISTRATIONS = [
     // sweepExpired on hot write paths, where a directory scan does not belong.
     sweepLiveness: () => sweepAbandonedResponseStateTemps() + sweepOrphanedResponseSpills(),
   },
-  { name: "antigravity-replay", sweepExpired: sweepExpiredAntigravityReplay },
+  { name: "google-replay", sweepExpired: sweepExpiredGoogleReplay },
   { name: "config-warning-memos", reconcileGeneration: (context: GenerationContext) => reconcileConfigWarningMemos(context.generation) },
   { name: "catalog-warning-memos", reconcileGeneration: (context: GenerationContext) => reconcileCatalogWarningMemos(context.generation) },
   { name: "provider-fetch-warning-memos", reconcileGeneration: (context: GenerationContext) => reconcileProviderFetchWarnings(context.generation) },

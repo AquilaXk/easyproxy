@@ -939,7 +939,7 @@ describe("provider registry parity", () => {
     const apiKey = KEY_LOGIN_PROVIDERS["anthropic-apikey"];
     // The ladder is what every client keys its effort control off. Without it Aside and the
     // other Pi-shaped exports wrote these models with no control at all, while the same
-    // Claude models routed through cursor/google-antigravity had one.
+    // Claude models routed through cursor had one.
     for (const modelId of anthropicOauth?.models ?? []) {
       expect(anthropicOauth?.modelReasoningEfforts?.[modelId]).toEqual(["low", "medium", "high", "xhigh", "max"]);
     }
@@ -1273,7 +1273,7 @@ describe("provider registry parity", () => {
     // Registry order. OAuth entries, including both Anthropic instances, are gated by
     // providerSecureTransportConfigError; the rest are key/local providers that never send a
     // subscription bearer to the override.
-    expect(optedIn.map(entry => entry.id)).toEqual(["orcarouter-oauth", "anthropic", "anthropic2", "google-antigravity", "ollama", "vllm", "lm-studio", "moonshot", "qwen-cloud", "alibaba", "alibaba-token-plan-intl", "litellm"]);
+    expect(optedIn.map(entry => entry.id)).toEqual(["orcarouter-oauth", "anthropic", "anthropic2", "ollama", "vllm", "lm-studio", "moonshot", "qwen-cloud", "alibaba", "alibaba-token-plan-intl", "litellm"]);
     for (const entry of optedIn) {
       expect(providerConfigSeed(entry)).not.toHaveProperty("allowBaseUrlOverride");
     }
@@ -1425,43 +1425,6 @@ describe("provider registry parity", () => {
     expect(OAUTH_PROVIDERS.xai.providerConfig.modelInputModalities?.["grok-4.7"]).toEqual(["text", "image"]);
     expect(OAUTH_PROVIDERS.xai.providerConfig.modelReasoningEffortMap).toBeUndefined();
     expect(OAUTH_PROVIDERS.xai.providerConfig.noVisionModels).toContain("grok-build-0.1");
-    const antigravityRegistry = PROVIDER_REGISTRY.find(entry => entry.id === "google-antigravity");
-    expect(antigravityRegistry?.liveModels).toBe(true);
-    expect(providerConfigSeed(antigravityRegistry!).liveModels).toBe(true);
-    expect(OAUTH_PROVIDERS["google-antigravity"].providerConfig.liveModels).toBe(true);
-    expect(OAUTH_PROVIDERS["google-antigravity"].providerConfig.defaultModel).toBe("gemini-3.8-flash");
-    // Collapsed picker: base models only, no effort-suffix variants.
-    expect(OAUTH_PROVIDERS["google-antigravity"].providerConfig.models).toEqual([
-      "gemini-3.8-flash", "gemini-4-argon", "claude-opus-5-5", "claude-sonnet-5-5",
-    ]);
-    // Effort ladders on collapsed base models.
-    expect(OAUTH_PROVIDERS["google-antigravity"].providerConfig.modelReasoningEfforts?.["gemini-3.8-flash"]).toEqual(["low", "medium", "high"]);
-    expect(OAUTH_PROVIDERS["google-antigravity"].providerConfig.modelReasoningEfforts?.["gemini-3.7-flash"]).toEqual(["low", "medium", "high"]);
-    expect(OAUTH_PROVIDERS["google-antigravity"].providerConfig.modelReasoningEfforts?.["gemini-3.1-pro"]).toEqual(["low", "high"]);
-    expect(OAUTH_PROVIDERS["google-antigravity"].providerConfig.modelReasoningEfforts?.["claude-opus-4-6-thinking"]).toEqual(["low", "medium", "high", "max"]);
-    expect(OAUTH_PROVIDERS["google-antigravity"].providerConfig.modelReasoningEfforts?.["claude-sonnet-4-6"]).toEqual(["low", "medium", "high", "max"]);
-    // Context windows on collapsed base models.
-    expect(OAUTH_PROVIDERS["google-antigravity"].providerConfig.modelContextWindows?.["gemini-3.8-flash"]).toBe(1_048_576);
-    expect(OAUTH_PROVIDERS["google-antigravity"].providerConfig.modelContextWindows?.["gemini-3.7-flash"]).toBe(1_048_576);
-    expect(OAUTH_PROVIDERS["google-antigravity"].providerConfig.modelContextWindows?.["gemini-3.1-pro"]).toBe(1_048_576);
-    // Suffix and compat IDs are NOT in the picker list.
-    for (const hidden of [
-      "gemini-3.6-flash",
-      "gemini-3.6-flash-low",
-      "gemini-3.6-flash-medium",
-      "gemini-3.6-flash-high",
-      "gemini-3.1-pro-low",
-      "gemini-pro-agent",
-      "gemini-3.1-pro-high",
-      "gemini-3.1-pro-preview",
-      "gemini-3.5-flash-extra-low",
-      "gemini-3.5-flash-low",
-      "gemini-3.5-flash-mid",
-      "gemini-3.5-flash-high",
-      "gemini-3-flash-agent",
-    ]) {
-      expect(OAUTH_PROVIDERS["google-antigravity"].providerConfig.models).not.toContain(hidden);
-    }
   });
 
   test("unknown Claude numeric variants inherit the nearest configured family context window", () => {
@@ -1574,9 +1537,6 @@ describe("provider registry parity", () => {
       gemini: "google",
       "google-vertex": "google",
       "gemini-vertex": "google",
-      "google-antigravity": "google",
-      "antigravity": "google",
-      "gemini-antigravity": "google",
       deepseek: "deepseek",
       moonshot: "moonshot",
       minimax: "minimax",

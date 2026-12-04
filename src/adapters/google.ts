@@ -22,25 +22,21 @@ import type { EpxTool } from "../types";
 import { contentPartsToText, parseDataUrl } from "./image";
 import { bindVertexRequestAuthority, GCP_CREDENTIAL_MARKER_PREFIX, gcpCredentialMarkerAccount, getVertexAccessTokenWithAuthority } from "../lib/gcp-adc";
 import { isProviderApiKeyPaused, ProviderApiKeyPausedError } from "../providers/api-key-pause";
-import { fetchAntigravityWithRetry, fetchVertexWithRetry, GOOGLE_HOSTED_ITERATION_SEND_LIMIT } from "./google-http";
-import { safeAntigravityHttpErrorMessage, safeVertexHttpErrorMessage } from "./google-errors";
+import { fetchVertexWithRetry, GOOGLE_HOSTED_ITERATION_SEND_LIMIT } from "./google-http";
+import { safeVertexHttpErrorMessage } from "./google-errors";
 import { readDisplaySafeErrorPayloadText } from "./upstream-http-error";
 import { googleModeLabel, googlePromptBlockedEvent, googleStopReason, isGoogleTruncatedTurn, vertexTruncationErrorEvent } from "./google-truncation";
-import { antigravitySessionAnchor, antigravityUserAgentForWireModel, antigravitySessionId, isLikelyRealThoughtSignature, sanitizeAntigravityClaudeSignatures } from "./google-antigravity-wire";
-import { getProviderHostPlatform } from "../lib/provider-egress";
-import { summarizeGoogleWireShape } from "./google-wire-shape";
+import { googleSessionId, isLikelyRealThoughtSignature } from "./google-thought-session";
 import { usageFromGemini } from "./google-usage";
 import { compileGoogleWireBody } from "./google-wire-compiler";
 import type { GoogleToolSchemaLossReport, GoogleToolSchemaProfile } from "./google-tool-schema";
 import { identifyRoutedModel } from "./identity";
 import {
-  antigravityUsesReplayCache,
-  applyAntigravityReplay,
-  applyAntigravityThoughtSignatureFallback,
-  clearAntigravityReplay,
-  observeAntigravityReplay,
-} from "./google-antigravity-replay";
-import { canonicalAntigravityUsageModel, resolveAntigravityEffortWireModel } from "../providers/antigravity-models";
+  applyGoogleReplay,
+  applyGoogleThoughtSignatureFallback,
+  clearGoogleReplay,
+  observeGoogleReplay,
+} from "./google-thought-replay";
 import { selectVertexEndpoint, vertexInferenceUrl, vertexReplayModelKey } from "./google-vertex-endpoint";
 import { captureVertexAmbientKey, vertexAmbientKeyIsCurrent } from "../providers/vertex-environment-authority";
 import { resolveVertexApiKeyProject, VERTEX_PROJECT_AUTO } from "./google-vertex-key-project";
@@ -54,7 +50,7 @@ import { buildNonOpenAIToolCatalogNudgeForTools } from "./tool-catalog-nudge";
 import { geminiProgressLead, trimsGeminiProgressHistory } from "./google-progress-history";
 import { configuredReasoningEfforts, mapReasoningEffort } from "../reasoning-effort";
 
-// Google-family models (Gemini/Vertex/Antigravity) tend to emit long running commentary between
+// Google-family models (Gemini/Vertex) tend to emit long running commentary between
 // tool calls. This steers them to keep the BETWEEN-STEP text to one line and reason internally
 // while still driving tools to completion. The FINAL answer is explicitly exempt so task output is
 // not truncated. Appended to systemInstruction for the `google` adapter only, so non-Google
@@ -67,66 +63,6 @@ const GOOGLE_BREVITY_INSTRUCTION = [
   "- This applies only to intermediate progress text. Your final answer after the work is done is exempt: write it in full and at whatever length the task requires.",
   "- Formatting: The client environment renders standard Markdown and does not support LaTeX math delimiters ($...$, $$...$$, \\(...\\), \\[...\\]). Do not use LaTeX math delimiters or LaTeX markup (such as \\text{}, \\times, \\le, \\ge, etc.) for variables, formulas, dimensions, or units. Use clean plain text, Markdown, and Unicode symbols (e.g. 180°, 2560 × 1920 px, ≤, ≥, Δ, ±) instead.",
 ].join("\n");
-
-const ANTIGRAVITY_REJECTED_CLAUDE_SDK_PARAGRAPH =
-  "You are a Claude agent, built on Anthropic's Claude Agent SDK.";
-/**
- * CCA Flash generations that reject the Claude-Agent identity paragraph.
- *
- * Membership is probe-established per generation, never assumed: 3.7 and 3.8 both answer
- * 429 RESOURCE_EXHAUSTED when this paragraph survives into `systemInstruction`, and 200 with
- * it stripped — same account, seconds apart. A policy rejection wearing a quota error's
- * clothing sends users hunting a quota problem that does not exist, so a new generation is
- * added here only after the probe, and never dropped on the assumption that Google fixed it.
- */
-const ANTIGRAVITY_CLAUDE_SDK_PARAGRAPH_REJECTORS = new Set([
-  "gemini-3.7-flash",
-  "gemini-3.8-flash",
-]);
-
-/**
- * Whether CCA rejects the Claude-Agent identity paragraph for this request.
- *
- * Judged on the ROUTED WIRE id, not the selector, because three different selectors reach the
- * same rejecting generation:
- *
- * - the collapsed base (`gemini-3.8-flash`);
- * - a raw suffix id (`gemini-3.8-flash-high`), which the picker publishes whenever discovery
- *   returns a PARTIAL ladder;
- * - a RETIRED id (`gemini-3.6-flash`), which rule 0 redirects onto `gemini-3.7-flash-tiered`.
- *
- * That last one is why a selector-keyed test is not enough: retired ids deliberately keep their
- * own identity for usage accounting, so they never canonicalize into the generation they
- * actually call. A saved 3.6 selection was probed at 429 with the paragraph intact for exactly
- * this reason. Matching on the wire id also means a future generation is covered by naming its
- * wire spelling once, rather than every selector that can reach it.
- */
-function rejectsClaudeSdkParagraph(modelId: string, wireModelId: string): boolean {
-  const canonicalWire = canonicalAntigravityUsageModel(wireModelId.replace(/-tiered$/, ""));
-  return ANTIGRAVITY_CLAUDE_SDK_PARAGRAPH_REJECTORS.has(canonicalWire)
-    || ANTIGRAVITY_CLAUDE_SDK_PARAGRAPH_REJECTORS.has(canonicalAntigravityUsageModel(modelId));
-}
-
-function stripAntigravityRejectedClaudeSdkParagraph(systemText: string): string {
-  return systemText
-    .split("\n\n")
-    .filter(paragraph => paragraph !== ANTIGRAVITY_REJECTED_CLAUDE_SDK_PARAGRAPH)
-    .join("\n\n");
-}
-
-/**
- * Strips Claude Code CLI's internal billing header (`x-anthropic-billing-header: ...`)
- * at the start of the system prompt, because Cloud Code Assist / Google Antigravity inspects
- * `systemInstruction` and rejects requests containing Anthropic billing metadata with
- * HTTP 429 RESOURCE_EXHAUSTED.
- *
- * Matching is restricted to the prompt start (`^` without the `/m` multiline flag) so that
- * user prompts discussing billing headers in intermediate lines are never modified, and
- * prompts without a billing header preserve their leading whitespace untouched.
- */
-function stripAntigravityBillingHeader(systemText: string): string {
-  return systemText.replace(/^x-anthropic-billing-header:[^\n]*\n*/, "");
-}
 
 /**
  * Documented output ceiling for a Google-surface model, or `undefined` when the id is not
@@ -200,20 +136,16 @@ function resolveVertexApiKey(optKey?: string): string | undefined {
  * that omit it. The replay store hashes this value and never retains the raw session identifier. */
 function vertexReplaySessionId(parsed: EpxParsedRequest): string {
   const threadId = parsed._clientThreadId?.trim();
-  return threadId || antigravitySessionId(parsed);
+  return threadId || googleSessionId(parsed);
 }
 
 /**
  * Stable tool-call id for the Gemini wire `functionCall.id` / `functionResponse.id` fields.
  *
  * Gemini treats these ids as optional and pairs a call with its response by id when present, so
- * emitting them is harmless for Gemini models. They are REQUIRED, however, for Claude-on-Antigravity:
- * the backend converts the Gemini-shaped request into Anthropic `messages`, mapping
- * `functionCall.id -> tool_use.id` and `functionResponse.id -> tool_result.tool_use_id`. With no id
- * the conversion fails upstream with `messages.N.content.M.tool_use.id: Field required` (HTTP 400).
+ * emitting them is harmless for Gemini models.
  *
- * Anthropic's `tool_use.id` only accepts `[a-zA-Z0-9_-]`, so non-conforming characters are mapped to
- * `_`. To keep the mapping injective (so two distinct raw ids like `call:a` and `call/a` cannot
+ * Non-conforming characters are mapped to `_`. To keep the mapping injective (so two distinct raw ids like `call:a` and `call/a` cannot
  * collide into one `tool_use.id` within a request), a short hash of the original raw id is appended
  * whenever any character had to be rewritten. The transform is deterministic, so a call id and its
  * matching result id — equal at the source, since Codex pairs them — still normalize identically and
@@ -240,15 +172,6 @@ function toolResultImageParts(content: string | EpxContentPart[]): unknown[] {
   return parts;
 }
 
-/**
- * Antigravity translates these Gemini `contents` into Anthropic `messages` for Claude models, and
- * Anthropic rejects a text block whose `text` is empty or absent. An empty Gemini text part reaches
- * that upstream as `{"type":"text"}` — a proto3 empty string is omitted from the translated JSON —
- * and 400s with `messages.N.content.M.text.text: Field required` (issue #420). An empty `parts: []`
- * model turn fails the same way. Gemini itself accepts both shapes, which is why this only ever
- * surfaced on Claude-on-Antigravity; the guard lives here because this is where the parts are
- * built. Mirrors the Anthropic adapter's own empty-block guard (src/adapters/anthropic.ts).
- */
 /**
  * A video URI Gemini fetches on its own behalf, as a `file_data` reference.
  *
@@ -383,12 +306,9 @@ function geminiOrphanToolResultParts(msg: EpxToolResultMessage): unknown[] {
 function messagesToGeminiFormat(
   parsed: EpxParsedRequest,
   identityModelId: string,
-  stripRejectedClaudeSdkParagraph = false,
-  isCloudCodeAssist = false,
   nestToolResultImages = false,
-  toolResponseImagesLast = false,
 ): { systemInstruction?: unknown; contents: unknown[]; replayedCallIds: string[] } {
-  // Neutralize Codex's GPT-5 identity line (Gemini/Antigravity share this path) so a routed model
+  // Neutralize Codex's GPT-5 identity line so a routed model
   // never misreports as GPT-5/OpenAI, and never leaks the proxy identity upstream.
   const toolCatalogNudge = buildNonOpenAIToolCatalogNudgeForTools(parsed.context.tools, parsed.options.toolChoice);
   const identifiedSystemText = identifyRoutedModel([
@@ -396,18 +316,10 @@ function messagesToGeminiFormat(
     ...(toolCatalogNudge ? [toolCatalogNudge] : []),
     GOOGLE_BREVITY_INSTRUCTION,
   ].join("\n\n"), identityModelId);
-  let systemText = isCloudCodeAssist
-    ? stripAntigravityBillingHeader(identifiedSystemText)
-    : identifiedSystemText;
-  if (stripRejectedClaudeSdkParagraph) {
-    systemText = stripAntigravityRejectedClaudeSdkParagraph(systemText);
-  }
-  const systemInstruction = { parts: [{ text: systemText }] };
+  const systemInstruction = { parts: [{ text: identifiedSystemText }] };
 
   const contents: unknown[] = [];
   const replayedCallIds: string[] = [];
-  // On Cloud Code Assist the identity model is the routed wire model.
-  const claudeOnCloudCodeAssist = isCloudCodeAssist && /^claude-/i.test(identityModelId);
 
   const callIds = createToolCallIdAllocator();
   for (const msg of parsed.context.messages) {
@@ -474,9 +386,8 @@ function messagesToGeminiFormat(
               parts.push({ inline_data: { mime_type: p.mediaType, data: p.data } });
               continue;
             }
-            // Gemini accepts WAV and MP3 bytes as inline_data. Antigravity hands Claude models an
-            // Anthropic message, which has no audio block, so they keep the text marker.
-            if (p.type === "audio" && !claudeOnCloudCodeAssist) {
+            // Gemini accepts WAV and MP3 bytes as inline_data.
+            if (p.type === "audio") {
               parts.push({ inline_data: { mime_type: p.format === "mp3" ? "audio/mp3" : "audio/wav", data: p.data } });
               continue;
             }
@@ -513,7 +424,7 @@ function messagesToGeminiFormat(
           } else if (p.type === "toolCall") {
             afterToolCall = true;
             const tc = p as EpxToolCall;
-            // Preserve the thought signature on the function-call part so Antigravity/Gemini-3
+            // Preserve the thought signature on the function-call part so Gemini-3
             // reasoning continuity survives history-driven (stateless) turns, not just same-process
             // streaming covered by the replay cache. Only forward a REAL upstream signature — the
             // Responses parser also stashes synthetic item ids (`fc_...`) on this field, and sending
@@ -521,15 +432,13 @@ function messagesToGeminiFormat(
             const callId = callIds.allocate(tc.id);
             const wireName = namespacedToolName(tc.namespace, tc.name);
             if (callId === undefined) {
-              // Claude-on-Antigravity requires a usable id for every translated tool_use. An empty
-              // source id cannot be paired safely, so preserve the call as text and let its result
-              // follow the same orphan-text path instead of emitting an invalid functionCall.
+              // An empty source id cannot be paired safely, so preserve the call as text and let its
+              // result follow the same orphan-text path instead of emitting an invalid functionCall.
               parts.push(geminiUnrepresentableToolCallPart(tc, wireName));
               continue;
             }
             const functionCall: Record<string, unknown> = { name: wireName, args: tc.arguments };
-            // Claude-on-Antigravity maps this id to Anthropic `tool_use.id`; without it the upstream
-            // conversion 400s. Gemini accepts the optional id and pairs call/response by it.
+            // Gemini accepts the optional id and pairs call/response by it.
             functionCall.id = callId;
             toolCalls.push({ wireCallId: callId, wireName });
             const part: Record<string, unknown> = { functionCall };
@@ -550,12 +459,11 @@ function messagesToGeminiFormat(
           }
         }
         // A turn with nothing Gemini can represent (e.g. thinking-only) would serialize as
-        // `parts: []`, which the Anthropic translation rejects. Skip it, as the Anthropic
-        // adapter does for its own empty assistant content.
+        // `parts: []`. Skip it, as the Anthropic adapter does for its own empty assistant content.
         if (parts.length === 0) break;
         contents.push({ role: "model", parts });
         if (toolCalls.length > 0) {
-          // Gemini/Claude-on-Antigravity requires one adjacent response batch for the whole
+          // Gemini requires one adjacent response batch for the whole
           // function-call turn. Replayed histories can be interrupted, reversed, duplicated, or
           // contain an orphan result; repair only this wire boundary without inventing success.
           const requiredIds = new Set(toolCalls.map(call => call.wireCallId));
@@ -574,17 +482,11 @@ function messagesToGeminiFormat(
           }
 
           const responseParts: unknown[] = [];
-          const trailingImages: unknown[] = [];
           for (const call of toolCalls) {
             const result = resultsById.get(call.wireCallId);
-            if (result) {
-              const [response, ...images] = geminiToolResultParts(result, call.wireName, call.wireCallId, nestToolResultImages);
-              responseParts.push(response);
-              (toolResponseImagesLast ? trailingImages : responseParts).push(...images);
-            } else responseParts.push(geminiMissingToolResultPart(call.wireName, call.wireCallId));
+            if (result) responseParts.push(...geminiToolResultParts(result, call.wireName, call.wireCallId, nestToolResultImages));
+            else responseParts.push(geminiMissingToolResultPart(call.wireName, call.wireCallId));
           }
-          // CCA Claude misses later responses when image siblings interrupt the response batch.
-          responseParts.push(...trailingImages);
           const orphanParts = orphanResults.flatMap(geminiOrphanToolResultParts);
           contents.push({ role: "user", parts: responseParts });
           // Orphan images cannot share Argon's response batch or claim another call's ownership.
@@ -619,12 +521,10 @@ function messagesToGeminiFormat(
     contents.unshift({ role: "user", parts: [{ text: "(continue)" }] });
   }
 
-  // Gemini API and Claude-on-Antigravity reject assistant-tail (model-tail in Gemini terms)
-  // histories. Gemini fails upstream with "Requests ending with a model turn are not supported"
-  // (HTTP 400), while Claude fails with "This model does not support assistant message prefill.
-  // The conversation must end with a user message." Context compaction, previous_response_id
-  // expansion, subagent orchestration, and interrupted-turn replay can all produce a
-  // model-tail history. Append a user "(continue)" nudge, mirroring the anthropic adapter's
+  // The Gemini API rejects assistant-tail (model-tail in Gemini terms) histories with "Requests
+  // ending with a model turn are not supported" (HTTP 400). Context compaction,
+  // previous_response_id expansion, subagent orchestration, and interrupted-turn replay can all
+  // produce a model-tail history. Append a user "(continue)" nudge, mirroring the anthropic adapter's
   // tail guard (src/adapters/anthropic.ts).
   const lastTurn = contents.length > 0 ? (contents[contents.length - 1] as { role?: string }) : undefined;
   if (!lastTurn || lastTurn.role === "model") {
@@ -734,7 +634,7 @@ interface GoogleFunctionCall {
 }
 
 /**
- * Read a Gemini/Antigravity thought signature from a response part. Antigravity can place it
+ * Read a Gemini thought signature from a response part. Gemini can place it
  * either directly on the part (`thoughtSignature` / `thought_signature`) or inside the same
  * nested `extra_content.google.thought_signature` shape used on the Responses wire.
  */
@@ -915,7 +815,7 @@ function invalidGoogleShapeEvent(
   };
 }
 
-/** Build Gemini transport and response parsing for AI Studio, Vertex, Cloud Code Assist or Go. */
+/** Build Gemini transport and response parsing for AI Studio, Vertex or Go. */
 export function createGoogleAdapter(provider: EpxProviderConfig): ProviderAdapter {
   const toolSchemaPolicy = provider.googleToolSchemaPolicy ?? "compatible";
   const toolSchemaProfile = {
@@ -926,20 +826,17 @@ export function createGoogleAdapter(provider: EpxProviderConfig): ProviderAdapte
     debugProviderDiagnosticLazy("google", "google-tool-schema-loss", () => ({ ...report }));
   };
   // Per-request closure: resolveAdapter builds a fresh adapter per request (server.ts), so buildRequest
-  // can stash the CCA model/session for parseStream's reasoning-replay observation.
-  let antigravityModel: string | undefined;
+  // can stash the Vertex model/session for parseStream's reasoning-replay observation.
   let returnsThoughtSummaries = false;
-  let antigravitySession: string | undefined;
-  // Vertex returns the same opaque Gemini thought signatures as CCA, but its replay namespace
-  // must stay transport-scoped: a signature minted by one Google backend must never be sent to
-  // another merely because the public model id and first prompt happen to match.
+  // Vertex replay stays transport-scoped: a signature minted by one Google backend must never be
+  // sent to another merely because the public model id and first prompt happen to match.
   let vertexReplayModel: string | undefined;
   let vertexReplaySession: string | undefined;
   let restoreGoogleToolName = (name: string): string => name;
   let lastInjectedCallIds: string[] = [];
   let lastReasoningReplayScope: EpxParsedRequest["_reasoningReplayScope"];
 
-  // Conservative batch invalidation: upstream Gemini/Antigravity errors (e.g.
+  // Conservative batch invalidation: upstream Gemini errors (e.g.
   // "Function call is missing a thought_signature in functionCall parts") do not specify which
   // specific call_id was rejected. When a request containing replayed signatures is rejected,
   // we evict all callIds injected in that turn (lastInjectedCallIds) from the durable store
@@ -952,25 +849,20 @@ export function createGoogleAdapter(provider: EpxProviderConfig): ProviderAdapte
   // INVALID_ARGUMENT does not destroy valid durable signatures.
   //
   // `httpStatus` is the real upstream status when the rejection arrived as an HTTP error. The
-  // normalized Vertex/Antigravity error text keeps only Google's message, not its status enum,
+  // normalized Vertex error text keeps only Google's message, not its status enum,
   // so a 400 such as "bad model" would otherwise leave the poisoned session entry in place (#8054).
   function handleSignatureRejection(errorMessage?: string, httpStatus?: number) {
-    const replayModel = provider.googleMode === "cloud-code-assist" ? antigravityModel : vertexReplayModel;
-    const replaySession = provider.googleMode === "cloud-code-assist" ? antigravitySession : vertexReplaySession;
     const text = errorMessage ?? "";
     const isInvalidArgument = httpStatus === 400 || /invalid_argument|invalid argument/i.test(text);
     const isSignatureError = /signature|thought_signature|thoughtSignature/i.test(text);
-    // The in-memory Antigravity replay cache only exists for CCA/Vertex, so clearing it stays
-    // scoped to those modes (replayModel/replaySession are undefined elsewhere anyway).
-    if (
-      (provider.googleMode === "cloud-code-assist" || provider.googleMode === "vertex")
-      && replayModel && replaySession && (isInvalidArgument || isSignatureError)
-    ) {
-      clearAntigravityReplay(replayModel, replaySession);
+    // The in-memory replay cache only exists for Vertex (vertexReplayModel/vertexReplaySession are
+    // undefined elsewhere).
+    if (vertexReplayModel && vertexReplaySession && (isInvalidArgument || isSignatureError)) {
+      clearGoogleReplay(vertexReplayModel, vertexReplaySession);
     }
     // The DURABLE store is not mode-scoped: signatures are remembered through
     // rememberAndSerializeExtraContent and read back by lookupReplayThoughtSignature on every
-    // Google mode, including AI Studio. Gating eviction on CCA/Vertex therefore left AI Studio
+    // Google mode, including AI Studio. Gating eviction on Vertex therefore left AI Studio
     // with rejected signatures cached forever, replaying them into every subsequent turn — the
     // store poisons itself and the request keeps failing. Eviction follows the same scope the
     // write does.
@@ -984,19 +876,15 @@ export function createGoogleAdapter(provider: EpxProviderConfig): ProviderAdapte
   return {
     name: "google",
 
-    // Vertex + Antigravity get Kiro-style retry/timeout + classified, redacted errors.
+    // Vertex gets Kiro-style retry/timeout + classified, redacted errors.
     // Direct AI-Studio uses the canonical server transport (fetchWithTransientRetry), which
     // retries transient 5xx responses through providerFetch while preserving multi-key pool
     // 429 rotation and raw error formatting.
-    ...(provider.googleMode === "vertex" || provider.googleMode === "cloud-code-assist"
+    ...(provider.googleMode === "vertex"
       ? {
           hostedIterationSendLimit: GOOGLE_HOSTED_ITERATION_SEND_LIMIT,
           fetchResponse: async (request: AdapterRequest, ctx?: AdapterFetchContext): Promise<Response> => {
-            const res = await (provider.googleMode === "cloud-code-assist" ? fetchAntigravityWithRetry : fetchVertexWithRetry)(
-              request,
-              ctx,
-              { toolSchemaProfile, toolSchemaPolicy },
-            );
+            const res = await fetchVertexWithRetry(request, ctx, { toolSchemaProfile, toolSchemaPolicy });
             // A rejected replay usually arrives as a real HTTP 400, and the dispatcher reports a
             // non-ok response without ever calling parseStream/parseResponse — the only other
             // callers of clear-on-invalid. Without this, the bad signature stays cached and is
@@ -1009,7 +897,7 @@ export function createGoogleAdapter(provider: EpxProviderConfig): ProviderAdapte
             return res;
           },
           formatErrorBody: (status: number, _headers: Headers, payloadText: string): string =>
-            (provider.googleMode === "cloud-code-assist" ? safeAntigravityHttpErrorMessage : safeVertexHttpErrorMessage)(status, payloadText),
+            safeVertexHttpErrorMessage(status, payloadText),
         }
       : {}),
 
@@ -1022,16 +910,6 @@ export function createGoogleAdapter(provider: EpxProviderConfig): ProviderAdapte
       // body, URL or credential.
       const requestedTextFormat = parsed.options.textFormat;
       if (requestedTextFormat) {
-        if (provider.googleMode === "cloud-code-assist" && !parsed.modelId.startsWith("gemini-")) {
-          // Not implemented by easyproxy for non-Gemini models (including Claude)
-          // served through the Cloud Code Assist envelope. This is not a claim that
-          // the upstream cannot do it — silence would return unconstrained prose as success,
-          // which is the failure this refusal exists to prevent.
-          throw new Error(
-            "google cloud-code-assist structured output is not implemented by easyproxy for non-Gemini models — "
-            + "remove response_format or route this model through a direct provider",
-          );
-        }
         if (isImageCapableModel(parsed.modelId)) {
           // An image-output model is configured with responseModalities; constraining the
           // same turn to JSON text is contradictory. Say so rather than dropping the schema.
@@ -1046,36 +924,23 @@ export function createGoogleAdapter(provider: EpxProviderConfig): ProviderAdapte
           throw new Error("google structured output requires text.format.schema for type json_schema");
         }
       }
-      const routedModelId = provider.googleMode === "cloud-code-assist"
-        ? resolveAntigravityEffortWireModel(
-            parsed.modelId,
-            mapReasoningEffort(provider, parsed.modelId, parsed.options.reasoning),
-            provider.baseUrl,
-          ).wireModelId
-        : provider.googleMode === "vertex" || openCodeZenGeminiEndpoint(provider, parsed.modelId) !== undefined
-          ? parsed.modelId
-          : resolveDirectGeminiWireModelId(parsed.modelId, provider.directGeminiWireRenames !== false);
+      const routedModelId = provider.googleMode === "vertex" || openCodeZenGeminiEndpoint(provider, parsed.modelId) !== undefined
+        ? parsed.modelId
+        : resolveDirectGeminiWireModelId(parsed.modelId, provider.directGeminiWireRenames !== false);
       const configuredEfforts = configuredReasoningEfforts(provider, parsed.modelId);
-      const thinkingEligible = provider.googleMode !== "cloud-code-assist"
-        && !isImageCapableModel(parsed.modelId)
+      const thinkingEligible = !isImageCapableModel(parsed.modelId)
         && (configuredEfforts !== undefined
           ? configuredEfforts.length > 0
           : (provider.googleMode !== "vertex"
             && (parsed.modelId === "gemini-3.5-flash" || parsed.modelId === "gemini-3.6-flash")));
-      returnsThoughtSummaries = (provider.googleMode === "cloud-code-assist" || (thinkingEligible && provider.showThinkingSummary === true))
+      returnsThoughtSummaries = thinkingEligible && provider.showThinkingSummary === true
         && /^gemini-/.test(routedModelId) && !isImageCapableModel(parsed.modelId);
-      // AI Studio's `-tiered` spelling is wire-only; CCA aliases may migrate to another generation.
-      const identityModelId = provider.googleMode === "cloud-code-assist" ? routedModelId : parsed.modelId;
-      const isCloudCodeAssist = provider.googleMode === "cloud-code-assist";
-      const stripRejectedClaudeSdkParagraph = isCloudCodeAssist
-        && rejectsClaudeSdkParagraph(parsed.modelId, routedModelId);
+      // AI Studio's `-tiered` spelling is wire-only; the selector keeps its own identity.
+      const identityModelId = parsed.modelId;
       const { systemInstruction, contents, replayedCallIds } = messagesToGeminiFormat(
         parsed,
         identityModelId,
-        stripRejectedClaudeSdkParagraph,
-        isCloudCodeAssist,
         provider.googleMode === "vertex" && /^gemini-(?:[3-9]|\d{2,})(?:[.-]|$)/i.test(parsed.modelId),
-        isCloudCodeAssist && /^claude-/i.test(routedModelId),
       );
       lastInjectedCallIds = [...replayedCallIds];
       lastReasoningReplayScope = parsed._reasoningReplayScope;
@@ -1101,7 +966,7 @@ export function createGoogleAdapter(provider: EpxProviderConfig): ProviderAdapte
       // gemini-3.5/3.6-flash direct-mode slice stays hardcoded so unladdered configs keep their
       // current behavior; Vertex participates only through an explicitly configured ladder (the
       // seed google-vertex entry ships none). Image models are excluded — thinkingConfig would
-      // suppress the responseModalities fallback below. CCA maps effort on its envelope path.
+      // suppress the responseModalities fallback below.
       const rawThinkingLevel = thinkingEligible
         ? mapReasoningEffort(provider, parsed.modelId, parsed.options.reasoning)
         : undefined;
@@ -1143,106 +1008,6 @@ export function createGoogleAdapter(provider: EpxProviderConfig): ProviderAdapte
       const headers: Record<string, string> = { "Content-Type": "application/json" };
       if (provider.headers) Object.assign(headers, provider.headers);
 
-      if (provider.googleMode === "cloud-code-assist") {
-        // Google Antigravity (Cloud Code Assist): wrap the flat Gemini body in the CCA envelope.
-        const token = provider.apiKey?.trim();
-        if (!token) throw new Error("google-antigravity oauth token missing — run epx login google-antigravity");
-        const base = provider.baseUrl?.trim();
-        if (!base) throw new Error("google-antigravity requires a non-empty baseUrl");
-        const url = `${base}/v1internal:${method}${streamParam}`;
-        const project = provider.project;
-        if (!project) throw new Error("Antigravity requires a discovered Cloud Code Assist project id (re-run `epx login google-antigravity`).");
-        const sessionId = antigravitySessionId(parsed);
-        const mappedEffort = mapReasoningEffort(provider, parsed.modelId, parsed.options.reasoning);
-        // CCA Gemini exposes provider-authored summaries only when explicitly requested.
-        const includeThoughts = provider.showThinkingSummary === true
-          && parsed.options.hideThinkingSummary !== true
-          && /^gemini-/.test(routedModelId)
-          && !isImageCapableModel(parsed.modelId);
-        const { wireModelId, thinkingLevel } = resolveAntigravityEffortWireModel(
-          parsed.modelId,
-          mappedEffort,
-          provider.baseUrl,
-          { includeThoughts },
-        );
-        antigravityModel = wireModelId;
-        antigravitySession = sessionId;
-        // Reasoning effort maps onto `request.generationConfig.thinkingConfig` for Cloud Code Assist.
-        // Argon summaries repeat the suffix tier; other suffix IDs keep their existing shape.
-        if (thinkingLevel || includeThoughts) {
-          const gc = (body.generationConfig ?? {}) as Record<string, unknown>;
-          gc.thinkingConfig = {
-            ...(thinkingLevel ? { thinkingLevel } : {}),
-            ...(includeThoughts ? { includeThoughts: true } : {}),
-          };
-          body.generationConfig = gc;
-        }
-        // Reasoning continuity: Gemini models re-inject cached thoughtSignatures; Claude-on-Antigravity
-        // sanitizes signatures inline (no cache). Both guard against the upstream 400 on bad signatures.
-        // First-party Cloud Code Assist expects the session id ONLY at `request.sessionId`
-        // (camelCase, nested). Duplicate top-level or snake_case fields are non-standard, so omit them.
-        const draftRequest: Record<string, unknown> = { ...body, sessionId };
-        // Claude-on-Antigravity forces VALIDATED function calling (the real client always sets it).
-        if (/claude/i.test(wireModelId)) {
-          // VALIDATED would defeat a client's tool_choice "none": honor it by dropping the
-          // declarations instead, the wire shape of a tool-less Claude turn.
-          if (parsed.options.toolChoice === "none") {
-            delete draftRequest.tools;
-            delete draftRequest.toolConfig;
-          }
-          const existing = (draftRequest.toolConfig ?? {}) as Record<string, unknown>;
-          const fcc = (existing.functionCallingConfig ?? {}) as Record<string, unknown>;
-          draftRequest.toolConfig = { ...existing, functionCallingConfig: { ...fcc, mode: "VALIDATED" } };
-        }
-        const compiled = compileGoogleWireBody(draftRequest, toolSchemaProfile, toolSchemaPolicy);
-        reportToolSchemaLoss(compiled.toolSchemaLossReport);
-        const request = compiled.body;
-        restoreGoogleToolName = compiled.restoreToolName;
-        // Compile names before replay: signatures are keyed by the exact provider-visible name.
-        if (Array.isArray((request as { contents?: unknown[] }).contents)) {
-          const contents = (request as { contents: unknown[] }).contents;
-          if (antigravityUsesReplayCache(wireModelId)) {
-            applyAntigravityReplay(wireModelId, sessionId, contents);
-          } else {
-            sanitizeAntigravityClaudeSignatures(contents);
-          }
-          // After replay, not instead of it: a real signature always wins, and the sentinel only
-          // fills a first functionCall that replay could not sign. Outside the cache branch too,
-          // because the turn still needs a signature when no session was ever recorded.
-          applyAntigravityThoughtSignatureFallback(wireModelId, contents);
-          // The model-tail "(continue)" guard runs once, in messagesToGeminiFormat, so CCA,
-          // Vertex and AI Studio share one decision. A second check here would append a
-          // duplicate nudge whenever signature sanitization reshapes the tail afterwards.
-        }
-        // Opt-in structural description of the request that is about to leave (#5008).
-        //
-        // Passed as a BUILDER, not a value: the lazy form gates before invoking it, so a session
-        // with provider debug off never pays the walk, and it evaluates the projection inside its
-        // own try/catch, so a throw in here cannot turn a built request into a rejected one. The
-        // projection only reads `request`, so the bytes below are the same either way.
-        debugProviderDiagnosticLazy("google", "antigravity-wire-shape", () => summarizeGoogleWireShape(request, {
-          sessionAnchor: antigravitySessionAnchor(parsed),
-          // Signed at translation time, from client history or the durable store. The
-          // Antigravity session cache signs afterwards, inside applyAntigravityReplay, and the
-          // projection attributes that remainder to the cache rather than to this count.
-          historySignedCalls: replayedCallIds.length,
-          replayScopeBound: parsed._reasoningReplayScope !== undefined,
-        }));
-        const envelope = {
-          model: wireModelId,
-          // The envelope `userAgent` field carries the fixed protocol constant ("antigravity"),
-          // distinct from the HTTP `User-Agent` header carrying the versioned client string.
-          userAgent: "antigravity",
-          requestType: "agent",
-          project,
-          requestId: `agent-${crypto.randomUUID()}`,
-          request,
-        };
-        headers["User-Agent"] = antigravityUserAgentForWireModel(wireModelId, getProviderHostPlatform(provider));
-        headers["Authorization"] = `Bearer ${token}`;
-        return { url, method: "POST", headers, body: JSON.stringify(envelope) };
-      }
-
       if (isProviderApiKeyPaused(provider)) throw new ProviderApiKeyPausedError();
 
       if (provider.googleMode === "vertex") {
@@ -1272,15 +1037,14 @@ export function createGoogleAdapter(provider: EpxProviderConfig): ProviderAdapte
         vertexReplayModel = vertexReplayModelKey(vertexEndpoint, parsed.modelId);
         vertexReplaySession = vertexReplaySessionId(parsed);
         // Compile names before replay so the cache matches the exact provider-visible
-        // functionCall identity. This is the same bounded TTL/LRU store used by CCA, with the
-        // transport prefix above preventing cross-backend signature reuse (#1254).
+        // functionCall identity. The transport prefix above prevents cross-backend signature reuse (#1254).
         if (Array.isArray((compiled.body as { contents?: unknown[] }).contents)) {
-          applyAntigravityReplay(
+          applyGoogleReplay(
             vertexReplayModel,
             vertexReplaySession,
             (compiled.body as { contents: unknown[] }).contents,
           );
-          applyAntigravityThoughtSignatureFallback(
+          applyGoogleThoughtSignatureFallback(
             vertexReplayModel,
             (compiled.body as { contents: unknown[] }).contents,
           );
@@ -1323,10 +1087,10 @@ export function createGoogleAdapter(provider: EpxProviderConfig): ProviderAdapte
       reportToolSchemaLoss(compiled.toolSchemaLossReport);
       restoreGoogleToolName = compiled.restoreToolName;
       // A functionCall issued by another model (a combo hop, #7298) has no Gemini signature, and
-      // Gemini 3 refuses the turn without one. The same Gemini-only sentinel CCA and Vertex
-      // apply; a real signature carried by history always wins.
+      // Gemini 3 refuses the turn without one. The same Gemini-only sentinel Vertex applies;
+      // a real signature carried by history always wins.
       if (Array.isArray((compiled.body as { contents?: unknown[] }).contents)) {
-        applyAntigravityThoughtSignatureFallback(routedModelId, (compiled.body as { contents: unknown[] }).contents);
+        applyGoogleThoughtSignatureFallback(routedModelId, (compiled.body as { contents: unknown[] }).contents);
       }
       return { url, method: "POST", headers, body: JSON.stringify(compiled.body) };
     },
@@ -1409,25 +1173,15 @@ export function createGoogleAdapter(provider: EpxProviderConfig): ProviderAdapte
           return "terminate";
         }
 
-        // Antigravity (CCA) nests the standard Gemini payload under `response`.
-        let root = chunk;
-        if (provider.googleMode === "cloud-code-assist") {
-          const wrapped = chunk.response;
-          if (!wrapped || typeof wrapped !== "object" || Array.isArray(wrapped)) {
-            yield { type: "error", message: "google-antigravity response missing response wrapper" };
-            return "terminate";
-          }
-          root = wrapped as Record<string, unknown>;
-        }
         // usageMetadata is a top-level field independent of candidates; read it BEFORE the
         // candidates guard so a usage-only final chunk is not dropped.
-        if (root.usageMetadata) {
+        if (chunk.usageMetadata) {
           // Accumulate usage; emit a single terminal `done` post-loop so usage is never
           // dropped on EOF and the stream never yields two `done` events.
-          pendingUsage = usageFromGemini(root.usageMetadata) ?? pendingUsage;
+          pendingUsage = usageFromGemini(chunk.usageMetadata) ?? pendingUsage;
           sawTerminalSignal = true;
         }
-        const rawCandidates = root.candidates;
+        const rawCandidates = chunk.candidates;
         // `null` is an absence encoding, not corruption, and terminating on it is the #1219
         // failure mode one rung in: a `{"candidates":null}` frame arriving between a content
         // delta and the finish chunk killed a turn whose answer had already fully arrived. An
@@ -1435,7 +1189,7 @@ export function createGoogleAdapter(provider: EpxProviderConfig): ProviderAdapte
         // non-array container is still claimed structure the parser cannot read, and stays
         // terminal.
         // A prompt Google refused before generating arrives as promptFeedback with no candidates.
-        const feedback = root.promptFeedback;
+        const feedback = chunk.promptFeedback;
         if ((rawCandidates === undefined || rawCandidates === null || (Array.isArray(rawCandidates) && rawCandidates.length === 0))
           && isGoogleRecord(feedback) && typeof feedback.blockReason === "string" && feedback.blockReason) {
           yield googlePromptBlockedEvent(googleModeLabel(provider.googleMode), feedback.blockReason, pendingUsage);
@@ -1494,17 +1248,13 @@ export function createGoogleAdapter(provider: EpxProviderConfig): ProviderAdapte
             return "terminate";
           }
         }
-        // Record Gemini thought signatures for the next stateless tool-result turn. Vertex and
-        // Antigravity use separate model namespaces so opaque provider state cannot cross routes.
-        const replayModel = provider.googleMode === "cloud-code-assist" ? antigravityModel : vertexReplayModel;
-        const replaySession = provider.googleMode === "cloud-code-assist" ? antigravitySession : vertexReplaySession;
-        if ((provider.googleMode === "cloud-code-assist" || provider.googleMode === "vertex")
-          && parts && replayModel && replaySession) {
+        // Record Gemini thought signatures for the next stateless tool-result turn.
+        if (parts && vertexReplayModel && vertexReplaySession) {
           // Observation may scan the whole frame, so use it only for replay-cache side effects.
           // The source-order loop below exclusively owns stream carry and cannot pair backwards.
-          observeAntigravityReplay(
-            replayModel,
-            replaySession,
+          observeGoogleReplay(
+            vertexReplayModel,
+            vertexReplaySession,
             parts as unknown[],
             pendingStreamThoughtSig,
           );
@@ -1726,18 +1476,9 @@ export function createGoogleAdapter(provider: EpxProviderConfig): ProviderAdapte
         handleSignatureRejection(err.message);
         return finish([{ type: "error", message: err.message ?? "upstream error" }]);
       }
-      // Antigravity (CCA) nests the standard Gemini payload under `response`; unwrap it.
-      let json = raw;
-      if (provider.googleMode === "cloud-code-assist") {
-        const wrapped = raw.response;
-        if (!wrapped || typeof wrapped !== "object" || Array.isArray(wrapped)) {
-          return finish([{ type: "error", message: "google-antigravity response missing response wrapper" }]);
-        }
-        json = wrapped as Record<string, unknown>;
-      }
       const events: AdapterEvent[] = [];
 
-      const rawCandidates: unknown = json.candidates;
+      const rawCandidates: unknown = raw.candidates;
       // Parity with the streaming path, which has rejected a non-array `candidates` since #1332.
       // Buffered accepted `"abc"` outright (`"abc".length` is 3, so the emptiness check below
       // passed and `candidates[0]` was the character `"a"`), and reported `{}`/`5` as an absent
@@ -1750,10 +1491,10 @@ export function createGoogleAdapter(provider: EpxProviderConfig): ProviderAdapte
       }
       const candidates = rawCandidates as { finishReason?: string }[] | undefined;
       if (!candidates?.length) {
-        const feedback = (json as { promptFeedback?: unknown }).promptFeedback;
+        const feedback = (raw as { promptFeedback?: unknown }).promptFeedback;
         if (isGoogleRecord(feedback) && typeof feedback.blockReason === "string" && feedback.blockReason) {
           return finish([googlePromptBlockedEvent(googleModeLabel(provider.googleMode), feedback.blockReason,
-            usageFromGemini(json.usageMetadata))]);
+            usageFromGemini(raw.usageMetadata))]);
         }
         return finish([{ type: "error", message: "google response contained no candidates" }]);
       }
@@ -1783,11 +1524,8 @@ export function createGoogleAdapter(provider: EpxProviderConfig): ProviderAdapte
         if (invalidFunctionCall) return finish([invalidGoogleFunctionCallEvent(invalidFunctionCall)]);
         // Non-streaming Google-family response: observe thought signatures for the next turn,
         // using the same transport-scoped namespace as the streaming path.
-        const replayModel = provider.googleMode === "cloud-code-assist" ? antigravityModel : vertexReplayModel;
-        const replaySession = provider.googleMode === "cloud-code-assist" ? antigravitySession : vertexReplaySession;
-        if ((provider.googleMode === "cloud-code-assist" || provider.googleMode === "vertex")
-          && replayModel && replaySession) {
-          observeAntigravityReplay(replayModel, replaySession, parts as unknown[]);
+        if (vertexReplayModel && vertexReplaySession) {
+          observeGoogleReplay(vertexReplayModel, vertexReplaySession, parts as unknown[]);
         }
         let pendingThoughtSig: string | undefined;
         for (const part of parts) {
@@ -1837,12 +1575,12 @@ export function createGoogleAdapter(provider: EpxProviderConfig): ProviderAdapte
         return finish([vertexTruncationErrorEvent(
           candidate.finishReason,
           toolCallsStarted,
-          usageFromGemini(json.usageMetadata),
+          usageFromGemini(raw.usageMetadata),
           googleModeLabel(provider.googleMode),
         )]);
       }
 
-      const usage = usageFromGemini(json.usageMetadata);
+      const usage = usageFromGemini(raw.usageMetadata);
       // Mirror the streaming path: a buffered turn cut off by the token limit or a content filter
       // must carry its stop reason, or the bridge sees a clean `done` and reports the truncated
       // turn as completed — and, on a compaction turn, installs the half-written summary as

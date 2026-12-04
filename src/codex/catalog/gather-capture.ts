@@ -48,7 +48,6 @@ import {
 } from "../../providers/service-tier";
 import type { FastPolicyAuthority } from "../../providers/fastwire";
 import { effectiveGoogleMode, getProviderRegistryEntry, providerMatchesRegistryTransport, registryEntryForProviderDestination } from "../../providers/registry";
-import { parseAntigravityAvailableModels, registerAntigravityDiscoveredWireModels } from "../../providers/antigravity-models";
 import { applyProviderContextCap, providerContextCap, resolveUnknownRoutedContextWindow } from "../../providers/context-cap";
 import { clampAutoCompactTokenLimit } from "../../providers/auto-compact-budget";
 import { effectiveModelAliases } from "../../providers/default-aliases";
@@ -131,9 +130,7 @@ export interface ModelsAuthResolution {
   readonly oauthProviderUserId?: string;
   readonly oauthGeneration?: string;
   readonly oauthApiBaseUrl?: string;
-  readonly oauthProjectId?: string;
   readonly oauthProxy?: string;
-  readonly oauthHostPlatform?: import("../../adapters/client-fingerprint").AntigravityHostPlatform;
   /** Vertex discovery credential bound to its authority (passive gathers). */
   readonly vertexAuth?: import("../../providers/google-vertex-model-discovery").VertexDiscoveryAuth;
 }
@@ -150,7 +147,7 @@ export type ModelsAuthResolverFactory = (
 ) => ModelsAuthResolver;
 
 export interface CapturedModelsRequest {
-  readonly method: "GET" | "POST";
+  readonly method: "GET";
   readonly url: string;
   readonly headersWithoutCredential: Readonly<Record<string, string>>;
   readonly headersWithCredential: Readonly<Record<string, string>>;
@@ -345,19 +342,17 @@ export function captureModelsRequest(
   provider: EpxProviderConfig,
   oauthApiBaseUrl: string | undefined,
   workbuddy?: import("../../oauth/types").WorkBuddyOAuthMetadata,
-  hostPlatform?: import("../../adapters/client-fingerprint").AntigravityHostPlatform,
 ): CapturedModelsRequest {
-  const observed = { oauthApiBaseUrl, workbuddy, ...(hostPlatform ? { hostPlatform } : {}) };
+  const observed = { oauthApiBaseUrl, workbuddy };
   const withoutCredential = buildVertexProviderModelsRequest(name, provider, undefined)
     ?? buildModelsRequest(provider, undefined, name, observed);
   const withCredential = buildVertexProviderModelsRequest(name, provider, REQUEST_CREDENTIAL_SENTINEL)
     ?? buildModelsRequest(provider, REQUEST_CREDENTIAL_SENTINEL, name, observed);
-  const method = withoutCredential.method ?? "GET";
-  if (withoutCredential.url !== withCredential.url || method !== (withCredential.method ?? "GET")) {
+  if (withoutCredential.url !== withCredential.url) {
     throw new TypeError(`Provider model discovery URL for ${name} depends on credential bytes.`);
   }
   return detachedFrozen({
-    method,
+    method: "GET" as const,
     url: withoutCredential.url,
     headersWithoutCredential: withoutCredential.headers,
     headersWithCredential: withCredential.headers,
@@ -423,8 +418,7 @@ export function captureProviderGather(
         return set?.accounts.find(a => a.id === set.activeAccountId);
       })()
     : undefined;
-  const hostPlatform = observedAuth?.oauthHostPlatform ?? refreshingActiveAccount?.hostPlatform;
-  const request = captureModelsRequest(name, provider, oauthApiBaseUrl, observedAuth?.workbuddy, hostPlatform);
+  const request = captureModelsRequest(name, provider, oauthApiBaseUrl, observedAuth?.workbuddy);
   const refreshingOAuthAccountId = refreshingActiveAccount?.id;
   const resolved = resolveProviderModelDiscovery(name, provider);
   const discovery = detachedFrozen({

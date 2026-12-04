@@ -408,14 +408,12 @@ describe("unauthenticated loopback listener", () => {
     }
   });
 
-  test("account probe requires management credentials and stays off the inference-only listener", async () => {
+  test("account listing requires management credentials and stays off the inference-only listener", async () => {
     const loopbackPort = await freePort();
     saveConfig(baseConfig(loopbackPort));
     const server = await startLoopbackTestServer(loopbackPort);
-    const probe = (port: number, token?: string) => fetch(`http://127.0.0.1:${port}/api/oauth/accounts/probe`, {
-      method: "POST",
-      headers: { "content-type": "application/json", ...(token ? { "x-easyproxy-api-key": token } : {}) },
-      body: JSON.stringify({ provider: "google-antigravity" }),
+    const probe = (port: number, token?: string) => fetch(`http://127.0.0.1:${port}/api/oauth/accounts?provider=xai`, {
+      headers: token ? { "x-easyproxy-api-key": token } : {},
     });
     try {
       expect((await probe(server.port!)).status).toBe(401);
@@ -423,7 +421,7 @@ describe("unauthenticated loopback listener", () => {
       expect((await probe(loopbackPort, "admin-secret")).status).toBe(404);
       const authorized = await probe(server.port!, "admin-secret");
       expect(authorized.status).toBe(200);
-      expect(await authorized.json()).toMatchObject({ provider: "google-antigravity", results: [] });
+      expect(await authorized.json()).toMatchObject({ accounts: [] });
     } finally {
       await server.stop(true);
     }

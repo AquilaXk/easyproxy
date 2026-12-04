@@ -55,13 +55,6 @@ export interface EpxProtocolsConfig {
     managedMessagesNativeOAuth?: boolean;
     /** Chat and Messages clients are encoded directly from adapter events. */
     directEncoders?: boolean;
-    /**
-     * Chat requests to a concrete Google Antigravity route decode straight into the IR and are
-     * answered through the direct encoders, with no internal Responses body in either direction.
-     */
-    antigravityDirect?: boolean;
-    /** Preserve native Gemini payloads for concrete Antigravity OAuth routes on /v1beta. Default off. */
-    geminiNativeAntigravity?: boolean;
     /** Compare the dispatch plan with the observed path; never sends a second request. */
     shadowPlan?: boolean;
   };
@@ -235,7 +228,7 @@ export interface EpxClaudeCodeConfig extends EpxClaudeCodeToolLoadingConfig {
   /** Optional roster-style model forced on subagents at the next routed Claude Code launch. */
   subagentModelForce?: string;
   /** Claude-originated web-search override. Unset fields inherit the global sidecar settings. */
-  webSearchSidecar?: { enabled?: boolean; backend?: "openai" | "anthropic" | "xai" | "gemini" | "exa"; model?: string; anthropicInstance?: AnthropicInstanceId };
+  webSearchSidecar?: { enabled?: boolean; backend?: "openai" | "anthropic" | "xai" | "exa"; model?: string; anthropicInstance?: AnthropicInstanceId };
   /** Claude-originated vision override. Unset fields inherit the global sidecar settings. */
   visionSidecar?: { enabled?: boolean; backend?: "openai" | "anthropic" | "routed"; model?: string; anthropicInstance?: AnthropicInstanceId };
   /** Persisted Claude Desktop four-family routing profile. */
@@ -708,8 +701,6 @@ export interface EpxConfig extends EpxLinkHomeConfig, CodexAccountLoginConfig {
   configRebaseProvenance?: EpxConfigRebaseProvenance | Record<string, unknown>;
   /** OpenAI provider-contract migration marker (v2 = single `openai` provider with account mode). */
   openaiProviderTierVersion?: 1 | 2;
-  /** One-time migration marker for Antigravity's static-catalog defaults. */
-  googleAntigravityStaticCatalogVersion?: 1 | 2;
   /** Claude Code inbound + launcher settings. */
   claudeCode?: EpxClaudeCodeConfig;
   /** Opt-in weekly reserve for explicitly marked caller-forward Claude subscription turns. */
@@ -1771,13 +1762,12 @@ export interface EpxWebSearchSidecarConfig {
    * Which backend actually runs the server-side search. "openai" replays the hosted web_search via
    * the ChatGPT forward provider (gpt-mini sidecar); "anthropic" runs web_search_20250305 on a Claude
    * model authenticated by the STORED anthropic OAuth credential. "xai" runs Grok hosted web_search
-   * and optional x_search through stored Grok OAuth. "gemini" (google_search grounding via the
-   * Antigravity CCA transport) and "exa" (non-LLM search JSON via an operator key) are explicit-only
-   * and stay inactive until their executors ship. Unset ALWAYS resolves to "openai"; no backend is ever
+   * and optional x_search through stored Grok OAuth. "exa" (non-LLM search JSON via an operator key)
+   * is explicit-only. Unset ALWAYS resolves to "openai"; no backend is ever
    * auto-selected from credential availability (that once sent incompatible models to the
    * Anthropic API — see resolveSidecarBackend).
    */
-  backend?: "openai" | "anthropic" | "xai" | "gemini" | "exa";
+  backend?: "openai" | "anthropic" | "xai" | "exa";
   /** Sidecar model that runs the real server-side web_search (must be a native ChatGPT model). */
   model?: string;
   /**

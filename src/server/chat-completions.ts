@@ -20,10 +20,8 @@ import {
   chatRawReasoningVisible,
   ChatCompletionsRequestError,
 } from "../chat/inbound";
-import { chatSettingsBody, chatToResponsesBody } from "../protocols/codecs/chat";
+import { chatToResponsesBody } from "../protocols/codecs/chat";
 import { getCombo } from "../combos/types";
-import { chatConversationToIr, chatIrRouteEvidence, withDirectChatConversation, type ChatIrConversation } from "../protocols/codecs/chat-ir";
-import { antigravityDirectDeclineReason } from "./antigravity-direct-eligibility";
 import { normalizeChatImageParts } from "../chat/image-parts";
 import { chatHasInstructionImage } from "../adapters/claude-cli/instruction-images";
 import { AGY_ACP_INTERACTIVE_ONLY, AGY_ACP_LOCAL_ONLY, isUnattendedAgyAcpHttpTurn } from "../adapters/agy-acp/policy";
@@ -70,7 +68,6 @@ import { serializedJsonByteLength } from "./json-serialized-bytes";
 import { jsonUtf8Bytes } from "../lib/json-byte-size";
 import {
   addFinalRequestLog,
-  cacheDiagnosticsObserving,
   httpStatusForRequestLogTerminal,
   recordFirstOutput,
   type RequestLogContext,
@@ -373,12 +370,6 @@ async function handleChatCompletionsWithBudget(
   const protocolSettings = resolveProtocolSettings(config);
   const nativeChatCombos = protocolSettings.rollout.nativeChatCombos
     && settledRoute?.combo !== undefined && !effortRow;
-  // Antigravity direct lane (off by default): the conversation is decoded straight into the IR
-  // and the answer is encoded straight into Chat, with no internal Responses body either way.
-  const antigravityDecline = settledRoute && !chatNativeRoute
-    ? antigravityDirectDeclineReason(settledRoute, chatBody, config, { cacheDiagnostics: cacheDiagnosticsObserving() })
-    : undefined;
-  const directRoute = settledRoute && !chatNativeRoute && antigravityDecline === undefined ? settledRoute : null;
   const envelope = protocolSettings.unrepresentable === "reject" || nativeChatCombos
     ? createProtocolEnvelope({ inbound: "chat", body: chatBody, translatorBudget })
     : undefined;
@@ -388,7 +379,7 @@ async function handleChatCompletionsWithBudget(
       inbound: "chat",
       requestPath: chatNativeRoute
         ? requestPathForLane("chat", "native", "chat")
-        : requestPathForLane("chat", directRoute ? "direct" : "bridge", upstreamWireForAdapter(settledRoute.provider.adapter)),
+        : requestPathForLane("chat", "bridge", upstreamWireForAdapter(settledRoute.provider.adapter)),
       features: envelope.features(),
       policy: "reject",
     });
@@ -401,15 +392,8 @@ async function handleChatCompletionsWithBudget(
   }
   markProtocolEntry(logCtx, {
     inbound: "chat",
-    lane: chatNativeRoute ? "native" : directRoute ? "direct" : "bridge",
-    reasonCodes: [
-      ...(!chatNativeRoute && !directRoute && nativeDecline ? [nativeDecline] : []),
-      // Only a decline that says something about this route: with the switch off or a
-      // non-Antigravity target the path reason already explains the bridge.
-      ...(antigravityDecline && antigravityDecline !== "rollout-disabled" && antigravityDecline !== "not-migrated"
-        ? [antigravityDecline]
-        : []),
-    ],
+    lane: chatNativeRoute ? "native" : "bridge",
+    reasonCodes: !chatNativeRoute && nativeDecline ? [nativeDecline] : [],
     features: envelope ? () => envelope.features() : () => featuresFromChatBody(chatBody),
   });
   recordProtocolShadowPlan(logCtx, config, { inbound: "chat", model: requestedModel });
@@ -441,38 +425,23 @@ async function handleChatCompletionsWithBudget(
   }
 
   let internalBody: Rec;
-  let directConversation: ChatIrConversation | undefined;
   try {
     // Validate the full Chat boundary after routing. Native Chat keeps `chatBody` as
     // its wire source; this Responses projection is used only by the fallback path.
-    // The direct lane validates the same boundary while decoding the conversation into the IR,
-    // and sends the core only the request settings.
-    if (directRoute) {
-      directConversation = chatConversationToIr(chatBody, chatBody.model as string);
-      // Unlike the bridge body below, the settings-only projection does not contain the
-      // conversation. Account for the retained IR itself before an adapter materializes it
-      // again; reasoning placeholders can be larger than the source Chat message.
-      translatorBudget.chargeRetained(
-        serializedJsonByteLength(directConversation),
-        { kind: "request_copies" },
-      );
-      internalBody = chatSettingsBody(chatBody);
-    } else {
-      internalBody = chatToResponsesBody(chatBody, {
-        allowInlineAudio: settledRoute?.combo !== undefined
-          && getCombo(config, settledRoute.combo.comboId)?.capabilityPolicy === "union",
-        // #7429: only a route that is and stays first-party Anthropic may receive signed thinking
-        // a Chat client returns; a combo, policy or rewritten route resolves its target later.
-        acceptAnthropicReasoningSignatures: settledRoute !== null && !routeMayChangeCredentialDomain
-          && settledRoute.provider.adapter === "anthropic"
-          && credentialDomainFor(settledRoute.provider)?.firstPartyAnthropic === true,
-        preserveDeferLoading: !hasClientToolSearchDeclaration(chatBody.tools) && (
-          settledRoute && !settledRoute.combo && settledRoute.routeKind !== "policy"
-            ? settledRoute.provider.gatewayToolSearch === true && settledRoute.provider.adapter !== "anthropic"
-            : hasAnyNonAnthropicGatewayToolSearchProvider(config.providers)
-        ),
-      });
-    }
+    internalBody = chatToResponsesBody(chatBody, {
+      allowInlineAudio: settledRoute?.combo !== undefined
+        && getCombo(config, settledRoute.combo.comboId)?.capabilityPolicy === "union",
+      // #7429: only a route that is and stays first-party Anthropic may receive signed thinking
+      // a Chat client returns; a combo, policy or rewritten route resolves its target later.
+      acceptAnthropicReasoningSignatures: settledRoute !== null && !routeMayChangeCredentialDomain
+        && settledRoute.provider.adapter === "anthropic"
+        && credentialDomainFor(settledRoute.provider)?.firstPartyAnthropic === true,
+      preserveDeferLoading: !hasClientToolSearchDeclaration(chatBody.tools) && (
+        settledRoute && !settledRoute.combo && settledRoute.routeKind !== "policy"
+          ? settledRoute.provider.gatewayToolSearch === true && settledRoute.provider.adapter !== "anthropic"
+          : hasAnyNonAnthropicGatewayToolSearchProvider(config.providers)
+      ),
+    });
     if (effortRow) {
       internalBody.reasoning = {
         ...(isRec(internalBody.reasoning) ? internalBody.reasoning : {}),
@@ -660,30 +629,9 @@ async function handleChatCompletionsWithBudget(
     ...(logIds ? { onFirstOutput: () => recordFirstOutput(logCtx, logIds.start) } : {}),
     onNativePassthroughTerminal: status => finalizeNativeLog(httpStatusForRequestLogTerminal(status, logCtx), { terminalStatus: status, closeReason: "terminal" }),
     onNativePassthroughCancel: () => finalizeNativeLog(499, { closeReason: "client_cancel" }),
-    // The direct lane answers through the direct encoder whatever `directEncoders` says: the
-    // point of the lane is that neither direction passes through the internal Responses body.
-    ...(directRoute && directConversation
-      ? {
-        clientEncoder: { protocol: "chat" as const, stream, includeUsage, model: requestedModel, requestLane: "direct" as const },
-        directRequest: {
-          protocol: "chat" as const,
-          providerName: directRoute.providerName,
-          modelId: directRoute.modelId,
-          evidence: chatIrRouteEvidence(directConversation),
-          decode: base => withDirectChatConversation(base, chatBody, directConversation!),
-          bridgeConversation: () => {
-            const bridge = chatToResponsesBody(chatBody);
-            return {
-              input: bridge.input,
-              ...(bridge.instructions !== undefined ? { instructions: bridge.instructions } : {}),
-              ...(bridge.tools !== undefined ? { tools: bridge.tools } : {}),
-            };
-          },
-        },
-      }
-      : directEncodersApply(config, settledRoute)
-        ? { clientEncoder: { protocol: "chat" as const, stream, includeUsage, model: requestedModel } }
-        : {}),
+    ...(directEncodersApply(config, settledRoute)
+      ? { clientEncoder: { protocol: "chat" as const, stream, includeUsage, model: requestedModel } }
+      : {}),
   });
   // Already in the Chat wire: no conversion. A direct-encoder body (PF-09) reports its own log
   // facts to the deferred request log. A native combo child (PF-07) carries none: its row is

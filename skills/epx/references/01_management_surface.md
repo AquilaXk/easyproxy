@@ -27,7 +27,7 @@ These answer in the CLI head and never reach the proxy, so they work with nothin
 |---|---|
 | [lifecycle](01_surface_lifecycle.md) | 29 |
 | [providers-models](01_surface_providers-models.md) | 56 |
-| [accounts](01_surface_accounts.md) | 45 |
+| [accounts](01_surface_accounts.md) | 43 |
 | [agents-routing](01_surface_agents-routing.md) | 83 |
 | [integrations](01_surface_integrations.md) | 45 |
 | [observe-system](01_surface_observe-system.md) | 98 |
@@ -634,14 +634,6 @@ Original invocation order. These headings preserve links to the previous single-
 ### `epx account add-key`
 
 [State-changing task](01_surface_accounts.md#epx-account-add-key)
-
-### `epx account probe`
-
-[Read-oriented task](01_surface_accounts.md#epx-account-probe)
-
-### `epx account import`
-
-[State-changing task](01_surface_accounts.md#epx-account-import)
 
 ### `epx account reauth`
 
@@ -1777,6 +1769,6 @@ Original invocation order. These headings preserve links to the previous single-
 
 ## Counts
 
-- declared capabilities: 432
-- of those, state-changing: 267
+- declared capabilities: 430
+- of those, state-changing: 266
 - head-resolved invocations: 2

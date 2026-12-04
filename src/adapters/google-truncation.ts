@@ -15,7 +15,7 @@ export function vertexTruncationErrorMessage(reason?: string): string {
 
 /** The provider-facing label for a Google mode, used in fail-closed messages. */
 export function googleModeLabel(mode: string | undefined): string {
-  return mode === "vertex" ? "Vertex AI" : mode === "cloud-code-assist" ? "Antigravity" : "Gemini API";
+  return mode === "vertex" ? "Vertex AI" : "Gemini API";
 }
 
 export function googleTruncationErrorMessage(label: string, reason?: string): string {

@@ -29,6 +29,7 @@ import { getConfigDir, getConfigPath } from "./paths";
 import { getDefaultConfig } from "./proxy-env";
 import { salvageConfigCandidate } from "./salvage";
 import { projectRemovedOpenCodeFreeSnapshot } from "./removed-opencode-free-backup";
+import { disableRetiredGoogleAntigravityProvider } from "../providers/retired-google-antigravity";
 import { sanitizeOpenCodeOverridesForLoad } from "./opencode-wire-upgrade";
 import {
   sanitizeReasoningPinsForLoad,
@@ -504,14 +505,6 @@ function codexQuotaAutoRefreshError(value: unknown): string | null {
   return `schema_invalid: ${details.join("; ")}`;
 }
 
-function googleAntigravityStaticCatalogVersionError(value: unknown): string | null {
-  const raw = rawConfigRecord(value);
-  if (!raw || !Object.hasOwn(raw, "googleAntigravityStaticCatalogVersion")) return null;
-  const version = raw.googleAntigravityStaticCatalogVersion;
-  if (version === undefined || version === 1 || version === 2) return null;
-  return "schema_invalid: googleAntigravityStaticCatalogVersion: must be 1, 2, or omitted";
-}
-
 function codexAccountPickerEnabledError(value: unknown): string | null {
   const raw = rawConfigRecord(value);
   if (!raw) return null;
@@ -876,7 +869,6 @@ export function validateConfigCandidate(value: unknown): { ok: true; config: Epx
     ?? (rawPoolAliasesError(value) ? "schema_invalid: spendPoolAliases: invalid pool identity mapping" : null)
     ?? spendError(value)
     ?? codexPoolError(value)
-    ?? googleAntigravityStaticCatalogVersionError(value)
     ?? codexAccountPrioritiesError(value)
     ?? codexAccountSelectionPreferencesError(value)
     ?? poolCredentialGroupsError(value)
@@ -923,6 +915,7 @@ function configDiagnosticsFromText(raw: string, file?: { path: string; bytes: Ui
     };
     const parsed = JSON.parse(raw.replace(/^\uFEFF/, ""));
     projectRemovedOpenCodeFreeSnapshot(parsed, file);
+    disableRetiredGoogleAntigravityProvider(parsed);
     sanitizeOpenCodeOverridesForLoad(parsed);
     sanitizeReasoningPinsForLoad(parsed, warn);
     // Same degradation as loadConfig: a hand-edited invalid retryOn429 must not trip the

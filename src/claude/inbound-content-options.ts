@@ -12,8 +12,8 @@ import { cacheControlWireField, parseEpxCacheControl, type EpxCacheControl } fro
  * fallback `prompt_cache_key` — rotated every turn and prefix caching never hit (#6627).
  * Native Anthropic passthrough never reaches this translation and keeps the line.
  *
- * Anchored at the prompt start without the multiline flag, like the Antigravity strip in
- * `src/adapters/google.ts`, so a mention later in the prompt is never touched.
+ * Anchored at the prompt start without the multiline flag, so a mention later in the prompt is
+ * never touched.
  */
 function stripClaudeBillingHeader(text: string): string {
   return text.replace(/^x-anthropic-billing-header:[^\n]*\n*/, "");

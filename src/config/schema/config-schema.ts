@@ -89,9 +89,9 @@ import { MIN_USAGE_LEDGER_MAX_BYTES } from "../../usage/retention-contract";
 import { COMBO_NAMESPACE, comboConfigIssues, lexicalDecisionModelBase } from "../../combos/types";
 import { routingProfileIssues } from "../../routing/profile";
 import { agyAcpConfigIssues } from "./agy-acp-references";
+import { withoutRetiredProtocolRolloutKeys } from "../../providers/retired-google-antigravity";
 import { POLICY_NAMESPACE } from "../../routing/profile-namespace";
 import { providerDestinationConfigError } from "../../lib/destination-policy";
-import { providerTlsProfileConfigError } from "../../lib/provider-tls-profile";
 import { redactSecretString } from "../../lib/redact";
 import { openRouterRoutingConfigError } from "../../providers/openrouter-routing";
 import { vercelGatewayRoutingConfigError } from "../../providers/vercel-gateway-routing";
@@ -105,18 +105,16 @@ import { isInterceptBindingId, isInterceptBindingRoute } from "../../claude/inte
 import { DEFAULT_APP_OWNED_MEMORY_BUDGET_BYTES, MAX_APP_OWNED_MEMORY_BUDGET_MB, MIN_APP_OWNED_MEMORY_BUDGET_MB } from "../../lib/app-owned-memory";
 
 /** Strict write contract; file-load recovery is applied only by the enclosing schema. */
-export const protocolConfigSchema = z.object({
+export const protocolConfigSchema = z.preprocess(withoutRetiredProtocolRolloutKeys, z.object({
   unrepresentable: z.enum(["legacy", "reject"]).optional(),
   rollout: z.object({
     nativeChatCombos: z.boolean().optional(),
     managedMessagesNative: z.boolean().optional(),
     managedMessagesNativeOAuth: z.boolean().optional(),
     directEncoders: z.boolean().optional(),
-    antigravityDirect: z.boolean().optional(),
-    geminiNativeAntigravity: z.boolean().optional(),
     shadowPlan: z.boolean().optional(),
   }).strict().optional(),
-}).strict();
+}).strict());
 
 export const configSchema = z.object({
   // Malformed hand edits disable only this opt-in. Candidate writes reject them.
@@ -161,8 +159,6 @@ export const configSchema = z.object({
         managedMessagesNative: false,
         managedMessagesNativeOAuth: false,
         directEncoders: fields.directEncoders === true,
-        antigravityDirect: fields.antigravityDirect === true,
-        geminiNativeAntigravity: false,
         shadowPlan: fields.shadowPlan === true,
       },
     };
@@ -314,7 +310,6 @@ export const configSchema = z.object({
   showCodexCredits: z.boolean().optional().catch(false),
   openaiProviderTierVersion: z.union([z.literal(1), z.literal(2)]).optional(),
   // Invalid hand edits must not discard an otherwise usable config.
-  googleAntigravityStaticCatalogVersion: z.union([z.literal(1), z.literal(2)]).optional().catch(undefined),
   subagentModelsVersion: z.number().int().positive().optional().catch(undefined),
   subagentModels: z.array(z.string().min(1)).optional().catch(undefined),
   // A hand-edited advisory version must not cost the operator their providers; a bad
@@ -653,14 +648,6 @@ export const configSchema = z.object({
           message: sendPathError,
         });
       }
-    }
-    const tlsProfileError = providerTlsProfileConfigError(name, provider);
-    if (tlsProfileError) {
-      ctx.addIssue({
-        code: "custom",
-        path: ["providers", redactSecretString(name), "tlsProfile"],
-        message: tlsProfileError,
-      });
     }
     const headersError = providerHeadersConfigError((provider as { headers?: unknown }).headers);
     if (headersError) {

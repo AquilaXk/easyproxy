@@ -49,7 +49,7 @@ export type ProviderCompletionTestResult = {
   applicable: false;
   reason: "disabled" | "forward_auth" | "oauth_auth" | "unsupported_adapter" | "unsupported_transport";
   adapter?: string;
-  detail?: "tls_profile" | "upstream_http_version" | "request_pacing" | "custom_executor_egress";
+  detail?: "upstream_http_version" | "request_pacing" | "custom_executor_egress";
 } | {
   applicable: true; ok: boolean; provider: string; requestedModel: string; wireModel: string; wire: Wire;
   upstreamModel: string | null; modelComparison: "match" | "mismatch" | "unknown";
@@ -66,7 +66,6 @@ export interface ProviderCompletionTestDependencies {
 }
 
 function transportExclusion(row: EpxProviderConfig): Extract<ProviderCompletionTestResult, { applicable: false }>["detail"] {
-  if (row.tlsProfile !== undefined) return "tls_profile";
   if (row.upstreamHttpVersion !== undefined) return "upstream_http_version";
   if (row.requestPacing?.enabled) return "request_pacing";
   if (typeof (row as { fetch?: unknown }).fetch === "function" && "proxy" in row) return "custom_executor_egress";

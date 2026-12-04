@@ -113,8 +113,6 @@ export interface CatalogModel {
   supportsThinkingToggle?: boolean;
   supportsReasoningEffort?: boolean;
   defaultThinkingEnabled?: boolean;
-  /** Exact CCA family evidence, retained through the in-memory discovery cache. */
-  antigravityEffortWireModelIds?: Partial<Record<"low" | "medium" | "high", string>>;
   /** Suppress only catalog synthesis of a missing max rung; provider-declared max survives. */
   suppressSyntheticMax?: boolean;
   defaultReasoningEffort?: string;

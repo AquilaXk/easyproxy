@@ -4,7 +4,7 @@
  *
  * One executor for every provider the router can reach: the chat inbound
  * translates image_url parts and each adapter compiles its own wire
- * (Anthropic blocks, Antigravity inlineData, xai Responses input_image, plain
+ * (Anthropic blocks, Gemini inlineData, xai Responses input_image, plain
  * openai-chat), so provider coverage is the router's job, not this file's.
  *
  * Recursion fence: the request carries `x-easyproxy-vision-describe: 1`.

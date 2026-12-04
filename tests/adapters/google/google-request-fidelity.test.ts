@@ -9,14 +9,13 @@ import type { EpxContentPart, EpxMessage, EpxParsedRequest, EpxProviderConfig } 
 
 const aiStudio = { adapter: "google", baseUrl: "https://generativelanguage.googleapis.com", apiKey: "key", googleMode: "ai-studio" } as EpxProviderConfig;
 const vertex = { adapter: "google", baseUrl: "https://aiplatform.googleapis.com", apiKey: "key", googleMode: "vertex" } as EpxProviderConfig;
-const cca = { adapter: "google", baseUrl: "https://cloudcode-pa.googleapis.com", apiKey: "key", googleMode: "cloud-code-assist", project: "test-project" } as EpxProviderConfig;
 
 type Part = Record<string, unknown>;
 
 async function contents(provider: EpxProviderConfig, modelId: string, messages: EpxMessage[]): Promise<Array<{ role: string; parts: Part[] }>> {
   const built = await createGoogleAdapter(provider).buildRequest({ modelId, stream: false, options: {}, context: { messages } } as EpxParsedRequest);
   const body = JSON.parse(built.body);
-  return (body.request ?? body).contents;
+  return body.contents;
 }
 
 const audio: EpxContentPart = { type: "audio", data: "UklGRg==", format: "wav", text: "[audio: wav]" };
@@ -41,7 +40,7 @@ describe("Vertex multi-region hosts", () => {
 });
 
 describe("inline audio", () => {
-  test.each([[aiStudio, "gemini-3-pro"], [vertex, "gemini-3-pro"], [cca, "gemini-3.6-flash"]] as const)("audio is inline_data on %#", async (provider, model) => {
+  test.each([[aiStudio, "gemini-3-pro"], [vertex, "gemini-3-pro"]] as const)("audio is inline_data on %#", async (provider, model) => {
     const turns = await contents(provider, model, [{ role: "user", content: [{ type: "text", text: "listen" }, audio], timestamp: 0 } as EpxMessage]);
     expect(turns.at(-1)!.parts).toEqual([{ text: "listen" }, { inline_data: { mime_type: "audio/wav", data: "UklGRg==" } }]);
   });
@@ -49,12 +48,6 @@ describe("inline audio", () => {
   test("mp3 uses audio/mp3", async () => {
     const turns = await contents(aiStudio, "gemini-3-pro", [{ role: "user", content: [{ ...audio, format: "mp3" }], timestamp: 0 } as EpxMessage]);
     expect(turns.at(-1)!.parts).toEqual([{ inline_data: { mime_type: "audio/mp3", data: "UklGRg==" } }]);
-  });
-
-  test("Claude on Antigravity keeps the text marker", async () => {
-    const turns = await contents(cca, "claude-sonnet-4-6", [{ role: "user", content: [{ type: "text", text: "listen" }, audio], timestamp: 0 } as EpxMessage]);
-    expect(JSON.stringify(turns)).not.toContain("UklGRg==");
-    expect(turns.at(-1)!.parts).toEqual([{ text: "listen" }, { text: "[audio: wav]" }]);
   });
 });
 
@@ -65,7 +58,7 @@ describe("tool error results", () => {
     { role: "toolResult", toolCallId: "call_1", toolName: "shell", content: "permission denied", isError, timestamp: 0 } as EpxMessage,
   ];
 
-  test.each([[aiStudio, "gemini-3-pro"], [vertex, "gemini-3-pro"], [cca, "claude-sonnet-4-6"]] as const)("an error result uses response.error on %#", async (provider, model) => {
+  test.each([[aiStudio, "gemini-3-pro"], [vertex, "gemini-3-pro"]] as const)("an error result uses response.error on %#", async (provider, model) => {
     const failed = (await contents(provider, model, history(true))).at(-1)!.parts[0]!.functionResponse;
     expect(failed).toMatchObject({ name: "shell", id: "call_1", response: { error: "permission denied" } });
     expect((failed as { response: object }).response).not.toHaveProperty("result");

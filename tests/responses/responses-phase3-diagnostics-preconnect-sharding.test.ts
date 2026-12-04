@@ -231,7 +231,7 @@ describe("Phase 3: cache context breakdown, 4-gate preconnect, and prompt_cache_
     }
   });
 
-  test("4-gate preconnect guard blocks proxies, tlsProfile, fresh hosts, and non-public/HTTP origins", () => {
+  test("preconnect guard blocks proxies, fresh hosts, and non-public/HTTP origins", () => {
     const baseProvider: EpxProviderConfig = {
       adapter: "openai-responses",
       baseUrl: "https://api.openai.com/v1",
@@ -260,25 +260,14 @@ describe("Phase 3: cache context breakdown, 4-gate preconnect, and prompt_cache_
       proxyEnv: { ALL_PROXY: "socks5://127.0.0.1:1080" },
     })).toEqual({ ok: false, reason: "env-proxy" });
 
-    // Gate 2: tlsProfile blocks Bun preconnect.
-    expect(evaluateSafePreconnectOrigin("https://api.openai.com/v1/responses", {
-      provider: { ...baseProvider, tlsProfile: "antigravity-browser" },
-      proxyEnv: {},
-    })).toEqual({ ok: false, reason: "tls-profile" });
-    expect(evaluateSafePreconnectOrigin("https://api.openai.com/v1/responses", {
-      provider: baseProvider,
-      hasTlsProfileTransport: true,
-      proxyEnv: {},
-    })).toEqual({ ok: false, reason: "tls-profile" });
-
-    // Gate 3: EPX_FRESH_CONNECTION_HOSTS blocks preconnect.
+    // Gate 2: EPX_FRESH_CONNECTION_HOSTS blocks preconnect.
     expect(evaluateSafePreconnectOrigin("https://api.openai.com/v1/responses", {
       provider: baseProvider,
       proxyEnv: {},
       hostsEnv: ".openai.com",
     })).toEqual({ ok: false, reason: "fresh-connection-host" });
 
-    // Gate 4: Non-HTTPS, credentials-in-URL, loopback, private IP, metadata, or internal names fail closed.
+    // Gate 3: Non-HTTPS, credentials-in-URL, loopback, private IP, metadata, or internal names fail closed.
     for (const bad of [
       "http://api.openai.com/v1",
       "https://user:pass@example.test/v1",

@@ -3,8 +3,8 @@ import type { EpxProviderConfig } from "../types";
 import { loadConfig } from "../config";
 import { getConfigPath } from "../config/paths";
 import { readBoundedResponseBody } from "../lib/bounded-body";
-import { providerEgressFetch } from "../lib/provider-tls-profile";
-import { CODEX_FORWARD_BASE_URL, OPENAI_CODEX_PROVIDER_ID } from "../providers/openai-tiers-destination";
+import { providerEgressFetch } from "../lib/provider-egress-fetch";
+import { OPENAI_CODEX_PROVIDER_ID } from "../providers/openai-tiers-destination";
 import { CODEX_INSTALLATION_ID_HEADER } from "./forward-transport-headers";
 import { codexInstallationIdForAccount } from "./installation-id";
 import { loadPersistedCodexRuntime } from "./runtime";
@@ -56,9 +56,6 @@ function codexWarmupEgressFetch(options: CodexWarmupOptions): typeof globalThis.
   }
   return providerEgressFetch(OPENAI_CODEX_PROVIDER_ID, {
     ...(baseProvider ?? {}),
-    adapter: "openai-responses",
-    authMode: "forward",
-    baseUrl: CODEX_FORWARD_BASE_URL,
     ...(options.proxy ? { proxy: options.proxy } : {}),
   });
 }

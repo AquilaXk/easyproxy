@@ -209,20 +209,20 @@ describe("custom rows carry an effective export projection beside the raw overri
   test("a registry-declared ladder and window reach a rosterless custom row", async () => {
     const { PROVIDER_REGISTRY } = await import("../../src/providers/registry");
     const { providerConfigSeed } = await import("../../src/providers/derive");
-    const entry = PROVIDER_REGISTRY.find(candidate => candidate.id === "google-antigravity")!;
+    const entry = PROVIDER_REGISTRY.find(candidate => candidate.id === "xai")!;
     const cfg = config({
-      defaultProvider: "google-antigravity",
+      defaultProvider: "xai",
       providers: {
-        "google-antigravity": { ...providerConfigSeed(entry), authMode: "key", apiKey: "test-token", liveModels: false },
+        xai: { ...providerConfigSeed(entry), authMode: "key", apiKey: "test-token", liveModels: false },
       },
-      customModels: [{ id: "c1", provider: "google-antigravity", modelId: "gemini-3.8-flash" }],
+      customModels: [{ id: "c1", provider: "xai", modelId: "grok-4.7" }],
     });
     const rows = await listManagementModelRows(cfg, { models: [] });
-    const row = rows.find(candidate => candidate.namespaced === "google-antigravity/gemini-3.8-flash");
-    // ANTIGRAVITY_MODEL_EFFORTS and ANTIGRAVITY_MODEL_CONTEXT_WINDOWS, arrived at through the
-    // same registry hydration a routed row of this provider gets — not a second fact table.
-    expect(row?.exportMetadata?.reasoningEfforts).toEqual(["low", "medium", "high"]);
-    expect(row?.exportMetadata?.contextWindow).toBe(1_048_576);
+    const row = rows.find(candidate => candidate.namespaced === "xai/grok-4.7");
+    // The registry seed's ladder, window and modalities, arrived at through the same registry
+    // hydration a routed row of this provider gets, not a second fact table.
+    expect(row?.exportMetadata?.reasoningEfforts).toEqual(["low", "medium", "high", "xhigh"]);
+    expect(row?.exportMetadata?.contextWindow).toBe(500_000);
     expect(row?.exportMetadata?.inputModalities).toEqual(["text", "image"]);
   });
 

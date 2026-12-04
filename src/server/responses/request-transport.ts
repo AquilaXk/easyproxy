@@ -1,6 +1,6 @@
 import { publicOAuthErrorPresentation } from "../../oauth";
 import { bindOAuthSnapshotToProvider } from "../../lib/provider-egress";
-import { observeProviderFailureEvent, projectLocalModelRefusalLog } from "../request-log-failure-detail";
+import { observeProviderFailureEvent } from "../request-log-failure-detail";
 import { markProxyError } from "../../lib/client-error-body";
 import { formatClientRetryAfter } from "../../lib/client-retry-after";
 import { SendBudgetExhaustedError, errorDestinationText, providerErrorDestinationLabel } from "../../lib/upstream-retry";
@@ -58,21 +58,18 @@ import {
 import {
   GENERIC_OAUTH_MAX_ACCOUNTS_PER_REQUEST,
   GENERIC_OAUTH_MAX_FAILOVERS_PER_REQUEST,
-  antigravityModelRefusal,
   eligibleFailoverAccounts,
   forgetGenericFailoverRoster,
   isGenericFailoverProvider,
   isProactivePreferenceEnabled,
   preferredInitialAccount,
   refusalAwareInitialKiroAccount,
-  routeAntigravityModel,
   noteGenericPoolSelection,
 } from "../../oauth/generic-account-failover";
 import { admitGenericSessionAccount, bindGenericSessionAccount, genericSessionAccount, genericSessionAccountEligible, genericSessionAffinityEnabled, preferredGenericSessionAccount } from "../../oauth/generic-session-affinity";
 import { oauthSessionKeyFromParts } from "../../oauth/session-affinity-key";
 import { resolveContextPrincipal } from "../auth-cors";
 import { tryKiroAlternateAfterTerminalRefresh } from "../../oauth/kiro-terminal-failover";
-import { classifyModelFamilyForQuota } from "../../oauth/account-quota-rank";
 import { expandInferenceOAuthSendBudget, fundChatGptRetryAttempts } from "../inference/context";
 import { stampOAuthAccountLabel, stampApiKeyAccountLabel, usesApiKeyAccount } from "../../providers/label";
 import { apiKeyAccountLogLabel, oauthAccountLogLabel } from "../../codex/account-label";
@@ -231,7 +228,6 @@ export async function prepareResponsesTransport(
     route.providerName === "xai"
     || route.providerName === "github-copilot"
     || route.providerName === "kiro"
-    || route.providerName === "google-antigravity"
     || route.providerName === "cursor"
     || route.providerName === "orcarouter-oauth"
     // runTurn transport: the replay runs on the first-event preflight in run-turn-execution.
@@ -305,8 +301,6 @@ export async function prepareResponsesTransport(
     for (let attempt = 0; attempt < maxSelectionAttempts; attempt++) {
       requireAnthropicAdmission();
       if (candidate.provider !== route.providerName) return null;
-      if (genericAffinityMode && route.provider.googleMode === "cloud-code-assist" && !candidate.projectId)
-        throw new OAuthLoginRequiredError(route.providerName);
       if (anthropicInstance) anthropicRouteDecision = currentAnthropicRouteDecision();
       if (!oauthSelection) return null;
       const proactiveEnabled = anthropicInstance !== undefined
@@ -324,9 +318,6 @@ export async function prepareResponsesTransport(
       if (candidate.provider !== route.providerName) return null;
       if (anthropicInstance) anthropicRouteDecision = currentAnthropicRouteDecision();
       if (anthropicRouteDecision && !anthropicRouting!.isAnthropicAccountSelectionAdmissible(candidate.accountId, config, Date.now(), route.modelId, anthropicRouteDecision)) return null;
-      // #7500: no admission, initial or a recovery/failover rebind, may land on an Antigravity
-      // account whose own roster omits the model. Callers abandon the send on null.
-      if (antigravityModelRefusal(config, route.providerName, candidate.accountId, route.modelId)) return null;
       if (anthropicRouting && anthropicManualSelectionGeneration !== anthropicRouting.captureAnthropicManualSelectionGeneration()) return null;
       const committed = genericAffinityMode
         ? admitGenericSessionAccount(config, route.providerName, oauthSelection, candidate, route.modelId, genericAffinityMode)
@@ -377,7 +368,6 @@ export async function prepareResponsesTransport(
       candidate = anthropicInstance !== undefined
         ? await anthropicRouting!.getAnthropicPoolAccessSnapshot(revisedAnthropicId ?? oauthSelection.accountId)
         : await getValidAccessSnapshotForAccount(route.providerName, genericAccountId!, { requireUsableAccount: true });
-      if (route.provider.googleMode === "cloud-code-assist" && !candidate.projectId) return null;
     }
     return null;
   };
@@ -546,9 +536,6 @@ export async function prepareResponsesTransport(
    *   own `?? validateCopilotApiBaseUrl(provider.baseUrl)` step to the previous account's host —
    *   pairing B's bearer with A's accepted origin. Login and refresh always persist a resolved
    *   origin, so this fallback protects malformed or manually seeded credentials.
-   * - A Cloud Code Assist provider needs an account-matched project. Antigravity's refresh path
-   *   tolerates project discovery failing, so a stored account can legitimately have no project;
-   *   sending that account's bearer with the FAILED account's project is worse than not rotating.
    */
   const applyFailoverSnapshot = async (
     snapshot: OAuthAccessSnapshot,
@@ -557,7 +544,6 @@ export async function prepareResponsesTransport(
   ): Promise<OAuthAccessSnapshot | null> => {
     requireAnthropicAdmission();
     if (snapshot.provider !== route.providerName) return null;
-    if (route.provider.googleMode === "cloud-code-assist" && !snapshot.projectId) return null;
     const signal = options.abortSignal ?? req.signal;
     let speculative = kiroLoadEnabled && options.accountLoad?.lease?.accountId !== snapshot.accountId
       ? await acquireAccountLease("kiro", snapshot.accountId, { maxConcurrentPerAccount: kiroCap, signal }) : null;
@@ -1456,23 +1442,16 @@ export async function prepareResponsesTransport(
           ?? refusalAwareId ?? (isGenericFailoverProvider(route.providerName, route.provider)
           ? preferredInitialAccount(config, route.providerName, Date.now(), route.modelId)
           : null);
-        // #7500: an Antigravity account whose own discovery omits the model is never sent to.
-        // A usable listing (or not-yet-discovered) sibling replaces it, or the request is refused.
-        const modelRoute = routeAntigravityModel(config, route.providerName,
-          proposedAccountId ?? oauthSelection?.accountId, route.modelId, undefined, requestState.inboundSelector);
-        if (modelRoute.kind === "refuse") { projectLocalModelRefusalLog(logCtx, requestState.inboundSelector); return markProxyError(formatErrorResponse(403, "permission_error", modelRoute.message), "roster"); }
-        const routedAccountId = modelRoute.kind === "reroute" ? modelRoute.accountId : proposedAccountId;
         // An unchanged active choice must retain the ordinary resolver's terminal-refresh
         // recovery (not the speculative-preference fallback that resolves the same dead grant).
-        const preferredAccountId = genericAffinityMode && routedAccountId === oauthSelection?.accountId
-          ? null : routedAccountId;
+        const preferredAccountId = genericAffinityMode && proposedAccountId === oauthSelection?.accountId
+          ? null : proposedAccountId;
         let safetyAlternateId: string | null = !affinityAccountId && preferredAccountId === refusalAwareId ? refusalAwareId : null;
         // Resolved account-scoped, NOT through failoverAccountSnapshot: that helper marks a
         // rotation site, and rotation sites must apply their credential through
         // applyFailoverSnapshot's pairing rules. This is initial resolution — the code below
-        // already pairs the snapshot's Kiro metadata, Copilot origin and Antigravity project
+        // already pairs the snapshot's Kiro metadata and Copilot origin
         // with this same bearer, exactly as it does for the active account.
-        let usedPreferredAccount = preferredAccountId !== null;
         let resolved: OAuthAccessSnapshot;
         if (preferredAccountId) {
           try {
@@ -1492,7 +1471,6 @@ export async function prepareResponsesTransport(
             // than no preference at all — the active account is still perfectly usable.
             // Drop the stale roster so the next request re-reads it, and carry on.
             forgetGenericFailoverRoster(route.providerName);
-            usedPreferredAccount = false;
             safetyAlternateId = null;
             resolved = await getValidAccessTokenSnapshot(route.providerName);
           }
@@ -1516,19 +1494,6 @@ export async function prepareResponsesTransport(
             safetyAlternateId = alternate.accountId;
           }
         }
-        // A Cloud Code Assist account needs its own project. Antigravity's refresh path
-        // tolerates project discovery failing, so a stored account can legitimately have
-        // none — and a PREFERENCE must never turn a working request into an error. Fall
-        // back to the ordinary active-account resolution instead, which is exactly what
-        // would have happened had the preference never existed.
-        if (usedPreferredAccount && route.provider.googleMode === "cloud-code-assist" && !resolved.projectId) {
-          resolved = await getValidAccessTokenSnapshot(route.providerName);
-          usedPreferredAccount = false;
-        }
-        // Resolution fallbacks can still land on an omitting account; answer with the refusal
-        // here, since the commit below would only report it as a changed selection.
-        const unlisted = antigravityModelRefusal(config, route.providerName, resolved.accountId, route.modelId, undefined, requestState.inboundSelector);
-        if (unlisted) { projectLocalModelRefusalLog(logCtx, requestState.inboundSelector); return markProxyError(formatErrorResponse(403, "permission_error", unlisted), "roster"); }
         const admitted = await commitResolvedOAuthSelection(resolved, safetyAlternateId === null);
         if (!admitted) return markProxyError(formatErrorResponse(409, "conflict_error", "OAuth account selection changed; retry the request"));
         if (safetyAlternateId && admitted.accountId !== safetyAlternateId)
@@ -1553,7 +1518,6 @@ export async function prepareResponsesTransport(
           const account = getAccountSet("kiro")?.accounts.find(row => row.id === admitted.accountId);
           if (account) refreshKiroAccountModelsDetached(account, route.provider);
         }
-        if (admitted.accountId !== resolved.accountId) usedPreferredAccount = true;
         resolved = admitted;
         route.provider = bindOAuthSnapshotToProvider(route.provider, resolved, { setApiKey: true });
         // Copilot publishes accepted attribution after negotiation. Other providers retain
@@ -1593,12 +1557,6 @@ export async function prepareResponsesTransport(
         if (route.providerName === "workbuddy-ai") parsed._workbuddyAuthContext = resolved.workbuddy;
         if (route.providerName === "zed") {
           parsed._zedAuthContext = { userId: resolved.providerUserId ?? "" };
-        }
-        // Project identity belongs to the admitted account on EVERY request, including
-        // the request after a pool transition made that account the persisted active one.
-        if (route.provider.googleMode === "cloud-code-assist") {
-          if (!resolved.projectId) return markProxyError(formatErrorResponse(401, "authentication_error", publicOAuthAuthenticationErrorMessage(new Error("Cloud Code Assist account project is unavailable"))));
-          route.provider = { ...bindOAuthSnapshotToProvider(route.provider, resolved), project: resolved.projectId };
         }
       }
     } catch (err) {
@@ -1757,7 +1715,7 @@ export async function prepareResponsesTransport(
     ? servingOAuthSnapshot?.accountId : genericFailoverAccountId;
   const genericRosterSize = fundingAccountId ? new Set([
     fundingAccountId,
-    ...eligibleFailoverAccounts(route.providerName, Date.now(), classifyModelFamilyForQuota(route.providerName, route.modelId)),
+    ...eligibleFailoverAccounts(route.providerName, Date.now()),
   ]).size : 0;
   const fundedAccounts = Math.min(genericRosterSize, GENERIC_OAUTH_MAX_ACCOUNTS_PER_REQUEST);
   const genericFailoverLimit = Math.max(GENERIC_OAUTH_MAX_FAILOVERS_PER_REQUEST, fundedAccounts - 1);

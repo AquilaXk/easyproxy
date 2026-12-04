@@ -1,6 +1,5 @@
-import { decisionQuotaSinkActive, invalidateDecisionKeyQuotas, replaceCollectedDecisionQuotas, type AntigravityQuotaObservation, type AntigravityQuotaReceipt, type DecisionKeyObservation } from "../../lib/decision-quota-sink";
+import { decisionQuotaSinkActive, invalidateDecisionKeyQuotas, replaceCollectedDecisionQuotas, type DecisionKeyObservation } from "../../lib/decision-quota-sink";
 import { providerDecisionWindows } from "../quota-decision-publication";
-import type { DecisionQuotaWindow } from "../quota-decision-snapshot";
 import { createHash } from "node:crypto";
 import { effectiveCodexAuthAccountId, listCodexAuthAccountsSnapshot } from "../../codex/auth-api";
 import { CODEX_EXHAUSTED_USAGE_PERCENT, withoutRetiredCodexQuota, type StoredAccountQuota } from "../../codex/quota";
@@ -81,8 +80,6 @@ export function validateJoinedReports(response: ProviderQuotaResponse, config: E
       && keyReportCredentialCurrent(item, provider);
   }) };
 }
-/** Only the live Antigravity probe binds this projection; display/last-good rows cannot create it. */
-export const antigravityEvidence = new WeakMap<ProviderQuotaReport, { receipt: AntigravityQuotaReceipt; windows: readonly DecisionQuotaWindow[] }>();
 export let providerQuotaBeforePublishForTests: (() => void | Promise<void>) | null = null;
 export let providerQuotaBeforeObservationForTests: (() => void | Promise<void>) | null = null;
 export function setProviderQuotaBeforeObservationForTests(hook: (() => void | Promise<void>) | null): void {
@@ -474,17 +471,14 @@ export function isProviderQuotaReportCurrent(value: ProviderQuotaReport): boolea
 export function publishCollectedDecisionQuota(reports: ProviderQuotaReport[], config: EpxConfig): void {
   if (!decisionQuotaSinkActive()) return;
   const keys: DecisionKeyObservation[] = [];
-  const oauth: AntigravityQuotaObservation[] = [];
   for (const report of reports) {
     const provider = config.providers[report.provider];
     if (!provider || !isProviderQuotaReportCurrent(report)) continue;
-    const observation = antigravityEvidence.get(report);
-    if (observation) oauth.push({ name: report.provider, provider, ...observation });
     const evidence = routingEvidence.get(report);
     if (evidence && evidence.binding === providerQuotaRoutingBinding(report.provider, provider))
       keys.push({ name: report.provider, provider, windows: providerDecisionWindows(evidence.quota) });
   }
-  replaceCollectedDecisionQuotas(keys, oauth);
+  replaceCollectedDecisionQuotas(keys);
 }
 
 /**

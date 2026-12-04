@@ -1832,7 +1832,7 @@ export const PROVIDER_REGISTRY_EXTENDED: readonly ProviderRegistryEntry[] = [
     // alternative to credential replay (#8480, plan 080). Like claude-cli it is keyless rather than
     // `local`: traffic still reaches Google, through the CLI's own sign-in. One account (the CLI's),
     // no rotation, local requests only, Gemini only, interactive use only; config validation and
-    // the adapter's policy gate enforce those. The existing google-antigravity provider is unchanged.
+    // the adapter's policy gate enforce those.
     id: "antigravity-acp",
     label: "Antigravity CLI (ACP, local)",
     adapter: "agy-acp",

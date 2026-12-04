@@ -1,7 +1,6 @@
 import type { AccountPauseEvidence, AccountPauseReason } from "../types/account-auto-pause";
 import { readBoundedResponseBody } from "../lib/bounded-body";
 import { sanitizeUpstreamErrorText } from "../adapters/upstream-http-error";
-import { normalizeCloudCodeAppealText, normalizeCloudCodeAppealUrl } from "../lib/cloud-code-appeal-link";
 
 /** Only whole, account-scoped messages are authority; model/resource policy errors are not. */
 export function classifyPermanentAccountRefusal(status: number, payload: unknown): AccountPauseReason | undefined {
@@ -19,32 +18,7 @@ export function classifyPermanentAccountRefusal(status: number, payload: unknown
   if (/^(?:(?:Your |The )?(?:Claude |ChatGPT )?subscription is inactive|Your account does not have an active subscription)[.!]?$/i.test(text)) return "subscription_inactive";
   if (/^Your (?:account|plan) (?:has been |was )?downgraded to (?:the )?free(?: plan)? (?:and |with )?(?:has )?(?:no|without) (?:remaining )?credits[.!]?$/i.test(text)) return "plan_downgraded";
   if (type === "permission_error" && /^Your account (?:does not have access to Claude Code|is (?:disabled|suspended)|is not permitted to use (?:the |this )?API)[.!]?$/i.test(text)) return "account_permission_denied";
-  // Cloud Code Assist (Antigravity / Gemini CLI OAuth) account ban (#7803).
-  if (isConclusiveAccountBan(status, payload)) return "account_permission_denied";
 }
-
-/**
- * A refusal the upstream itself marks permanent for the whole account: the Cloud Code Assist Terms
- * of Service ban. Google's backend has returned the sentence alone and with exactly two closing
- * sentences (google-gemini/gemini-cli #19501, #20813, #27199, #27388); only those whole messages,
- * on a consistent 403 / numeric 403 / PERMISSION_DENIED envelope, qualify. Project-scoped
- * CONSUMER_SUSPENDED, SERVICE_DISABLED and model-permission errors name a project or a model, not
- * the sending identity.
- */
-export function isConclusiveAccountBan(status: number, payload: unknown): boolean {
-  if (status !== 403 || !payload || typeof payload !== "object" || Array.isArray(payload)) return false;
-  const error = (payload as { error?: unknown }).error;
-  if (!error || typeof error !== "object" || Array.isArray(error)) return false;
-  const { type, code, message, status: googleStatus } = error as Record<string, unknown>;
-  // The same type gate classifyPermanentAccountRefusal applies before reaching this envelope.
-  if (type !== undefined && !["permission_error", "authentication_error", "invalid_request_error"].includes(String(type))) return false;
-  return code === 403 && googleStatus === "PERMISSION_DENIED" && typeof message === "string"
-    && CCA_TOS_ACCOUNT_BAN.test(message.trim().replace(/\s+/g, " "));
-}
-
-const CCA_TOS_ACCOUNT_BAN = new RegExp("^This service has been disabled in this account for violation of Terms of Service\\."
-  + "(?: If you believe this is an error, contact gemini-code-assist-user-feedback@google\\.com\\."
-  + "| Please submit an appeal to continue using this product\\.)?$");
 
 export interface PermanentAccountRefusalEvidence extends AccountPauseEvidence {
   reason: AccountPauseReason;
@@ -57,9 +31,8 @@ export function pauseEvidenceMessage(raw: string): string {
   return sanitizeUpstreamErrorText(normalized).slice(0, 300);
 }
 
-/** `conclusiveOnly` admits only {@link isConclusiveAccountBan}, the Cloud Code Assist default. */
 export async function permanentAccountRefusalEvidence(
-  response: Response, signal?: AbortSignal, conclusiveOnly = false, firstPartyCloudCodeSend = false,
+  response: Response, signal?: AbortSignal,
 ): Promise<PermanentAccountRefusalEvidence | undefined> {
   if (response.status !== 401 && response.status !== 403) return;
   try {
@@ -67,36 +40,16 @@ export async function permanentAccountRefusalEvidence(
       maxBytes: 16_384, totalTimeoutMs: 250, inactivityTimeoutMs: 250 });
     if (!body.displaySafe || body.truncated) return;
     const payload: unknown = JSON.parse(body.text);
-    const conclusiveBan = (conclusiveOnly || firstPartyCloudCodeSend) && isConclusiveAccountBan(response.status, payload);
-    const reason = conclusiveBan ? "account_permission_denied"
-      : conclusiveOnly ? undefined : classifyPermanentAccountRefusal(response.status, payload);
+    const reason = classifyPermanentAccountRefusal(response.status, payload);
     if (!reason) return;
-    const error = (payload as { error?: { message?: unknown; details?: unknown } }).error;
-    const raw = error?.message;
+    const raw = (payload as { error?: { message?: unknown } }).error?.message;
     const message = typeof raw === "string" ? pauseEvidenceMessage(raw) : "";
-    const appeal = firstPartyCloudCodeSend && conclusiveBan ? cloudCodeAppealEvidence(error?.details) : undefined;
-    return { reason, statusCode: response.status, ...(message ? { message } : {}), ...appeal };
+    return { reason, statusCode: response.status, ...(message ? { message } : {}) };
   } catch { return; }
 }
 
-function cloudCodeAppealEvidence(details: unknown): Pick<AccountPauseEvidence, "appealUrl" | "appealText"> | undefined {
-  if (!Array.isArray(details)) return;
-  for (const candidate of details as unknown[]) {
-    if (!candidate || typeof candidate !== "object" || Array.isArray(candidate)) continue;
-    const detail = candidate as Record<string, unknown>;
-    if (detail["@type"] !== "type.googleapis.com/google.rpc.ErrorInfo"
-      || detail.reason !== "TOS_VIOLATION" || detail.domain !== "cloudcode-pa.googleapis.com") continue;
-    if (!detail.metadata || typeof detail.metadata !== "object" || Array.isArray(detail.metadata)) continue;
-    const metadata = detail.metadata as Record<string, unknown>;
-    const appealUrl = normalizeCloudCodeAppealUrl(metadata.appeal_url);
-    if (!appealUrl) continue;
-    const appealText = normalizeCloudCodeAppealText(metadata.appeal_url_link_text);
-    return { appealUrl, ...(appealText ? { appealText } : {}) };
-  }
-}
-
-export async function permanentAccountRefusal(response: Response, signal?: AbortSignal, conclusiveOnly = false): Promise<AccountPauseReason | undefined> {
-  return (await permanentAccountRefusalEvidence(response, signal, conclusiveOnly))?.reason;
+export async function permanentAccountRefusal(response: Response, signal?: AbortSignal): Promise<AccountPauseReason | undefined> {
+  return (await permanentAccountRefusalEvidence(response, signal))?.reason;
 }
 
 type Streak = { incarnation: string; count: number; tail: Promise<unknown>; paused: boolean };

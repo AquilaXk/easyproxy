@@ -13,7 +13,7 @@ import {
   type RequestLogEntry,
 } from "../../src/server/request-log";
 import type { EpxConfig } from "../../src/types";
-import { markNativeGeminiProtocol, protocolTraceForRequest } from "../../src/protocols/trace";
+import { storedNativeGeminiTrace } from "../helpers/stored-native-gemini-trace";
 import { buildRouteDecisionTrace } from "../../src/routing/trace";
 import { closeRequestHistoryIndex } from "../../src/routing/history/indexer";
 import { summarizeUsage } from "../../src/usage/summary";
@@ -92,8 +92,8 @@ function baseEntry(overrides: Partial<RequestLogEntry>): RequestLogEntry {
 }
 
 describe("GET /api/logs display metrics", () => {
-  test("native Gemini OAuth replay reports only the subtotal of priced attempts", async () => {
-    const provider = "google-antigravity", model = "gemini-4-neon-medium";
+  test("a stored native Gemini OAuth replay reports only the subtotal of priced attempts", async () => {
+    const provider = "google", model = "gemini-3.1-pro-preview";
     const usage = { inputTokens: 100, outputTokens: 10 };
     const attempt = { provider, model, adapter: "google", durationMs: 100, sendCount: 1, accountLogLabel: "o123abc" as const };
     const row = baseEntry({
@@ -103,8 +103,7 @@ describe("GET /api/logs display metrics", () => {
         { ...attempt, ordinal: 2, status: 200, recoveryKinds: ["oauth-401"], usageStatus: "reported", usage },
       ],
     });
-    markNativeGeminiProtocol(row);
-    row.protocolTrace = protocolTraceForRequest(row, undefined);
+    row.protocolTrace = storedNativeGeminiTrace;
     addRequestLog(row);
     const ledgerBefore = readFileSync(usageLogPath(), "utf8");
     const [dto] = await readLogs();

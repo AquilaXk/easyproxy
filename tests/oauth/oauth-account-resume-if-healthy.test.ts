@@ -133,14 +133,14 @@ describe("resume --if-healthy (#8398)", () => {
   });
 
   test("ifHealthy is only for a resume, and a provider without a health check refuses it", async () => {
-    writeAuth([automatic, active], { "google-antigravity": { activeAccountId: "ga111111", accounts: [
+    writeAuth([automatic, active], { "xai": { activeAccountId: "ga111111", accounts: [
       { id: "ga111111", paused: true, pauseDetails: { reason: "subscription_inactive", pausedAt: 1 },
-        credential: { access: "g1", refresh: "gr1", expires: FAR, email: "g@example.test", accountId: "ga-1", projectId: "p1" } },
+        credential: { access: "g1", refresh: "gr1", expires: FAR, email: "g@example.test", accountId: "ga-1" } },
     ] } });
     stubUsage(200);
     expect((await resume({ provider: "anthropic", accountId: "aaaa1111", paused: true, ifHealthy: true })).status).toBe(400);
     expect((await resume({ provider: "anthropic", accountId: "aaaa1111", paused: false, ifHealthy: "yes" })).status).toBe(400);
-    const generic = await resume({ provider: "google-antigravity", accountId: "ga111111", paused: false, ifHealthy: true });
+    const generic = await resume({ provider: "xai", accountId: "ga111111", paused: false, ifHealthy: true });
     expect(generic.status).toBe(409);
     expect(generic.json).toMatchObject({ code: "resume_refused", reason: "health_check_unsupported" });
   });

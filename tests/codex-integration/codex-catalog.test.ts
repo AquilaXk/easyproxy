@@ -2258,29 +2258,6 @@ describe("configured CatalogModel displayName -> catalog display_name", () => {
     expect(api?.slug).toBe("commandcode/deepseek-deepseek-v4.1-flash");
   });
 
-  test("Google Antigravity routed models relabel the picker row with compact agy prefix", () => {
-    const entries = buildCatalogEntries(nativeTemplate(), [], [
-      { provider: "google-antigravity", id: "gemini-3.8-flash", owned_by: "google-antigravity" },
-      { provider: "google-antigravity", id: "claude-sonnet-4-6", owned_by: "google-antigravity" },
-    ]);
-    const gemini = entries.find(e => e.slug === "google-antigravity/gemini-3.8-flash");
-    const claude = entries.find(e => e.slug === "google-antigravity/claude-sonnet-4-6");
-
-    // Display-only relabel: routing slugs stay untouched.
-    expect(gemini?.display_name).toBe("agy/gemini-3.8-flash");
-    expect(gemini?.slug).toBe("google-antigravity/gemini-3.8-flash");
-    expect(claude?.display_name).toBe("agy/claude-sonnet-4-6");
-    expect(claude?.slug).toBe("google-antigravity/claude-sonnet-4-6");
-  });
-
-  test("Google Antigravity respects custom providerAlias on catalog display", () => {
-    const entries = buildCatalogEntries(nativeTemplate(), [], [
-      { provider: "google-antigravity", id: "gemini-3.8-flash", providerAlias: "antigrav", owned_by: "google-antigravity" },
-    ]);
-    const gemini = entries.find(e => e.slug === "google-antigravity/gemini-3.8-flash");
-    expect(gemini?.display_name).toBe("antigrav/gemini-3.8-flash");
-  });
-
   test("empty/whitespace displayName is ignored and falls back to the slug", () => {
     const entries = buildCatalogEntries(nativeTemplate(), [], [
       { provider: "deepseek", id: "deepseek-v4", displayName: "   ", owned_by: "deepseek" },
@@ -4652,43 +4629,6 @@ describe("Codex catalog routed normalization", () => {
     expect(fetchCalls).toBe(1);
     expect(getStaleCached(provider)).toEqual([]);
     expect(getProviderDiscoveryStatus(provider)).toEqual({ status: "ok" });
-  });
-
-  test("Google Antigravity honors an explicit static catalog and suppresses stale discovery", async () => {
-    const providerName = "google-antigravity";
-    const provider = structuredClone(OAUTH_PROVIDERS[providerName].providerConfig);
-    provider.liveModels = false;
-    const config = {
-      port: 10100,
-      defaultProvider: providerName,
-      providers: { [providerName]: provider },
-    } as EpxConfig;
-    let fetchCalls = 0;
-    globalThis.fetch = (() => {
-      fetchCalls += 1;
-      throw new Error("static Antigravity catalog must not call /models");
-    }) as typeof fetch;
-    markProviderDiscoveryFailed(providerName, { reason: "http", httpStatus: 404 });
-
-    const models = await gatherRoutedModels(config);
-    const ids = models.filter(model => model.provider === providerName).map(model => model.id).sort();
-
-    expect(fetchCalls).toBe(0);
-    expect(ids).toEqual([...(provider.models ?? [])].sort());
-    expect(ids).toHaveLength(4);
-    expect(getProviderDiscoveryStatus(providerName)).toBeUndefined();
-
-    markProviderDiscoveryFailed(providerName, { reason: "http", httpStatus: 404 });
-    const url = new URL("http://127.0.0.1/api/providers");
-    const response = await handleManagementAPI(new Request(url), url, config);
-    const rows = await response!.json() as Array<Record<string, unknown>>;
-    const row = rows.find(item => item.name === providerName);
-    expect(row).toMatchObject({
-      name: providerName,
-      liveModels: false,
-      models: provider.models,
-    });
-    expect(row).not.toHaveProperty("discovery");
   });
 
   test("failed discovery falls back to defaultModel when no static models are configured (#308)", async () => {

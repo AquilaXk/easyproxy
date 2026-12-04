@@ -228,7 +228,7 @@ enforced permits stay refundable until execution.
 For a Codex WebSocket request, the receipt runs before the frame is sent and at most once across
 the WS attempt and its HTTP fallback. See [cache-miss spend admission](upload-reduction.md#cache-miss-spend-admission) for incremental resends. If WS send then fails and HTTP refuses before dispatch, that
 accepted booking remains charged even though no physical send occurred.
-The existing `refundableAdapterDispatchBudget` view stays available to direct Antigravity search;
+The existing `refundableAdapterDispatchBudget` view stays available to direct search;
 its legacy already-settled-hop replacement still requires a fresh admitted reservation.
 `tests/responses/responses-hosted-send-unsent-hop.test.ts` covers real Vertex hosted-search queued
 cancellation, search/image/video pre-dispatch failure, dispatched cancellation and transition admission.

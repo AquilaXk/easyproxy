@@ -67,7 +67,6 @@ import { validateDevinApiBaseUrl } from "./devin/api-base";
 import { REFRESH_SKEW_MS } from "./refresh-policy";
 import { parseAnthropicAccountThreshold } from "./anthropic-account-threshold";
 import { providerEgressConfigError } from "../lib/provider-egress";
-import { antigravityHostPlatform, normalizeAntigravityPlatform, type AntigravityHostPlatform } from "../adapters/client-fingerprint";
 import type { OAuthAccountSelection, OAuthCredentialSource, OAuthCredentials, ProviderAccount, ProviderAccountSet } from "./types";
 
 export type AuthStore = Record<string, ProviderAccountSet>;
@@ -611,7 +610,6 @@ function normalizeCredential(cred: unknown, vaultSlotId?: string): OAuthCredenti
     normalized.organizationName = normalizeOAuthOrganizationName(candidate.organizationName) ?? null;
   }
   if (isCredentialSource(candidate.source)) normalized.source = candidate.source;
-  if (typeof candidate.projectId === "string" && candidate.projectId.length > 0) normalized.projectId = candidate.projectId;
   if (typeof candidate.apiBaseUrl === "string" && candidate.apiBaseUrl.length > 0) {
     // Persist only allowlisted origins; drop anything else so auth.json cannot
     // become an SSRF springboard across reloads. Copilot and Devin are the two
@@ -753,8 +751,6 @@ function normalizeAccount(provider: string, value: unknown): ProviderAccount | n
   if (typeof candidate.proxy === "string" && candidate.proxy.trim() && providerEgressConfigError({ proxy: candidate.proxy.trim() }) === null) {
     account.proxy = candidate.proxy.trim();
   }
-  const hostPlatform = normalizeAntigravityPlatform(candidate.hostPlatform);
-  if (hostPlatform) account.hostPlatform = hostPlatform;
   return account;
 }
 
@@ -1205,9 +1201,6 @@ export async function saveCredentialWithReceipt(
     // Every explicit login, including an in-place legacy slot upgrade, starts new evidence.
     const finalAccount = store[provider]!.accounts.find(account => account.id === accountId)!;
     finalAccount.loginId = randomUUID();
-    if (provider === "google-antigravity" && !finalAccount.hostPlatform) {
-      finalAccount.hostPlatform = antigravityHostPlatform();
-    }
     return {
       provider,
       accountId,
@@ -1373,7 +1366,6 @@ export async function upsertCredentialByIdentity(
       id,
       credential: safe,
       addedAt: Date.now(),
-      ...(provider === "google-antigravity" ? { hostPlatform: antigravityHostPlatform() } : {}),
     };
     if (set) {
       set.accounts.push(account);
@@ -1450,7 +1442,7 @@ export function getAccountCredential(provider: string, accountId: string): OAuth
 export function getAccountCredentialWithStatus(
   provider: string,
   accountId: string,
-): { credential: OAuthCredentials; needsReauth: boolean; paused: boolean; proxy?: string; hostPlatform?: AntigravityHostPlatform } | null {
+): { credential: OAuthCredentials; needsReauth: boolean; paused: boolean; proxy?: string } | null {
   provider = oauthCredentialSlot(provider);
   const account = loadAuthStore()[provider]?.accounts.find(a => a.id === accountId);
   if (!account?.credential) return null;
@@ -1459,7 +1451,6 @@ export function getAccountCredentialWithStatus(
     needsReauth: account.needsReauth === true,
     paused: account.paused === true,
     ...(account.proxy ? { proxy: account.proxy } : {}),
-    ...(account.hostPlatform ? { hostPlatform: account.hostPlatform } : {}),
   };
 }
 
@@ -1780,7 +1771,6 @@ export async function replaceProviderAccountSet(
         ...(account.addedAt !== undefined ? { addedAt: account.addedAt } : {}),
         ...(account.loginId ? { loginId: account.loginId } : {}),
         ...(account.proxy ? { proxy: account.proxy } : {}),
-        ...(account.hostPlatform ? { hostPlatform: account.hostPlatform } : {}),
       })),
     };
     return false;

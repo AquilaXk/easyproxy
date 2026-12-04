@@ -22,7 +22,6 @@ import { runWebSearch, type SidecarOutcome, type SidecarOutcomeRecorder, type Si
 import { runAnthropicWebSearch } from "./anthropic-executor";
 import type { AuxiliaryModelSend } from "../lib/request-execution-budget";
 import { runXaiWebSearch, type XaiSearchOptions } from "./xai-executor";
-import { runGeminiWebSearch } from "./gemini-executor";
 import { runExaWebSearch } from "./exa-executor";
 import type { WebSearchBackendId } from "./index";
 import { pacingHeaderDeadline } from "./header-deadline";
@@ -381,7 +380,7 @@ export interface WebSearchLoopDeps {
   incomingMeta: IncomingMeta;
   /**
    * Which executor runs searches. Defaults to "openai" so existing callers keep the ChatGPT path
-   * (audit F4). The widened ids (xai/gemini/exa) cannot reach the loop yet: planWebSearch returns
+   * (audit F4). The widened ids (xai/exa) cannot reach the loop yet: planWebSearch returns
    * no plan for them (inert 060 arms), and the dispatch below only branches on "anthropic".
    */
   backend?: WebSearchBackendId;
@@ -392,8 +391,6 @@ export interface WebSearchLoopDeps {
   dispatchSidecarSend?: AuxiliaryModelSend;
   /** Required for the xai backend: the stored Grok OAuth provider (L7). */
   xaiSidecar?: { providerName: string; provider: EpxProviderConfig };
-  /** Required for the gemini backend: the stored Antigravity CCA provider (L8). */
-  geminiSidecar?: { providerName: string; provider: EpxProviderConfig };
   /** Required for the exa backend: the operator key, read from config at plan unpack (L9). */
   exaApiKey?: string;
   /** Opt-in x_search options for the xai backend. */
@@ -895,7 +892,7 @@ export async function runWithWebSearch(deps: WebSearchLoopDeps): Promise<Respons
         || (prepared.response.status === 401 && isAnthropicInstanceId(deps.incomingMeta?.providerName)
           && !accountRefusalOutputStarted)
         || (prepared.response.status === 403
-          && (isAnthropicInstanceId(deps.incomingMeta?.providerName) || deps.incomingMeta?.providerName === "google-antigravity")
+          && isAnthropicInstanceId(deps.incomingMeta?.providerName)
           && !accountRefusalOutputStarted)
         || (iterParsed._kiroAuthContext && (prepared.response.status === 400 || prepared.response.status === 403))) && deps.on429) {
         const refusalUsage = mergePendingUsage(countersOnly(hiddenUsage), undefined);
@@ -907,27 +904,11 @@ export async function runWithWebSearch(deps: WebSearchLoopDeps): Promise<Respons
           hiddenUsage = undefined;
           hiddenLegs = 0;
         }
-        const retainRefusal = prepared.response.status === 403
-          && deps.incomingMeta?.providerName === "google-antigravity" && rotated.recoveryKind === "oauth-account-403";
-        // Keep the bounded refusal readable until the sibling actually returns headers.
-        // Other rotation paths retain their existing cancellation boundary.
-        if (!retainRefusal) {
-          try { void prepared.response.body?.cancel().catch(() => {}); } catch { /* already closed */ }
-        }
+        try { void prepared.response.body?.cancel().catch(() => {}); } catch { /* already closed */ }
         adapter = rotated.adapter;
         // Stall-watchdog seam between bounded retry fetches (audit 011 B3).
         yield { type: "heartbeat" };
-        let replacement: IterationResponse;
-        try {
-          replacement = await fetchOnce(adapter, rotated.recoveryKind);
-        } catch (error) {
-          if (!retainRefusal || signal.aborted || headerDeadline.didExpire() || isTranslatorBudgetExceededError(error)) throw error;
-          break; // Format the original 403 safely; replacement diagnostics are not client errors.
-        }
-        if (retainRefusal) {
-          try { void prepared.response.body?.cancel().catch(() => {}); } catch { /* already closed */ }
-        }
-        prepared = replacement;
+        prepared = await fetchOnce(adapter, rotated.recoveryKind);
       }
 
       let imageReplacement: AdapterRequest | undefined;
@@ -1169,11 +1150,6 @@ export async function runWithWebSearch(deps: WebSearchLoopDeps): Promise<Respons
             outcome = deps.xaiSidecar
               ? await runXaiWebSearch(query, deps.xaiSidecar.providerName, deps.xaiSidecar.provider, settings, deps.xaiSearchOptions ?? {}, signal)
               : { text: "", sources: [], error: "xai backend selected without a resolved Grok OAuth provider" };
-          } else if (backend === "gemini") {
-            // L8: Antigravity CCA grounding; same fail-closed invariant stance as xai.
-            outcome = deps.geminiSidecar
-              ? await runGeminiWebSearch(query, deps.geminiSidecar.providerName, deps.geminiSidecar.provider, settings, signal)
-              : { text: "", sources: [], error: "gemini backend selected without a resolved Antigravity provider" };
           } else if (backend === "exa") {
             // L9: non-LLM lane; key comes from the loop deps, never the plan. Fail closed.
             outcome = deps.exaApiKey

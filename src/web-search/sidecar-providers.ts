@@ -10,14 +10,14 @@ import { getAccountSet } from "../oauth/store";
 import type { XaiSearchOptions } from "./xai-executor";
 
 /** Every backend id the config union admits. New ids are explicit-only and inert until their executor ships. */
-export type WebSearchBackendId = "openai" | "anthropic" | "xai" | "gemini" | "exa";
+export type WebSearchBackendId = "openai" | "anthropic" | "xai" | "exa";
 
 /**
  * Precedence: explicit config wins; unset defaults to "openai" (ChatGPT forward path). The
  * anthropic backend (web_search_20250305) is only used when explicitly configured — auto-selecting
  * it from credential availability caused the sidecar to send incompatible models (e.g. gpt-5.6-luna)
  * to the Anthropic API.
- * The 2188 follow-up ids (xai/gemini/exa) resolve to themselves the same explicit-only way; their
+ * The 2188 follow-up ids (xai/exa) resolve to themselves the same explicit-only way; their
  * planWebSearch arms stay fail-closed until each executor layer lands.
  *
  * Lives here rather than in `index.ts` for the reason at the top of this file: the passthrough
@@ -27,7 +27,7 @@ export type WebSearchBackendId = "openai" | "anthropic" | "xai" | "gemini" | "ex
 export function resolveSidecarBackend(
   explicit: WebSearchBackendId | undefined,
 ): WebSearchBackendId {
-  if (explicit === "anthropic" || explicit === "xai" || explicit === "gemini" || explicit === "exa") return explicit;
+  if (explicit === "anthropic" || explicit === "xai" || explicit === "exa") return explicit;
   return "openai";
 }
 
@@ -67,23 +67,6 @@ export function findXaiSidecarProvider(config: EpxConfig): { providerName: strin
   const active = set?.accounts.find(account => account.id === set.activeAccountId);
   if (active && active.needsReauth !== true && active.paused !== true) return { providerName: "xai", provider };
   return undefined;
-}
-
-/**
- * First usable Antigravity credential holder: the "google-antigravity" provider
- * (registry id = OAuth store key, same narrowing as findXaiSidecarProvider) whose
- * active stored account is healthy AND carries a discovered CCA projectId — the
- * executor cannot form the envelope without it.
- */
-export function findGeminiSidecarProvider(config: EpxConfig): { providerName: string; provider: EpxProviderConfig } | undefined {
-  const provider = config.providers["google-antigravity"];
-  if (!provider || provider.disabled === true || provider.authMode !== "oauth") return undefined;
-  const set = getAccountSet("google-antigravity");
-  const active = set?.accounts.find(account => account.id === set.activeAccountId);
-  if (!active || active.needsReauth === true || active.paused === true) return undefined;
-  const projectId = (active.credential as { projectId?: string } | undefined)?.projectId;
-  if (!projectId) return undefined;
-  return { providerName: "google-antigravity", provider };
 }
 
 /** Lift the persisted xSearch config block into executor options (absent block = web_search only). */

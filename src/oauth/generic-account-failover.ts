@@ -1,4 +1,3 @@
-import { clientFacingModelText, type ClientFacingModelLabel } from "../lib/error-destination";
 import { isBuiltinAnthropicInstanceRow } from "../providers/anthropic-instance";
 /**
  * Generic OAuth multi-account 429 failover (#2568).
@@ -6,7 +5,7 @@ import { isBuiltinAnthropicInstanceRow } from "../providers/anthropic-instance";
  * The API-key twin (`providers/key-failover.ts`) rotates by default for any key provider with a
  * 2+ pool, but it returns false for `authMode === "oauth"`, and the only OAuth rotator that
  * exists is Anthropic's — behind its own opt-in. So xAI, Cursor, Kimi, GitHub Copilot,
- * Antigravity and Nous have no recovery path on a 429 even with several accounts logged in.
+ * and Nous have no recovery path on a 429 even with several accounts logged in.
  *
  * Conversation ownership lives in generic-session-affinity.ts; this module owns account
  * eligibility, quota-ranked preference and bounded refusal recovery. Probe leases remain
@@ -28,8 +27,6 @@ import {
   isAccountQuotaExhausted,
   rankAccountsByHeadroom,
   rankAccountsByResetFirst,
-  classifyModelFamilyForQuota,
-  type QuotaModelFamily,
 } from "./account-quota-rank";
 import {
   genericPoolKey,
@@ -44,7 +41,6 @@ import type { KiroRefusalKind } from "../adapters/kiro-refusal";
 import { kiroAccountEvidence } from "../providers/kiro-usage";
 import { kiroEvidenceIdentity } from "../providers/kiro-account-state-disk";
 import { kiroAccountSupportsModel } from "../providers/kiro-model-catalog";
-import { antigravityAccountSupportsModel } from "../providers/antigravity-account-roster";
 import { ACCOUNT_QUOTA_TTL_MS } from "../providers/quota-wire";
 import { sweepExpiredOnWrite } from "../lib/state-store-sweeper";
 import { subscribeOAuthAccountPauseChanges } from "../lib/account-selection-events";
@@ -113,10 +109,7 @@ subscribeOAuthAccountPauseChanges(provider => presence.delete(presenceKey(provid
 
 // Keyed by the login slot: rows that share one login (Kimi and Kimi (Responses)) share each
 // account's health, so a cooldown earned through one row is honored by the other.
-const healthKey = (provider: string, accountId: string, family?: QuotaModelFamily) => {
-  const slot = oauthCredentialSlot(provider);
-  return family ? `${slot}\u0000${accountId}\u0000${family}` : `${slot}\u0000${accountId}`;
-};
+const healthKey = (provider: string, accountId: string) => `${oauthCredentialSlot(provider)}\u0000${accountId}`;
 
 export function quarantineKiroSuspendedAccount(accountId: string, generation?: string, now = Date.now()): void {
   const live = getAccountSet("kiro")?.accounts.find(row => row.id === accountId);
@@ -128,32 +121,18 @@ export function quarantineKiroSuspendedAccount(accountId: string, generation?: s
   sweepExpiredOnWrite(now);
 }
 
-function isCooled(provider: string, accountId: string, now: number, family?: QuotaModelFamily): boolean {
-  if (family !== undefined) {
-    const accountWide = health.get(healthKey(provider, accountId, undefined));
-    if (accountWide && (accountWide.cooldownSource === "billing" || accountWide.cooldownSource === "kiro-suspension")
-      && isCooled(provider, accountId, now, undefined)) {
-      return true;
-    }
-  }
-  const entry = health.get(healthKey(provider, accountId, family));
+function isCooled(provider: string, accountId: string, now: number): boolean {
+  const entry = health.get(healthKey(provider, accountId));
   if (!entry) return false;
-  if (provider === "google-antigravity" && entry.cooldownSource === "auth") {
-    const live = getAccountSet(provider)?.accounts.find(row => row.id === accountId);
-    if (!live || entry.identity !== credentialGeneration(live.credential)) {
-      health.delete(healthKey(provider, accountId, family));
-      return false;
-    }
-  }
   if (provider === "kiro" && entry.cooldownSource === "kiro-suspension") {
     const live = getAccountSet("kiro")?.accounts.find(row => row.id === accountId);
     if (!live || entry.identity !== kiroEvidenceIdentity(live)) {
-      health.delete(healthKey(provider, accountId, family));
+      health.delete(healthKey(provider, accountId));
       return false;
     }
   }
   if (entry.cooldownUntil <= now) {
-    health.delete(healthKey(provider, accountId, family));
+    health.delete(healthKey(provider, accountId));
     return false;
   }
   return true;
@@ -264,151 +243,20 @@ export function isProactivePreferenceEnabled(config: EpxConfig, providerName: st
 }
 
 /** Accounts that may serve traffic right now: not cooled, not flagged for reauth. */
-export function eligibleFailoverAccounts(providerName: string, now = Date.now(), family?: QuotaModelFamily): string[] {
-  return eligibleIdsIn(getAccountSet(providerName), providerName, now, family);
+export function eligibleFailoverAccounts(providerName: string, now = Date.now()): string[] {
+  return eligibleIdsIn(getAccountSet(providerName), providerName, now);
 }
 
-/** Whether an account's own model listing includes `model`; undefined when unknown. */
-function accountListsModel(providerName: string, accountId: string, model: string): boolean | undefined {
-  if (providerName === "kiro") return kiroAccountSupportsModel(accountId, model);
-  if (providerName === "google-antigravity") return antigravityAccountSupportsModel(providerName, accountId, model);
-  return undefined;
-}
-
-/**
- * Model evidence only ranks accounts already eligible and below any configured cap.
- *
- * Kiro and Antigravity both gate models per account, but only Antigravity's roster is a gate
- * (#7500). An account whose discovered roster lists the model wins; an account with no fresh
- * roster is unknown and stays usable after it; an account whose fresh roster omits the model is
- * never returned, so a field of only such accounts answers EMPTY rather than falling back to them.
- * Callers treat empty as "no account to move to", and the transport refuses the request through
- * {@link routeAntigravityModel}. Kiro listings remain a preference only.
- */
+/** Model evidence only ranks accounts already eligible and below any configured cap. Kiro listings are a preference only. */
 export function preferKiroModelSupport(
   providerName: string, ids: string[], model?: string | null, config?: EpxConfig, now = Date.now(),
 ): string[] {
-  if (!model) return ids;
-  if (providerName === "google-antigravity") {
-    const positive = ids.filter(id => accountListsModel(providerName, id, model) === true);
-    const modelMatched = positive.length ? positive : ids.filter(id => accountListsModel(providerName, id, model) !== false);
-    const nonExhausted = modelMatched.filter(id => !isAccountQuotaExhausted(providerName, id, model, undefined, now));
-    return nonExhausted.length ? nonExhausted : modelMatched;
-  }
-  if (providerName !== "kiro") return ids;
+  if (!model || providerName !== "kiro") return ids;
   const cap = config?.providers?.kiro?.oauthAccountFailover?.maxConcurrentPerAccount;
   const withRoom = typeof cap === "number" && Number.isInteger(cap) && cap >= 1 && cap <= 100
     ? ids.filter(id => accountInFlight("kiro", id) < cap) : ids;
   const positive = withRoom.filter(id => kiroAccountSupportsModel(id, model) === true);
   return positive.length ? positive : ids;
-}
-
-/** Where an Antigravity request may be sent, judged from per-account model discovery (#7500). */
-export type AntigravityModelRoute =
-  | { readonly kind: "keep" }
-  | { readonly kind: "reroute"; readonly accountId: string }
-  | { readonly kind: "refuse"; readonly message: string };
-
-const KEEP_ANTIGRAVITY_ROUTE: AntigravityModelRoute = { kind: "keep" };
-
-/** Client-facing refusal when no usable account's discovery lists the model. Mirrored in docs-site. */
-export function antigravityModelUnlistedMessage(model?: ClientFacingModelLabel): string {
-  return `No usable Google Antigravity account lists the model "${clientFacingModelText(model)}" in its model discovery. `
-    + "Choose a model your accounts list, or add an account that has access to it.";
-}
-
-/** Client-facing refusal when the chosen account omits the model but a sibling may serve it. */
-export function antigravitySelectedAccountUnlistedMessage(model?: ClientFacingModelLabel): string {
-  return `The selected Google Antigravity account does not list the model "${clientFacingModelText(model)}" in its model discovery. `
-    + "Select an account that lists it, or enable oauthAccountFailover so EasyProxy can choose one.";
-}
-
-/**
- * Fail-closed model routing for Antigravity (#7500).
- *
- * `plannedAccountId` is the account the request would otherwise be sent with. It is kept unless
- * its own fresh roster omits the model: absence of a roster is unknown, never a denial, because
- * rosters live in memory, are refreshed for usable accounts during discovery, and expire
- * after six hours, so a restart must not take every account out of service.
- *
- * A planned account with a proven omission is replaced by a usable sibling (not paused, not
- * flagged for reauth) that lists the model, then by one whose roster is unknown; siblings out
- * of cooldown win over cooled ones within each tier. Moving a request before upstream refused it
- * is a proactive choice, so a replacement needs {@link isProactivePreferenceEnabled}, exactly as
- * Kiro's known-refusal exclusion does. Otherwise, or when no sibling qualifies, the request is
- * refused locally instead of being sent to an account known not to serve the model.
- */
-export function routeAntigravityModel(
-  config: EpxConfig,
-  providerName: string,
-  plannedAccountId: string | null | undefined,
-  model: string | null | undefined,
-  now = Date.now(),
-  clientModel?: ClientFacingModelLabel,
-): AntigravityModelRoute {
-  if (providerName !== "google-antigravity" || !model || !plannedAccountId
-    || accountListsModel(providerName, plannedAccountId, model) !== false) return KEEP_ANTIGRAVITY_ROUTE;
-  const serving = (getAccountSet(providerName)?.accounts ?? [])
-    .filter(account => account.id !== plannedAccountId && account.paused !== true && account.needsReauth !== true)
-    .map(account => account.id)
-    .filter(id => accountListsModel(providerName, id, model) !== false);
-  if (serving.length === 0) return { kind: "refuse", message: antigravityModelUnlistedMessage(clientModel) };
-  if (!isProactivePreferenceEnabled(config, providerName, now)) {
-    return { kind: "refuse", message: antigravitySelectedAccountUnlistedMessage(clientModel) };
-  }
-  const ready = new Set(eligibleFailoverAccounts(providerName, now, classifyModelFamilyForQuota(providerName, model)));
-  const rank = (id: string) => (ready.has(id) ? 0 : 2) + (accountListsModel(providerName, id, model) === true ? 0 : 1);
-  const tier = Math.min(...serving.map(rank));
-  // Same exhaustion preference as the initial pick: a listing account whose quota family is
-  // spent loses to one with headroom, unless every candidate in the tier is spent.
-  const candidates = preferKiroModelSupport(providerName, serving.filter(id => rank(id) === tier), model, config, now);
-  const best = rankAntigravityModelAccounts(config, candidates, model, now)[0]!;
-  return { kind: "reroute", accountId: best };
-}
-
-/** Strategy is applied only after readiness and model-support precedence. */
-function rankAntigravityModelAccounts(config: EpxConfig, ids: string[], model: string, now: number): string[] {
-  const provider = "google-antigravity";
-  const rows = new Map((getAccountSet(provider)?.accounts ?? []).map(row => [row.id, row]));
-  const strategy = activeGenericStrategy(config, provider);
-  if (strategy === "round-robin") {
-    const poolKey = genericPoolKey(provider, classifyModelFamilyForQuota(provider, model));
-    const best = peekRoundRobinAccount(poolKey, ids, genericStickyLimit(config, provider));
-    return best ? [best, ...ids.filter(id => id !== best)] : ids;
-  }
-  if (strategy === "fill-first") return stableGenericRoster(provider).filter(id => ids.includes(id));
-  if (strategy === "reset-first") return rankAccountsByResetFirst(provider, ids, model, now, rows);
-  return rankAccountsByHeadroom(provider, ids, model, rows, now);
-}
-
-/** Reactive model refusal never changes cooldown or account-wide authentication state. */
-export function rotateAntigravityAccountOnModelNotFound(
-  config: EpxConfig, failedAccountId: string, model: string, attempted: ReadonlySet<string>, now = Date.now(),
-): string | null {
-  const candidates = preferKiroModelSupport("google-antigravity",
-    eligibleFailoverAccounts("google-antigravity", now, classifyModelFamilyForQuota("google-antigravity", model))
-      .filter(id => id !== failedAccountId && !attempted.has(id)), model, config, now);
-  const positive = candidates.filter(id => accountListsModel("google-antigravity", id, model) === true);
-  return rankAntigravityModelAccounts(config, positive.length ? positive : candidates, model, now)[0] ?? null;
-}
-
-/**
- * Client-facing refusal when failover is on and a sibling may serve the model, but the request
- * still resolved to an omitting account (the sibling could not be resolved or admitted).
- */
-export function antigravityReplacementUnavailableMessage(model?: ClientFacingModelLabel): string {
-  return `The selected Google Antigravity account does not list the model "${clientFacingModelText(model)}" in its model discovery, `
-    + "and no account that may serve it could be used for this request. Retry the request.";
-}
-
-/** The refusal for an account that already resolved, or null when it may serve the model. */
-export function antigravityModelRefusal(
-  config: EpxConfig, providerName: string, accountId: string, model: string | null | undefined, now = Date.now(), clientModel?: ClientFacingModelLabel,
-): string | null {
-  const verdict = routeAntigravityModel(config, providerName, accountId, model, now, clientModel);
-  if (verdict.kind === "keep") return null;
-  // A reroute verdict exists only with failover on, so advising to enable it would be wrong.
-  return verdict.kind === "refuse" ? verdict.message : antigravityReplacementUnavailableMessage(clientModel);
 }
 
 function kiroModelListingHasRoom(config: EpxConfig, accountId: string, model: string): boolean {
@@ -422,13 +270,12 @@ function eligibleIdsIn(
   set: ReturnType<typeof getAccountSet>,
   providerName: string,
   now: number,
-  family?: QuotaModelFamily,
 ): string[] {
   if (!set) return [];
   return set.accounts
     .filter(account => account.paused !== true
       && (providerName === "kiro" ? kiroAutoSelection(account, now).autoSelectable
-        : account.needsReauth !== true && !isCooled(providerName, account.id, now, family)))
+        : account.needsReauth !== true && !isCooled(providerName, account.id, now)))
     .map(account => account.id);
 }
 
@@ -448,95 +295,7 @@ export function hasEligibleGenericOAuthFailoverTarget(
 ): boolean {
   const set = getAccountSet(providerName);
   if (!set || set.accounts.length < 2) return false;
-  const family = classifyModelFamilyForQuota(providerName, requestedModelId);
-  // Same model filter rotation applies, so an Antigravity sibling whose roster omits the
-  // model is not advertised as a target rotation would then refuse to pick.
-  const siblings = eligibleIdsIn(set, providerName, now, family).filter(id => id !== failedAccountId);
-  return (providerName === "google-antigravity"
-    ? preferKiroModelSupport(providerName, siblings, requestedModelId, undefined, now) : siblings).length > 0;
-}
-
-/** Select a live Antigravity sibling using activation captured before the refused send. */
-export function rotateAntigravityAccountOnAuthRefusal(
-  poolActivated: boolean,
-  failedAccountId: string,
-  sentGeneration: string,
-  requestedModelId: string | null | undefined,
-  now = Date.now(),
-): string | null {
-  if (!poolActivated) return null;
-  const set = getAccountSet("google-antigravity");
-  if (!set || set.accounts.length < 2) return null;
-  const family = classifyModelFamilyForQuota("google-antigravity", requestedModelId);
-  coolAntigravityAccount(set, failedAccountId, sentGeneration, family, now, {
-    cooldownUntil: now + DEFAULT_COOLDOWN_MS, cooldownSource: "auth", identity: sentGeneration,
-  });
-  return nextAntigravitySibling(set, failedAccountId, requestedModelId, family, now);
-}
-
-/**
- * The one cooldown write both Antigravity sibling rotations (403 refusal, 5xx fault) share. It is
- * fenced on the sent credential generation, so a re-login that landed mid-request is never cooled,
- * and it never shortens a cooldown already running for the same account and family: a 15-second
- * fault window must not cut short a 60-second refusal or a quota cooldown.
- */
-function coolAntigravityAccount(
-  set: NonNullable<ReturnType<typeof getAccountSet>>,
-  failedAccountId: string,
-  sentGeneration: string,
-  family: QuotaModelFamily | undefined,
-  now: number,
-  entry: AccountHealth,
-): void {
-  const failed = set.accounts.find(row => row.id === failedAccountId);
-  if (!failed || credentialGeneration(failed.credential) !== sentGeneration) return;
-  const key = healthKey("google-antigravity", failedAccountId, family);
-  if (isCooled("google-antigravity", failedAccountId, now, family)
-    && (health.get(key)?.cooldownUntil ?? 0) >= entry.cooldownUntil) return;
-  health.set(key, entry);
-  presence.delete("google-antigravity");
-  sweepExpiredOnWrite(now);
-}
-
-/** Next live sibling after the failed account, in roster order, honouring cooldowns and model support. */
-function nextAntigravitySibling(
-  set: NonNullable<ReturnType<typeof getAccountSet>>,
-  failedAccountId: string,
-  requestedModelId: string | null | undefined,
-  family: QuotaModelFamily | undefined,
-  now: number,
-): string | null {
-  const eligible = new Set(preferKiroModelSupport("google-antigravity",
-    eligibleIdsIn(set, "google-antigravity", now, family).filter(id => id !== failedAccountId), requestedModelId, undefined, now));
-  const order = set.accounts.map(row => row.id);
-  const start = order.indexOf(failedAccountId);
-  const ring = start >= 0 ? [...order.slice(start + 1), ...order.slice(0, start)] : order;
-  return ring.find(id => id !== failedAccountId && eligible.has(id)) ?? null;
-}
-
-/**
- * A 502/503/504 that survived the same-account retry ladder says this account's route to Google is
- * failing right now, not that the credential is bad. Cool it for a short, fixed window (pool-wide
- * capacity trouble then clears on its own within seconds) and name a live sibling to replay on.
- * No stored verdict: nothing here outlives the process or the window.
- */
-const ANTIGRAVITY_FAULT_COOLDOWN_MS = 15_000;
-
-export function rotateAntigravityAccountOnUpstreamFault(
-  poolActivated: boolean,
-  failedAccountId: string,
-  sentGeneration: string,
-  requestedModelId: string | null | undefined,
-  now = Date.now(),
-): string | null {
-  if (!poolActivated) return null;
-  const set = getAccountSet("google-antigravity");
-  if (!set || set.accounts.length < 2) return null;
-  const family = classifyModelFamilyForQuota("google-antigravity", requestedModelId);
-  coolAntigravityAccount(set, failedAccountId, sentGeneration, family, now, {
-    cooldownUntil: now + ANTIGRAVITY_FAULT_COOLDOWN_MS, cooldownSource: "default",
-  });
-  return nextAntigravitySibling(set, failedAccountId, requestedModelId, family, now);
+  return eligibleIdsIn(set, providerName, now).some(id => id !== failedAccountId);
 }
 
 /** Generic pool strategies the kernel can actually run. `quota` IS the pre-kernel path. */
@@ -594,12 +353,11 @@ function isOverAutoSwitchThreshold(
   providerName: string,
   accountId: string,
   threshold: number,
-  requestedModelId?: string | null,
   account?: ProviderAccount,
   now = Date.now(),
 ): boolean {
   if (threshold <= 0) return false;
-  const headroom = accountHeadroomPercent(providerName, accountId, requestedModelId, account, now);
+  const headroom = accountHeadroomPercent(providerName, accountId, account, now);
   if (headroom === null) return false;
   return 100 - headroom >= threshold;
 }
@@ -619,21 +377,20 @@ function pickFillFirstGenericAccount(
 ): string | null {
   const stableAll = stableGenericRoster(providerName);
   if (stableAll.length < 2) return null;
-  const family = classifyModelFamilyForQuota(providerName, requestedModelId);
   const eligible = new Set(preferKiroModelSupport(providerName,
-    eligibleFailoverAccounts(providerName, now, family), requestedModelId, config, now));
+    eligibleFailoverAccounts(providerName, now), requestedModelId, config, now));
   const stored = config.providers?.[providerName]?.oauthAccountFailover?.autoSwitchThreshold;
   const threshold = typeof stored === "number" && Number.isInteger(stored) && stored >= 0 && stored <= 100
     ? stored
     : DEFAULT_GENERIC_AUTO_SWITCH_THRESHOLD;
-  if (activeId && eligible.has(activeId) && !isOverAutoSwitchThreshold(providerName, activeId, threshold, requestedModelId, accountRows?.get(activeId), now)) {
+  if (activeId && eligible.has(activeId) && !isOverAutoSwitchThreshold(providerName, activeId, threshold, accountRows?.get(activeId), now)) {
     return null;
   }
   const start = activeId ? stableAll.indexOf(activeId) : -1;
   const ring = start >= 0 ? [...stableAll.slice(start + 1), ...stableAll.slice(0, start)] : stableAll;
   if (preferBelowThreshold) {
     const below = ring.find(id => id !== activeId && eligible.has(id)
-      && !isOverAutoSwitchThreshold(providerName, id, threshold, requestedModelId, accountRows?.get(id), now));
+      && !isOverAutoSwitchThreshold(providerName, id, threshold, accountRows?.get(id), now));
     if (below) return below;
   }
   for (const id of ring) {
@@ -662,12 +419,11 @@ export function noteGenericPoolSelection(
   requestedModelId?: string | null,
 ): void {
   if (activeGenericStrategy(config, providerName) !== "round-robin") return;
-  const family = classifyModelFamilyForQuota(providerName, requestedModelId);
-  const poolKey = genericPoolKey(providerName, family);
+  const poolKey = genericPoolKey(providerName);
   const limit = genericStickyLimit(config, providerName);
   const eligible = preferKiroModelSupport(
     providerName,
-    eligibleFailoverAccounts(providerName, Date.now(), family),
+    eligibleFailoverAccounts(providerName, Date.now()),
     requestedModelId,
     config,
   );
@@ -734,16 +490,15 @@ export function rotateGenericOAuthAccountOnRefusal(
     : kind === "billing" ? BILLING_COOLDOWN_MS
     : providerName === "kiro" ? (parsed ?? 10_000)
     : (exhausted ?? parsed ?? DEFAULT_COOLDOWN_MS);
-  const family = classifyModelFamilyForQuota(providerName, requestedModelId);
   // Suspension is recorded by the caller with the sent generation before the quorum check.
   // Rewriting it here would lose its login-identity fence.
-  if (kind !== "suspended") health.set(healthKey(providerName, failedAccountId, providerName === "kiro" || kind === "billing" ? undefined : family), {
+  if (kind !== "suspended") health.set(healthKey(providerName, failedAccountId), {
     cooldownUntil: now + cooldownMs,
     cooldownSource: kind === "billing" ? "billing" : parsed ? "retry-after" : "default",
   });
   sweepExpiredOnWrite(now);
 
-  const eligible = eligibleFailoverAccounts(providerName, now, family).filter(id => id !== failedAccountId);
+  const eligible = eligibleFailoverAccounts(providerName, now).filter(id => id !== failedAccountId);
   if (eligible.length === 0) return null;
   // A rotation means the roster in use just changed; do not answer the next activation question
   // from a count read before the failure.
@@ -773,7 +528,7 @@ export function rotateGenericOAuthAccountOnRefusal(
     // PICK here, not peek: the failure already happened and this answer is the one being used,
     // so the ring genuinely advances. A caller that only asks whether a sibling exists peeks.
     return (commit ? pickRoundRobinAccount : peekRoundRobinAccount)(
-      genericPoolKey(providerName, family),
+      genericPoolKey(providerName),
       candidates,
       genericStickyLimit(config, providerName),
     );
@@ -790,12 +545,12 @@ export function rotateGenericOAuthAccountOnRefusal(
     return null;
   }
   if (strategy === "reset-first") {
-    return rankAccountsByResetFirst(providerName, candidates, requestedModelId, now,
+    return rankAccountsByResetFirst(providerName, candidates, now,
       new Map(set.accounts.map(account => [account.id, account])))[0] ?? null;
   }
   // With no quota evidence this returns the ring untouched, so providers without
   // per-account quota keep exactly the traversal they have today.
-  return rankAccountsByHeadroom(providerName, candidates, requestedModelId,
+  return rankAccountsByHeadroom(providerName, candidates,
     new Map(set.accounts.map(account => [account.id, account])), now)[0] ?? null;
 }
 
@@ -808,7 +563,7 @@ export function refusalAwareInitialKiroAccount(
   if (!set || set.accounts.length < 2) return null;
   const active = set.accounts.find(account => account.id === activeId);
   if (!active) return null;
-  const eligibleIds = eligibleIdsIn(set, "kiro", now, classifyModelFamilyForQuota("kiro", requestedModelId));
+  const eligibleIds = eligibleIdsIn(set, "kiro", now);
   const preferred = preferKiroModelSupport("kiro", eligibleIds, requestedModelId, config, now);
   const activeLacks = requestedModelId && kiroAccountSupportsModel(activeId, requestedModelId) === false
     && preferred.some(id => id !== activeId && kiroModelListingHasRoom(config, id, requestedModelId));
@@ -825,9 +580,8 @@ export function refusalAwareInitialKiroAccount(
 /**
  * Full credential snapshot for a rotated account.
  *
- * Returns the snapshot rather than a bare bearer: Antigravity pairs an account-matched
- * `projectId` with its token and Kiro carries routing metadata, so a token-only swap would mix
- * one account's bearer with another's routing data.
+ * Returns the snapshot rather than a bare bearer: Kiro carries routing metadata, so a token-only
+ * swap would mix one account's bearer with another's routing data.
  */
 export async function failoverAccountSnapshot(
   providerName: string,
@@ -870,19 +624,13 @@ export function preferredInitialAccount(
   if (order.length < 2) return null;
 
   const modelEligible = preferKiroModelSupport(providerName,
-    eligibleFailoverAccounts(providerName, now, classifyModelFamilyForQuota(providerName, requestedModelId)),
+    eligibleFailoverAccounts(providerName, now),
     requestedModelId, config, now);
-  const activeLacks = (providerName === "kiro" || providerName === "google-antigravity")
+  const activeLacks = providerName === "kiro"
     && !!active && !!requestedModelId
-    && accountListsModel(providerName, active, requestedModelId) === false;
-  if (providerName === "google-antigravity" && activeLacks) {
-    const route = routeAntigravityModel(config, providerName, active, requestedModelId, now);
-    return route.kind === "reroute" ? route.accountId : null;
-  }
+    && kiroAccountSupportsModel(active, requestedModelId) === false;
   const listingSibling = activeLacks
-    ? modelEligible.find(id => id !== active && (providerName === "kiro"
-      ? kiroModelListingHasRoom(config, id, requestedModelId!)
-      : accountListsModel(providerName, id, requestedModelId!) === true))
+    ? modelEligible.find(id => id !== active && kiroModelListingHasRoom(config, id, requestedModelId!))
     : undefined;
   if (listingSibling) return listingSibling;
 
@@ -893,8 +641,7 @@ export function preferredInitialAccount(
   // would never reach its own test. Cooldowns and reauth are still honoured inside each pick.
   const strategy = activeGenericStrategy(config, providerName);
   if (strategy === "least-loaded" && providerName === "kiro") {
-    const family = classifyModelFamilyForQuota(providerName, requestedModelId);
-    let candidates = eligibleFailoverAccounts(providerName, now, family);
+    let candidates = eligibleFailoverAccounts(providerName, now);
     const cap = config.providers?.kiro?.oauthAccountFailover?.maxConcurrentPerAccount;
     if (typeof cap === "number" && Number.isInteger(cap) && cap >= 1 && cap <= 100) {
       candidates = candidates.filter(id => accountInFlight("kiro", id) < cap);
@@ -904,14 +651,13 @@ export function preferredInitialAccount(
     return picked && picked !== active ? picked : null;
   }
   if (strategy === "round-robin") {
-    const family = classifyModelFamilyForQuota(providerName, requestedModelId);
     const eligibleNow = preferKiroModelSupport(providerName,
-      eligibleFailoverAccounts(providerName, now, family), requestedModelId, config, now);
+      eligibleFailoverAccounts(providerName, now), requestedModelId, config, now);
     if (eligibleNow.length === 0) return null;
     // PEEK, not pick: this proposal is discardable, and advancing the ring for an account the
     // resolver then rejects would skip a turn for nothing. noteGenericPoolSelection commits.
     const picked = peekRoundRobinAccount(
-      genericPoolKey(providerName, family),
+      genericPoolKey(providerName),
       eligibleNow,
       genericStickyLimit(config, providerName),
     );
@@ -925,31 +671,30 @@ export function preferredInitialAccount(
     // Same candidate set as round-robin: paused, reauth-needed and cooled accounts are out,
     // and an account whose model listing omits the requested model loses to one that has it.
     // Reset ordering needs quota evidence; without it the ordinary active-account path runs.
-    const family = classifyModelFamilyForQuota(providerName, requestedModelId);
     const eligibleNow = preferKiroModelSupport(providerName,
-      eligibleFailoverAccounts(providerName, now, family), requestedModelId, config, now);
-    if (eligibleNow.length === 0 || !hasHeadroomEvidence(providerName, eligibleNow, requestedModelId, accountRows, now)) return null;
-    const best = rankAccountsByResetFirst(providerName, eligibleNow, requestedModelId, now, accountRows)[0] ?? null;
+      eligibleFailoverAccounts(providerName, now), requestedModelId, config, now);
+    if (eligibleNow.length === 0 || !hasHeadroomEvidence(providerName, eligibleNow, accountRows, now)) return null;
+    const best = rankAccountsByResetFirst(providerName, eligibleNow, now, accountRows)[0] ?? null;
     return best && best !== active ? best : null;
   }
 
   const activeRow = selected.accounts.find(account => account.id === active);
   if (activeRow && activeRow.paused !== true && activeRow.needsReauth !== true
-    && !isCooled(providerName, activeRow.id, now, classifyModelFamilyForQuota(providerName, requestedModelId))
-    && !isAccountQuotaExhausted(providerName, activeRow.id, requestedModelId, activeRow, now)) return null;
+    && !isCooled(providerName, activeRow.id, now)
+    && !isAccountQuotaExhausted(providerName, activeRow.id, activeRow, now)) return null;
 
   // Evidence is required BEFORE eligibility narrows the field. Without this, a provider
   // with no quota data at all could still be redirected: cool the active account with a
   // 429 and the eligible list collapses to one candidate, which any ranking returns
   // unchanged — an answer that looks ranked but was never measured. The no-op guarantee
   // for quota-less providers has to be checked on the full roster.
-  if (!hasHeadroomEvidence(providerName, order, requestedModelId, accountRows, now)) return null;
+  if (!hasHeadroomEvidence(providerName, order, accountRows, now)) return null;
 
   // Cooldowns are respected here, unlike in the presence count: this picks the account to
   // send to right now, and one inside its 429 window is the single candidate we hold
   // positive evidence against.
   const eligible = preferKiroModelSupport(providerName,
-    order.filter(id => !isCooled(providerName, id, now, classifyModelFamilyForQuota(providerName, requestedModelId))),
+    order.filter(id => !isCooled(providerName, id, now)),
     requestedModelId, config, now);
   if (eligible.length === 0) return null;
 
@@ -959,7 +704,7 @@ export function preferredInitialAccount(
   const candidates = ring.filter(id => eligible.includes(id));
   if (candidates.length === 0) return null;
 
-  const best = rankAccountsByHeadroom(providerName, candidates, requestedModelId, accountRows, now)[0] ?? null;
+  const best = rankAccountsByHeadroom(providerName, candidates, accountRows, now)[0] ?? null;
   // Nothing to do when the ranking agrees with the account we would have used anyway.
   //
   // A proposal still needs guarded selection commit after credential resolution: a
@@ -978,13 +723,11 @@ export function genericFailoverRetryAfterSeconds(providerName: string, now = Dat
   return earliest === null ? null : Math.max(1, Math.ceil((earliest - now) / 1000));
 }
 
-/** A manual selection must win in every ring a request can read, including the per-family ones. */
+/** A manual selection must win in every ring a request can read. */
 export function seedGenericPoolSelection(providerName: string, accountId: string): void {
   // Dispatch keys the cursor by row name, so seed every row that shares this login (kimi-responses).
   const slot = oauthCredentialSlot(providerName);
   for (const row of new Set([providerName, slot, ...oauthCredentialSiblingsOf(slot)])) seedPoolRotationAccount(genericPoolKey(row), accountId);
-  if (providerName !== "google-antigravity") return;
-  for (const family of ["gem", "cla"] satisfies QuotaModelFamily[]) seedPoolRotationAccount(genericPoolKey(providerName, family), accountId);
 }
 
 /** Test seam and manual-recovery hook. */

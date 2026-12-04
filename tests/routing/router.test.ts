@@ -540,23 +540,6 @@ describe("routeModel registry effort defaults", () => {
 });
 
 describe("routeModel backfills google wire mode from the registry", () => {
-  test("a minimal google-antigravity config (no googleMode) is routed with googleMode cloud-code-assist", () => {
-    const config: EpxConfig = {
-      port: 10100,
-      defaultProvider: "google-antigravity",
-      providers: {
-        "google-antigravity": {
-          adapter: "google",
-          baseUrl: "https://daily-cloudcode-pa.googleapis.com",
-          defaultModel: "gemini-3-pro",
-        },
-      },
-    };
-    const routed = routeModel(config, "gemini-3-pro");
-    expect(routed.providerName).toBe("google-antigravity");
-    expect(routed.provider.googleMode).toBe("cloud-code-assist");
-  });
-
   test("a minimal google-vertex config is routed with googleMode vertex", () => {
     const config: EpxConfig = {
       port: 10100,

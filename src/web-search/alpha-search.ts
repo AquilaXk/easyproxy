@@ -23,10 +23,8 @@ import { runAnthropicWebSearch } from "./anthropic-executor";
 import { resolveDevinWebSearchSnapshot, runDevinWebSearch } from "./devin-executor";
 import { runExaWebSearch } from "./exa-executor";
 import type { SidecarOutcome, SidecarSettings } from "./executor";
-import { runGeminiWebSearch } from "./gemini-executor";
 import {
   findAnthropicSidecarProvider,
-  findGeminiSidecarProvider,
   findXaiSidecarProvider,
   resolveSidecarBackend,
   xaiSearchOptionsFromConfig,
@@ -55,7 +53,6 @@ const DEFAULT_REASONING = "low";
 const DEFAULT_BACKEND_MODELS = {
   anthropic: "claude-sonnet-5",
   xai: "grok-4.6",
-  gemini: "gemini-3.8-flash",
   // Exa ignores model; the placeholder only satisfies SidecarSettings.
   exa: "gpt-5.6-luna",
 } as const;
@@ -65,7 +62,6 @@ export type AlphaSearchSidecarBackend = keyof typeof DEFAULT_BACKEND_MODELS;
 type ResolvedAlphaSearchSidecar =
   | { backend: "anthropic"; providerName: string; provider: EpxProviderConfig; config: EpxConfig }
   | { backend: "xai"; providerName: string; provider: EpxProviderConfig }
-  | { backend: "gemini"; providerName: string; provider: EpxProviderConfig }
   | { backend: "exa"; apiKey: string };
 
 /**
@@ -114,12 +110,6 @@ export function resolveAlphaSearchSidecar(config: EpxConfig): AlphaSearchSidecar
     }
     case "xai": {
       const found = findXaiSidecarProvider(config);
-      return found
-        ? { status: "ready", sidecar: { backend, providerName: found.providerName, provider: found.provider } }
-        : { status: "missing-credential", backend };
-    }
-    case "gemini": {
-      const found = findGeminiSidecarProvider(config);
       return found
         ? { status: "ready", sidecar: { backend, providerName: found.providerName, provider: found.provider } }
         : { status: "missing-credential", backend };
@@ -204,8 +194,6 @@ async function runAlphaSearchQuery(
         xaiSearchOptionsFromConfig(config.webSearchSidecar ?? {}),
         signal,
       );
-    case "gemini":
-      return runGeminiWebSearch(query, resolved.providerName, resolved.provider, settings, signal);
     case "exa":
       return runExaWebSearch(query, resolved.apiKey, settings, signal);
   }
@@ -300,7 +288,7 @@ function formatAlphaSearchBody(text: string, sources: SidecarOutcome["sources"])
 const NO_FORWARD_PROVIDER_MESSAGE =
   "Built-in web search needs a ChatGPT forward provider, but none is configured in easyproxy. "
   + "Routed and OpenAI API-key providers cannot serve /v1/alpha/search. "
-  + "Configure webSearchSidecar.backend (anthropic, xai, gemini, or exa) with that backend's credential instead.";
+  + "Configure webSearchSidecar.backend (anthropic, xai, or exa) with that backend's credential instead.";
 
 /**
  * What a named backend is missing, said in the operator's own terms.
@@ -313,7 +301,6 @@ function missingCredentialMessage(backend: AlphaSearchSidecarBackend): string {
   const detail: Record<AlphaSearchSidecarBackend, string> = {
     anthropic: "no usable stored Anthropic OAuth account was found",
     xai: "no usable stored Grok OAuth account was found",
-    gemini: "no usable stored Antigravity OAuth account with a discovered project was found",
     exa: "webSearchSidecar.exaApiKey is not set",
   };
   return "Built-in web search is configured to use the " + backend + " backend, but "

@@ -222,7 +222,6 @@ describe("Responses fetch-helper import boundary", () => {
       "../../lib/passive-key-fetch-proof",
       "../../lib/provider-admission-wait",
       "../../lib/provider-egress",
-      "../../lib/provider-tls-profile",
       "../../lib/proxy-env",
       "../../lib/redact",
       "../../lib/upstream-http-version",

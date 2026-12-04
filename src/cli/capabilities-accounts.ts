@@ -92,20 +92,6 @@ export const ACCOUNT_CAPABILITIES: readonly Capability[] = [
     details: ["API-key providers only. Requires non-TTY stdin and reads one secret line; never put plaintext keys in command arguments or agent transcripts. This imports an upstream credential, not an EasyProxy access-key creation workflow."],
   },
   {
-    command: ["account", "probe"], summary: "Test stored accounts one by one with their own tokens, read-only.",
-    usage: "epx account probe google-antigravity [<account-id|alias>] [--json]",
-    routes: [{ method: "GET", path: "/api/oauth/accounts" }, { method: "POST", path: "/api/oauth/accounts/probe" }],
-    flags: [{ name: "--json", value: "boolean", summary: "Emit per-account status, HTTP code, reason and quota windows." }], mutates: false, json: "payload",
-    details: ["Statuses: ok, paused, token_expired, suspended, verification_required, rate_limited, permission_denied, error. Sends one retrieveUserQuotaSummary request per account with its stored token; paused accounts are skipped without a request, and expired tokens are reported, never refreshed. Only google-antigravity is supported."],
-  },
-  {
-    command: ["account", "import"], summary: "Import Google Antigravity accounts from a bounded Cockpit Tools document.",
-    usage: "epx account import google-antigravity --format cockpit-tools (--file <path>|--stdin) [--accept-antigravity-risk] [--json]",
-    routes: [{ method: "POST", path: "/api/oauth/accounts/import" }],
-    flags: [{ name: "--format", value: "string", required: true, summary: "Only cockpit-tools is supported." }, { name: "--file", value: "string", summary: "Bounded source document; exclusive with --stdin." }, { name: "--stdin", value: "boolean", summary: "Read the document from non-TTY stdin." }, { name: "--accept-antigravity-risk", value: "boolean", summary: "Accept the Google account-ban risk without the y/N prompt; required with --stdin." }, { name: "--json", value: "boolean", summary: "Emit sanitized per-record import outcomes." }], mutates: true, json: "envelope",
-    details: ["Human-controlled credential handoff: choose exactly one source. Unsupported providers/formats are refused before source I/O. Partial failures or unsupported records return nonzero; do not echo the document.", "Prints the Antigravity account-ban warning before reading the source; --file on a terminal asks y/N, otherwise --accept-antigravity-risk is required. Agent-driven runs are refused even with the flag (CLI_CONSENT.md)."],
-  },
-  {
     command: ["account","reauth"],
     summary: "Reauthenticate a provider account through the existing login flow.",
     usage: "epx account reauth <provider> [--id <account-id>] [--device] [--code -] [--no-wait] [--open-browser <on|off>] [--json]",

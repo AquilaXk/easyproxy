@@ -2,8 +2,8 @@ import { existsSync } from "node:fs";
 import type { EpxProviderConfig } from "../types";
 import { loadConfig } from "../config";
 import { getConfigDir, getConfigPath } from "../config/paths";
-import { providerEgressFetch } from "../lib/provider-tls-profile";
-import { CODEX_FORWARD_BASE_URL, OPENAI_CODEX_PROVIDER_ID } from "../providers/openai-tiers-destination";
+import { providerEgressFetch } from "../lib/provider-egress-fetch";
+import { OPENAI_CODEX_PROVIDER_ID } from "../providers/openai-tiers-destination";
 import { parseRetryAfterMs } from "./routing/cooldown-math";
 
 const CODEX_WHAM_USAGE_URL = "https://chatgpt.com/backend-api/wham/usage";
@@ -63,9 +63,6 @@ function codexUsageEgressFetch(schedule: CodexUsageSchedule): typeof globalThis.
   }
   return providerEgressFetch(OPENAI_CODEX_PROVIDER_ID, {
     ...(baseProvider ?? {}),
-    adapter: "openai-responses",
-    authMode: "forward",
-    baseUrl: CODEX_FORWARD_BASE_URL,
     ...(schedule.accountProxy ? { proxy: schedule.accountProxy } : {}),
   });
 }

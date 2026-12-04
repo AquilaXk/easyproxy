@@ -1,7 +1,7 @@
 /**
  * Gemini progress-text history trimming.
  *
- * Gemini models, observed on Gemini 4 Argon over Cloud Code Assist, sometimes skip their thinking
+ * Gemini models, observed on Gemini 4 Argon, sometimes skip their thinking
  * channel on a tool-calling turn and plan in the visible text instead. The provider sends that
  * planning as an ordinary text part without a thought marker, for example a progress line in the
  * user's language followed by "Let's read google.ts 580-1700 first." Once one turn like that is

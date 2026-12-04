@@ -5,7 +5,7 @@ type Schema = Record<string, unknown>;
 // only the eight scalar/container keywords below are ever emitted. Building from an allowlist
 // prevents new MCP/JSON-Schema annotations from turning into provider-wide 400 responses.
 const ALLOWED_TYPES = new Set(["string", "integer", "number", "boolean", "array", "object"]);
-const MAX_SCHEMA_DEPTH = 24; // Google's documented nesting limit is 32; leave headroom for CCA.
+const MAX_SCHEMA_DEPTH = 24; // Google's documented nesting limit is 32; leave headroom.
 const MAX_DEREF_DEPTH = 16;
 const MAX_SCHEMA_NODES = 1_024;
 export const GOOGLE_TOOL_SCHEMA_LOSS_COUNT_LIMIT = 255;
@@ -55,7 +55,7 @@ const MERGED_SCHEMA_KEYS = [
 
 type SanitizeResult = Schema | typeof BUDGET_EXHAUSTED;
 
-export type GoogleToolSchemaEndpointClass = "ai-studio" | "vertex" | "cloud-code-assist";
+export type GoogleToolSchemaEndpointClass = "ai-studio" | "vertex";
 export type GoogleToolSchemaPolicy = "compatible" | "reject-lossy";
 
 export interface GoogleToolSchemaProfile {
@@ -575,8 +575,8 @@ function normalizeAnyOf(
     if (values) return { ...(typeof type === "string" ? { type } : {}), enum: values };
   }
 
-  // CCA's Claude bridge turns typed anyOf branches into an invalid input_schema. Widen only this
-  // node when a union cannot be collapsed losslessly; parent annotations and structure survive.
+  // Widen only this node when a union cannot be collapsed losslessly; parent annotations and
+  // structure survive.
   addGoogleToolSchemaLoss(state.report, "union-widened");
   return {};
 }

@@ -21,7 +21,6 @@ describe("widened backend union remains fail-closed without backend authority", 
   test("resolveSidecarBackend: unset pin survives; new ids resolve to themselves", () => {
     expect(resolveSidecarBackend(undefined)).toBe("openai");
     expect(resolveSidecarBackend("xai")).toBe("xai");
-    expect(resolveSidecarBackend("gemini")).toBe("gemini");
     expect(resolveSidecarBackend("exa")).toBe("exa");
   });
 
@@ -30,12 +29,12 @@ describe("widened backend union remains fail-closed without backend authority", 
     expect(planWebSearch(cfg, parsedWithWebSearch(), false, routed, "model", undefined)).toBeUndefined();
   });
 
-  test.each(["gemini", "exa"] as const)("planWebSearch %s -> no plan while its executor is inert", backend => {
+  test.each(["exa"] as const)("planWebSearch %s -> no plan while its executor is inert", backend => {
     const cfg = config({ webSearchSidecar: { backend } });
     expect(planWebSearch(cfg, parsedWithWebSearch(), false, routed, "model", undefined)).toBeUndefined();
   });
 
-  test.each(["xai", "gemini", "exa"] as const)("shouldResolveOpenAiWebSearchSidecar false for %s", backend => {
+  test.each(["xai", "exa"] as const)("shouldResolveOpenAiWebSearchSidecar false for %s", backend => {
     const cfg = config({ webSearchSidecar: { backend } });
     expect(shouldResolveOpenAiWebSearchSidecar(cfg, parsedWithWebSearch(), false)).toBe(false);
   });

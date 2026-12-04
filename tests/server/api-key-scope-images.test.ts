@@ -165,29 +165,6 @@ test("the xAI image bridge is a destination the scope covers", async () => {
   expect(upstreamCalls).toEqual([]);
 });
 
-test("Antigravity image generation is refused on its own resolved model", async () => {
-  const response = await handleImages(
-    imagesRequest({ model: "gpt-image-1", prompt: "a cat" }),
-    config({ allowedModels: ["gpt-image-1"] }, {
-      providers: {
-        "google-antigravity": {
-          adapter: "google-antigravity",
-          baseUrl: "https://daily-cloudcode-pa.googleapis.com",
-          authMode: "oauth",
-        },
-      },
-    } as Partial<EpxConfig>),
-    "generations",
-    logContext(),
-    undefined,
-    SCOPED,
-  );
-  // The caller asked for an allowed selector; the branch resolves a different
-  // model on a different provider, which is the substitution the scope exists to catch.
-  expect(response.status).toBe(403);
-  expect(upstreamCalls).toEqual([]);
-});
-
 test("a key with no scope keeps reaching every image destination", async () => {
   const response = await handleImages(
     imagesRequest({ model: "gpt-image-1", prompt: "a cat" }),

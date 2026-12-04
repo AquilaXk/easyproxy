@@ -23,9 +23,9 @@ import {
   visionDescriptionRetainedStoreSnapshot,
 } from "../vision";
 import {
-  antigravityReplayRetainedStoreSnapshot,
-  evictOldestAntigravityReplayForBudget,
-} from "../adapters/google-antigravity-replay";
+  googleReplayRetainedStoreSnapshot,
+  evictOldestGoogleReplayForBudget,
+} from "../adapters/google-thought-replay";
 import {
   evictOldestModelCacheForBudget,
   modelCacheRetainedStoreSnapshot,
@@ -154,10 +154,10 @@ export const APP_OWNED_RETAINED_STORE_REGISTRATIONS = [
     evictOldest: evictOldestVisionDescriptionForBudget,
   },
   {
-    id: "antigravity_replay",
+    id: "google_replay",
     category: "caches",
-    snapshot: antigravityReplayRetainedStoreSnapshot,
-    evictOldest: evictOldestAntigravityReplayForBudget,
+    snapshot: googleReplayRetainedStoreSnapshot,
+    evictOldest: evictOldestGoogleReplayForBudget,
   },
   {
     id: "model_cache",

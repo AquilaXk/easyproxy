@@ -538,9 +538,6 @@ describe("resolveMatchedPrice", () => {
       "minimax-cn/MiniMax-M2.1-highspeed",
       "deepseek/deepseek-chat",
       "deepseek/deepseek-reasoner",
-      "google-antigravity/gemini-3.8-flash",
-      "google-antigravity/gemini-3.8-flash-low",
-      "google-antigravity/gemini-3.8-flash-medium",
       // meta-model has no jawcode alias, so these exact overlays are the only price
       // source for the direct Meta provider.
       "meta-model/muse-spark-1.3",
@@ -549,40 +546,9 @@ describe("resolveMatchedPrice", () => {
       // exact provider id, so it needs its own rows or its cost column stays empty.
       "meta-muse/muse-spark-1.3",
       "meta-muse/muse-spark-1.3-contributor",
-      "google-antigravity/gemini-3.8-flash-high",
       "google/gemini-3.8-flash",
       "google/gemini-4-argon",
-      "google-antigravity/gemini-4-argon",
-      "google-antigravity/gemini-4-argon-low",
-      "google-antigravity/gemini-4-argon-medium",
-      "google-antigravity/gemini-4-argon-high",
-      "google-antigravity/gemini-3.1-pro-low",
-      "google-antigravity/gemini-3.1-pro-high",
-      "google-antigravity/gemini-pro-agent",
-      "google-antigravity/gemini-3.6-flash",
-      "google-antigravity/gemini-3.1-pro",
       "google/gemini-3.6-flash",
-      "google-antigravity/gemini-3.6-flash-low",
-      "google-antigravity/gemini-3.6-flash-medium",
-      "google-antigravity/gemini-3.6-flash-high",
-      "google-antigravity/gemini-3.5-flash-extra-low",
-      "google-antigravity/gemini-3.5-flash-low",
-      "google-antigravity/gemini-3.5-flash-mid",
-      "google-antigravity/gemini-3.5-flash-high",
-      "google-antigravity/gemini-3-flash-agent",
-      "google-antigravity/gemini-3.1-pro-preview",
-      "google-antigravity/claude-sonnet-5-5",
-      "google-antigravity/claude-sonnet-5-5-low",
-      "google-antigravity/claude-sonnet-5-5-medium",
-      "google-antigravity/claude-sonnet-5-5-high",
-      "google-antigravity/claude-opus-5-5",
-      "google-antigravity/claude-opus-5-5-low",
-      "google-antigravity/claude-opus-5-5-medium",
-      "google-antigravity/claude-opus-5-5-high",
-      "google-antigravity/claude-sonnet-4-6",
-      "google-antigravity/claude-opus-4-6-thinking",
-      "google-antigravity/claude-opus-4-6",
-      "google-antigravity/gpt-oss-120b-medium",
       "kimi/k3",
       "kimi/k3[1m]",
       "kimi/k3-256k",
@@ -720,54 +686,6 @@ describe("resolveMatchedPrice", () => {
       const price = resolveMatchedPrice(provider, modelId);
       expect(price, `${provider}/${modelId}`).toMatchObject({ cost4, source: "expected", status: "verified-derived" });
     }
-    for (const modelId of [
-      "gemini-3.5-flash-extra-low",
-      "gemini-3.5-flash-low",
-      "gemini-3.5-flash-mid",
-      "gemini-3.5-flash-high",
-      "gemini-3-flash-agent",
-    ]) {
-      const compatibility = findExpectedPriceOverlay("google-antigravity", modelId);
-      expect(compatibility).toMatchObject({
-        cost4: { input: 1.5, output: 7.5, cacheRead: 0.15, cacheWrite: 0 },
-        status: "verified-derived",
-      });
-      expect(compatibility?.source).toContain("gemini-3.6-flash");
-    }
-  });
-
-  test("pool-suffixed google-antigravity provider matches official Anthropic Claude Opus 4.6 overlay", () => {
-    const price = resolveMatchedPrice("google-antigravity-p442fff", "claude-opus-4-6-thinking");
-    expect(price).not.toBeNull();
-    expect(price!.modelId).toBe("claude-opus-4-6-thinking");
-    expect(price!.cost4).toEqual({ input: 5, output: 25, cacheRead: 0.5, cacheWrite: 6.25 });
-    expect(price!.source).toBe("expected");
-    expect(price!.status).toBe("verified");
-
-    const est = estimateRequestCost({
-      provider: "google-antigravity-p442fff",
-      model: "claude-opus-4-6-thinking",
-      usageStatus: "reported",
-      usage: { inputTokens: 1_000_000, outputTokens: 0 },
-    });
-    expect(est?.cost.total).toBeCloseTo(5, 9);
-  });
-
-  test("pool-suffixed google-antigravity provider matches official Anthropic Claude Sonnet 4.6 overlay", () => {
-    const price = resolveMatchedPrice("google-antigravity-p442fff", "claude-sonnet-4-6");
-    expect(price).not.toBeNull();
-    expect(price!.modelId).toBe("claude-sonnet-4-6");
-    expect(price!.cost4).toEqual({ input: 3, output: 15, cacheRead: 0.3, cacheWrite: 3.75 });
-    expect(price!.source).toBe("expected");
-    expect(price!.status).toBe("verified");
-
-    const est = estimateRequestCost({
-      provider: "google-antigravity-p442fff",
-      model: "claude-sonnet-4-6",
-      usageStatus: "reported",
-      usage: { inputTokens: 1_000_000, outputTokens: 0 },
-    });
-    expect(est?.cost.total).toBeCloseTo(3, 9);
   });
 });
 

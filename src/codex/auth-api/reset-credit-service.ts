@@ -11,8 +11,8 @@ import { getMainQuotaCredentialGeneration, isMainQuotaWriterLive, matchesMainQuo
 import type { EpxConfig } from "../../types";
 import { BOUNDED_BODY_MAX_BYTES, readBoundedResponseBody } from "../../lib/bounded-body";
 import { cancelBodyOnAbort, signalWithTimeout } from "../../lib/abort";
-import { providerEgressFetch } from "../../lib/provider-tls-profile";
-import { CODEX_FORWARD_BASE_URL, OPENAI_CODEX_PROVIDER_ID } from "../../providers/openai-tiers-destination";
+import { providerEgressFetch } from "../../lib/provider-egress-fetch";
+import { OPENAI_CODEX_PROVIDER_ID } from "../../providers/openai-tiers-destination";
 import { hasLegacyMainCodexPoolAccount, isValidCodexAccountId } from "../account-id";
 import { markManualResetCreditOperationAmbiguous, openManualResetCreditOperation, settleManualResetCreditOperation } from "../reset-credit-operation-ledger";
 import type { AdmissionLease } from "../../lib/admission";
@@ -38,9 +38,6 @@ function resetCreditEgressFetch(runtimeConfig: EpxConfig, accountProxy?: string)
   const baseProvider = runtimeConfig.providers?.[OPENAI_CODEX_PROVIDER_ID];
   return providerEgressFetch(OPENAI_CODEX_PROVIDER_ID, {
     ...(baseProvider ?? {}),
-    adapter: "openai-responses",
-    authMode: "forward",
-    baseUrl: CODEX_FORWARD_BASE_URL,
     ...(accountProxy ? { proxy: accountProxy } : {}),
   });
 }

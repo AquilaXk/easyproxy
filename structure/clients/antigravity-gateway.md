@@ -107,5 +107,3 @@ running proxy and run the same connectors in-process when the proxy is not runni
 before the hub `connect` logic and the disconnect restart flow, which are about a remote hub and do not apply.
 
 The Gemini-compatible gateway surface uses the [Gemini inbound dispatcher](../data-planes/gemini-inbound.md).
-The optional [Antigravity OAuth native leg](../data-planes/gemini-native.md) is configured in
-EasyProxy and selected for an eligible route after admission.

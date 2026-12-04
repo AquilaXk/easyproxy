@@ -1,33 +1,14 @@
 import { parseUpstreamJsonPayload, safeUpstreamErrorString, sanitizeUpstreamErrorText } from "./upstream-http-error";
 import { isLocationUnsupportedMessage } from "../lib/errors";
-import { googleErrorDetails, isAntigravityTosViolationBody } from "./google-error-details";
+import { googleErrorDetails } from "./google-error-details";
 
-export const ANTIGRAVITY_VALIDATION_REQUIRED_PREFIX = "Antigravity account validation required (VALIDATION_REQUIRED)";
-/** Leading words of every normalized Antigravity 403 that is not a validation demand (see `classifyGoogle`). */
-export const ANTIGRAVITY_ACCESS_DENIED_PREFIX = "Antigravity access denied";
-/** Leading words of a normalized Antigravity refusal whose text names the credential itself. */
-export const ANTIGRAVITY_AUTH_FAILED_PREFIX = "Antigravity authentication failed";
 /**
  * Written right after a normalized prefix only when the response carried Google's structured
  * `error.status: "PERMISSION_DENIED"`. Message wording alone never produces it, so a reader of the
  * normalized string can tell a refusal Google attributed to the account from a proxy page or an
  * enum-less envelope that merely says "expired".
  */
-export const GOOGLE_PERMISSION_DENIED_SUFFIX = " (PERMISSION_DENIED)";
-/** Emitted only for a body `isAntigravityTosViolationBody` accepts; dispatch trusts nothing else. */
-export const ANTIGRAVITY_TOS_VIOLATION_PREFIX = "Antigravity account suspended (TOS_VIOLATION)";
-const ANTIGRAVITY_TOS_VIOLATION_MESSAGE = "Google disabled this account for a Terms of Service violation; appeal with Google, then sign in again";
-
-function hasAntigravityValidationReason(payloadText: string): boolean {
-  const payload = parseUpstreamJsonPayload(payloadText);
-  if (!payload || typeof payload !== "object" || Array.isArray(payload)) return false;
-  const error = (payload as { error?: unknown }).error;
-  if (!error || typeof error !== "object" || Array.isArray(error)) return false;
-  const details = (error as { details?: unknown }).details;
-  return Array.isArray(details) && details.some(detail =>
-    detail !== null && typeof detail === "object" && !Array.isArray(detail)
-    && (detail as { reason?: unknown }).reason === "VALIDATION_REQUIRED");
-}
+const GOOGLE_PERMISSION_DENIED_SUFFIX = " (PERMISSION_DENIED)";
 
 /** Pull the human detail out of the Google API error envelope `{error:{message,status,code}}`. */
 function googleErrorDetail(payloadText: string): { message?: string; status?: string } {
@@ -91,8 +72,8 @@ export function isGoogleQuotaExhaustedText(text: string): boolean {
 
 /**
  * `ErrorInfo.reason` values that make a 429 a rate/quota signal the retry ladder may wait out.
- * Google writes these into `error.details[]`; Cloud Code Assist answers a genuine capacity 429
- * with `reason: "RATE_LIMIT_EXCEEDED"` and answers a request-shape/policy rejection with no
+ * Google writes these into `error.details[]`; a genuine capacity 429 carries
+ * `reason: "RATE_LIMIT_EXCEEDED"`, while a request-shape/policy rejection has no
  * `details` at all.
  */
 const GOOGLE_RETRYABLE_429_ERROR_REASONS: Record<string, true> = {
@@ -228,7 +209,7 @@ const GOOGLE_RETRYABLE_429_MESSAGE_NEEDLES = [
  * the two. When there is no validated Retry-After, check for a typed delay detail, a
  * transient rate-limit phrase, or a structured `ErrorInfo.reason` before replaying.
  *
- * Observed Cloud Code Assist shapes behind this split (same account, minutes apart):
+ * Observed shapes behind this split (same account, minutes apart):
  * - capacity: `RESOURCE_EXHAUSTED` / "You have exhausted your capacity on this model. Resets in
  *   0s." with `details[].reason: "RATE_LIMIT_EXCEEDED"` — already hard-quota classified, and
  *   evidence-bearing if it ever is not;
@@ -247,9 +228,8 @@ export function hasGoogle429BodyRetryEvidence(payloadText: string): boolean {
 
 function classifyGoogle(label: string, status: number | undefined, enumStatus: string | undefined, text: string, reason?: string): string {
   // Structured reasons outrank prose. Quota exhaustion is the same contract on every Google
-  // surface; RATE_LIMIT_EXCEEDED overrides quota-like prose only on Antigravity, as CPA reads it.
+  // surface.
   if (reason === "QUOTA_EXHAUSTED" || reason === "INSUFFICIENT_G1_CREDITS_BALANCE") return `${label} quota exhausted`;
-  if (reason === "RATE_LIMIT_EXCEEDED" && label === "Antigravity") return `${label} rate limit exceeded`;
   const lower = `${enumStatus ?? ""} ${text}`.toLowerCase();
   const quotaExhausted = isGoogleQuotaExhaustedText(lower);
   if ((!enumStatus || enumStatus === "RESOURCE_EXHAUSTED") && quotaExhausted) return `${label} quota exhausted`;
@@ -257,7 +237,7 @@ function classifyGoogle(label: string, status: number | undefined, enumStatus: s
     return `${label} rate limit exceeded`;
   }
   if (status === 401 || enumStatus === "UNAUTHENTICATED" || lower.includes("unauthenticated") || lower.includes("invalid authentication") || lower.includes("expired")) {
-    // Keep the enum here too: the access-denial recovery accepts this wording only under it.
+    // Keep the enum here too, so the reader can tell Google's own attribution from prose.
     return `${label} authentication failed${enumStatus === "PERMISSION_DENIED" ? GOOGLE_PERMISSION_DENIED_SUFFIX : ""}`;
   }
   // Keep Google's explicit enum in the normalized text. Responses/combo handling receives
@@ -286,19 +266,12 @@ function classifyGoogle(label: string, status: number | undefined, enumStatus: s
 }
 
 /**
- * Normalize a Google/Vertex/Antigravity HTTP error body into a short, classified, secret-redacted
- * message. Mirrors `kiro-errors.ts`. `label` is the provider-facing prefix ("Vertex AI",
- * "Antigravity").
+ * Normalize a Google/Vertex HTTP error body into a short, classified, secret-redacted
+ * message. Mirrors `kiro-errors.ts`. `label` is the provider-facing prefix ("Vertex AI").
  */
 export function safeGoogleHttpErrorMessage(label: string, status: number, payloadText: string): string {
-  // A suspension carries a fixed message: Google's text names an appeal path and the account.
-  if (label === "Antigravity" && status === 403 && isAntigravityTosViolationBody(payloadText)) {
-    return `${ANTIGRAVITY_TOS_VIOLATION_PREFIX}: ${ANTIGRAVITY_TOS_VIOLATION_MESSAGE}`;
-  }
   const { message, status: enumStatus } = googleErrorDetail(payloadText);
-  const prefix = label === "Antigravity" && status === 403 && hasAntigravityValidationReason(payloadText)
-    ? ANTIGRAVITY_VALIDATION_REQUIRED_PREFIX
-    : classifyGoogle(label, status, enumStatus, [message, enumStatus].filter(Boolean).join(" "), googleErrorDetails(payloadText).reason);
+  const prefix = classifyGoogle(label, status, enumStatus, [message, enumStatus].filter(Boolean).join(" "), googleErrorDetails(payloadText).reason);
   const detail = message ? sanitizeUpstreamErrorText(message).slice(0, 500) : `HTTP ${status}`;
   return `${prefix}: ${detail}`;
 }
@@ -306,11 +279,6 @@ export function safeGoogleHttpErrorMessage(label: string, status: number, payloa
 /** Vertex AI HTTP error message (label = "Vertex AI"). */
 export function safeVertexHttpErrorMessage(status: number, payloadText: string): string {
   return safeGoogleHttpErrorMessage("Vertex AI", status, payloadText);
-}
-
-/** Antigravity (Cloud Code Assist) HTTP error message (label = "Antigravity"). */
-export function safeAntigravityHttpErrorMessage(status: number, payloadText: string): string {
-  return safeGoogleHttpErrorMessage("Antigravity", status, payloadText);
 }
 
 /** Google-family retryable HTTP set (mirrors Kiro). Quota-exhausted is classified above and not retried. */
@@ -324,10 +292,9 @@ export function retryableGoogleStatus(status: number): boolean {
  * unlike a plain rate limit. The HTTP status alone can't distinguish the two, so the retry layer
  * inspects the body with this.
  */
-export function isQuotaExhaustedBody(payloadText: string, label?: string): boolean {
+export function isQuotaExhaustedBody(payloadText: string): boolean {
   const { reason } = googleErrorDetails(payloadText);
   if (reason === "QUOTA_EXHAUSTED" || reason === "INSUFFICIENT_G1_CREDITS_BALANCE") return true;
-  if (reason === "RATE_LIMIT_EXCEEDED" && label === "Antigravity") return false;
   const { message, status } = googleErrorDetail(payloadText);
   if (status && status !== "RESOURCE_EXHAUSTED") return false;
   return isGoogleQuotaExhaustedText(message ?? payloadText);

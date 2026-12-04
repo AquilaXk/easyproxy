@@ -13,12 +13,10 @@ import { saveCredential } from "../../src/oauth/store";
 import {
   clearProviderQuotaCache,
   fetchProviderQuotaReports,
-  isCanonicalAntigravityQuotaUrl,
   parseXaiCreditsResponse,
   QUOTA_RESPONSE_MAX_BYTES,
   readProviderQuotaJsonForTests,
   publishKeyReportForTests,
-  setAntigravityAccountQuotaTransportForTests,
   setProviderQuotaBeforePublishForTests,
 } from "../../src/providers/quota";
 import { cacheKeyWithAggregationState } from "../../src/providers/quota/report-cache";
@@ -62,11 +60,6 @@ function testConfig(): EpxConfig {
         authMode: "oauth",
         baseUrl: "https://api2.cursor.sh",
       },
-      "google-antigravity": {
-        adapter: "google",
-        authMode: "oauth",
-        baseUrl: "https://daily-cloudcode-pa.googleapis.com",
-      },
       kimi: {
         adapter: "openai-chat",
         authMode: "oauth",
@@ -109,7 +102,6 @@ afterEach(() => {
   clearAccountQuota();
   clearProviderQuotaCache();
   setProviderQuotaBeforePublishForTests(null);
-  setAntigravityAccountQuotaTransportForTests(null);
   if (previousEasyproxyHome === undefined) delete process.env.EASYPROXY_HOME;
   else process.env.EASYPROXY_HOME = previousEasyproxyHome;
   if (previousCodexHome === undefined) delete process.env.CODEX_HOME;
@@ -142,7 +134,7 @@ describe("fetchProviderQuotaReports", () => {
 
   test("provider quota probes have no direct Response.json calls", () => {
     // Probes live in leaves now; the facade alone no longer holds one.
-    for (const p of ["quota.ts", "quota/vendor-probes-key.ts", "quota/vendor-probes-oauth.ts", "quota/antigravity.ts"]) expect(readFileSync(repoPath(`src/providers/${p}`), "utf8")).not.toMatch(/\.\s*json\s*\(/);
+    for (const p of ["quota.ts", "quota/vendor-probes-key.ts", "quota/vendor-probes-oauth.ts"]) expect(readFileSync(repoPath(`src/providers/${p}`), "utf8")).not.toMatch(/\.\s*json\s*\(/);
   });
 
   test("quota JSON reading cancels a body that stalls before its first byte", async () => {
@@ -278,42 +270,9 @@ describe("fetchProviderQuotaReports", () => {
     await saveCredential("xai", { access: "xai-access-secret", refresh: "xai-refresh-secret", expires: Date.now() + 3600_000 });
     await saveCredential("anthropic", { access: "claude-access-secret", refresh: "claude-refresh-secret", expires: Date.now() + 3600_000 });
     await saveCredential("cursor", { access: "cursor-access-secret", refresh: "cursor-refresh-secret", expires: Date.now() + 3600_000 });
-    await saveCredential("google-antigravity", { access: "agy-access-secret", refresh: "agy-refresh-secret", expires: Date.now() + 3600_000, projectId: "agy-project-secret" });
     await saveCredential("kimi", { access: "kimi-access-secret", refresh: "kimi-refresh-secret", expires: Date.now() + 3600_000 });
 
     const seen: { url: string; authorization?: string; body?: string }[] = [];
-    // Both Antigravity accounting requests use the pinned transport. Keep the
-    // summary unavailable so this fixture still exercises the models fallback.
-    setAntigravityAccountQuotaTransportForTests({
-      resolveAddresses: async () => ({ hostname: "daily-cloudcode-pa.googleapis.com", addresses: [{ address: "142.250.0.1", family: 4 }], privateNetwork: false }),
-      pinnedPost: async (url, _pinned, body, _signal, options) => {
-        seen.push({ url, authorization: new Headers(options?.headers).get("authorization") ?? undefined, body });
-        if (url === "https://daily-cloudcode-pa.googleapis.com/v1internal:fetchAvailableModels") {
-          return new Response(JSON.stringify({
-            models: {
-              "gemini-3.6-flash-medium": {
-                displayName: "Gemini 3.6 Flash (Medium)",
-                quotaInfo: { remainingFraction: 0.64, resetTime: "2026-07-05T14:00:00Z" },
-              },
-              "claude-sonnet-4.6": {
-                displayName: "Claude Sonnet",
-                quotaInfoByTier: {
-                  sonnet: { remainingFraction: 0.21, resetTime: "2026-07-05T15:00:00Z" },
-                },
-              },
-              autocomplete: {
-                displayName: "Autocomplete",
-                quotaInfo: { remainingFraction: 0.01, resetTime: "2026-07-05T16:00:00Z" },
-              },
-            },
-            rawProject: "agy-project-secret",
-            rawToken: "agy-access-secret",
-          }), { status: 200, headers: { "content-type": "application/json" } });
-        }
-        return new Response("not found", { status: 404 });
-      },
-    });
-
     globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
       const url = String(input);
       const headers = init?.headers as Record<string, string> | undefined;
@@ -378,7 +337,7 @@ describe("fetchProviderQuotaReports", () => {
     const result = await fetchProviderQuotaReports(testConfig(), true);
     const byProvider = Object.fromEntries(result.reports.map(report => [report.provider, report]));
 
-    expect(Object.keys(byProvider).sort()).toEqual(["anthropic", "cursor", "google-antigravity", "kimi", "openai", "xai"]);
+    expect(Object.keys(byProvider).sort()).toEqual(["anthropic", "cursor", "kimi", "openai", "xai"]);
     expect(byProvider.openai?.quota.weeklyPercent).toBe(34);
     expect(byProvider.xai?.quota.monthlyPercent).toBe(25);
     expect(byProvider.anthropic?.quota.weeklyPercent).toBe(72);
@@ -389,13 +348,6 @@ describe("fetchProviderQuotaReports", () => {
     expect(byProvider.anthropic?.quota.customWindows).toEqual([
       { label: "Opus", scope: "model", percent: 88 },
       { label: "Sonnet", scope: "model", percent: 19 },
-    ]);
-    expect(byProvider["google-antigravity"]?.quota.customWindows).toEqual([
-      { label: "Gem", percent: 36, resetAt: Date.parse("2026-07-05T14:00:00Z") },
-      { label: "Cla", percent: 79, resetAt: Date.parse("2026-07-05T15:00:00Z") },
-      { label: "gemini-3.6-flash-medium", modelId: "gemini-3.6-flash-medium", percent: 36, resetAt: Date.parse("2026-07-05T14:00:00Z") },
-      { label: "claude-sonnet-4.6 · sonnet", modelId: "claude-sonnet-4.6", percent: 79, resetAt: Date.parse("2026-07-05T15:00:00Z") },
-      { label: "autocomplete", modelId: "autocomplete", percent: 99, resetAt: Date.parse("2026-07-05T16:00:00Z") },
     ]);
     expect(byProvider.cursor?.source).toBe("cursor:period-usage");
     expect(byProvider.cursor?.reverseEngineered).toBe(true);
@@ -420,14 +372,11 @@ describe("fetchProviderQuotaReports", () => {
     expect(serialized).not.toContain("access-secret");
     expect(serialized).not.toContain("refresh-secret");
     expect(serialized).not.toContain("person@example.com");
-    expect(serialized).not.toContain("agy-project-secret");
     expect(serialized).not.toContain("kimi-user-secret");
     expect(serialized).not.toContain("kimi-business-secret");
     expect(serialized).not.toContain("TYPE_PURCHASE");
     expect(seen.find(row => row.url.includes("grok.com"))?.authorization).toBe("Bearer xai-access-secret");
     expect(seen.find(row => row.url.includes("anthropic.com"))?.authorization).toBe("Bearer claude-access-secret");
-    expect(seen.find(row => row.url.includes("cloudcode-pa.googleapis.com"))?.authorization).toBe("Bearer agy-access-secret");
-    expect(seen.find(row => row.url.includes("cloudcode-pa.googleapis.com"))?.body).toBe(JSON.stringify({ project: "agy-project-secret" }));
     expect(seen.find(row => row.url === "https://api.kimi.com/coding/v1/usages")?.authorization).toBe("Bearer kimi-access-secret");
   });
 
@@ -907,34 +856,6 @@ describe("fetchProviderQuotaReports", () => {
     const report = await fetchProviderQuotaReports(config, true);
     expect(report.reports[0]?.quota.weeklyPercent).toBe(100);
     expect(pickComboTarget(config, "quota-scope")?.target.provider).toBe(mode === "custom-key" ? "fallback" : "kimi");
-  });
-
-  test("routing quota scope keeps an exhausted Gemini group from vetoing an Antigravity Claude target", async () => {
-    await saveCredential("google-antigravity", {
-      access: "synthetic-agy-access", refresh: "synthetic-agy-refresh",
-      expires: Date.now() + 3600_000, projectId: "synthetic-project",
-    });
-    const resetTime = new Date(Date.now() + 3600_000).toISOString();
-    setAntigravityAccountQuotaTransportForTests({
-      resolveAddresses: async () => ({ hostname: "daily-cloudcode-pa.googleapis.com", addresses: [{ address: "142.250.0.1", family: 4 }], privateNetwork: false }),
-      pinnedPost: async url => {
-        expect(url.endsWith("retrieveUserQuotaSummary")).toBe(true);
-        return Response.json({ groups: [
-          { displayName: "Gemini Models", buckets: [{ window: "5h", remainingFraction: 0, resetTime }] },
-          { displayName: "Claude and GPT models", buckets: [{ window: "5h", remainingFraction: 1, resetTime }] },
-        ] });
-      },
-    });
-    const config = quotaCombo({ defaultProvider: "google-antigravity", providers: {
-      "google-antigravity": { adapter: "google", authMode: "oauth", baseUrl: "https://daily-cloudcode-pa.googleapis.com" },
-    } } as EpxConfig);
-    config.combos!["quota-scope"]!.targets[0]!.model = "claude-sonnet-4.6";
-    const report = await fetchProviderQuotaReports(config, true);
-    expect(report.reports[0]?.quota.customWindows).toEqual([
-      { label: "Gem", percent: 100, resetAt: Date.parse(resetTime) },
-      { label: "Cla", percent: 0, resetAt: Date.parse(resetTime) },
-    ]);
-    expect(pickComboTarget(config, "quota-scope")?.target).toMatchObject({ provider: "google-antigravity", model: "claude-sonnet-4.6" });
   });
 
   test("routing quota scope keeps an active Anthropic account report out of whole-provider selection", async () => {
@@ -3238,478 +3159,4 @@ describe("fetchProviderQuotaReports", () => {
     const pruned = await fetchProviderQuotaReports(disabledConfig, true);
     expect(pruned.reports).toEqual([]);
   });
-
-  test("Google Antigravity maps 5-hour and weekly quota from retrieveUserQuotaSummary", async () => {
-    await saveCredential("google-antigravity", {
-      access: "agy-summary-access",
-      refresh: "agy-summary-refresh",
-      expires: Date.now() + 3600_000,
-      projectId: "agy-summary-project",
-    });
-
-    const seen: Array<{ url: string; auth?: string; body?: string }> = [];
-    globalThis.fetch = (async () => { throw new Error("plain fetch must not be used for account bearers"); }) as typeof fetch;
-    setAntigravityAccountQuotaTransportForTests({
-      resolveAddresses: async () => ({ hostname: "daily-cloudcode-pa.googleapis.com", addresses: [{ address: "142.250.0.1", family: 4 }], privateNetwork: false }),
-      pinnedPost: async (url, _pinned, body, _signal, requestOptions) => {
-        const auth = new Headers(requestOptions?.headers).get("authorization") ?? undefined;
-        seen.push({ url, auth, body: typeof body === "string" ? body : undefined });
-        if (!url.endsWith("retrieveUserQuotaSummary")) return new Response("not found", { status: 404 });
-        return new Response(JSON.stringify({
-          groups: [
-            {
-              displayName: "Gemini Models",
-              description: "Models within this group: Gemini Flash, Gemini Pro",
-              buckets: [
-                {
-                  bucketId: "gemini-weekly",
-                  displayName: "Weekly Limit Remaining",
-                  window: "weekly",
-                  resetTime: "2026-09-11T02:25:41Z",
-                  remainingFraction: 0.88,
-                },
-                {
-                  bucketId: "gemini-5h",
-                  displayName: "Five Hour Limit Remaining",
-                  window: "5h",
-                  resetTime: "2026-09-04T12:25:41Z",
-                  remainingFraction: 0.75,
-                },
-              ],
-            },
-            {
-              displayName: "Claude and GPT models",
-              description: "Models within this group: Claude Opus, Claude Sonnet, GPT-OSS",
-              buckets: [
-                {
-                  bucketId: "3p-weekly",
-                  displayName: "Weekly Limit Remaining",
-                  window: "weekly",
-                  resetTime: "2026-09-04T10:57:22Z",
-                  remainingFraction: 0.95,
-                },
-                {
-                  bucketId: "3p-5h",
-                  displayName: "Five Hour Limit Remaining",
-                  window: "5h",
-                  resetTime: "2026-09-04T12:54:45Z",
-                  remainingFraction: 1.0,
-                },
-              ],
-            },
-          ],
-        }), { status: 200, headers: { "content-type": "application/json" } });
-      },
-    });
-
-    const config = {
-      defaultProvider: "google-antigravity",
-      providers: {
-        "google-antigravity": {
-          adapter: "google",
-          authMode: "oauth",
-          baseUrl: "https://daily-cloudcode-pa.googleapis.com",
-        },
-      },
-    } as unknown as EpxConfig;
-
-    const result = await fetchProviderQuotaReports(config, true);
-    expect(result.reports).toHaveLength(1);
-    const report = result.reports[0]!;
-    expect(report.provider).toBe("google-antigravity");
-    expect(report.source).toBe("google-antigravity:retrieveUserQuotaSummary");
-    expect(report.quota.customWindows).toEqual([
-      { label: "Gem", percent: 25, resetAt: Date.parse("2026-09-04T12:25:41Z") },
-      { label: "Gem (Weekly)", percent: 12, resetAt: Date.parse("2026-09-11T02:25:41Z") },
-      { label: "Cla", percent: 0, resetAt: Date.parse("2026-09-04T12:54:45Z") },
-      { label: "Cla (Weekly)", percent: 5, resetAt: Date.parse("2026-09-04T10:57:22Z") },
-    ]);
-    expect(seen[0]?.url).toBe("https://daily-cloudcode-pa.googleapis.com/v1internal:retrieveUserQuotaSummary");
-    expect(seen[0]?.auth).toBe("Bearer agy-summary-access");
-    expect(seen[0]?.body).toBe(JSON.stringify({ project: "agy-summary-project" }));
-  });
-
-  test("Google Antigravity supports nested remaining object and deduplicates custom windows", async () => {
-    await saveCredential("google-antigravity", {
-      access: "agy-nested-access",
-      refresh: "agy-nested-refresh",
-      expires: Date.now() + 3600_000,
-      projectId: "agy-nested-project",
-    });
-
-    globalThis.fetch = (async () => { throw new Error("plain fetch must not be used for account bearers"); }) as typeof fetch;
-    setAntigravityAccountQuotaTransportForTests({
-      resolveAddresses: async () => ({ hostname: "daily-cloudcode-pa.googleapis.com", addresses: [{ address: "142.250.0.1", family: 4 }], privateNetwork: false }),
-      pinnedPost: async (url) => {
-        if (!url.endsWith("retrieveUserQuotaSummary")) return new Response("not found", { status: 404 });
-        return new Response(JSON.stringify({
-          groups: [
-            {
-              displayName: "Gemini Models",
-              buckets: [
-                {
-                  bucketId: "gemini-weekly",
-                  window: "weekly",
-                  resetTime: "2026-09-11T00:00:00Z",
-                  remaining: { remainingFraction: 0.70 },
-                },
-                {
-                  bucketId: "gemini-5h",
-                  window: "5h",
-                  resetTime: "2026-09-04T08:00:00Z",
-                  remaining: { remainingFraction: 0.60 },
-                },
-              ],
-            },
-            {
-              displayName: "Claude and GPT models",
-              buckets: [
-                {
-                  bucketId: "claude-3p-5h-1",
-                  displayName: "Claude 5 Hour Limit",
-                  window: "5h",
-                  resetTime: "2026-09-04T09:00:00Z",
-                  remaining: { remainingFraction: 0.90 },
-                },
-                {
-                  bucketId: "claude-3p-5h-duplicate",
-                  displayName: "GPT 5 Hour Limit",
-                  window: "5h",
-                  resetTime: "2026-09-04T09:30:00Z",
-                  remaining: { remainingFraction: 0.50 },
-                },
-                {
-                  bucketId: "claude-3p-weekly",
-                  displayName: "Claude Weekly Limit",
-                  window: "weekly",
-                  resetTime: "2026-09-11T09:00:00Z",
-                  remaining: { remainingFraction: 0.85 },
-                },
-              ],
-            },
-          ],
-        }), { status: 200, headers: { "content-type": "application/json" } });
-      },
-    });
-
-    const config = {
-      defaultProvider: "google-antigravity",
-      providers: {
-        "google-antigravity": {
-          adapter: "google",
-          authMode: "oauth",
-          baseUrl: "https://daily-cloudcode-pa.googleapis.com",
-        },
-      },
-    } as unknown as EpxConfig;
-
-    const result = await fetchProviderQuotaReports(config, true);
-    expect(result.reports).toHaveLength(1);
-    const report = result.reports[0]!;
-    expect(report.quota.customWindows).toEqual([
-      { label: "Gem", percent: 40, resetAt: Date.parse("2026-09-04T08:00:00Z") },
-      { label: "Gem (Weekly)", percent: 30, resetAt: Date.parse("2026-09-11T00:00:00Z") },
-      { label: "Cla", percent: 10, resetAt: Date.parse("2026-09-04T09:00:00Z") },
-      { label: "Cla (Weekly)", percent: 15, resetAt: Date.parse("2026-09-11T09:00:00Z") },
-    ]);
-  });
-
-  // The provider-level Antigravity probe carries the stored account bearer. A configured
-  // `baseUrl` is a routing choice for model requests, not a second source of Google's
-  // accounting, so the summary probe stays pinned to Google's own host — the same guarantee
-  // `fetchAntigravityUsageQuota` already makes for the per-account path.
-  test("Google Antigravity does not send the account bearer to a configured baseUrl", async () => {
-    await saveCredential("google-antigravity", {
-      access: "agy-pinned-access",
-      refresh: "agy-pinned-refresh",
-      expires: Date.now() + 3600_000,
-      projectId: "agy-pinned-project",
-    });
-
-    const plainFetchUrls: string[] = [];
-    globalThis.fetch = (async (input: RequestInfo | URL) => {
-      plainFetchUrls.push(String(input));
-      throw new Error("plain fetch must not be used for account bearers");
-    }) as typeof fetch;
-
-    const seen: Array<{ url: string; auth?: string; hostname: string }> = [];
-    setAntigravityAccountQuotaTransportForTests({
-      resolveAddresses: async (url: string) => {
-        seen.push({ url, hostname: new URL(url).hostname });
-        return { hostname: new URL(url).hostname, addresses: [{ address: "142.250.0.1", family: 4 }], privateNetwork: false };
-      },
-      pinnedPost: async (url, _pinned, _body, _signal, requestOptions) => {
-        seen.push({ url, auth: new Headers(requestOptions?.headers).get("authorization") ?? undefined, hostname: new URL(url).hostname });
-        if (!url.endsWith("retrieveUserQuotaSummary")) return new Response("not found", { status: 404 });
-        return new Response(JSON.stringify({
-          groups: [{
-            displayName: "Gemini Models",
-            buckets: [{ bucketId: "gemini-5h", window: "5h", resetTime: "2026-09-04T08:00:00Z", remainingFraction: 0.6 }],
-          }],
-        }), { status: 200, headers: { "content-type": "application/json" } });
-      },
-    });
-
-    const result = await fetchProviderQuotaReports({
-      defaultProvider: "google-antigravity",
-      providers: {
-        "google-antigravity": {
-          adapter: "google",
-          authMode: "oauth",
-          baseUrl: "http://127.0.0.1:1/",
-        },
-      },
-    } as unknown as EpxConfig, true);
-
-    expect(result.reports).toHaveLength(1);
-    expect(result.reports[0]!.source).toBe("google-antigravity:retrieveUserQuotaSummary");
-    // Every bearer-carrying request went to Google's own host, not the configured loopback base.
-    expect(seen.map(entry => entry.hostname)).toEqual(["daily-cloudcode-pa.googleapis.com", "daily-cloudcode-pa.googleapis.com"]);
-    expect(seen.find(entry => entry.auth)?.url).toBe("https://daily-cloudcode-pa.googleapis.com/v1internal:retrieveUserQuotaSummary");
-    expect(seen.find(entry => entry.auth)?.auth).toBe("Bearer agy-pinned-access");
-    expect(plainFetchUrls).toEqual([]);
-  });
-
-  test("Google Antigravity refuses a redirected summary response", async () => {
-    await saveCredential("google-antigravity", {
-      access: "agy-redirect-access",
-      refresh: "agy-redirect-refresh",
-      expires: Date.now() + 3600_000,
-      projectId: "agy-redirect-project",
-    });
-    globalThis.fetch = (async () => { throw new Error("plain fetch must not be used for account bearers"); }) as typeof fetch;
-
-    const posted: string[] = [];
-    setAntigravityAccountQuotaTransportForTests({
-      resolveAddresses: async () => ({ hostname: "daily-cloudcode-pa.googleapis.com", addresses: [{ address: "142.250.0.1", family: 4 }], privateNetwork: false }),
-      pinnedPost: async (url) => {
-        posted.push(url);
-        return new Response(null, { status: 302, headers: { location: "http://127.0.0.1/" } });
-      },
-    });
-
-    const result = await fetchProviderQuotaReports({
-      defaultProvider: "google-antigravity",
-      providers: {
-        "google-antigravity": {
-          adapter: "google",
-          authMode: "oauth",
-          baseUrl: "https://daily-cloudcode-pa.googleapis.com",
-        },
-      },
-    } as unknown as EpxConfig, true);
-
-    expect(result.reports).toEqual([]);
-    // The redirect short-circuits the summary probe; the redirect target is never fetched.
-    expect(posted).toEqual(["https://daily-cloudcode-pa.googleapis.com/v1internal:retrieveUserQuotaSummary"]);
-  });
-
-  describe("Google Antigravity canonical quota transport (#3781)", () => {
-    const summaryUrl = "https://daily-cloudcode-pa.googleapis.com/v1internal:retrieveUserQuotaSummary";
-    const modelsUrl = "https://daily-cloudcode-pa.googleapis.com/v1internal:fetchAvailableModels";
-    const summaryBody = JSON.stringify({ groups: [{ displayName: "Gemini", buckets: [{ window: "5h", remainingFraction: 0.6 }] }] });
-    const modelsBody = JSON.stringify({ models: { gemini: { quotaInfo: { remainingFraction: 0.75 } } } });
-    const publicAddress = { hostname: "daily-cloudcode-pa.googleapis.com", addresses: [{ address: "142.250.0.1", family: 4 }], privateNetwork: false };
-    let plainFetchCalls: string[];
-
-    function config(baseUrl = "https://daily-cloudcode-pa.googleapis.com"): EpxConfig {
-      return {
-        defaultProvider: "google-antigravity",
-        providers: { "google-antigravity": { adapter: "google", authMode: "oauth", baseUrl, allowPrivateNetwork: true } },
-      } as EpxConfig;
-    }
-
-    beforeEach(async () => {
-      await saveCredential("google-antigravity", {
-        access: "agy-canonical-access", refresh: "agy-canonical-refresh", expires: Date.now() + 3600_000, projectId: "agy-canonical-project",
-      });
-      plainFetchCalls = [];
-      globalThis.fetch = (async (input) => {
-        plainFetchCalls.push(String(input));
-        throw new Error("unexpected quota-owned raw fetch");
-      }) as typeof fetch;
-    });
-
-    test("canonical proof accepts only the two exact Google accounting URLs", () => {
-      for (const url of [summaryUrl, modelsUrl]) {
-        expect(isCanonicalAntigravityQuotaUrl("google-antigravity", url)).toBe(true);
-        expect(isCanonicalAntigravityQuotaUrl("custom", url)).toBe(false);
-        for (const candidate of [
-          "", "not a URL", url.replace("https:", "http:"),
-          url.replace(".googleapis.com", ".googleapis.com.evil.example"),
-          url.replace("daily-cloudcode-pa", "cloudcode-pa"),
-          url.replace("https://", "https://user:pass@"),
-          url.replace(".com/", ".com:443/"), url.replace(".com/", ".com:8443/"),
-          url.replace("https://", "HTTPS://"), `${url}/`, `${url}/extra`,
-          `${url}?token=secret`, `${url}#fragment`, ` ${url}`,
-          url.replace("v1internal:", "v1internal%3A"),
-          url.replace("v1internal:", "prefix/v1internal:"),
-          "https://daily-cloudcode-pa.googleapis.com/v1internal:other",
-          "https://198.18.0.1/v1internal:fetchAvailableModels",
-          "https://127.0.0.1/v1internal:fetchAvailableModels",
-          "https://169.254.169.254/v1internal:fetchAvailableModels",
-        ]) expect(isCanonicalAntigravityQuotaUrl("google-antigravity", candidate)).toBe(false);
-      }
-    });
-
-    for (const fallback of [false, true]) {
-      test(`production proof survives reset for Fake-IP ${fallback ? "fallback" : "summary"}`, async () => {
-        const resolved: Array<{ url: string; benchmark?: boolean; private?: boolean; mihomo?: boolean }> = [];
-        const posted: Array<{ url: string; address: string; tls?: boolean; auth: string | null; body: string; signal: boolean }> = [];
-        setAntigravityAccountQuotaTransportForTests({ isCanonicalUrl: () => false });
-        setAntigravityAccountQuotaTransportForTests(null);
-        // Resolver/pinned-only overrides must retain the production canonical proof.
-        setAntigravityAccountQuotaTransportForTests({
-          resolveAddresses: async (url, options) => {
-            const policy = typeof options === "object" ? options : undefined;
-            resolved.push({ url, benchmark: policy?.allowBenchmarkAddresses, private: policy?.allowPrivateNetwork, mihomo: policy?.allowMihomoIpv6FakeIp });
-            if (!policy?.allowBenchmarkAddresses) throw new Error("benchmark address rejected");
-            return { ...publicAddress, addresses: [{ address: "198.18.56.214", family: 4 }] };
-          },
-          pinnedPost: async (url, pinned, body, signal, options) => {
-            posted.push({ url, address: pinned.address, tls: options?.rejectUnauthorized, auth: new Headers(options?.headers).get("authorization"), body, signal: signal instanceof AbortSignal });
-            if (url === summaryUrl && fallback) return new Response(null, { status: 404 });
-            return new Response(url === summaryUrl ? summaryBody : modelsBody);
-          },
-        });
-        const result = await fetchProviderQuotaReports(config(), true);
-        const urls = fallback ? [summaryUrl, modelsUrl] : [summaryUrl];
-        expect(resolved).toEqual(urls.map(url => ({ url, benchmark: true, private: false, mihomo: true })));
-        expect(posted).toEqual(urls.map(url => ({ url, address: "198.18.56.214", tls: true, auth: "Bearer agy-canonical-access", body: JSON.stringify({ project: "agy-canonical-project" }), signal: true })));
-        expect(result.reports[0]?.source).toBe(fallback ? "google-antigravity:fetchAvailableModels" : "google-antigravity:retrieveUserQuotaSummary");
-        expect(result.reports[0]?.quota.customWindows).toEqual([
-          { label: "Gem", percent: fallback ? 25 : 40 },
-          ...(fallback ? [{ label: "gemini", modelId: "gemini", percent: 25 }] : []),
-        ]);
-        expect(plainFetchCalls).toEqual([]);
-      });
-    }
-
-    for (const baseUrl of ["https://custom.example/v1", "http://127.0.0.1:1/", "https://169.254.169.254/", "https://daily-cloudcode-pa.googleapis.com.evil.example/"]) {
-      test(`models fallback ignores configured destination ${baseUrl}`, async () => {
-        const resolved: Array<{ url: string; private?: boolean }> = [];
-        const posted: string[] = [];
-        setAntigravityAccountQuotaTransportForTests({
-          resolveAddresses: async (url, options) => {
-            resolved.push({ url, private: typeof options === "object" ? options?.allowPrivateNetwork : undefined });
-            return publicAddress;
-          },
-          pinnedPost: async (url) => {
-            posted.push(url);
-            return url === summaryUrl ? new Response(null, { status: 404 }) : new Response(modelsBody);
-          },
-        });
-        const result = await fetchProviderQuotaReports(config(baseUrl), true);
-        expect(result.reports[0]?.quota.customWindows).toEqual([
-          { label: "Gem", percent: 25 },
-          { label: "gemini", modelId: "gemini", percent: 25 },
-        ]);
-        expect(resolved).toEqual([{ url: summaryUrl, private: false }, { url: modelsUrl, private: false }]);
-        expect(posted).toEqual([summaryUrl, modelsUrl]);
-        expect(plainFetchCalls).toEqual([]);
-      });
-    }
-
-    for (const noProxy of ["daily-cloudcode-pa.googleapis.com", "*"]) {
-      test(`NO_PROXY ${noProxy} keeps benchmark DNS blocked`, async () => {
-        process.env.NO_PROXY = noProxy;
-        const admitted: Array<boolean | undefined> = [];
-        let posted = 0;
-        setAntigravityAccountQuotaTransportForTests({
-          resolveAddresses: async (_url, options) => {
-            const allow = typeof options === "object" ? options?.allowBenchmarkAddresses : undefined;
-            admitted.push(allow);
-            if (!allow) throw new Error("benchmark address rejected");
-            return publicAddress;
-          },
-          pinnedPost: async () => { posted += 1; return new Response(summaryBody); },
-        });
-        expect((await fetchProviderQuotaReports(config(), true)).reports).toEqual([]);
-        expect(admitted).toEqual([false, false]);
-        expect(posted).toBe(0);
-        expect(plainFetchCalls).toEqual([]);
-      });
-    }
-
-    test("resolved-address policy rejection cannot escape to raw fallback fetch", async () => {
-      // The real classifier's mixed-address cases live in destination-policy-resolved.test.ts;
-      // this checks that quota cannot bypass its rejection through a second transport.
-      const resolved: string[] = [];
-      let posted = 0;
-      setAntigravityAccountQuotaTransportForTests({
-        resolveAddresses: async url => { resolved.push(url); throw new Error("provider URL resolves to metadata"); },
-        pinnedPost: async () => { posted += 1; return new Response(modelsBody); },
-      });
-      expect((await fetchProviderQuotaReports(config("https://custom.example"), true)).reports).toEqual([]);
-      expect(resolved).toEqual([summaryUrl, modelsUrl]);
-      expect(posted).toBe(0);
-      expect(plainFetchCalls).toEqual([]);
-    });
-
-    for (const summary of ["{}", "invalid JSON"]) {
-      test(`unusable summary ${summary} falls back through the fixed models transport`, async () => {
-        const posted: string[] = [];
-        setAntigravityAccountQuotaTransportForTests({
-          resolveAddresses: async () => publicAddress,
-          pinnedPost: async url => {
-            posted.push(url);
-            return new Response(url === summaryUrl ? summary : modelsBody);
-          },
-        });
-        const result = await fetchProviderQuotaReports(config(), true);
-        expect(result.reports[0]?.quota.customWindows).toEqual([
-          { label: "Gem", percent: 25 },
-          { label: "gemini", modelId: "gemini", percent: 25 },
-        ]);
-        expect(posted).toEqual([summaryUrl, modelsUrl]);
-        expect(plainFetchCalls).toEqual([]);
-      });
-    }
-
-    for (const status of [200, 500]) {
-      test(`unusable models payload with HTTP ${status} produces no fabricated quota`, async () => {
-        const posted: string[] = [];
-        setAntigravityAccountQuotaTransportForTests({
-          resolveAddresses: async () => publicAddress,
-          pinnedPost: async url => {
-            posted.push(url);
-            return url === summaryUrl ? new Response(null, { status: 404 }) : new Response("invalid JSON", { status });
-          },
-        });
-        expect((await fetchProviderQuotaReports(config(), true)).reports).toEqual([]);
-        expect(posted).toEqual([summaryUrl, modelsUrl]);
-        expect(plainFetchCalls).toEqual([]);
-      });
-    }
-
-    for (const status of [302, 307, 308, 401, 403]) {
-      test(`summary ${status} terminates without a models request`, async () => {
-        const posted: string[] = [];
-        setAntigravityAccountQuotaTransportForTests({
-          resolveAddresses: async () => publicAddress,
-          pinnedPost: async url => { posted.push(url); return new Response(null, { status, headers: { location: modelsUrl } }); },
-        });
-        expect((await fetchProviderQuotaReports(config(), true)).reports).toEqual([]);
-        expect(posted).toEqual([summaryUrl]);
-        expect(plainFetchCalls).toEqual([]);
-      });
-    }
-
-    for (const status of [302, 307, 308]) {
-      test(`models ${status} does not follow even a same-host redirect`, async () => {
-        const posted: string[] = [];
-        setAntigravityAccountQuotaTransportForTests({
-          resolveAddresses: async () => publicAddress,
-          pinnedPost: async url => {
-            posted.push(url);
-            return url === summaryUrl ? new Response(null, { status: 404 }) : new Response(null, { status, headers: { location: summaryUrl } });
-          },
-        });
-        expect((await fetchProviderQuotaReports(config(), true)).reports).toEqual([]);
-        expect(posted).toEqual([summaryUrl, modelsUrl]);
-        expect(plainFetchCalls).toEqual([]);
-      });
-    }
-  });
-
 });

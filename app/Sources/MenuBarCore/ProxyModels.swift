@@ -214,8 +214,8 @@ public extension QuotaReport {
     /// Every window the provider reported, in display order.
     ///
     /// The live proxy is not uniform: `openai` and `xai` report a single named window,
-    /// `kimi` reports both `weeklyPercent` and `fiveHourPercent`, and `cursor` and
-    /// `google-antigravity` carry two `customWindows` each. Returning only one window
+    /// `kimi` reports both `weeklyPercent` and `fiveHourPercent`, and `cursor`
+    /// carries two `customWindows`. Returning only one window
     /// would silently hide real quota pressure.
     func normalizedWindows() -> [NormalizedQuota] {
         let name = label ?? provider

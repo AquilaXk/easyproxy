@@ -4,7 +4,6 @@ import {
   PROVIDER_EGRESS_DIRECT,
   bindOAuthSnapshotToProvider,
   describeProviderEgressForLog,
-  getProviderHostPlatform,
   providerEgressConfigError,
   providerEgressFetchInit,
   providerEgressIsExplicit,
@@ -184,27 +183,22 @@ describe("direct egress overrides the installed SOCKS transport", () => {
     expect(base).not.toHaveBeenCalled();
   });
 
-  test("bindOAuthSnapshotToProvider preserves hostPlatform across object spreads and drops bindings on rotation", () => {
+  test("bindOAuthSnapshotToProvider keeps the pinned proxy across object spreads and drops it on rotation", () => {
     const baseProvider = {
-      adapter: "google",
+      adapter: "openai-chat",
       authMode: "oauth",
-      googleMode: "cloud-code-assist",
-      baseUrl: "https://daily-cloudcode-pa.googleapis.com",
+      baseUrl: "https://api.example.test/v1",
     } as EpxProviderConfig;
 
     const acctA = bindOAuthSnapshotToProvider(baseProvider, {
       accessToken: "tok-a",
       proxy: "http://127.0.0.1:8888",
-      hostPlatform: "linux/amd64",
     });
-    const clonedA = { ...acctA, baseUrl: "https://cloudcode-pa.googleapis.com" };
-    expect(getProviderHostPlatform(clonedA)).toBe("linux/amd64");
-    expect(Object.keys(clonedA)).not.toContain("hostPlatform");
-    expect(JSON.stringify(clonedA)).not.toContain("linux/amd64");
+    const clonedA = { ...acctA, baseUrl: "https://other.example.test/v1" };
+    expect(clonedA.proxy).toBe("http://127.0.0.1:8888");
 
-    // Rotating to an account without hostPlatform or pinned proxy drops acctA's bindings instead of leaking them.
+    // Rotating to an account without a pinned proxy drops acctA's binding instead of leaking it.
     const acctB = bindOAuthSnapshotToProvider(clonedA, { accessToken: "tok-b" });
     expect(acctB.proxy).toBeUndefined();
-    expect(getProviderHostPlatform(acctB)).toBeUndefined();
   });
 });

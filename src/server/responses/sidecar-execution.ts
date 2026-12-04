@@ -56,12 +56,11 @@ import {
   isGenericOAuthFailoverEnabled,
   rotateGenericOAuthAccountOn429,
   rotateGenericOAuthAccountOnRefusal,
-  rotateAntigravityAccountOnAuthRefusal,
   quarantineKiroSuspendedAccount,
   failoverAccountSnapshot,
 } from "../../oauth/generic-account-failover";
 import { classifyKiroRefusal } from "../../adapters/kiro-refusal";
-import { isNonReplayableResponse, SendBudgetExhaustedError, errorDestinationLabel } from "../../lib/upstream-retry";
+import { SendBudgetExhaustedError, errorDestinationLabel } from "../../lib/upstream-retry";
 import { isVerifiedModelNotInPlanResponse, markVerifiedModelNotInPlanResponse } from "../../lib/errors";
 import { unwrapUpstreamRetryEvidenceError } from "../../codex/auth-context";
 import { AdmissionModelDeniedError, admissionModelDeniedResponse, projectAdmissionModelDeniedLog } from "../admission-model-scope";
@@ -85,7 +84,6 @@ import { assignNativeLogConversationId, normalizeLogConversationId } from "../re
 import { attemptAccountChanged } from "../request-log-account-rotation";
 import { rememberResponseState } from "../../responses/state";
 import { trackStreamLifetime } from "../lifecycle";
-import { isAntigravityRawValidationRefusal } from "./antigravity-validation-refusal";
 import { createSidecarSendBudget } from "./sidecar-send-budget";
 import { stripReplayedSearchPairs } from "../../web-search/sidecar-search-replay";
 import { providerConnectTimeoutMs, providerStallTimeoutSec } from "../../stall-timeout";
@@ -143,11 +141,9 @@ export async function executeResponsesSidecars(
     | "notifyResponseComplete"
     | "cancelResponseCompletion"
   >,
-  sendBudgetState: Pick<ResponsesSendBudget, "initialSendAllowance" | "sendBudgetExhausted" | "hasCapturedSpendCeiling" | "reserveCredentialHop" | "refundableAdapterDispatchBudget" | "adapterDispatchBudget" | "adapterSendBudget" | "noteInitialDispatch" | "noteAdapterPhysicalSend" | "noteAdapterRecoveryWithheld" | "pendingHopPermit" | "dispatchSidecarSend" | "remainingTransientSendBudget" | "targetSendsUsed" | "imageRecoverySendReporter">,
+  sendBudgetState: Pick<ResponsesSendBudget, "initialSendAllowance" | "sendBudgetExhausted" | "hasCapturedSpendCeiling" | "reserveCredentialHop" | "adapterDispatchBudget" | "adapterSendBudget" | "noteInitialDispatch" | "noteAdapterPhysicalSend" | "noteAdapterRecoveryWithheld" | "pendingHopPermit" | "dispatchSidecarSend" | "remainingTransientSendBudget" | "targetSendsUsed" | "imageRecoverySendReporter">,
 ) {
   const { config, options, logCtx } = requestContext;
-  const antigravityPoolActivated = requestState.route.providerName === "google-antigravity"
-    && isGenericOAuthFailoverEnabled(config, requestState.route.providerName);
   const {
     applyFailoverSnapshot,
     anthropicInstance,
@@ -330,9 +326,6 @@ export async function executeResponsesSidecars(
     || (logCtx.activeAttempt?.deliverySummary?.semanticBytes ?? 0) > 0
     || (logCtx.activeAttempt?.deliverySummary?.sideEffectEvents ?? 0) > 0;
   const noteSidecarOutput = () => { sidecarOutputStarted = true; options.onFirstOutput?.(); };
-  // A single request may rotate once for a verification refusal. Keep this separate from the
-  // broader OAuth failover count: a sidecar turn can also spend that count on rate-limit recovery.
-  let antigravityValidationRotationAttempted = false;
   // A replacement credential whose Copilot Auto negotiation leaves the key's scope ends the turn.
   // The loops only see "no rotation" and fail with the original, replayable 429, so the refusal
   // is held here and answers in place of that failure.
@@ -368,25 +361,13 @@ export async function executeResponsesSidecars(
     hiddenUsage?: EpxUsage,
   ): Promise<{ adapter: ProviderAdapter; recoveryKind: AttemptRecoveryKind } | null> => {
     if (originalResponse && !transportState.isCurrentInferenceResponse(originalResponse)) return null;
-    const antigravityValidationResponse = canRunWebSearch && route.providerName === "google-antigravity"
-      && route.provider.authMode === "oauth" && originalResponse?.status === 403;
     if (route.providerName !== "kiro" && !(anthropicInstance && (originalResponse?.status === 403 || originalResponse?.status === 401))
-      && !antigravityValidationResponse && originalResponse && originalResponse.status !== 429) return null;
+      && originalResponse && originalResponse.status !== 429) return null;
     const sealSidecarRefusal = (recovery: AttemptRecoveryKind | undefined): void => {
       if (!originalResponse) return;
       if (hiddenUsage) transportState.bindKeyUsageFromBridge(hiddenUsage);
       sealCredentialRefusal(logCtx, originalResponse.status, recovery);
     };
-    let antigravityVerification = false;
-    if (antigravityValidationResponse) {
-      if (transportState.adapter.name !== "google" || !antigravityPoolActivated
-        || options.abortSignal?.aborted || isNonReplayableResponse(originalResponse)
-        || antigravityValidationRotationAttempted
-        || transportState.genericFailovers >= transportState.genericFailoverLimit
-        || sidecarHasCommittedOutput()) return null;
-      antigravityVerification = await isAntigravityRawValidationRefusal(originalResponse, options.abortSignal);
-      if (!antigravityVerification) return null;
-    }
     const refusal = route.providerName === "kiro" && originalResponse
       ? classifyKiroRefusal(originalResponse.status,
         await readDisplaySafeErrorText(originalResponse.clone(), options.abortSignal ?? new AbortController().signal, "")).kind
@@ -403,43 +384,6 @@ export async function executeResponsesSidecars(
     // sidecar loops used to flatten all three to `key-429`, so an account rotation read as a key
     // rotation in the attempt row and in the Logs UI.
     let recoveryKind: AttemptRecoveryKind = "key-429";
-    if (antigravityVerification) {
-      const sent = transportState.replayOAuthCredentialSnapshot;
-      const failedAccountId = transportState.genericFailoverAccountId;
-      if (!sent || !failedAccountId || sent.accountId !== failedAccountId) return null;
-      if (options.abortSignal?.aborted || sidecarHasCommittedOutput()) return null;
-
-      const hop = reserveCredentialHop(
-        "auth-recovery",
-        `${route.providerName}|${route.modelId}|sidecar-oauth-verify`,
-      );
-      if (!hop.allowed) return null;
-      antigravityValidationRotationAttempted = true;
-      const nextAccountId = rotateAntigravityAccountOnAuthRefusal(
-        antigravityPoolActivated, sent.accountId, sent.generation, route.modelId,
-      );
-      if (!nextAccountId) {
-        hop.permit?.release();
-        return null;
-      }
-      try {
-        // Keep the sibling's bearer and its account-matched project together; never inherit the
-        // failed account's identity or project.
-        const snapshot = await failoverAccountSnapshot(route.providerName, nextAccountId);
-        if (options.abortSignal?.aborted || !await applyFailoverSnapshot(snapshot, retryParsed)
-          || transportState.replayOAuthCredentialSnapshot?.accountId !== nextAccountId) {
-          hop.permit?.release();
-          return null;
-        }
-        transportState.genericFailovers += 1;
-      } catch (error) {
-        noteSidecarScopeDenial(error);
-        hop.permit?.release();
-        return null;
-      }
-      recoveryKind = "oauth-account-403";
-      sidecarBudget.ownCredentialHop(hop.permit);
-    }
     const rotated = !originalResponse || originalResponse.status === 429
       ? rotateProviderTransportOn429(config, route.providerName, route.provider, {
       retryAfter,
@@ -447,9 +391,7 @@ export async function executeResponsesSidecars(
       attemptedKey: route.provider.apiKey,
       promptCacheKey: parsed.options.promptCacheKey,
       }) : null;
-    if (antigravityVerification) {
-      // `applyFailoverSnapshot` has already rebound the route to the sibling identity/project.
-    } else if (rotated) {
+    if (rotated) {
       route.provider = rotated;
       try { await resolveCopilotSelection(retryParsed ?? parsed); }
       catch (error) { // Keep the sidecar's original refusal when replacement negotiation fails.
@@ -534,7 +476,7 @@ export async function executeResponsesSidecars(
       }
       try {
         // Deliberately NOT applyFailoverSnapshot: that helper exists to pair per-account routing
-        // metadata (Copilot origin, Antigravity project, Kiro context) with its bearer. Anthropic
+        // metadata (Copilot origin, Kiro context) with its bearer. Anthropic
         // carries none, and getAnthropicPoolAccessToken is what enforces its fail-closed
         // local-cli credential rule. Both existing Anthropic rotation sites apply the token the
         // same way.
@@ -572,7 +514,6 @@ export async function executeResponsesSidecars(
         providerName: route.providerName,
         provider: route.provider,
         adapterName: rotatedAdapter.name,
-        ...(antigravityVerification ? { oauthCredentialSnapshot: transportState.replayOAuthCredentialSnapshot } : {}),
       });
     }
     bindRouteReasoningReplayScope({
@@ -580,7 +521,6 @@ export async function executeResponsesSidecars(
       providerName: route.providerName,
       provider: route.provider,
       adapterName: rotatedAdapter.name,
-      ...(antigravityVerification ? { oauthCredentialSnapshot: transportState.replayOAuthCredentialSnapshot } : {}),
     });
     if (sentSidecarInference && originalResponse && recoveryKind !== "rate-limit-429") {
       pendingSidecarReplay = { status: originalResponse.status, kind: recoveryKind };
@@ -889,8 +829,6 @@ export async function executeResponsesSidecars(
         ...(logCtx.otlpSpan?.traceparent ? { otlpTraceparent: logCtx.otlpSpan.traceparent } : {}),
         providerFetch: routedProviderFetch,
         ...sidecarBudget.incomingMeta,
-        ...(!options.comboInitialSend && route.providerName === "google-antigravity"
-          ? { sendBudget: sendBudgetState.refundableAdapterDispatchBudget } : {}),
         comboAttempt: options.comboAttempt === true,
         ...(requestState.subagentFallbackSelected ? { subagentFallback: true } : {}),
         ...(options.internalDecisionCall ? { internalDecisionCall: true } : {}),
@@ -899,7 +837,6 @@ export async function executeResponsesSidecars(
       forwardProvider: wsPlan.forwardSidecar?.provider,
       anthropicSidecar: wsPlan.anthropicSidecar,
       xaiSidecar: wsPlan.xaiSidecar,
-      geminiSidecar: wsPlan.geminiSidecar,
       xaiSearchOptions: wsPlan.xaiSearchOptions,
       // The exa key never rides the plan: read it from config at unpack time (L9).
       ...(wsPlan.exaConfigured ? { exaApiKey: config.webSearchSidecar?.exaApiKey } : {}),
@@ -925,14 +862,6 @@ export async function executeResponsesSidecars(
       streamRoutedModelOutput: wsPlan.streamRoutedModelOutput,
       on429: rotateSidecarProviderOn429,
       onRotatedUsage: billRotatedUsage,
-      ...(!options.comboInitialSend && route.providerName === "google-antigravity" ? { onIterationEnd: () => {
-        // The next Antigravity adapter dispatch claims this permit. If request construction,
-        // admission or cancellation stopped it first, return the unused send allowance.
-        const permit = sendBudgetState.pendingHopPermit;
-        releaseSidecarHop();
-        sendBudgetState.pendingHopPermit = undefined;
-        permit?.release();
-      } } : {}),
       retryOn429Policy: route.providerName === "kiro" && isGenericOAuthFailoverEnabled(config, "kiro")
         ? null : rateLimitRetryPolicyFor(route.provider),
       onCompletedResponse: response => {

@@ -95,17 +95,6 @@ if (kind.startsWith("native-pacing")) {
   produced = new Response('event: response.failed\ndata: '+JSON.stringify({ type: "response.failed", response: { error: { message: KEY, type: "server_error" } } })+'\n\n', { headers: { "content-type": "text/event-stream" } });
 } else if (kind === "sink-direct") {
   // The delivery layer chooses whether collection owns a legacy-record sink.
-} else if (kind.startsWith("roster") || kind === "chat-roster" || kind === "oauth-login") {
-  const { saveCredential, getAccountSet } = await import("../../src/oauth/store");
-  const { recordAntigravityAccountRoster } = await import("../../src/providers/antigravity-account-roster");
-  const { setCached } = await import("../../src/codex/model-cache");
-  const provider = "google-antigravity"; model = `${provider}/${KEY}`;
-  config = { defaultProvider: provider, providers: { [provider]: { adapter: "google", authMode: "oauth", baseUrl: "https://daily-cloudcode-pa.googleapis.com", googleMode: "cloud-code-assist", fetch: async () => { throw new Error("Fixture must not dispatch"); } } } };
-  if (kind !== "oauth-login") {
-    await saveCredential(provider, { access: "synthetic", refresh: "synthetic-refresh", expires: Date.now() + 3600000, projectId: "synthetic-project", source: "oauth" });
-    recordAntigravityAccountRoster(provider, getAccountSet(provider)!.activeAccountId, [{ id: "other", wireModelId: "other" } as never]);
-    setCached(provider, [{ id: KEY } as never]);
-  } else absent = provider;
 } else if (kind === "scope-direct") {
   model = `fixture/${KEY}`; config.providers.fixture.models = [KEY];
   config.apiKeys = [{ id: "scoped", name: "fixture", key: "synthetic-scope", createdAt: "2026-01-01T00:00:00Z", allowedModels: ["other"], allowedProviders: [] }];
@@ -138,12 +127,10 @@ if (kind.startsWith("native-pacing")) {
   const response = new Response(encodeAnthropicMessageSse(continuations.fetchTerminalGuardContinuation(parsed), { model: "fixture", translatorBudget, proxyErrorContext: logCtx }));
   const text = await response.text(); translatorBudget.dispose();
   console.log("REFUSAL_RESULT " + JSON.stringify({ status: response.status, text, absent: KEY, code: null, fetched, hooks })); process.exit(0);
-} else if (kind === "discovery" || kind === "muse") {
+} else if (kind === "muse") {
   const oauth = await import("../../src/oauth");
-  const { AntigravityProjectDiscoveryError } = await import("../../src/oauth/antigravity-discovery-diagnostics");
   const { MuseLoginError } = await import("../../src/oauth/meta-muse-errors");
-  const error = kind === "muse" ? new MuseLoginError("validation-http", 418) : new AntigravityProjectDiscoveryError();
-  if (error instanceof AntigravityProjectDiscoveryError) error.observe("loadCodeAssist", 418, {});
+  const error = new MuseLoginError("validation-http", 418);
   produced = (markProxyError as any)(formatErrorResponse(401, "authentication_error", oauth.publicOAuthAuthenticationErrorMessage(error)), (oauth as any).publicOAuthErrorPresentation?.(error)); absent = "418";
 } else if (kind === "native-usage") {
   const { runMessagesOverflowCase } = await import("./messages-overflow-case");
@@ -208,14 +195,13 @@ if (produced) (globalThis as any).__localRefusalReply = produced;
 const collectedUpstream = kind === "sink" ? produced?.clone() : undefined;
 saveConfig(config);
 const logCtx: any = { model: "fixture", provider: "fixture" };
-const req = new Request(`http://localhost/v1/messages${["roster-count", "body-overflow-count"].includes(kind) ? "/count_tokens" : ""}`, { method: "POST", headers: { "content-type": "application/json", ...((kind === "deep" || kind === "usage" || kind.startsWith("body-")) ? { authorization: "Bearer sk-ant-oat01-fixture" } : {}) }, body: JSON.stringify({ model, max_tokens: 16, stream: kind === "sink", messages: [{ role: "user", content: kind === "input" ? "a".repeat(4000) : "fixture" }] }) });
+const req = new Request(`http://localhost/v1/messages${kind === "body-overflow-count" ? "/count_tokens" : ""}`, { method: "POST", headers: { "content-type": "application/json", ...((kind === "deep" || kind === "usage" || kind.startsWith("body-")) ? { authorization: "Bearer sk-ant-oat01-fixture" } : {}) }, body: JSON.stringify({ model, max_tokens: 16, stream: kind === "sink", messages: [{ role: "user", content: kind === "input" ? "a".repeat(4000) : "fixture" }] }) });
 const direct = kind === "sink-direct" ? await (async () => {
   const { deliverClientEncodedResponse } = await import("../../src/server/inference/client-encoder-delivery");
   const { createTranslatorBudget } = await import("../../src/lib/translator-budget");
   return deliverClientEncodedResponse({ encoder: { protocol: "messages", stream: true, model: "fixture" }, events: (async function* () { yield { type: "error", status: 500, message: KEY } as any; })(), translatorBudget: createTranslatorBudget(), logCtx, responseModelId: "fixture", adapterName: "openai-chat", fold: {}, stopUpstream() {}, onStreamDone() {}, onCompletedResponse() {}, bindUsage() {} });
 })() : undefined;
-const chat = kind === "chat-roster" ? await (await import("../../src/server/chat-completions")).handleChatCompletions(new Request("http://localhost/v1/chat/completions", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ model, messages: [{ role: "user", content: "fixture" }], stream: false }) }), config, logCtx) : undefined;
-const response = chat ?? direct ?? (["roster-count", "body-overflow-count"].includes(kind) ? await handleClaudeCountTokens(req, config) : await handleClaudeMessages(req, config, logCtx, kind === "scope-direct" ? { requestId: crypto.randomUUID(), start: Date.now(), admission: { kind: "configured", keyId: "scoped", source: "bearer" } } : undefined));
+const response = direct ?? (kind === "body-overflow-count" ? await handleClaudeCountTokens(req, config) : await handleClaudeMessages(req, config, logCtx, kind === "scope-direct" ? { requestId: crypto.randomUUID(), start: Date.now(), admission: { kind: "configured", keyId: "scoped", source: "bearer" } } : undefined));
 const text = await response.text();
 const observations = globalThis as typeof globalThis & { __localRefusalReply?: Response; __observedSinks?: { delivered?: unknown[] }[]; __copilotCalls?: string[] };
 const retainedCount = () => [...new Set(observations.__observedSinks ?? [])].reduce((n, sink) => n + (sink.delivered?.length ?? 0), 0);

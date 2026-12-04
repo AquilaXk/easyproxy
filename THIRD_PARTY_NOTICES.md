@@ -10,7 +10,6 @@ This file lists retained third-party runtime, UI, documentation, native, and bun
 | `@bufbuild/protobuf` | Apache-2.0 | https://github.com/bufbuild/protobuf-es |
 | `@napi-rs/keyring` | MIT | https://github.com/Brooooooklyn/keyring-node |
 | `bun` | MIT | https://github.com/oven-sh/bun |
-| `wreq-js` (optional) | MIT | https://github.com/0x676e67/wreq-js |
 | `zod` | MIT | https://github.com/colinhacks/zod |
 | `WinSW` (`src/lib/winsw.ts`) | MIT | https://github.com/winsw/winsw (opt-in `epx service install --native` asset, SHA-256 verified, not bundled in npm) |
 

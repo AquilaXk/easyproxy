@@ -114,12 +114,12 @@ describe("Kiro account evidence on disk", () => {
     writeEvidence(active, 100, true, now - ACCOUNT_QUOTA_TTL_MS + 2000,
       now - ACCOUNT_QUOTA_TTL_MS + 2000, now + 3600_000);
     restart();
-    expect(isAccountQuotaExhausted("kiro", active.id, undefined, active)).toBe(true);
-    expect(rankAccountsByHeadroom("kiro", [active.id, alternate.id], undefined, roster()))
+    expect(isAccountQuotaExhausted("kiro", active.id, active)).toBe(true);
+    expect(rankAccountsByHeadroom("kiro", [active.id, alternate.id], roster()))
       .toEqual([alternate.id, active.id]);
     await Bun.sleep(2050);
-    expect(isAccountQuotaExhausted("kiro", active.id, undefined, active)).toBe(false);
-    expect(rankAccountsByHeadroom("kiro", [active.id, alternate.id], undefined, roster()))
+    expect(isAccountQuotaExhausted("kiro", active.id, active)).toBe(false);
+    expect(rankAccountsByHeadroom("kiro", [active.id, alternate.id], roster()))
       .toEqual([active.id, alternate.id]);
   });
 
@@ -131,8 +131,8 @@ describe("Kiro account evidence on disk", () => {
     restart();
     expect(kiroAccountEvidence(active).quotaPercent).toBe(100);
     expect(kiroAccountEvidence(active).exhausted).toBeUndefined();
-    expect(isAccountQuotaExhausted("kiro", active.id, undefined, active)).toBe(false);
-    expect(rankAccountsByHeadroom("kiro", [active.id, alternate.id], undefined, roster()))
+    expect(isAccountQuotaExhausted("kiro", active.id, active)).toBe(false);
+    expect(rankAccountsByHeadroom("kiro", [active.id, alternate.id], roster()))
       .toEqual([alternate.id, active.id]);
   });
 
@@ -192,7 +192,7 @@ describe("Kiro account evidence on disk", () => {
     writeEvidence(account, 100, false);
     restart();
     expect(kiroAccountEvidence(account).exhausted).toBe(false);
-    expect(isAccountQuotaExhausted("kiro", account.id, undefined, account)).toBe(false);
+    expect(isAccountQuotaExhausted("kiro", account.id, account)).toBe(false);
   });
 
   test("failed refresh preserves overage verdict before and after restart", async () => {
@@ -211,7 +211,7 @@ describe("Kiro account evidence on disk", () => {
     const thrown = (await fetchProviderAccountQuotas("kiro", true))[0]!;
     expect(thrown.unavailable).toBe(true);
     expect(thrown.quota?.updatedAt).toBe(updatedAt);
-    expect(isAccountQuotaExhausted("kiro", account.id, undefined, account)).toBe(false);
+    expect(isAccountQuotaExhausted("kiro", account.id, account)).toBe(false);
     await flush();
     restart();
     expect(kiroAccountEvidence(account).exhausted).toBe(false);

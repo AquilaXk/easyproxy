@@ -19,7 +19,7 @@ import {
 } from "../config";
 import { getConfigPath } from "../config/paths";
 import { providerEgressConfigError } from "../lib/provider-egress";
-import { providerEgressFetch } from "../lib/provider-tls-profile";
+import { providerEgressFetch } from "../lib/provider-egress-fetch";
 import { OPENAI_CODEX_PROVIDER_ID } from "../providers/openai-tiers-destination";
 import { notifyCodexStoreLoaded } from "../lib/decision-quota-sink";
 import { CredentialVaultError, sealCodexStoreDocument, unsealCodexCredentialObject } from "../lib/credential-vault";
@@ -1571,9 +1571,6 @@ async function resolveCodexToken(
     })() : undefined;
     const egressFetch = providerEgressFetch(OPENAI_CODEX_PROVIDER_ID, {
       ...(configuredProvider ?? {}),
-      adapter: "openai-responses",
-      authMode: "forward",
-      baseUrl: "https://auth.openai.com",
       ...(lockedRecord.proxy ? { proxy: lockedRecord.proxy } : {}),
     });
     const res = await egressFetch(CHATGPT_TOKEN_URL, {

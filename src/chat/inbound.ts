@@ -643,26 +643,6 @@ export function chatCompletionsToResponsesBody(raw: unknown, options: ChatRespon
   return body;
 }
 
-/**
- * The request settings of a Chat body as a Responses body with no conversation: `input` is
- * empty and there are no `instructions` or `tools`. The Antigravity direct lane hands this to
- * the Responses core so routing, effort policy, tier and logging keep reading the fields they
- * read today, while the conversation is decoded straight into the IR
- * (`src/protocols/codecs/chat-ir.ts`). Field order and validation are the bridge body's own:
- * both are built by `applyChatSettings`.
- */
-export function chatSettingsToResponsesBody(raw: unknown): Rec {
-  assertChatCompletionsRoutingBody(raw);
-  const body: Rec = {
-    model: raw.model,
-    input: [],
-    stream: raw.stream === true,
-    store: false,
-  };
-  applyChatSettings(raw, body);
-  return body;
-}
-
 /** Everything after the conversation and tool catalog: choice, limits, sampling, reasoning, format. */
 function applyChatSettings(raw: ChatCompletionsRoutingBody, body: Rec): void {
   if (raw.tool_choice !== undefined) toolChoiceToResponses(raw.tool_choice, body);

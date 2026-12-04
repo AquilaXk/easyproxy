@@ -90,11 +90,9 @@ export type OAuthCredentials = {
   anthropicIdentity?: { v: 1; accountUuid: string; bearerSha256: string; organizationUuid?: string };
   /** Private exchange-attested scope for a bearer whose account UUID could not be proven. */
   anthropicOrganizationScope?: { v: 1; organizationUuid: string; bearerSha256: string };
-  /** Google Antigravity (Cloud Code Assist) discovered project id; injected into the CCA envelope. */
-  projectId?: string;
   /**
    * GitHub Copilot allowlisted API origin from token `endpoints.api` (HTTPS `*.githubcopilot.com` only).
-   * Never reuse for Antigravity projectId; validated on write and again at request time.
+   * Validated on write and again at request time.
    */
   apiBaseUrl?: string;
   /** Never returned by management APIs; persisted only inside the protected auth-store boundary. */
@@ -104,8 +102,6 @@ export type OAuthCredentials = {
 };
 
 /** One logged-in account inside a provider's account set (multiauth). */
-export type AntigravityHostPlatform = `${"darwin" | "windows" | "linux"}/${"arm64" | "amd64"}`;
-
 export interface ProviderAccount {
   /** Stable short id, generated once at append time; never re-derived after rotation. */
   id: string;
@@ -133,7 +129,7 @@ export interface ProviderAccount {
   /**
    * Why the account needs reauthentication. `verify_account` means the grant is
    * alive but the provider blocks the account until the human verifies it
-   * (Antigravity 403 PERMISSION_DENIED) — a plain re-login without that
+   * (a 403 PERMISSION_DENIED) — a plain re-login without that
    * verification will not help. Absent means an ordinary credential failure.
    */
   needsReauthReason?: "verify_account";
@@ -145,8 +141,6 @@ export interface ProviderAccount {
   needsReauthCause?: "tos_violation";
   /** Optional per-account proxy URL (HTTP/HTTPS/SOCKS5) pinning this account's egress. */
   proxy?: string;
-  /** Account-pinned Antigravity host OS/architecture (`darwin|windows|linux` / `arm64|amd64`). */
-  hostPlatform?: AntigravityHostPlatform;
   addedAt?: number;
 }
 

@@ -1,12 +1,12 @@
 /**
- * Chat Completions -> IR, directly (the Antigravity direct lane).
+ * Chat Completions -> IR, directly.
  *
  * The bridge decodes a Chat conversation twice: `chatCompletionsToResponsesBody`
  * (`src/chat/inbound.ts`) projects it into Responses items, then `parseRequest`
  * (`src/responses/parser.ts`) turns those items into the IR. This module walks the Chat messages
  * once and builds the IR conversation itself: system text, messages, tool calls and results,
- * prior reasoning and the tool catalog. It is the request-side twin of the direct client encoders
- * (`src/protocols/encoders/`).
+ * prior reasoning and the tool catalog. The Gemini `countTokens` route uses it to size a request
+ * without building a Responses body.
  *
  * Contract: for every Chat body the bridge accepts, `chatConversationToIr(body, model)` equals
  * the `context` of `parseRequest(chatCompletionsToResponsesBody(body))`, and every body the bridge
@@ -17,9 +17,7 @@
  * kinds that walk produces (pending reasoning, the assistant placeholder, reasoning that arrives
  * after its call, tool-result naming).
  *
- * Request settings (model, stream, reasoning, limits, tool choice, format) are not decoded here:
- * they travel through the Responses core on `chatSettingsToResponsesBody`, so effort policy,
- * tier and routing keep their single owner.
+ * Request settings (model, stream, reasoning, limits, tool choice, format) are not decoded here.
  */
 import { providerMetadataFromResponsesFunctionCall } from "../../responses/provider-opaque-metadata";
 import {
@@ -35,18 +33,16 @@ import { inlineDocumentFromDataUrl } from "../../responses/inline-document";
 import { functionCallArgumentsFromText } from "../../responses/parser";
 import { normalizeVisualizationContext } from "../../responses/visualization-directives";
 import { hasRoutedIdentity, nameRoutedIdentity } from "../../adapters/identity";
-import { createToolChoiceResolver, namespacedToolName } from "../../types";
+import { namespacedToolName } from "../../types";
 import type {
   EpxAssistantMessage,
   EpxContentPart,
   EpxContext,
   EpxMessage,
-  EpxParsedRequest,
   EpxThinkingContent,
   EpxTool,
   EpxToolCall,
 } from "../../types";
-import type { PolicyRequestEvidence } from "../../routing/evaluator";
 
 type Rec = Record<string, unknown>;
 
@@ -147,7 +143,7 @@ function unsignedReasoningSignature(text: string): string {
  * must not reach the caller's body, which the lane may still need to re-decode.
  * Shared with the direct Messages decoder (`messages-ir.ts`), whose tools pass the same schema.
  */
-export function normalizedParameters(raw: unknown): Record<string, unknown> {
+function normalizedParameters(raw: unknown): Record<string, unknown> {
   // The bridge's `z.record` copies own keys except `__proto__`, which JSON.parse can create.
   const copy: Record<string, unknown> = {};
   if (isRec(raw)) {
@@ -428,43 +424,4 @@ export function chatConversationToIr(raw: unknown, modelId: string): ChatIrConve
     ...(tools.length > 0 ? { tools } : {}),
   };
   return { modelId, context: normalizeVisualizationContext(context) };
-}
-
-/**
- * Put a directly decoded conversation onto the request the core parsed from the settings-only
- * body. The conversation is re-decoded if the core settled a different model id than the one the
- * ingress decoded for, because identity naming and assistant placeholders carry it. The tool
- * choice is checked against the decoded catalog, which the settings-only parse could not see.
- */
-export function withDirectChatConversation(
-  base: EpxParsedRequest,
-  chatBody: unknown,
-  decoded: ChatIrConversation,
-): EpxParsedRequest {
-  const conversation = decoded.modelId === base.modelId ? decoded : chatConversationToIr(chatBody, base.modelId);
-  const choice = base.options.toolChoice;
-  if (choice && typeof choice === "object") {
-    const selectors = "allowedTools" in choice ? choice.allowedTools : [choice.name];
-    const resolver = createToolChoiceResolver(conversation.context.tools ?? []);
-    for (const selector of selectors) {
-      if (resolver.candidateCount(selector) > 1) throw new Error(`ambiguous tool_choice name: ${selector}`);
-    }
-  }
-  return { ...base, context: conversation.context };
-}
-
-/**
- * The policy-routing evidence the core would have read from the bridge body
- * (`evidenceFromBody`): a non-empty tool catalog, and an image in a user message. An image in a
- * tool result sits under `output` on the bridge body, which that scan does not read, so it is
- * not evidence here either.
- */
-export function chatIrRouteEvidence(conversation: ChatIrConversation): PolicyRequestEvidence {
-  const tools = (conversation.context.tools?.length ?? 0) > 0;
-  const image = conversation.context.messages.some(message => message.role === "user"
-    && Array.isArray(message.content) && message.content.some(part => part.type === "image"));
-  return {
-    ...(tools ? { toolsRequired: true } : {}),
-    ...(image ? { imageInputRequired: true } : {}),
-  };
 }

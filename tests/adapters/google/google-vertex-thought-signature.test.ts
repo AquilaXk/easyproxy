@@ -1,10 +1,10 @@
 import { beforeEach, describe, expect, test } from "bun:test";
 import { createGoogleAdapter as createGoogleAdapterProduction } from "../../../src/adapters/google";
 import {
-  __resetAntigravityReplayCache,
-  applyAntigravityReplay,
-} from "../../../src/adapters/google-antigravity-replay";
-import { antigravitySessionId } from "../../../src/adapters/google-antigravity-wire";
+  __resetGoogleReplayCache,
+  applyGoogleReplay,
+} from "../../../src/adapters/google-thought-replay";
+import { googleSessionId } from "../../../src/adapters/google-thought-session";
 import type { AdapterEvent, EpxContentPart, EpxParsedRequest, EpxProviderConfig } from "../../../src/types";
 import { withTestTranslatorBudget } from "../../helpers/translator-budget";
 
@@ -90,7 +90,7 @@ function replayedFunctionCall(body: string): Record<string, unknown> {
 }
 
 describe("Vertex thought-signature continuation (#1254)", () => {
-  beforeEach(() => __resetAntigravityReplayCache());
+  beforeEach(() => __resetGoogleReplayCache());
 
   test("streaming functionCall signature is replayed on the next tool-result turn", async () => {
     const firstAdapter = createGoogleAdapter(provider);
@@ -184,7 +184,7 @@ describe("Vertex thought-signature continuation (#1254)", () => {
     expect(replayedFunctionCall(projectEndpoint.body as string).thoughtSignature).toBe("skip_thought_signature_validator");
   });
 
-  test("Vertex signatures cannot enter the Antigravity replay namespace", async () => {
+  test("Vertex signatures cannot enter the unscoped replay namespace", async () => {
     const first = firstTurn(false);
     const adapter = createGoogleAdapter(provider);
     await adapter.buildRequest(first);
@@ -194,7 +194,7 @@ describe("Vertex thought-signature continuation (#1254)", () => {
       role: "model",
       parts: [{ functionCall: { name: "shell_command", args: { command: "pwd" } } }],
     }];
-    applyAntigravityReplay(MODEL, antigravitySessionId(first), contents);
+    applyGoogleReplay(MODEL, googleSessionId(first), contents);
     expect((contents[0].parts[0] as { thoughtSignature?: string }).thoughtSignature).toBeUndefined();
   });
 });
@@ -223,7 +223,7 @@ describe("Vertex Argon tool-result images", () => {
   }
 
   test.each([false, true])("Argon image continuation replays the original signature (stream=%s)", async (stream) => {
-    __resetAntigravityReplayCache();
+    __resetGoogleReplayCache();
     const adapter = createGoogleAdapter(provider);
     await adapter.buildRequest({ ...firstTurn(stream), modelId: "gemini-4-argon" });
     const json = JSON.stringify(vertexResponseBody());
@@ -241,7 +241,7 @@ describe("Vertex Argon tool-result images", () => {
   });
 
   test("Neon continuation replays the signature, nests matched PNG/WebP images and separates duplicate images", async () => {
-    __resetAntigravityReplayCache();
+    __resetGoogleReplayCache();
     const adapter = createGoogleAdapter(provider);
     await adapter.buildRequest({ ...firstTurn(false), modelId: "gemini-4-neon" });
     await adapter.parseResponse!(new Response(JSON.stringify(vertexResponseBody())));
@@ -262,7 +262,7 @@ describe("Vertex Argon tool-result images", () => {
   });
 
   test("Argon continuation replays the signature, nests the matched image and separates a duplicate image", async () => {
-    __resetAntigravityReplayCache();
+    __resetGoogleReplayCache();
     const adapter = createGoogleAdapter(provider);
     await adapter.buildRequest({ ...firstTurn(false), modelId: "gemini-4-argon" });
     await adapter.parseResponse!(new Response(JSON.stringify(vertexResponseBody())));
@@ -283,7 +283,7 @@ describe("Vertex Argon tool-result images", () => {
   });
 
   test.each([false, true])("streaming and non-streaming continuations nest Argon images identically (stream=%p)", async (stream) => {
-    __resetAntigravityReplayCache();
+    __resetGoogleReplayCache();
     const adapter = createGoogleAdapter(provider);
     await adapter.buildRequest({ ...firstTurn(false), modelId: "gemini-4-argon" });
     await adapter.parseResponse!(new Response(JSON.stringify(vertexResponseBody())));
@@ -344,7 +344,7 @@ describe("Vertex Argon tool-result images", () => {
 
   test("API-key project endpoint (#7266) carries Argon image nesting and signature replay (#7280)", async () => {
     await withAmbientVertexEnv(async () => {
-      __resetAntigravityReplayCache();
+      __resetGoogleReplayCache();
       const keyed = { ...provider, project: "configured-project" } as EpxProviderConfig;
       const first = createGoogleAdapter(keyed);
       await first.buildRequest({ ...firstTurn(false), modelId: "gemini-4-argon" });
@@ -418,8 +418,7 @@ describe("Vertex Argon tool-result images", () => {
     ["vertex", "gemini-2.5-pro"],
     ["vertex", "claude-sonnet-4-6"],
     ["ai-studio", "gemini-4-argon"],
-    ["cloud-code-assist", "gemini-4-argon"],
-  ] as const)("other routes retain image siblings (%s, %s)", async (mode, model) => {
+      ] as const)("other routes retain image siblings (%s, %s)", async (mode, model) => {
     const body = await wire(history([image()]), mode, model);
     expect(body.contents.at(-1).parts).toEqual([
       { functionResponse: { id: "call_shell_1", name: "shell_command", response: { result: "[image]" } } },
@@ -480,7 +479,7 @@ describe("Vertex Argon tool-result images", () => {
     ] });
   });
 
-  test.each(["vertex", "ai-studio", "cloud-code-assist"] as const)("text-only orphans retain their existing batch (%s)", async (mode) => {
+  test.each(["vertex", "ai-studio"] as const)("text-only orphans retain their existing batch (%s)", async (mode) => {
     const messages = history("done");
     messages.push({ role: "toolResult", toolCallId: "unknown", toolName: "inspect", content: "orphan",
       isError: false, timestamp: 0 });
@@ -493,7 +492,7 @@ describe("Vertex Argon tool-result images", () => {
 
   test.each([
     ["vertex", "gemini-2.5-pro"], ["vertex", "claude-sonnet-4-6"],
-    ["ai-studio", "gemini-4-argon"], ["cloud-code-assist", "gemini-4-argon"],
+    ["ai-studio", "gemini-4-argon"],
   ] as const)("other routes retain orphan image siblings (%s, %s)", async (mode, model) => {
     const messages = history("done");
     messages.push({ role: "toolResult", toolCallId: "unknown", toolName: "inspect", content: [image()],

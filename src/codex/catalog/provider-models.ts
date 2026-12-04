@@ -9,7 +9,6 @@ import { execFileSync } from "node:child_process";
 import { createHash, createHmac, randomBytes } from "node:crypto";
 import { copyFileSync, existsSync, mkdirSync, readFileSync, realpathSync } from "node:fs";
 import { delimiter, dirname, join, resolve } from "node:path";
-import { atomicWriteFile, expandUserPath, getConfigDir, websocketsEnabled } from "../../config";
 import { isProviderApiKeyPaused } from "../../providers/api-key-pause";
 import { resolveProviderApiKey } from "../../providers/key-store";
 import { captureOAuthAccountSelection, credentialGeneration, getAccountCredentialWithStatus, getAccountSet } from "../../oauth/store";
@@ -61,10 +60,6 @@ import {
 } from "../../providers/service-tier";
 import type { FastPolicyAuthority } from "../../providers/fastwire";
 import { effectiveGoogleMode, getProviderRegistryEntry, providerMatchesRegistryTransport, registryEntryForProviderDestination } from "../../providers/registry";
-import { discoveredAntigravityDefaultEffort, parseAntigravityAvailableModels, registerAntigravityDiscoveredWireModels } from "../../providers/antigravity-models";
-import { captureAntigravityModelObservation, recordAntigravityAccountRoster } from "../../providers/antigravity-account-roster";
-import { antigravityDiscoveryUserAgent } from "../../adapters/google-antigravity-wire";
-import { antigravityActiveAccountCurrent, discoverAntigravitySiblings } from "./antigravity-discovery";
 import { applyProviderContextCap, providerContextCap, resolveUnknownRoutedContextWindow } from "../../providers/context-cap";
 import { clampAutoCompactTokenLimit } from "../../providers/auto-compact-budget";
 import { effectiveModelAliases } from "../../providers/default-aliases";
@@ -96,7 +91,6 @@ import {
   ProviderOutboundPolicyError,
   ProviderOutboundSendCancelledError,
   providerOutboundGet,
-  providerOutboundPost,
   providerRedirectError,
   verifyBespokeDestination,
 } from "../../lib/provider-outbound";
@@ -194,9 +188,7 @@ export function observedModelsAuthResolver(
         ...(observation.snapshot.m365 ? { m365: observation.snapshot.m365 } : {}),
         ...(observation.snapshot.providerUserId ? { oauthProviderUserId: observation.snapshot.providerUserId } : {}),
         ...(observation.snapshot.apiBaseUrl ? { oauthApiBaseUrl: observation.snapshot.apiBaseUrl } : {}),
-        ...(observation.snapshot.projectId ? { oauthProjectId: observation.snapshot.projectId } : {}),
         ...(observation.snapshot.proxy ? { oauthProxy: observation.snapshot.proxy } : {}),
-        ...(observation.snapshot.hostPlatform ? { oauthHostPlatform: observation.snapshot.hostPlatform } : {}),
       };
     },
   };
@@ -358,9 +350,7 @@ async function fetchProviderModelsUncached(
           ...(snapshot.m365 ? { m365: snapshot.m365 } : {}),
           ...(snapshot.providerUserId ? { oauthProviderUserId: snapshot.providerUserId } : {}),
           ...(snapshot.apiBaseUrl ? { oauthApiBaseUrl: snapshot.apiBaseUrl } : {}),
-          ...(snapshot.projectId ? { oauthProjectId: snapshot.projectId } : {}),
           ...(snapshot.proxy ? { oauthProxy: snapshot.proxy } : {}),
-          ...(snapshot.hostPlatform ? { oauthHostPlatform: snapshot.hostPlatform } : {}),
         }))
         .catch(() => ({ apiKey: undefined, observed: false }))
       : {
@@ -802,9 +792,6 @@ async function fetchProviderModelsUncached(
       "degraded",
     );
   }
-  const cloudCodeAssist = effectiveGoogleMode(name, prov) === "cloud-code-assist";
-  const project = prov.project ?? auth.oauthProjectId;
-  if (cloudCodeAssist && !project) return observed(configured, "degraded");
   // WorkBuddy model entitlements belong to the captured account and tenant.
   const catalogAuthority = name === "workbuddy-ai"
     ? workBuddyCatalogIdentity(apiKey!, auth.workbuddy) : undefined;
@@ -836,14 +823,11 @@ async function fetchProviderModelsUncached(
   // The captured request predates any refresh, so a refreshing gather rebuilds it
   // from the auth it resolved: the token and its origin, together.
   const request = resolveAuth.kind === "refreshing" && name !== "anthropic2"
-    ? captureModelsRequest(name, prov, auth.oauthApiBaseUrl, auth.workbuddy, auth.oauthHostPlatform)
+    ? captureModelsRequest(name, prov, auth.oauthApiBaseUrl, auth.workbuddy)
     : captured.request;
   const effectiveProv = auth.oauthProxy ? { ...prov, proxy: auth.oauthProxy } : prov;
   const url = request.url;
   let headers = materializeCapturedHeaders(request, apiKey);
-  if (cloudCodeAssist && auth.oauthHostPlatform) {
-    headers["User-Agent"] = antigravityDiscoveryUserAgent(auth.oauthHostPlatform);
-  }
   // One Ollama authority contract: for canonical ollama-cloud/ollama-native rows, discovery
   // (/v1/models), enrichment (/api/show) and inference (/api/chat) must all materialize the
   // SAME effective credential/header authority. buildModelsRequest's generic tail writes the
@@ -905,17 +889,10 @@ async function fetchProviderModelsUncached(
     const outboundDependencies = (requestUrl: string) => ({ isCanonicalUrl: isRegistryModelDiscoveryUrl,
       beforeSend: () => maySendAnthropicDiscovery()
         && (!vertexSendGuard || (vertexAuth !== undefined && vertexDiscoveryAuthIsCurrent(prov, vertexAuth, headers, requestUrl))) });
-    const antigravityObservation = cloudCodeAssist ? captureAntigravityModelObservation() : undefined;
-    const res = request.method === "POST"
-      ? await providerOutboundPost(name, effectiveProv, url, {
-        headers,
-        body: JSON.stringify({ project }),
-        signal: AbortSignal.timeout(8000),
-      }, outboundDependencies(url))
-      : await providerOutboundGet(name, effectiveProv, url, {
-        headers,
-        signal: vertexDeadline ?? AbortSignal.timeout(8000),
-      }, outboundDependencies(url));
+    const res = await providerOutboundGet(name, effectiveProv, url, {
+      headers,
+      signal: vertexDeadline ?? AbortSignal.timeout(8000),
+    }, outboundDependencies(url));
     if (xaiOAuth) discoveryObservation = captureProviderDiscoveryObservation();
     const redirectError = await providerRedirectError(res, url);
     if (redirectError) {
@@ -960,63 +937,6 @@ async function fetchProviderModelsUncached(
         );
       }
       return observed(models, "degraded");
-    }
-    const antigravity = cloudCodeAssist
-      ? parseAntigravityAvailableModels(bounded.value, discovery.maxModels)
-      : undefined;
-    if (cloudCodeAssist && !antigravity) {
-      const { models, fallback, shouldLog } = failedDiscoveryFallback({ reason: "invalid_response" });
-      if (shouldLog) {
-        console.warn(
-          `[easyproxy] Provider model discovery for "${name}" returned malformed CCA model data [status=${res.status}, contentType=${contentType}, urlClass=${urlClass}, fallback=${fallback}].`,
-        );
-      }
-      return observed(models, "degraded");
-    }
-    if (antigravity) {
-      if (getConfigDir() !== metadataConfigDir) return observed(withConfiguredRetention(configured), "degraded");
-      // A needsReauth/replacement of the active account stops every later sibling refresh and send.
-      const activeCurrent = () => isCurrentCacheGeneration() && (!auth.oauthAccountId
-        || antigravityActiveAccountCurrent(name, auth.oauthAccountId, apiKey, auth.oauthGeneration));
-      const admitSiblings = resolveAuth.kind === "refreshing" && name === "google-antigravity"
-        && prov.authMode === "oauth" && auth.oauthAccountId
-        ? await discoverAntigravitySiblings(name, prov, auth.oauthAccountId, request, discovery.maxResponseBytes, discovery.maxModels, metadataConfigDir, activeCurrent)
-        : () => [];
-      if (!activeCurrent() || getConfigDir() !== metadataConfigDir) return observed(withConfiguredRetention(configured), "degraded");
-      const byId = new Map(antigravity.map(model => [model.id, model]));
-      for (const model of admitSiblings()) if (!byId.has(model.id)) byId.set(model.id, model);
-      const merged = [...byId.values()];
-      const upstream: CatalogModel[] = merged.map(model => ({
-        id: model.id,
-        provider: name,
-        // Only an exact discovered wire map proves a new model's selectable effort ladder.
-        reasoningEfforts: Object.keys(model.effortWireModelIds ?? {}),
-        ...(model.effortWireModelIds ? {
-          antigravityEffortWireModelIds: model.effortWireModelIds,
-          suppressSyntheticMax: true,
-          defaultReasoningEffort: discoveredAntigravityDefaultEffort(model.id, !!model.effortWireModelIds.medium),
-        } : {}),
-        ...(model.contextWindow ? { contextWindow: model.contextWindow } : {}),
-        ...(model.inputModalities ? { inputModalities: model.inputModalities } : {}),
-      }));
-      const live = applyConfigHintsToCachedModels(name, prov, upstream, contextCap, metadataModelIdCaseFold, captured.effectiveAlias, metadataConfigDir, false);
-      const forCache = azureMetadata ? upstream : withConfiguredRetention(live, { retainComboTargets: false });
-      if (!isCurrentCacheGeneration()) {
-        return observed(withConfiguredRetention(configured), "degraded");
-      }
-      if (!canPublish()) return supersededSuccess(withConfiguredRetention(forCache));
-      // Save exact family routes before publishing synthetic IDs. These synchronous writes
-      // cannot interleave with a credential-generation change; failure keeps the prior cache.
-      registerAntigravityDiscoveredWireModels(prov.baseUrl, merged, {
-        provider: name,
-        cacheGeneration,
-      });
-      // Entitlement is per account (Claude 4.6 vs 5.5, Argon): remember what THIS account
-      // lists so account selection can prefer one that serves the requested model.
-      if (auth.oauthAccountId) recordAntigravityAccountRoster(name, auth.oauthAccountId, antigravity, Date.now(), antigravityObservation);
-      if (!publishCache(forCache, catalogAuthority)) return supersededSuccess(withConfiguredRetention(forCache));
-      markProviderDiscoveryOk(name, live.length);
-      return observed(withConfiguredRetention(azureMetadata ? live : forCache, { warnDrops: true }), "authoritative");
     }
     const listing = effectiveGoogleMode(name, prov) === "vertex"
       ? await collectVertexPublisherModelPages(url, bounded.value,

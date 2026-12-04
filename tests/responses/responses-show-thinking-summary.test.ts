@@ -1,7 +1,4 @@
 import { afterEach, describe, expect, test } from "bun:test";
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
 import { providerConfigSeed } from "../../src/providers/derive";
 import { getProviderRegistryEntry } from "../../src/providers/registry";
 import { handleResponses } from "../../src/server/responses/core";
@@ -103,88 +100,7 @@ describe("showThinkingSummary provider option", () => {
     expect(text).toContain("response.reasoning_text.delta");
   });
 
-  test("google-antigravity preset opts in", () => {
-    expect(providerConfigSeed(getProviderRegistryEntry("google-antigravity")!).showThinkingSummary).toBe(true);
+  test("registry presets do not opt in to the summary label", () => {
     expect(providerConfigSeed(getProviderRegistryEntry("deepseek")!).showThinkingSummary).toBeUndefined();
-  });
-
-  for (const stream of [false, true]) for (const [summary, providerFlag, visible] of [
-    [undefined, undefined, true], ["none", true, false], [undefined, false, false], ["auto", false, false], ["auto", true, true],
-  ] as const) test(`CCA summary=${summary} provider=${providerFlag} stream=${stream}`, async () => {
-    const home = mkdtempSync(join(tmpdir(), "epx-show-thinking-"));
-    const prevHome = process.env.EASYPROXY_HOME;
-    process.env.EASYPROXY_HOME = home;
-    // Taken after this row installs its home so the direct dispatch owns that journal.
-    const releaseSpendHome = acquireOwnedSpendHome();
-    writeFileSync(join(home, "auth.json"), JSON.stringify({
-      "google-antigravity": {
-        activeAccountId: "active",
-        accounts: [{
-          id: "active",
-          credential: {
-            access: "access-token",
-            refresh: "refresh-token",
-            expires: Date.now() + 3_600_000,
-            projectId: "project-id",
-          },
-        }],
-      },
-    }));
-    const seen: string[] = [];
-    const requests: Array<{ request: { generationConfig?: { thinkingConfig?: { includeThoughts?: boolean } } } }> = [];
-    globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
-      seen.push(String(input));
-      requests.push(JSON.parse(String(init?.body)));
-      const requestedThoughts = requests.at(-1)?.request.generationConfig?.thinkingConfig?.includeThoughts === true;
-      const payload = {
-        response: {
-          candidates: [{
-            content: { parts: [...(requestedThoughts ? [{ thought: true, text: "cca-think" }] : []), { text: "OK" }] },
-            finishReason: "STOP",
-          }],
-          usageMetadata: { promptTokenCount: 10, candidatesTokenCount: 5, totalTokenCount: 15, thoughtsTokenCount: 3 },
-        },
-      };
-      return stream
-        ? new Response(sseFrame(payload), { headers: { "content-type": "text/event-stream" } })
-        : Response.json(payload);
-    }) as typeof fetch;
-    try {
-      const seed = {
-        ...providerConfigSeed(getProviderRegistryEntry("google-antigravity")!),
-        liveModels: false,
-        models: ["gemini-3.8-flash"],
-      } as EpxProviderConfig;
-      // Simulate a saved provider row written before the registry learned the flag:
-      // the request path must backfill it from the registry entry (routedProviderConfig),
-      // enrichProviderFromRegistry never runs there.
-      delete seed.showThinkingSummary;
-      if (providerFlag !== undefined) seed.showThinkingSummary = providerFlag;
-      const config = { providers: { "google-antigravity": seed } } as unknown as EpxConfig;
-      const response = await handleResponses(
-        new Request("http://localhost/v1/responses", {
-          method: "POST",
-          headers: { "content-type": "application/json" },
-          body: JSON.stringify({ model: "google-antigravity/gemini-3.8-flash", input: "ping", stream, reasoning: { effort: "low", ...(summary ? { summary } : {}) } }),
-        }),
-        config,
-        { model: "", provider: "" },
-        { abortSignal: AbortSignal.timeout(10_000) },
-      );
-      const text = await response.text();
-      expect(seen).toHaveLength(1);
-      expect(seen[0]).toContain(stream ? "v1internal:streamGenerateContent" : "v1internal:generateContent");
-      expect(text.includes('"summary":[{"type":"summary_text","text":"cca-think"}]')).toBe(visible);
-      expect(requests[0].request.generationConfig?.thinkingConfig?.includeThoughts === true)
-        .toBe(visible && providerFlag !== false);
-      if (stream) expect(text).toContain("response.completed");
-      expect(text).toContain("OK");
-    } finally {
-      // Released before restoring or removing the home so its lease files can be deleted.
-      releaseSpendHome();
-      if (prevHome === undefined) delete process.env.EASYPROXY_HOME;
-      else process.env.EASYPROXY_HOME = prevHome;
-      rmSync(home, { recursive: true, force: true });
-    }
   });
 });

@@ -1,6 +1,5 @@
 import { createHash } from "node:crypto";
 import { saveCredential } from "../../src/oauth/store";
-import { messagesConversationToIr } from "../../src/protocols/codecs/messages-ir";
 import { DesktopModelMappingUnavailableError } from "../../src/claude/inbound-records";
 import { messageThreadUnsupportedResponse } from "../../src/claude/message-threads";
 import { workflowRefusalResponse } from "../../src/server/workflow-refusal";
@@ -91,16 +90,10 @@ export async function runMessagesOverflowCase(
       if (branch === "count-read-catch" || branch?.startsWith("read-") || branch?.startsWith("role-") || branch?.startsWith("policy-")) {
         const body = { model: "fixture/wire-model", max_tokens: 16, messages: [{ role: fixture.roleValue ?? fixture.message, content: "fixture" }], metadata: { detail: fixture.other } };
         if (branch.startsWith("policy-")) { body.model = `policy/${fixture.message}`; body.messages[0]!.role = "user"; }
-        if (branch === "role-ir") {
-          translatorBudget = createTranslatorBudget();
-          try { messagesConversationToIr(body, undefined, translatorBudget, "wire-model"); throw new Error("Role fixture was unexpectedly accepted"); }
-          catch (error) { response = hooks.__messagesSweepTranslation(error, { model: "fixture", provider: "fixture" }); }
-        } else {
-          const req = new Request("http://localhost/v1/messages", { method: "POST", headers: { "content-type": "application/json" }, body: branch.startsWith("read-") ? new ReadableStream({ pull(controller) { controller.error(error); } }) : JSON.stringify(body) });
-          const config = { defaultProvider: "fixture", providers: { fixture: { adapter: "openai-responses", baseUrl: "http://127.0.0.1:1", apiKey: "fixture", models: ["wire-model"], fetch: async () => { throw new Error("Local input fixture must not send"); } } }, ...(branch === "policy-empty" ? { routingProfiles: { [fixture.message]: { candidates: [] } } } : {}) } as unknown as EpxConfig;
-          if (branch === "count-read-catch") (globalThis as any).__messagesReadFailure = { value: error };
-          response = branch === "count-read-catch" || branch.endsWith("count") ? await handleClaudeCountTokens(req, config) : await handleClaudeMessages(req, config, { model: "fixture", provider: "fixture" });
-        }
+        const req = new Request("http://localhost/v1/messages", { method: "POST", headers: { "content-type": "application/json" }, body: branch.startsWith("read-") ? new ReadableStream({ pull(controller) { controller.error(error); } }) : JSON.stringify(body) });
+        const config = { defaultProvider: "fixture", providers: { fixture: { adapter: "openai-responses", baseUrl: "http://127.0.0.1:1", apiKey: "fixture", models: ["wire-model"], fetch: async () => { throw new Error("Local input fixture must not send"); } } }, ...(branch === "policy-empty" ? { routingProfiles: { [fixture.message]: { candidates: [] } } } : {}) } as unknown as EpxConfig;
+        if (branch === "count-read-catch") (globalThis as any).__messagesReadFailure = { value: error };
+        response = branch === "count-read-catch" || branch.endsWith("count") ? await handleClaudeCountTokens(req, config) : await handleClaudeMessages(req, config, { model: "fixture", provider: "fixture" });
       } else response = branch === "desktop" ? hooks.__messagesSweepDesktop(new DesktopModelMappingUnavailableError())
         : branch === "thread" ? messageThreadUnsupportedResponse()
         : branch === "workflow" ? workflowRefusalResponse("workflow-spend-exhausted")
