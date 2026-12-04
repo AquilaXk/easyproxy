@@ -6,6 +6,8 @@ body:
   - type: markdown
     attributes:
       value: |
+        Issues are for bug reports and feature requests only. For setup and usage questions, check the [documentation](https://aquilaxk.github.io/easyproxy/) first.
+
         Report undisclosed security vulnerabilities privately through [GitHub Security Advisories](https://github.com/AquilaXk/easyproxy/security/advisories/new) instead of opening a public issue.
 
   - type: textarea

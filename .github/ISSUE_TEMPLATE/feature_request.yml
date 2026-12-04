@@ -1,0 +1,33 @@
+name: Feature Request
+description: Propose a new capability or a change to existing behavior in EasyProxy
+title: "[Feature] "
+labels: ["enhancement"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Issues are for bug reports and feature requests only. For setup and usage questions, check the [documentation](https://aquilaxk.github.io/easyproxy/) first.
+
+  - type: textarea
+    id: problem
+    attributes:
+      label: Problem
+      description: What you are trying to do and what gets in the way today.
+    validations:
+      required: true
+
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Proposed Behavior
+      description: What EasyProxy should do. Name the client, provider or command involved if there is one.
+    validations:
+      required: true
+
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: Alternatives Considered
+      description: Workarounds you use now, or other approaches you looked at.
+    validations:
+      required: false
