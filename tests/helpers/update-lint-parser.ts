@@ -1,20 +1,22 @@
-import { test } from "bun:test";
-import { API } from "typescript/unstable/sync";
+import type { SourceFile } from "typescript/unstable/ast";
+import { API } from "typescript/unstable/async";
+import type { Snapshot } from "typescript/unstable/async";
 
 /**
  * Parser for the auxiliary update lint (known-pattern regression checks, not a security
- * boundary). TypeScript 7's sync client reads its child's stdio through Node stream
- * handles on POSIX, which Bun does not expose, so the client cannot start there. Only that
- * known POSIX startup failure yields null; any other failure, and every failure on
- * Windows, still throws. Runtime guard tests never depend on this parser.
+ * boundary). TypeScript 7's sync client blocks on Node stream handles that Bun does not
+ * expose, so it cannot start there. The async client speaks to the same compiler child
+ * over ordinary streams and starts under Bun on every platform. There is no skip path:
+ * a parser that cannot start fails the test file instead of silently disabling the lint.
  */
-export function openUpdateLintParser(): API | null {
-  try { return new API(); }
-  catch (error) {
-    if (process.platform !== "win32" && error instanceof TypeError && /_handle/.test(error.message)) return null;
-    throw error;
-  }
+export function openUpdateLintParser(): API {
+  return new API();
 }
 
-/** A lint case that runs only where the sync parser could start. */
-export const lintTest = (api: API | null) => test.skipIf(api === null);
+/** Parse one opened file of a snapshot; a file the project does not cover fails the lint. */
+export async function lintSourceFile(snapshot: Snapshot, file: string): Promise<SourceFile> {
+  const project = await snapshot.getDefaultProjectForFile(file);
+  const source = await project?.program.getSourceFile(file);
+  if (!source) throw new Error("update lint parser returned no source file for " + file);
+  return source;
+}
