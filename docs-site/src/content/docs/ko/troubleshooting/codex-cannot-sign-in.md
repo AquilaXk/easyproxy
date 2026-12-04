@@ -44,11 +44,11 @@ epx service install   # keep it running across restarts
 
 ## epx를 사용할 수 없을 때
 
-라우팅을 직접 되돌릴 수 있습니다. `$CODEX_HOME/config.toml`을 열고 세 가지를 삭제합니다. `openai_base_url` 줄, `experimental_realtime_ws_base_url` 줄, 그리고 `easyproxy-catalog.json`으로 끝나는 `model_catalog_json` 줄입니다. 앞의 두 줄 바로 위에 있는 `# Auto-injected by easyproxy` 주석도 함께 제거합니다.
+라우팅을 직접 되돌릴 수 있습니다. `$CODEX_HOME/config.toml`을 열고 다음 세 가지를 삭제합니다. `openai_base_url` 줄, `experimental_realtime_ws_base_url` 줄, 그리고 `easyproxy-catalog.json`으로 끝나는 `model_catalog_json` 줄입니다. 앞의 두 줄 바로 위에 있는 `# Auto-injected by easyproxy` 주석도 함께 제거합니다.
 
-주석이 아니라 키 이름을 기준으로 판단합니다. easyproxy는 주입된 `developer_instructions` 등 다른 관리 키에도 같은 소유권 주석을 사용합니다. 그런 키를 지워도 로그인 문제는 해결되지 않고 되돌리고 싶을 설정만 잃을 수 있습니다.
+주석이 아니라 키 이름을 기준으로 판단해야 합니다. easyproxy는 주입된 `developer_instructions` 등 다른 관리 키에도 같은 소유권 주석을 사용합니다. 그런 키를 지워도 로그인 문제는 해결되지 않고 되돌리고 싶을 설정만 잃을 수 있습니다.
 
-`model_catalog_json` 줄만 따로 삭제하지 않고 라우팅과 **함께** 삭제합니다. 존재하지 않는 파일을 가리키는 `model_catalog_json`이 남으면 Codex가 설정 자체를 불러오지 못해 다른 원인으로 같은 잠김 상태가 발생합니다.
+`model_catalog_json` 줄만 따로 삭제하면 안 됩니다. 라우팅과 **함께** 삭제합니다. 존재하지 않는 파일을 가리키는 `model_catalog_json`이 남으면 Codex가 설정 자체를 불러오지 못해 다른 원인으로 같은 잠김 상태가 발생합니다.
 
 ## 계정이 추가되거나 표시되지 않을 때
 
@@ -58,4 +58,4 @@ Pool에 계정을 추가하지 못하거나 추가한 계정이 보이지 않는
 epx account login openai --device
 ```
 
-연동이 기록하는 내용과 라우팅 선택 방식은 [Codex 연동](/ko/guides/codex-integration/)을 참고합니다.
+연동이 기록하는 내용과 라우팅 선택 방식은 [Codex 연동](/ko/guides/codex-integration/)에 있습니다.

@@ -10,7 +10,7 @@ description: "하나의 가상 모델을 여러 공급자에 걸쳐 페일오버
 - **페일오버:** 하나의 모델을 우선 사용하되 예비 모델도 준비해 둡니다.
 - **로드 밸런싱:** 성공한 요청을 여러 모델이나 공급자에 걸쳐 가중치에 따라 나눕니다.
 
-콤보는 일반 공급자 라우팅 앞단에 놓입니다. `provider/model` 선택자에 익숙하지 않다면 먼저 [Model Routing](/guides/model-routing/)을 참고합니다.
+콤보는 일반 공급자 라우팅 앞단에 놓입니다. `provider/model` 선택자에 익숙하지 않다면 먼저 [Model Routing](/guides/model-routing/)을 읽습니다.
 
 ## 60초 퀵스타트
 
@@ -70,7 +70,7 @@ alias는 클라이언트가 요청하는 공개 이름만 바꿉니다. 콤보�
 
 ## 전략 선택
 
-필수 `tool_choice`를 보존할 수 없는 대상은 전송 전에 건너뛰고 모든 대상이 호환되지 않으면 해당 제약을 오류로 반환합니다. 자동 선택만 허용하는 Chat 모델과 OpenAI 가상 모델의 실제 전송 모델 정책도 이 판단에 반영됩니다. 직접 hosted/MCP 선택, `tool_search`, 잘못된 선택값의 처리 범위는 [영문 기준 설명](/guides/combos/#failover-ordered-primary-and-backups)을 참고합니다.
+필수 `tool_choice`를 보존할 수 없는 대상은 전송 전에 건너뛰고 모든 대상이 호환되지 않으면 해당 제약을 오류로 반환합니다. 자동 선택만 허용하는 Chat 모델과 OpenAI 가상 모델의 실제 전송 모델 정책도 이 판단에 반영됩니다. 직접 hosted/MCP 선택, `tool_search`, 잘못된 선택값의 처리 범위는 [영문 기준 설명](/guides/combos/#failover-ordered-primary-and-backups)에 있습니다.
 
 ### 페일오버: 순서가 있는 기본값과 예비값
 
@@ -138,7 +138,7 @@ epx combo set balanced \
 | 클라이언트 취소(499), `origin_rejected`, cyber-policy refusal 또는 기타 invalid request | 멈추고 오류를 반환합니다. 다른 대상을 써도 올바른 요청이 되지 않기 때문입니다. |
 | 출력 전 확인된 컨텍스트 초과 오류(HTTP 400 포함) | 쿨다운 없이 다음 미시도 적격 대상을 시도합니다. 모두 실패하면 처음 확인된 HTTP 400 컨텍스트 오류를 반환합니다(다른 상태 코드의 컨텍스트 거부도 다음 대상으로 넘어가지만 보관되지 않습니다). |
 | ChatGPT 계정으로 Codex를 사용할 때 해당 모델을 지원하지 않는다는 정확한 HTTP 400 거부 | 출력이 시작되기 전에 다음 설정 대상으로 넘어갑니다. 거부 문장 전체가 `detail`, `error.message` 또는 일반 텍스트에 있어야 하며 `detail`과 `error`가 충돌하면 중단합니다. 이 사유만으로 계정을 재인증 상태로 바꾸거나 공급자의 모든 모델에 쿨다운을 걸지는 않습니다. |
-| `user`를 명시적으로 거부하거나 `reasoning.effort`/`reasoning_effort`의 지원되지 않는 값, 모델별 이미지 입력 거부(`param: input`) 또는 경로가 읽을 수 없는 입력 미디어 거부(`unsupported_input_modality`)를 나타내는 구조화된 HTTP 400 | 추론 강도 거부의 경우 전송 예산이 허용하는 동안 같은 대상에서 바로 아래의 공개된 강도 단계를 시도합니다. 작동하는 단계가 없고 거부가 인식된 호환성 형태와 일치하면 출력 확정 전에 쿨다운 없이 다음 대상으로 넘어가며 그렇지 않으면 중단합니다. 그 밖의 나열된 불일치는 쿨다운 없이 넘어갑니다. [선택적 매개변수 호환성](#선택적-매개변수-호환성)을 참고합니다. |
+| `user`를 명시적으로 거부하거나 `reasoning.effort`/`reasoning_effort`의 지원되지 않는 값, 모델별 이미지 입력 거부(`param: input`) 또는 경로가 읽을 수 없는 입력 미디어 거부(`unsupported_input_modality`)를 나타내는 구조화된 HTTP 400 | 추론 강도 거부의 경우 전송 예산이 허용하는 동안 같은 대상에서 바로 아래의 공개된 강도 단계를 시도합니다. 작동하는 단계가 없고 거부가 인식된 호환성 형태와 일치하면 출력 확정 전에 쿨다운 없이 다음 대상으로 넘어가며 그렇지 않으면 중단합니다. 그 밖의 나열된 불일치는 쿨다운 없이 넘어갑니다. 자세한 내용은 [선택적 매개변수 호환성](#선택적-매개변수-호환성)에 있습니다. |
 | 인프로세스 어댑터(`runTurn`)가 실행하는 Responses 턴에서 현재 요청이 선언하지 않은 첫 도구 호출(출력이나 재전송 불가 부작용 이전) | 대상을 쿨다운하고 같은 도구 카탈로그로 다음 대상으로 넘어갑니다. 출력이 보였거나 재전송 불가 부작용이 생긴 뒤에는 거부가 그대로 확정됩니다. Chat Completions와 Anthropic Messages 요청은 바뀌지 않습니다. |
 | 그 밖의 분류되지 않은 오류 | 멈추고 오류를 반환합니다. |
 
@@ -156,7 +156,7 @@ epx combo set balanced \
 
 :::note
 페일오버는 의도적으로 범위를 제한합니다. 대상별 가용성, 인증, 쿼터, 과부하 실패에는 도움이 되지만 호출자 오류나 정책 거부를 숨기지는 않습니다.
-콤보가 아닌 Responses 요청에서는 allowlist에 오른 xAI 정책 403이 Codex가 전송 실패로 재시도하기 전에 HTTP 200 `incomplete/content_filter`로 바뀝니다. [xAI policy refusals](/reference/proxy-formats/#xai-policy-refusals)를 참고합니다. 콤보 홉은 원래 HTTP 403을 홉으로 분류합니다.
+콤보가 아닌 Responses 요청에서는 allowlist에 오른 xAI 정책 403이 Codex가 전송 실패로 재시도하기 전에 HTTP 200 `incomplete/content_filter`로 바뀝니다. 자세한 내용은 [xAI policy refusals](/reference/proxy-formats/#xai-policy-refusals)에 있습니다. 콤보 홉은 원래 HTTP 403을 홉으로 분류합니다.
 :::
 
 스트리밍 요청에서는 상위 HTTP 상태만으로 최종 결정을 내리지 않습니다. EasyProxy는 선택한 하위 대상의 Responses SSE를 출력 시작 전의 제한된 구간까지만 버퍼링합니다. 텍스트, 추론, 도구 호출 또는 그 밖의 출력 이벤트가 시작되기 전에 재시도 가능한 `response.failed` 종결 이벤트가 오면 해당 시도를 실패로 기록하고 다음 적합한 대상을 시도할 수 있습니다. 출력이 시작되거나 버퍼 상한에 도달하면 현재 대상에 커밋하며 이후의 스트림 실패를 다른 공급자에서 다시 실행하지 않습니다. 따라서 텍스트와 도구 실행이 중복되지 않습니다.
@@ -198,7 +198,7 @@ Codex v2 서브에이전트에는 중요한 제한이 하나 있습니다([issue
 3. 서로 다른 공급자 사이의 위임에는 v1 경로를 사용합니다.
 4. 호출자를 직접 제어할 수 있다면 작업을 평문 v2 `agent_message` content로 다시 보냅니다.
 
-v1/base/v2 모드와 암호화된 작업의 전체 흐름은 [Sub-agent Surface](/guides/sub-agent-surface/)를 참고합니다.
+v1/base/v2 모드와 암호화된 작업의 전체 흐름은 [Sub-agent Surface](/guides/sub-agent-surface/)에 있습니다.
 
 ## 콤보 관리
 
@@ -228,7 +228,7 @@ epx combo remove <id> --yes
 
 헤드리스 클라이언트는 `/api/combos`에 `GET`, `PUT`, `DELETE`를 사용합니다. `GET`은 정규화된 콤보 정의를 나열하고 `PUT`은 새 항목을 만들거나 교체하며(이름 바꾸기도 가능), `DELETE`는 id 쿼리 파라미터를 사용합니다. 인증과 요청/응답 세부 내용은 [Management API reference](/reference/management-api/)에 있습니다. `PUT` 본문에서 `cooldownMs` 또는 `waitForCooldownMs`를 생략하면 해당 콤보에 이미 저장된 값이 유지됩니다. 변경하려면 값을 명시적으로 보냅니다. 명시적 `cooldownMs`(`60000` 포함)는 요청 속도 제한 폴백을 덮어쓰므로 보낸 값 그대로 저장됩니다. 저장된 `cooldownMs`는 구성 파일을 편집할 때만 삭제할 수 있습니다. `waitForCooldownMs`는 `PUT`에서 `0`을 명시적으로 보내면 기본값으로 돌아갑니다. 희소 직렬화기가 이 기본값을 생략하기 때문입니다. 생략한 값은 유지되고 대시보드에서는 아직 두 값을 설정할 수 없습니다. 마찬가지로 `defaultEffortMode`, `reasoningEffortMode`, `imageInput`, `cooldownWaitPolicy`를 생략해도 저장된 값이 유지되며 `lastResort` 없이 다시 보낸 대상은 해당 대상의 플래그를 유지합니다(공급자와 모델로 대조). 대시보드는 항상 `imageInput`과 `reasoningEffortMode`를 보내므로 대시보드에서 `auto`나 `strict`로 되돌려도 저장된 값은 그대로 교체됩니다.
 
-전체 지속 설정은 [Configuration](/reference/configuration/)을 참고합니다.
+전체 지속 설정은 [Configuration](/reference/configuration/)에 있습니다.
 
 ## 구성 참조
 
@@ -302,7 +302,7 @@ easyproxy 인스턴스에 기록했는지 확인합니다.
 
 ## 쿨다운 복구 예약
 
-`cooldownReprobe: { enabled: true }`로 활성화한 복구 시도는 이를 예약한 요청에만 속하며 다른 요청에는 저장된 쿨다운이 계속 적용됩니다. 예약은 쿨다운 대기와 JEV 선택을 거쳐 유지됩니다. 대기 중 다시 사용 가능해진 대상은 기존 쿨다운이 바뀌지 않았다면 재시도할 수 있지만 새 쿨다운 기록은 그 대상의 예약을 무효화합니다. 성공하면 응답한 대상의 변경되지 않은 쿨다운만 해제하며 시도하지 않은 대상과 새로운 실패의 쿨다운은 유지합니다. 공급자 비활성화, 할당량, 요청 적격성 및 취소 검사는 계속 적용됩니다. [설정과 제한](/guides/combos/#retry-all-cooled-targets-opt-in)을 참고합니다.
+`cooldownReprobe: { enabled: true }`로 활성화한 복구 시도는 이를 예약한 요청에만 속하며 다른 요청에는 저장된 쿨다운이 계속 적용됩니다. 예약은 쿨다운 대기와 JEV 선택을 거쳐 유지됩니다. 대기 중 다시 사용 가능해진 대상은 기존 쿨다운이 바뀌지 않았다면 재시도할 수 있지만 새 쿨다운 기록은 그 대상의 예약을 무효화합니다. 성공하면 응답한 대상의 변경되지 않은 쿨다운만 해제하며 시도하지 않은 대상과 새로운 실패의 쿨다운은 유지합니다. 공급자 비활성화, 할당량, 요청 적격성 및 취소 검사는 계속 적용됩니다. 자세한 내용은 [설정과 제한](/guides/combos/#retry-all-cooled-targets-opt-in)에 있습니다.
 
 ## 추천 콤보
 

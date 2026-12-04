@@ -92,7 +92,7 @@ epx storage codex-logs unprotect
 epx storage codex-logs repair
 ```
 
-Log Guard 명령에 `--json`을 추가하면 기계 판독 형식으로 출력합니다. 정식 명령 구문과 JSON 동작은 [CLI 레퍼런스](/ko/reference/cli/)를 참고합니다.
+Log Guard 명령에 `--json`을 추가하면 기계 판독 형식으로 출력합니다. 정식 명령 구문과 JSON 동작은 [CLI 레퍼런스](/ko/reference/cli/)에 있습니다.
 
 기존 명령은 바뀌지 않았습니다.
 

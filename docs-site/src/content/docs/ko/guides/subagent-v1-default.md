@@ -97,7 +97,7 @@ base가 첫 번째가 아니라 두 번째인 이유는 대부분의 위임 출�
 3. **직접 키 인증 Responses 릴레이를 신뢰합니다.** `allowEncryptedV2AgentTasks: true`로 명시한 프로바이더는 400 대신 불투명한 페이로드를 받습니다. 이를 처리할 수 있다고 확실히 아는 목적지에만 사용합니다.
 4. **`agentTaskRecovery`를 켭니다.** 실험적 기능으로 기본값은 꺼져 있습니다. ChatGPT 백엔드를 거쳐 읽을 수 없는 암호화된 `NEW_TASK`, `MESSAGE`, `FOLLOWUP_TASK`, `FINAL_ANSWER` 항목을 복구하지만 할당량과 지연 시간, 문서화되지 않은 동작에 대한 의존이라는 비용을 치릅니다. 콤보 복구는 스폰된 자식 턴으로 제한되며 분할된 토큰 조각은 여전히 지원되지 않습니다.
 
-각 방식의 전체 동작은 [서브에이전트 서피스](/ko/guides/sub-agent-surface/), 설정 자체는 [에이전트 설정](/ko/reference/configuration/agents/)을 참고합니다.
+각 방식의 전체 동작은 [서브에이전트 서피스](/ko/guides/sub-agent-surface/), 설정 자체는 [에이전트 설정](/ko/reference/configuration/agents/)에 있습니다.
 
 ## 이 문서가 필요 없어지는 때
 

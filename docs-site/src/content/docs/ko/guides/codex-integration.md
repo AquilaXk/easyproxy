@@ -433,7 +433,7 @@ epx config set codexPool '{"excludedPlans":["free"]}'
 
 `epx stop`은 proxy와 설치된 background service를 중지한 뒤 네이티브 Codex 복원을 시도합니다. EasyProxy 소유로 확인된 라우팅 항목을 제거하며 설정 파일을 안전하게 복구할 수 없으면 미완료로 보고합니다.
 
-현재 config 또는 profile이 저장된 원본과 다르고 해당 파일의 주입 상태 해시가 저널에 없으면, 자동 snapshot 복원은 두 파일과 저널을 변경하지 않고 검토용으로 남깁니다. 이미 원본과 같은 파일은 다시 쓰지 않습니다. 기존 라우팅 설정의 재주입도 이 불확실한 원본을 사용하지 않으며 네이티브 설정에서는 새 snapshot을 만들 수 있습니다. [자세한 복구 규칙](/guides/codex-integration/#recovery-without-injection-hashes)을 참고합니다.
+현재 config 또는 profile이 저장된 원본과 다르고 해당 파일의 주입 상태 해시가 저널에 없으면, 자동 snapshot 복원은 두 파일과 저널을 변경하지 않고 검토용으로 남깁니다. 이미 원본과 같은 파일은 다시 쓰지 않습니다. 기존 라우팅 설정의 재주입도 이 불확실한 원본을 사용하지 않으며 네이티브 설정에서는 새 snapshot을 만들 수 있습니다. 자세한 내용은 [자세한 복구 규칙](/guides/codex-integration/#recovery-without-injection-hashes)에 있습니다.
 
 ```bash
 epx stop       # stop the proxy + service, restore native Codex
@@ -449,7 +449,7 @@ easyproxy가 managed [background service](/ko/reference/cli/lifecycle/#백그라
 
 루트 URL 재정의 방식으로 돌아갈 때 EasyProxy는 기록 사전 점검이 통과하더라도 기존 `[model_providers.easyproxy]` 정의를 설정 적용 전에 유지합니다. 설정 적용 후나 백그라운드 기록 작업 시작 중에 Codex가 기록 형식을 전환해도 이전 `easyproxy` 대화가 제공자를 계속 찾을 수 있습니다. 새 대화는 선택된 루트 제공자를 사용하며 명시적 복원에는 기존의 별도 제거 검사가 적용됩니다.
 
-대화를 강제로 이전하려고 실행 중인 페이지 분할 대화 원본이나 스레드 행을 고치지 않습니다. 복구 전에 해당 대화를 닫은 뒤, 개인 대화 내용을 올리지 말고 정확한 오류와 버전을 보고합니다. 백업이나 스크립트 성공만으로 표시 복구가 증명되지는 않으므로 Codex를 다시 열어 확인합니다.
+대화를 강제로 이전하려고 실행 중인 페이지 분할 대화 원본이나 스레드 행을 고치면 안 됩니다. 복구 전에 해당 대화를 닫은 뒤, 개인 대화 내용을 올리지 말고 정확한 오류와 버전을 보고합니다. 백업이나 스크립트 성공만으로 표시 복구가 증명되지는 않으므로 Codex를 다시 열어 확인합니다.
 
 ## 메인 계정 재인증 취소
 

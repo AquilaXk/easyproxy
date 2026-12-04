@@ -89,7 +89,7 @@ codex -m "ollama-cloud/glm-5.2"      "Write a SQL migration"
 epx claude
 ```
 
-`epx claude`는 프록시가 실행 중이 아니면 시작하고 easyproxy를 가리키는 환경으로 Claude Code를 실행합니다. 추가 인수는 그대로 전달됩니다. 계층 기본값, 다른 실행기와 사용 중지 방법은 [Claude Code](/ko/guides/claude-code/)를 참조합니다.
+`epx claude`는 프록시가 실행 중이 아니면 시작하고 easyproxy를 가리키는 환경으로 Claude Code를 실행합니다. 추가 인수는 그대로 전달됩니다. 계층 기본값, 다른 실행기와 사용 중지 방법은 [Claude Code](/ko/guides/claude-code/)에 있습니다.
 
 ### Claude Desktop
 
@@ -97,13 +97,13 @@ epx claude
 epx claude desktop
 ```
 
-새로 설치할 때는 앱 전체에 게이트웨이 프로필을 설정합니다. 이미 first-party 모드를 사용하는 설치는 해당 모드를 유지하며 `epx claude desktop apply --gateway`를 실행해 명시적으로 전환할 수 있습니다. Desktop은 claude.ai를 유지하고 Code 탭만 라우팅하는 first-party 모드는 [Claude Code](/ko/guides/claude-code/)의 Claude Desktop 모드 항목을 참조합니다.
+새로 설치할 때는 앱 전체에 게이트웨이 프로필을 설정합니다. 이미 first-party 모드를 사용하는 설치는 해당 모드를 유지하며 `epx claude desktop apply --gateway`를 실행해 명시적으로 전환할 수 있습니다. Desktop은 claude.ai를 유지하고 Code 탭만 라우팅하는 first-party 모드는 [Claude Code](/ko/guides/claude-code/)의 Claude Desktop 모드 항목에 있습니다.
 
 모드를 전환한 뒤에는 Claude Desktop을 완전히 종료했다가 다시 엽니다.
 
 ### Grok Build
 
-로컬 리스너에서 `~/.grok`이 존재하면 `epx start`가 표시되는 모델을 `~/.grok/config.toml`에 등록합니다. Grok Build에서 `epx-*` 모델을 선택합니다. 원격 설정과 관리 블록은 [Grok Build](/ko/guides/grok-build/)를 참조합니다.
+로컬 리스너에서 `~/.grok`이 존재하면 `epx start`가 표시되는 모델을 `~/.grok/config.toml`에 등록합니다. Grok Build에서 `epx-*` 모델을 선택합니다. 원격 설정과 관리 블록은 [Grok Build](/ko/guides/grok-build/)에 있습니다.
 
 프로바이더나 모델을 추가한 뒤에는 `epx ensure`를 실행하거나 프록시를 재시작해야 Grok Build에 반영됩니다.
 
@@ -115,7 +115,7 @@ epx claude desktop
 epx integration client enable --client <id>
 ```
 
-각 도구의 설정 파일과 적용 시점은 [통합](/ko/guides/integrations/)을 참조합니다. 사용자 지정 엔드포인트를 지원하는 다른 도구는 OpenAI 호환 기본 URL `http://localhost:10100/v1` 또는 Anthropic 기본 URL `http://localhost:10100`을 사용할 수 있습니다.
+각 도구의 설정 파일과 적용 시점은 [통합](/ko/guides/integrations/)에 있습니다. 사용자 지정 엔드포인트를 지원하는 다른 도구는 OpenAI 호환 기본 URL `http://localhost:10100/v1` 또는 Anthropic 기본 URL `http://localhost:10100`을 사용할 수 있습니다.
 
 ## Sub-agent 모델 선택(선택 사항)
 

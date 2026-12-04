@@ -67,7 +67,7 @@ Codex는 `spawn_agent` 도구 설명에 모델을 최대 5개까지 나열하며
 
 - 모델 5개를 지정합니다. 로스터가 가득 차면 채울 칸이 남지 않습니다.
 - 절대 제안되지 않았으면 하는 모델은 비활성화하거나 해당 provider의 `selectedModels`에서 뺍니다. 비활성화되었거나 선택되지 않은 모델은 선택기에서 빠지므로 칸을 채울 수 없습니다.
-- `modelPickerOrder`는 Codex가 정렬에 쓰는 priority를 바꿉니다. 라우팅 행만 담은 목록은 나열된 미지정 행을 `1000` 이상으로 옮기므로 나열되지 않은 라우팅 행이 먼저 칸을 채웁니다. bare 네이티브 id가 들어 있는 목록은 지정한 행까지 포함해 선택기 전체를 정렬합니다. 나열된 행이 앞에 오므로 나열되지 않은 어떤 행보다 먼저 광고 칸을 차지합니다. [Model ordering](/guides/model-ordering/)을 참고합니다.
+- `modelPickerOrder`는 Codex가 정렬에 쓰는 priority를 바꿉니다. 라우팅 행만 담은 목록은 나열된 미지정 행을 `1000` 이상으로 옮기므로 나열되지 않은 라우팅 행이 먼저 칸을 채웁니다. bare 네이티브 id가 들어 있는 목록은 지정한 행까지 포함해 선택기 전체를 정렬합니다. 나열된 행이 앞에 오므로 나열되지 않은 어떤 행보다 먼저 광고 칸을 차지합니다. 자세한 내용은 [Model ordering](/guides/model-ordering/)에 있습니다.
 
 v2에서는 Codex가 5개를 고르기 전에 `"disabled"`로 고정된 행을 건너뜁니다. 그 밖에는 똑같이 동작합니다. easyproxy v2 가이던스 로스터(`{{roster}}`)는 5개 안에 든, 설정된 로스터 모델만 나열합니다. 그래서 채워진 모델은 Codex 도구 설명에만 나타나고 easyproxy 가이던스에는 나타나지 않습니다. Codex는 세션을 시작할 때 카탈로그를 읽으므로 로스터 변경은 새 세션부터 적용됩니다.
 
@@ -130,7 +130,7 @@ easyproxy는 읽을 수 없거나 빈 작업을 그대로 넘기지 않고 안�
 
 복구 방법은 네이티브 ChatGPT 자식을 선택하거나 콤보에 네이티브 ChatGPT 대상을 추가하거나 이종 프로바이더 위임에는 v1을 사용하거나 호출자를 제어할 수 있을 때 작업을 평문 v2 `agent_message` 콘텐츠로 다시 보내는 것입니다.
 
-실험적인 `agentTaskRecovery`는 기본적으로 꺼져 있습니다. 명시적으로 켜면 고정된 ChatGPT 엔드포인트로 인증된 요청을 하나 더 보내 이 형식을 복구할 수 있지만 할당량과 지연 시간이 늘고 비공개 백엔드 동작에 의존합니다. 실패하면 기존 `unreadable_encrypted_agent_task` 오류를 그대로 유지합니다. 자세한 내용은 [영문 설정 참고 문서](/reference/configuration/agents/#encrypted-v2-task-recovery)를 참고합니다.
+실험적인 `agentTaskRecovery`는 기본적으로 꺼져 있습니다. 명시적으로 켜면 고정된 ChatGPT 엔드포인트로 인증된 요청을 하나 더 보내 이 형식을 복구할 수 있지만 할당량과 지연 시간이 늘고 비공개 백엔드 동작에 의존합니다. 실패하면 기존 `unreadable_encrypted_agent_task` 오류를 그대로 유지합니다. 자세한 내용은 [영문 설정 참고 문서](/reference/configuration/agents/#encrypted-v2-task-recovery)에 있습니다.
 
 ## 모드 변경
 
@@ -163,7 +163,7 @@ epx agent fallback set gpt-5.6-luna,xai/grok-4.5 --poll-ms 60000
 epx agent effort set --subagent max
 ```
 
-널 값이 가능한 `epx agent injection` 값을 지우려면 `-`를 넘기거나 로스터나 폴백 목록에는 해당 `clear` 액션을 사용합니다. 모든 명령 패밀리는 [CLI reference](/reference/cli/)를 참고합니다.
+널 값이 가능한 `epx agent injection` 값을 지우려면 `-`를 넘기거나 로스터나 폴백 목록에는 해당 `clear` 액션을 사용합니다. 모든 명령 패밀리는 [CLI reference](/reference/cli/)에 있습니다.
 
 ### API
 
@@ -207,7 +207,7 @@ curl -X PUT http://localhost:10100/api/injection-model \
 
 ### 지정하지 않은 모델이 왜 `spawn_agent` 목록에 보입니까?
 
-Codex는 광고하는 칸을 최대 5개까지 카탈로그에서 priority 순으로 채웁니다. 지정한 모델이 5개보다 적으면 다음 행들이 남은 칸을 차지합니다. 위의 "`spawn_agent`가 광고하는 모델" 절을 참고합니다.
+Codex는 광고하는 칸을 최대 5개까지 카탈로그에서 priority 순으로 채웁니다. 지정한 모델이 5개보다 적으면 다음 행들이 남은 칸을 차지합니다. 위의 "`spawn_agent`가 광고하는 모델" 절에서 확인할 수 있습니다.
 
 ### 모드를 바꾸면 실행 중인 세션에도 반영됩니까?
 

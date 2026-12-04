@@ -98,4 +98,4 @@ easyproxy는 비활성, 라우팅 불가, 비정상, 쿨다운 중, 또는 할�
 
 모델 effort pin이 없어도 적용 대상 native Chat Completions 요청에는 설정된 상한이 적용됩니다. pin을 적용하거나 상한이 값을 바꾼 경우에 제공자 전송 값으로 매핑하며 둘 다 없으면 호출자 값은 원래 표기를 유지합니다.
 
-v1, default, v2 동작에 대한 초보자용 설명은 [Sub-agent surfaces](/guides/sub-agent-surface/)를 참고합니다.
+v1, default, v2 동작에 대한 초보자용 설명은 [Sub-agent surfaces](/guides/sub-agent-surface/)에 있습니다.

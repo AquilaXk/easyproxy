@@ -17,8 +17,8 @@ OpenAI 항목에는 네이티브 Codex 로그인과 네임스페이스가 붙은
 easyproxy는 매핑된 계정별로 `<selector>/<native-openai-model>` 행을 추가하고 선택기에서 bare native 행을
 숨깁니다. Selector 이름은 사용자가 정하는 공개 label이며 내장된 계정 역할 의미가 없습니다. `selector`가
 붙은 행을 선택하면 매핑된 계정만 사용하고 활성 Pool 계정은 바뀌지 않습니다. 대상 계정을 사용할 수 없으면
-다른 계정으로 전환하지 않고 요청이 실패합니다. 자세한 내용은 [명시적 Codex 계정 selector](/reference/configuration/routing/#exact-codex-account-selectors)를
-참고합니다.
+다른 계정으로 전환하지 않고 요청이 실패합니다. 자세한 내용은 [명시적 Codex 계정 selector](/reference/configuration/routing/#exact-codex-account-selectors)에
+있습니다.
 
 계정 한정 행에서 `gpt-daybreak-blue-latest`는 계정 카탈로그에 관측됐을 때만 보존되며 bare native
 allowlist에는 추가되지 않습니다. 이와 별개로 canonical Codex 로그인 forward provider에 다음과 같은
@@ -79,8 +79,8 @@ cp ~/.easyproxy/config.json.pre-openai-tiers-v2.bak ~/.easyproxy/config.json
 ## 통합 경로
 
 `epx init`, `epx start`, `epx sync`는 공유 Codex 설정과 카탈로그를 프록시에 연결합니다. 설정 주입,
-카탈로그 동기화, shim, WebSocket 폴백, 복원 메커니즘은 [Codex 통합](/guides/codex-integration/)을
-참고합니다.
+카탈로그 동기화, shim, WebSocket 폴백, 복원 메커니즘은 [Codex 통합](/guides/codex-integration/)에
+있습니다.
 
 ## 라우팅 모델이 표시되는 이유
 
@@ -145,7 +145,7 @@ Codex의 모델 캐시를 강제로 오래된 상태로 만듭니다.
 
 Models 페이지의 v1/base/v2 컨트롤은 각 Codex 협업 서피스가 어떤 선택기 항목을 쓰는지 바꿉니다. 기준
 모드, delegation, 상속, 폴백, 암호화된 작업 동작은 [서브에이전트 서피스](/guides/sub-agent-surface/)
-를 참고합니다.
+에 있습니다.
 
 ## 추론 최상위 단계
 
@@ -308,7 +308,7 @@ model = "anthropic/claude-sonnet-5"
 epx access test anthropic/claude-sonnet-5 --protocol responses
 ```
 
-두 경로 모두 **요청이 프록시에 도달한 뒤에는** 정상 라우팅되고 이건 테스트로 덮여 있습니다. 다만 Codex 데스크톱 앱은 리저브 모드에서 설정한 모델을 보내지 않습니다. 앱이 자체 `wham/usage` 폴링(`luna_reserve` 업셀과 허용 상태의 `gpt-reserve` 추가 한도)으로 리저브를 판정하고 요청이 나가기 전에 모델 설정을 `gpt-reserve`로 강제하기 때문에 `config.toml` 경로는 앱 안에서 덮어써집니다. 윈도우가 리셋될 때까지는 `epx access test`, 프록시를 통한 Claude Code(`epx claude`), 직접 `/v1` 클라이언트를 씁니다. [Codex 리저브 모드에서의 라우팅 모델](/guides/codex-integration/#routed-models-during-codex-reserve-mode)도 참고합니다.
+두 경로 모두 **요청이 프록시에 도달한 뒤에는** 정상 라우팅되고 이건 테스트로 덮여 있습니다. 다만 Codex 데스크톱 앱은 리저브 모드에서 설정한 모델을 보내지 않습니다. 앱이 자체 `wham/usage` 폴링(`luna_reserve` 업셀과 허용 상태의 `gpt-reserve` 추가 한도)으로 리저브를 판정하고 요청이 나가기 전에 모델 설정을 `gpt-reserve`로 강제하기 때문에 `config.toml` 경로는 앱 안에서 덮어써집니다. 윈도우가 리셋될 때까지는 `epx access test`, 프록시를 통한 Claude Code(`epx claude`), 직접 `/v1` 클라이언트를 씁니다. [Codex 리저브 모드에서의 라우팅 모델](/guides/codex-integration/#routed-models-during-codex-reserve-mode)에도 관련 내용이 있습니다.
 
 
 picker에 오래된 항목이 계속 보이면 카탈로그를 새로 쓰고 대상 Codex 서피스를 다시 시작합니다:

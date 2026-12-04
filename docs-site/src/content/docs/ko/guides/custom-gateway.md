@@ -6,7 +6,7 @@ description: 모델 목록 조회부터 제한된 응답 생성까지 사용자 
 등록 전에 운영자로부터 사용이 허가된 Chat Completions 베이스 URL, API 키, 지원 모델 ID를 확보합니다.
 예를 들어 `https://api.example.com/v1`은 실제 엔드포인트가 아닌 자리표시자입니다. 프록시가 꺼져 있다면
 시작한 다음 대시보드에서 **Custom**을 선택하고 이름을 `my-gateway`, 어댑터를 `openai-chat`으로 정한 뒤
-허가된 URL과 키를 입력하고 저장합니다. 키를 명령이나 공유 예시에 넣지 않습니다. 저장 성공만으로 모델 목록 조회나
+허가된 URL과 키를 입력하고 저장합니다. 키를 명령이나 공유 예시에 넣면 안 됩니다. 저장 성공만으로 모델 목록 조회나
 추론 성공이 증명되지는 않습니다.
 
 [Remote Link](/ko/guides/remote-link/) Child에서는 provider를 Home에서 가져옵니다. Child 대시보드는 provider 변경을
@@ -29,7 +29,7 @@ provider test는 추론이 아닌 모델 목록 조회를 검사합니다. 정�
 
 게이트웨이는 모델 목록 엔드포인트가 없어도 응답을 생성할 수 있습니다. 운영자가 지원하는 원본 ID를 제공했다면
 기존 프로바이더의 다른 필드는 유지하고 `liveModels: false`, `models: ["vendor/model"]`을 설정합니다.
-예시 ID는 제공받은 정확한 값으로 바꿉니다. [정적 모델 설정](/ko/reference/configuration/providers/)을 참고합니다.
+예시 ID는 제공받은 정확한 값으로 바꿉니다. 자세한 내용은 [정적 모델 설정](/ko/reference/configuration/providers/)에 있습니다.
 
 `config.json`을 직접 수정하기 전에 작업을 저장하고 진행 중인 요청이 끝날 때까지 기다립니다. 프록시를 중지하면
 진행 중인 요청이 중단될 수 있습니다. 관리 주체에 따라 Desktop 트레이에서 EasyProxy를 종료하거나 서비스 설치는
@@ -41,8 +41,8 @@ provider test는 추론이 아닌 모델 목록 조회를 검사합니다. 정�
 제공받은 원본 ID를 직접 사용할 수 있습니다. 이 테스트에는 카탈로그 행이 필요하지 않습니다.
 
 live 카탈로그에서 실제 `id`, `namespaced`, `disabled`, `initialSelectionPending`을 확인합니다.
-초기 선택에 따라 모델이 꺼져 있거나 대기 상태일 수 있습니다. [초기 모델 선택](/ko/reference/configuration/providers/)을
-참고합니다. 행을 켜기 전에 초기 선택의 대기 상태를 해소합니다. 표시 관리 명령의 선택자는 프로바이더 이름과 행의
+초기 선택에 따라 모델이 꺼져 있거나 대기 상태일 수 있습니다. 자세한 내용은 [초기 모델 선택](/ko/reference/configuration/providers/)에
+있습니다. 행을 켜기 전에 초기 선택의 대기 상태를 해소합니다. 표시 관리 명령의 선택자는 프로바이더 이름과 행의
 **원본 `id`**를 조합하며 ID 내부의 슬래시를 그대로 유지합니다.
 
 ```sh
@@ -63,7 +63,7 @@ epx models live --provider my-gateway --json
 원하는 행은 `disabled: false`이고 제외하려는 다른 행은 비활성 상태인지 확인합니다. 접두사 없는 네이티브 모델 ID는
 다른 경로를 선택할 수 있습니다. 표시 이름이나 추측한 reasoning 접미사 대신 정확한 값을 씁니다. 접미사는 별도
 업스트림 모델 ID일 수 있으며 reasoning 강도는 별도 설정입니다. 자세한 내용은
-[CLI 레퍼런스](/ko/reference/cli/providers-accounts/)를 참고합니다.
+자세한 내용은 [CLI 레퍼런스](/ko/reference/cli/providers-accounts/)에 있습니다.
 
 필요하면 `epx sync`로 클라이언트 카탈로그에 반영한 뒤 Codex 모델 선택기에 해당 모델이 나타나는지 확인합니다.
 실행 중인 클라이언트는 이전 목록을 메모리에 유지할 수 있습니다. 진행 중인 작업을 보존하고 목록이 계속 오래된 상태라면

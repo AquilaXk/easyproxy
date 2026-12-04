@@ -11,7 +11,7 @@ Video Bridge는 easyproxy가 라우팅한 OpenAI가 아닌 모델로 xAI의 Grok
 
 ## 사전 조건
 
-이 사전 조건은 기본 xAI 목적지에 적용됩니다. `images.videoProvider`를 설정했다면 [영상 제공자 선택](#영상-제공자-선택)을 참고합니다.
+이 사전 조건은 기본 xAI 목적지에 적용됩니다. `images.videoProvider`를 설정했다면 [영상 제공자 선택](#영상-제공자-선택)을 확인합니다.
 
 - API 키가 있는 `xai` provider entry (`epx login xai`만으로는 충분하지 않습니다. 비디오 브리지는 OAuth가 아니라 키 인증이 필요합니다)
 - 라우팅 대상 provider로 비OpenAI 모델 사용 예시: Anthropic Claude, Google Gemini
@@ -28,7 +28,7 @@ Video Bridge는 easyproxy가 라우팅한 OpenAI가 아닌 모델로 xAI의 Grok
 > }
 > ```
 >
-> `XAI_API_KEY`는 프록시 시작 환경에 설정하고 `${XAI_API_KEY}`와 `authMode: "key"`를 유지합니다. 다른 터미널의 export는 실행 중인 프록시를 바꾸지 않습니다. 소유한 Desktop, 서비스 또는 전경 터미널을 통해 재시작합니다. 키를 커밋이나 로그에 넣지 않습니다.
+> `XAI_API_KEY`는 프록시 시작 환경에 설정하고 `${XAI_API_KEY}`와 `authMode: "key"`를 유지합니다. 다른 터미널의 export는 실행 중인 프록시를 바꾸지 않습니다. 소유한 Desktop, 서비스 또는 전경 터미널을 통해 재시작합니다. 키를 커밋이나 로그에 넣면 안 됩니다.
 
 ## 구성
 
@@ -52,7 +52,7 @@ Video Bridge는 easyproxy가 라우팅한 OpenAI가 아닌 모델로 xAI의 Grok
 | `videoBridgeModel` | `"grok-imagine-video-1.5-lite"` | xAI 비디오 모델 id입니다. |
 | `videoMaxRounds` | `2` | 강제 최종 답변 전에 허용하는 최대 video-gen 라운드 수입니다. |
 | `videoTimeoutMs` | `300000` (5분) | 폴링 시간을 포함한 비디오별 타임아웃입니다. |
-| `videoProvider` | 미설정 (xAI) | `video_gen`을 자체 `baseUrl`과 키로 처리할 API 키 제공자(선택). [영상 제공자 선택](#영상-제공자-선택)을 참고합니다. |
+| `videoProvider` | 미설정 (xAI) | `video_gen`을 자체 `baseUrl`과 키로 처리할 API 키 제공자(선택). 자세한 내용은 [영상 제공자 선택](#영상-제공자-선택)에 있습니다. |
 
 ## 영상 제공자 선택
 
@@ -80,7 +80,7 @@ Video Bridge는 easyproxy가 라우팅한 OpenAI가 아닌 모델로 xAI의 Grok
 - 지정한 제공자의 `baseUrl`과 API 키만 목적지와 자격 증명으로 사용합니다. 어댑터 종류는 상관없지만 API 키 인증이어야 합니다.
 - `"videoProvider": "xai"`는 `xai` 항목의 `baseUrl`과 관계없이 고정된 `https://api.x.ai/v1`을 사용합니다. 다른 내장 제공자 ID는 거부되므로 사용자 지정 제공자를 지정합니다.
 - 루프백 또는 사설망 `baseUrl`은 다른 제공자 트래픽과 마찬가지로 해당 제공자에 `allowPrivateNetwork: true`가 필요합니다.
-- EasyProxy가 xAI 키로 식별할 수 있는 키(`xai-` 형식 키, `xai` 항목이 가진 키, xAI나 Grok 이름의 환경 변수 참조)는 `https://api.x.ai` 또는 `https://cli-chat-proxy.grok.com`으로만 전송되며 다른 출처는 거부됩니다. 이런 표시가 없는 키는 식별할 수 없으므로 xAI 키를 다른 제공자 항목에 붙여 넣지 않습니다. 다른 제공자의 비밀을 가리키는 키체인 참조는 항상 거부되고 일시 중지된 활성 키도 거부되며 `baseUrl`에는 자격 증명, 쿼리, 프래그먼트를 넣을 수 없습니다.
+- EasyProxy가 xAI 키로 식별할 수 있는 키(`xai-` 형식 키, `xai` 항목이 가진 키, xAI나 Grok 이름의 환경 변수 참조)는 `https://api.x.ai` 또는 `https://cli-chat-proxy.grok.com`으로만 전송되며 다른 출처는 거부됩니다. 이런 표시가 없는 키는 식별할 수 없으므로 xAI 키를 다른 제공자 항목에 붙여 넣면 안 됩니다. 다른 제공자의 비밀을 가리키는 키체인 참조는 항상 거부되고 일시 중지된 활성 키도 거부되며 `baseUrl`에는 자격 증명, 쿼리, 프래그먼트를 넣을 수 없습니다.
 - 제공자가 없거나 비활성화되었거나 일시 중지되었거나 키가 없거나 거부되면 모든 `video_gen` 호출이 그 오류를 모델에 반환합니다. 아무것도 전송하지 않으며 xAI로 대체하지 않습니다.
 - 완성된 영상은 여전히 base64 `data:` URL이나 공개 `https:` URL에서만 내려받으므로 로컬 브리지는 `video.url`로 둘 중 하나를 반환해야 합니다.
 

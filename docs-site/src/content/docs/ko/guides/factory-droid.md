@@ -54,8 +54,8 @@ easyproxy 어댑터나 프로바이더 헤더만 바꿔도 그 비공개 경로�
 
 Factory는 `droid exec`를 비대화형 자동화 표면으로 문서화하며 스크립트에서는 JSON 출력을
 권장합니다. 장시간 유지되는 통합에는 stream JSON-RPC와 공식 TypeScript/Python SDK도 사용할 수
-있습니다. 자세한 내용은 [Droid Exec 가이드](https://docs.factory.ai/droid-exec/overview)를
-참고합니다.
+있습니다. 자세한 내용은 [Droid Exec 가이드](https://docs.factory.ai/droid-exec/overview)에
+있습니다.
 
 ## 브리지 계약
 
@@ -107,8 +107,8 @@ response.output_item.done
 response.completed
 ```
 
-브리지를 `0.0.0.0`에 노출하지 않고 Factory 자격 증명을 브리지 bearer 토큰으로 재사용하지
-않습니다.
+브리지를 `0.0.0.0`에 노출하면 안 되며 Factory 자격 증명을 브리지 bearer 토큰으로 재사용하면
+안 됩니다.
 
 ## EasyProxy 프로바이더 설정
 
@@ -175,4 +175,4 @@ epx access test droid/glm-5.2 --protocol responses
 정의를 모두 제거하는 범용 플래그가 없습니다. 최소 브리지는 위 계약에 따라 해당 요청을 `400`으로
 거부해야 합니다. 도구 정의, 도구 호출과 결과, 권한, 취소, 풍부한 Droid 이벤트를 처리하려면
 Factory stream JSON-RPC 모드 또는 공식 Droid SDK를 사용하는 상태 유지 브리지가 필요합니다.
-`epx access test` 성공을 Codex 에이전트나 도구 경로 성공으로 간주하지 않습니다.
+`epx access test` 성공을 Codex 에이전트나 도구 경로 성공으로 간주하면 안 됩니다.

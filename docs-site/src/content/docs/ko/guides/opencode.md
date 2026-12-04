@@ -66,7 +66,7 @@ epx export --client opencode
 건드리지 않습니다. 앞 절의 설명은 그대로 유지되며 블록을 구성에 옮기는 것은
 사용자가 직접 하는 일입니다.
 
-:::caution[병합하고 교체하지 않습니다]
+:::caution[병합만 하고 교체하면 안 됩니다]
 기존 구성에 `provider.easyproxy`와 `providers.easyproxy` 두 블록을 모두 병합합니다. 내보낸 파일로 전체를 바꾸면
 기존의 공급자, 에이전트, 키 바인딩, MCP 항목이 모두 사라집니다.
 `epx export --out`이 이미 존재하는 파일을 덮어쓰지 못하게 막는 이유가 바로 이것입니다.
@@ -106,7 +106,7 @@ export EASYPROXY_OPENCODE_API_KEY=<your key>
 
 루프백이 아닌 예시:
 
-원격 클라이언트에서 수동으로 설정하는 예시입니다. 먼저 TLS 프런트엔드를 구성하고 해당 HTTPS URL을 사용합니다. EasyProxy는 TLS를 종료하지 않으며 `epx opencode`가 이 URL을 자동으로 찾지도 않습니다. LAN에서도 평문 HTTP는 전송 중 자격 증명을 노출합니다. 대신 프록시를 루프백에 바인딩하고 로컬 SSH 터널을 사용할 수 있습니다. [데이터 리스너 TLS](/ko/guides/remote-hub/#giving-the-data-listener-tls)를 참고합니다.
+원격 클라이언트에서 수동으로 설정하는 예시입니다. 먼저 TLS 프런트엔드를 구성하고 해당 HTTPS URL을 사용합니다. EasyProxy는 TLS를 종료하지 않으며 `epx opencode`가 이 URL을 자동으로 찾지도 않습니다. LAN에서도 평문 HTTP는 전송 중 자격 증명을 노출합니다. 대신 프록시를 루프백에 바인딩하고 로컬 SSH 터널을 사용할 수 있습니다. 자세한 내용은 [데이터 리스너 TLS](/ko/guides/remote-hub/#giving-the-data-listener-tls)에 있습니다.
 
 ```json
 "options": {
@@ -124,8 +124,8 @@ export EASYPROXY_OPENCODE_API_KEY=<your key>
 
 루프백 바인드(`127.0.0.1`, 기본값)는 아무 인증도 하지 않으므로 `{env:…}` 참조는
 아무 효과가 없고 변수를 비워 둬도 됩니다. 이것이 중요해지는 것은 `hostname`이
-루프백을 벗어날 때뿐입니다. [원격 접속](/ko/reference/configuration/server/#remote-access)을
-참고합니다. 이 인증 키는 easyproxy 전용이며 [공급자](/guides/providers/) 아래에
+루프백을 벗어날 때뿐입니다. 자세한 내용은 [원격 접속](/ko/reference/configuration/server/#remote-access)에
+있습니다. 이 인증 키는 easyproxy 전용이며 [공급자](/guides/providers/) 아래에
 설정한 upstream provider 키와는 무관합니다.
 
 ## 되돌리기

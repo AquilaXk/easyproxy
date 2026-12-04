@@ -35,7 +35,7 @@ Codex 로그인을 Pool 모드로 사용하면 Providers 개요에는 임의의 
 
 이 추정치는 표시 전용입니다. 계정 선택, 세션 affinity, 자동 전환, cooldown 또는 다른 라우팅
 판단을 변경하지 않습니다. 개별 계정 상태와 라우팅 제어는
-[Codex Auth 계정 풀](/ko/guides/web-dashboard/#codex-auth-and-account-pools)을 참고합니다.
+자세한 내용은 [Codex Auth 계정 풀](/ko/guides/web-dashboard/#codex-auth-and-account-pools)에 있습니다.
 
 shipped v1 config는 marker 2의 단일 옵션 행으로 자동 이관됩니다. 원본은
 `~/.easyproxy/config.json.pre-openai-tiers-v2.bak`에 한 번 보존되며 다음 명령으로 복원합니다:
@@ -446,7 +446,7 @@ provider 전체 parallel tool call이나 OpenAI `reasoning_effort`를 광고하�
 
 대시보드를 열지 않고도 `epx account list`, `epx account current`, `epx account use`로 같은 Codex,
 OAuth, API-key pool을 확인하고 전환할 수 있습니다. 전체 명령, JSON 출력, 새 세션 적용 방식은
-[CLI 레퍼런스](/ko/reference/cli/providers-accounts/#epx-account-subcommand)를 참고합니다.
+자세한 내용은 [CLI 레퍼런스](/ko/reference/cli/providers-accounts/#epx-account-subcommand)에 있습니다.
 
 ### GPT-5.6 프리뷰 경로
 
@@ -505,7 +505,7 @@ effort 접미사가 붙은 wire id로만
 승인 및 sandbox 경로를 우회하므로 기본적으로 비활성화되어 있습니다. 신뢰한 로컬 실험에서만
 `~/.easyproxy/config.json`의 `providers.cursor`에 `unsafeAllowNativeLocalExec: true`를 설정합니다.
 대시보드에서는 **Providers → Cursor → Edit JSON**에서 설정할 수 있습니다. 전체 예시는
-[설정 레퍼런스](/ko/reference/configuration/providers/#cursor-공급자-adapter-cursor)를 참고합니다.
+자세한 내용은 [설정 레퍼런스](/ko/reference/configuration/providers/#cursor-공급자-adapter-cursor)에 있습니다.
 MCP, 화면 녹화, computer-use는 executor hook으로 열려 있으며 로컬
 executor가 없으면 정책 차단이 아니라 typed no-executor 결과를 반환합니다. Cursor OAuth와 live
 model discovery는 이 실험적 어댑터에서 활성화되어 있으며 Cursor는 여전히 key-login 목록에는
@@ -544,8 +544,8 @@ easyproxy를 로컬 OpenAI 호환 서버로 향하게 합니다. 보통은 빈 �
 프로바이더가 Chat Completions를 사용한다면 `openai-chat` 어댑터가 이를 처리합니다 — 대시보드에서
 **Custom**을 선택하거나 `epx init`에서 `custom`을 선택한 뒤 베이스 URL을 입력합니다. 모든 프로바이더 필드
 (`headers`, `noReasoningModels`, `noVisionModels`, `models`, …)는
-[설정 레퍼런스](/ko/reference/configuration/)를 참고합니다.
+자세한 내용은 [설정 레퍼런스](/ko/reference/configuration/)에 있습니다.
 
-설정과 검증 단계는 [사용자 지정 원격 게이트웨이 검증](/ko/guides/custom-gateway/)을 참고합니다.
+설정과 검증 단계는 [사용자 지정 원격 게이트웨이 검증](/ko/guides/custom-gateway/)에 있습니다.
 
 접근 거부만으로 로그인 만료나 플랜 사용 불가를 단정하지 않습니다. 목적지 차단도 Fake-IP 결함의 증거는 아닙니다. Google의 고정 쿼터 주소에는 TLS 인증서 확인과 리디렉션·사설 주소 제한이 유지됩니다. 인증된 TUN 환경의 동작은 해당 환경에서 별도로 확인해야 합니다.

@@ -15,7 +15,7 @@ Cursor는 에이전트 루프를 로컬에서 실행하고 사용자가 설정�
 - **Cursor 로그인은 여전히 필요합니다.** 로그인 화면이 게이트웨이 설정 창보다 먼저 나옵니다.
 - **Cursor 자체 모델은 사용할 수 없습니다.** 로컬 모드의 선택기에는 게이트웨이가 반환한 모델만 나옵니다. Tab 자동 완성, Cursor 카탈로그(Composer, Auto), Cloud Agents는 꺼집니다. 해당 프로바이더를 설정했다면 easyproxy의 `cursor/*` 경로를 통해 Cursor 프로바이더 모델을 사용할 수는 있습니다.
 - **매 요청에는 Cursor의 로컬 시스템 프롬프트가 포함됩니다.** 두 번째 요청부터는 대략 23k 토큰입니다. 모델을 고를 때 이를 고려합니다.
-- **일반 Cursor와 사용자 데이터를 공유합니다.** 번들 ID와 `~/.cursor`가 같고 macOS의 `Application Support/Cursor`, Windows의 `%APPDATA%\Cursor`, Linux의 `~/.config/Cursor`도 공유합니다. 둘을 분리하려면 `--user-data-dir <dir>`로 실행하고 설정을 복사할 생각이 없다면 첫 실행 때 "Import data from existing Cursor installation"을 선택하지 않습니다.
+- **일반 Cursor와 사용자 데이터를 공유합니다.** 번들 ID와 `~/.cursor`가 같고 macOS의 `Application Support/Cursor`, Windows의 `%APPDATA%\Cursor`, Linux의 `~/.config/Cursor`도 공유합니다. 둘을 분리하려면 `--user-data-dir <dir>`로 실행하고 설정을 복사할 생각이 없다면 첫 실행 때 "Import data from existing Cursor installation"을 선택하면 안 됩니다.
 
 ## 설치된 빌드 확인하기
 
@@ -29,7 +29,7 @@ Cursor는 에이전트 루프를 로컬에서 실행하고 사용자가 설정�
 
 로컬 에이전트 빌드에서는 `nameLong`이 `"Cursor Private Inference"`, 일반 빌드에서는 `"Cursor"`입니다. `version`은 빌드 버전이며 작성 당시에는 3.18.25였습니다. 대시보드의 Integrations > Cursor 카드도 같은 검사를 실행해 발견한 빌드를 나열합니다. 로컬 모드는 `product.json`이 아닌 워크벤치 번들 안에서 켜지므로 뒤집을 수 있는 플래그가 없습니다. `nameLong`이 일반 Cursor를 가리키면 해당 설치본은 loopback 게이트웨이에 연결할 수 없습니다.
 
-게이트웨이와 통신하는 에이전트 루프는 같은 설치 루트의 `extensions/cursor-agent-exec/dist/main.js` 파일에 있습니다. easyproxy는 이 파일을 제한된 범위에서 읽기 전용으로 살펴보고 Cursor의 추론 강도 표를 파악합니다. 아래 "모델과 추론 강도"를 참고합니다.
+게이트웨이와 통신하는 에이전트 루프는 같은 설치 루트의 `extensions/cursor-agent-exec/dist/main.js` 파일에 있습니다. easyproxy는 이 파일을 제한된 범위에서 읽기 전용으로 살펴보고 Cursor의 추론 강도 표를 파악합니다. 아래 "모델과 추론 강도"에서 확인할 수 있습니다.
 
 ## 게이트웨이 설정하기
 
@@ -39,7 +39,7 @@ Cursor는 에이전트 루프를 로컬에서 실행하고 사용자가 설정�
 
 | 필드 | 값 |
 |---|---|
-| Base URL | `http://127.0.0.1:10100/v1` (`/v1`을 포함해야 합니다. loopback의 일반 `http://`도 허용됩니다) |
+| Base URL | `http://127.0.0.1:10100/v1` (`/v1` 포함. loopback의 일반 `http://`도 허용됩니다) |
 | API Key | 서비스에서 API 인증을 사용한다면 `EASYPROXY_API_AUTH_TOKEN` 값, 아니면 `easyproxy-loopback` 같은 임의의 자리표시자 |
 
 **Refresh model list**를 누릅니다. 선택기에 easyproxy의 `/v1/models`가 표시되면 원하는 행을 켭니다.

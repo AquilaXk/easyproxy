@@ -39,8 +39,8 @@ easyproxy는 지속 설정을 `$EASYPROXY_HOME/config.json`에 저장합니다. 
 외부로 나가는 프록시 연결에서는 이미 설정된 `HTTP_PROXY` 또는 `HTTPS_PROXY`가 최상위 `proxy` 필드보다
 우선합니다.
 
-라우팅은 자체적인 순서형 해석 규칙을 따릅니다. [라우팅](/reference/configuration/routing/)을
-참조합니다.
+라우팅은 자체적인 순서형 해석 규칙을 따릅니다. 자세한 내용은 [라우팅](/reference/configuration/routing/)에
+있습니다.
 
 ## 설정 도메인
 
@@ -53,10 +53,10 @@ easyproxy는 지속 설정을 `$EASYPROXY_HOME/config.json`에 저장합니다. 
 - [서버와 런타임](/reference/configuration/server/) — 리스너와 원격 접근, admission key,
   timeout, 저장소, sidecar, 시작 동작, shadow call을 다룹니다.
 
-## 파일에 비밀을 남기지 않습니다
+## 파일에 비밀 남기기 금지
 
 API 키에는 `${ENV_VAR}` 참조를 쓰는 편이 좋습니다. `apiKey`, `apiKeyPool[].key`, `apiKeys[].key`
-에 들어 있는 리터럴 값은 비밀 정보입니다. 커밋하거나 로그에 붙여 넣거나 다른 사람과 공유하지 않습니다.
+에 들어 있는 리터럴 값은 비밀 정보입니다. 커밋하거나 로그에 붙여 넣거나 다른 사람과 공유하면 안 됩니다.
 OAuth와 forward-provider 토큰은 `config.json`이 아니라 별도의 자격 증명 저장소에 보관합니다.
 account id와 이메일도 공개하지 않는 편이 좋으니, 가능하면 공개 selector alias를 사용합니다.
 

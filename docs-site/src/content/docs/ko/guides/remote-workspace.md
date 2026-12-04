@@ -3,7 +3,7 @@ title: 원격 작업 공간
 description: Codex, Claude Code, Pi와 로그인을 한 EPX Hub에 두고 EPX만 설치한 다른 컴퓨터에서 작업 공간과 빌드 환경을 제공합니다.
 ---
 
-SSH 머신 링크는 [Remote Link](/ko/guides/remote-link/)를 참조합니다.
+SSH 머신 링크는 [Remote Link](/ko/guides/remote-link/)에 있습니다.
 
 원격 작업 공간에서는 한 easyproxy Hub가 코딩 에이전트를 실행하고 다른 컴퓨터가 프로젝트 파일, 명령, 테스트, 빌드 연산을 제공합니다. 휴대전화나 세 번째 컴퓨터에서도 Hub 대시보드로 세션을 제어할 수 있습니다.
 
@@ -38,9 +38,9 @@ epx gui
 
 `EPX_REMOTE_WORKSPACE_ENABLED=1`은 Hub 프로세스 자체에 설정합니다. 대시보드 명령에만 설정해도 이미 실행 중인 서비스에는 적용되지 않습니다. 명시적으로 활성화하지 않은 Hub는 작업 공간 키를 만들거나 코딩 에이전트 런타임을 검사하지 않고 비활성화 상태를 반환합니다.
 
-휴대전화나 다른 컴퓨터에서 대시보드를 열 때는 인증된 HTTPS 배포를 사용합니다. 지원되는 관리 접속 경로와 Tailscale 패턴은 [원격 Hub 배포](/ko/guides/remote-hub/)를 참고합니다. 인증되지 않은 로컬 대시보드 포트를 공개하지 않습니다.
+휴대전화나 다른 컴퓨터에서 대시보드를 열 때는 인증된 HTTPS 배포를 사용합니다. 지원되는 관리 접속 경로와 Tailscale 패턴은 [원격 Hub 배포](/ko/guides/remote-hub/)에 있습니다. 인증되지 않은 로컬 대시보드 포트를 공개하면 안 됩니다.
 
-Codex 원격 작업 공간은 현재 App Server 권한 프로필을 사용합니다. Hub에서 선택한 Codex 설정에 이전 `sandbox_mode` 또는 `sandbox_workspace_write`가 남아 있으면 약한 경계로 시작하는 대신 대시보드가 Codex를 사용 불가로 표시합니다. 기능을 사용하기 전에 해당 Codex 프로필을 이전합니다. 이전 샌드박스와 권한 프로필을 함께 설정하지 않습니다.
+Codex 원격 작업 공간은 현재 App Server 권한 프로필을 사용합니다. Hub에서 선택한 Codex 설정에 이전 `sandbox_mode` 또는 `sandbox_workspace_write`가 남아 있으면 약한 경계로 시작하는 대신 대시보드가 Codex를 사용 불가로 표시합니다. 기능을 사용하기 전에 해당 Codex 프로필을 이전합니다. 이전 샌드박스와 권한 프로필을 함께 설정하면 안 됩니다.
 
 ## Executor 페어링
 

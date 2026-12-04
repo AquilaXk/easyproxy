@@ -176,7 +176,7 @@ epx mmx text repl --model openai/gpt-5.6-sol
 
 `--confirm-drift`는 자동 적용되지 않습니다. 복원하려는 작업 뒤에 파일이 바뀌었다면 명령은 거부하고 이유를 알려줍니다. 최신 편집을 교체할지는 사용자가 결정해야 하기 때문입니다.
 
-클라이언트별 세부 사항은 각 프로젝트의 설정 형식과 대조해 검증했습니다. 확인 항목과 시점은 `devlog/_fin/260802_client_toggle_api/002_client_toggle_matrix.md`의 조사 기록을 참고합니다.
+클라이언트별 세부 사항은 각 프로젝트의 설정 형식과 대조해 검증했습니다. 확인 항목과 시점은 `devlog/_fin/260802_client_toggle_api/002_client_toggle_matrix.md`의 조사 기록에 있습니다.
 
 ## Aside 프로필 제어
 
@@ -329,7 +329,7 @@ GitHub Copilot 데스크톱 앱에서 easyproxy를 OpenAI 호환 모델 프로�
 기본값이 지워지므로 새 행에서 다시 선택합니다. 연동을 해제하면 관리되는 모델
 행과 기본값이 함께 제거되며 되돌리기는 저장된 행과 기본값을 함께 복원합니다.
 
-Factory Droid는 `~/.factory/settings.json`(Windows에서는 `%USERPROFILE%\.factory\settings.json`)을 사용합니다. `epx integration client enable --client droid`로 명시적으로 활성화한 다음 `/model`에서 사용자 지정 모델을 선택합니다. 관리되는 항목에는 키가 없으며 루프백에서만 동작합니다. 비활성화하면 관리되는 항목이 제거되고 Undo는 저장된 원본 바이트를 복원합니다. 기존 `config.json`에 EasyProxy 항목이 있거나 `settings.local.json`이 `customModels`를 덮어쓰면 활성화 전에 충돌을 해결합니다. [Factory BYOK 문서](https://docs.factory.ai/model-independence/byok)를 참고합니다.
+Factory Droid는 `~/.factory/settings.json`(Windows에서는 `%USERPROFILE%\.factory\settings.json`)을 사용합니다. `epx integration client enable --client droid`로 명시적으로 활성화한 다음 `/model`에서 사용자 지정 모델을 선택합니다. 관리되는 항목에는 키가 없으며 루프백에서만 동작합니다. 비활성화하면 관리되는 항목이 제거되고 Undo는 저장된 원본 바이트를 복원합니다. 기존 `config.json`에 EasyProxy 항목이 있거나 `settings.local.json`이 `customModels`를 덮어쓰면 활성화 전에 충돌을 해결합니다. 자세한 내용은 [Factory BYOK 문서](https://docs.factory.ai/model-independence/byok)에 있습니다.
 
 ## Hermes / Command Code: model names
 

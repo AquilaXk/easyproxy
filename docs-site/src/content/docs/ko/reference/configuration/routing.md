@@ -52,7 +52,7 @@ Codex catalog는 bare native picker row를 숨기고 각 selector마다 별도�
 `<selector>/<native-openai-model>` row를 표시합니다. bare native model id는 명시적으로 비활성화하지
 않는 한 기존 Pool / Direct routing을 유지하고 raw `/v1/models`에도 남습니다. 매핑된 저장 계정이 없는
 selector는 표시되지 않습니다. selector 검증, 충돌 규칙, privacy guidance는
-[공급자 설정](/reference/configuration/providers/)을 참고합니다.
+자세한 내용은 [공급자 설정](/reference/configuration/providers/)에 있습니다.
 
 Codex Auth 페이지에서 이 picker 동작을 opt-in할 수 있습니다. 비활성화하면 selector-qualified row를
 숨기고 일반 GPT row를 복원하지만 mapping과 exact `<selector>/<model>` routing은 유지되므로 다시
@@ -91,7 +91,7 @@ Codex Auth 페이지에서 이 picker 동작을 opt-in할 수 있습니다. 비�
 }
 ```
 
-전략 동작, 재시도 가능한 실패, cooldown, 암호화된 v2 task limit, 관리 명령은 [Combos](/guides/combos/)를 참고합니다.
+전략 동작, 재시도 가능한 실패, cooldown, 암호화된 v2 task limit, 관리 명령은 [Combos](/guides/combos/)에 있습니다.
 
 ### 카탈로그 적격성
 

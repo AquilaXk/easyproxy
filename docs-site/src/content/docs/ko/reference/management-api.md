@@ -29,7 +29,7 @@ Authorization: Bearer <admin-token>
 ```
 
 :::caution
-관리자 토큰은 모든 데이터 평면 자격 증명과 달라야 합니다. 시작 시 프록시 admission key와 충돌하는 관리 자격 증명은 거부됩니다. 관리자 토큰을 Codex, Claude Code, 또는 다른 모델 클라이언트에 넣지 않습니다. 이 토큰은 제어 평면 변경 권한을 부여합니다.
+관리자 토큰은 모든 데이터 평면 자격 증명과 달라야 합니다. 시작 시 프록시 admission key와 충돌하는 관리 자격 증명은 거부됩니다. 관리자 토큰을 Codex, Claude Code, 또는 다른 모델 클라이언트에 넣면 안 됩니다. 이 토큰은 제어 평면 변경 권한을 부여합니다.
 :::
 
 ### 루프백 대시보드 세션
@@ -91,7 +91,7 @@ ID로 다시 보내기를 제안합니다. Claude Code 클라이언트도 이렇
 어느 grant든 거부됩니다. 사용은 대시보드에서만 가능하며 관리자 토큰만으로는
 `403 session_required`가 돌아옵니다.
 
-모델 목록과 암호화된 worker-task 동작의 개념은 [Sub-agent Surface](/guides/sub-agent-surface/)를 참고합니다.
+모델 목록과 암호화된 worker-task 동작의 개념은 [Sub-agent Surface](/guides/sub-agent-surface/)에 있습니다.
 
 ### 클라이언트 연동 롤백 저널
 
@@ -153,7 +153,7 @@ Aside 프로필 변경은 이때도 한 가지를 저장합니다. 확인을 보
 | `PUT /api/combos` | 하나의 combo를 생성, 대체, 또는 이름 변경합니다 | 400 잘못된 id, target, config, rename, 또는 일반 충돌; 409 Codex-account namespace 충돌 |
 | `DELETE /api/combos?id=...` | 하나의 combo를 삭제하고 선택/cooldown 상태를 지웁니다 | 400 id 누락; 404 알 수 없는 combo |
 
-대상 전략, cooldown, alias, 라우팅 실패는 [Combos](/guides/combos/)를 참고합니다.
+대상 전략, cooldown, alias, 라우팅 실패는 [Combos](/guides/combos/)에 있습니다.
 
 ### Codex 프롬프트 레이어
 
@@ -168,7 +168,7 @@ Aside 프로필 변경은 이때도 한 가지를 저장합니다. 확인을 보
 | `POST /api/codex-prompt/adopt` | `config.toml`의 `developer_instructions`를 사용자 지정 레이어로 가져옵니다 | 400 잘못된 본문, `invalid_characters`, `body_too_large`, `composed_too_large`; 409 `config_unreadable`, `nothing_to_adopt`, `adopt_unsupported_form`, `stale_revision` |
 | `POST /api/codex-prompt/repair` | `config.toml`과 소유 projection 사이의 drift를 복구합니다 | 400 잘못된 본문; 409 `config_unreadable`, `nothing_to_repair`, `repair_unsupported`, `stale_revision` |
 
-레이어 모델과 각 레이어가 쓰는 키는 [Codex 프롬프트 레이어](/ko/guides/codex-prompt/)를 참고합니다.
+레이어 모델과 각 레이어가 쓰는 키는 [Codex 프롬프트 레이어](/ko/guides/codex-prompt/)에 있습니다.
 
 ### 구성, 시작, 동기화, 업데이트
 
@@ -377,7 +377,7 @@ failover 규칙에 따라 고정이 해제될 수 있으며 `pinDrained`는 현�
 `reset` 또는 `already_redeemed`가 확인된 뒤 usage 조회가 실패하거나 바쁘더라도 소비 응답은
 HTTP 200과 원래 `code`를 유지합니다. 새 잔여 수를 얻지 못하면 `remaining`을 생략합니다.
 이는 소비 결과의 확인이며 라우팅 가능 상태를 보장하지 않습니다. usage를 다시 조회합니다.
-usage 조회 실패를 재시도하기 위해 reset credit을 다시 소비하지 않습니다.
+usage 조회 실패를 재시도하기 위해 reset credit을 다시 소비하면 안 됩니다.
 
 새 account의 config row는 저장되었지만 credential setup을 완료하지 못하면 OAuth `login-status`는
 `status: "error"`를 보고하며
