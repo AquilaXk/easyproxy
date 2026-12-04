@@ -5,7 +5,7 @@ import { dirname, relative, resolve } from "node:path";
 import * as ts from "typescript/unstable/ast";
 import { API } from "typescript/unstable/sync";
 import { repoPath, repoRoot } from "./repo-root";
-import { compact, files, rawMutationViolations, updateModuleFiles } from "./update-mutation-scanner";
+import { compact, files, rawMutationViolations, reviewedLibraryModules, updateModuleFiles } from "./update-mutation-scanner";
 import { capabilityPolicy } from "./update-capability-policy";
 
 // Share the known acquisition patterns with the auxiliary scanner.
@@ -35,10 +35,11 @@ export function helperControlInventory(parser?: API) {
     relative(repoRoot(), resolve(dirname(repoPath("bin/epx.mjs")), m[1])).replaceAll("\\", "/"));
   const helpers = [...new Set([
     ...updateModuleFiles(),
+    ...reviewedLibraryModules,
     ...imports,
   ])].filter(f => !files.includes(f)).sort();
   const nativeHelper = "src/update/npm-install-job.ps1";
-  const policyFiles = ["bin/epx.mjs", ...updateModuleFiles()];
+  const policyFiles = ["bin/epx.mjs", ...updateModuleFiles(), ...reviewedLibraryModules];
   const api = parser ?? new API(), snapshot = api.updateSnapshot({ openFiles: [...new Set([...helpers, ...policyFiles])].map(f => repoPath(f)) });
   const policyViolations: string[] = [];
   const sites: { file: string; context: string; call: string; line: number }[] = [];

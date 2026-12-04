@@ -40,6 +40,8 @@ export const orchestratedChildReview: UpdateReviewTable = {
       'import { basename, dirname, isAbsolute, join } from "node:path";',
       'import { inspectUpdateMarker, tryAcquireUpdateSyncMutex } from "./sync-update-mutex.mjs";',
       'import { assertNotRealHomeUnderTest } from "./test-home-guard.mjs";',
+      // Pure string ordering; no runtime capability.
+      'import { compareCodeUnits } from "../lib/code-unit-order.mjs";',
     ],
     "src/update/orchestrated-token.ts": [
       // Read-only plan token implementation re-export.

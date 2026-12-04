@@ -34,6 +34,11 @@ export function updateModuleFiles(root = repoPath("src/update"), prefix = "src/u
     : /\.(?:ts|mts|mjs|js)$/.test(entry.name) && !/\.d\.(?:ts|mts)$/.test(entry.name) ? [prefix + "/" + entry.name] : []).sort();
 }
 
+// Repository libraries outside src/update that update modules call for temp-file cleanup. They are
+// scanned and inventoried like update helpers, so their unlink stays reviewed even though no
+// update module names it directly.
+export const reviewedLibraryModules = ["src/lib/cleanup-failure.mjs"];
+
 // These exemptions support the known-pattern lint; they do not establish that
 // all possible JavaScript capability acquisition or effect sites are covered.
 const boundaryModules = new Set(["src/update/mutation-guard.mjs", "src/update/guarded-runtime-ops.ts", "src/update/guarded-tray-ops.ts"]);

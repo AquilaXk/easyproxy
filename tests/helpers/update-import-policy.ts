@@ -77,7 +77,9 @@ const baseStaticImports: Readonly<Record<string, readonly string[]>> = {
     'import { configDiagnosticsFromRaw } from "../config/diagnostics";'
   ],
   "src/update/desktop-badge.ts": [
-    "import { defaultUpdateTag } from \"./index\";"
+    "import { defaultUpdateTag } from \"./index\";",
+    // Pure string ordering; no runtime capability.
+    "import { compareCodeUnits } from \"../lib/code-unit-order.mjs\";"
   ],
   "src/update/guarded-port-reclaim.ts": [
     "import { reclaimListenPort, type ReclaimListenPortOptions } from \"../server/port-reclaim\";"
@@ -248,7 +250,9 @@ const baseStaticImports: Readonly<Record<string, readonly string[]>> = {
     "import { homedir } from \"node:os\";",
     "import { dirname, isAbsolute, resolve } from \"node:path\";",
     "import { fileURLToPath } from \"node:url\";",
-    "import { npmInvocation } from \"./npm-invocation.mjs\";"
+    "import { npmInvocation } from \"./npm-invocation.mjs\";",
+    // Pure string ordering; no runtime capability.
+    "import { compareCodeUnits } from \"../lib/code-unit-order.mjs\";"
   ],
   "src/update/npm-install.mjs": [
     // Package supervisor dispatch is guarded; arguments are materialized before authorization.
@@ -268,7 +272,9 @@ const baseStaticImports: Readonly<Record<string, readonly string[]>> = {
     // Unique temp name for the marker publication.
     'import { randomUUID } from "node:crypto";',
     // Marker publication: replaces only a marker awaiting an installer.
-    'import { readFileSync, renameSync, unlinkSync, writeFileSync } from "node:fs";',
+    'import { readFileSync, renameSync, writeFileSync } from "node:fs";',
+    // Temp-file cleanup keeps the publication error primary; reviewed in src/lib/cleanup-failure.mjs, whose only unlink takes the path its caller passes.
+    'import { runCleanup, unlinkIfPresent } from "../lib/cleanup-failure.mjs";',
     // Read-only home derivation for the test-home guard.
     'import { dirname } from "node:path";',
     // Signal-zero liveness of an earlier recorded supervisor.
@@ -287,11 +293,18 @@ const baseStaticImports: Readonly<Record<string, readonly string[]>> = {
     // Guarded package authorization precedes supervisor spawn.
     'import { guardedSpawnSync } from "./mutation-guard.mjs";',
     // Marker publication in the supervisor child: replaces only a mutating marker.
-    'import { readFileSync, renameSync, unlinkSync, writeFileSync } from "node:fs";',
+    'import { readFileSync, renameSync, writeFileSync } from "node:fs";',
+    // Temp-file cleanup keeps the publication error primary; reviewed in src/lib/cleanup-failure.mjs, whose only unlink takes the path its caller passes.
+    'import { runCleanup, unlinkIfPresent } from "../lib/cleanup-failure.mjs";',
     // Read-only resolution of the supervisor entry.
     'import { fileURLToPath } from "node:url";',
     // Read-only construction of the supervisor entry path.
     'import { dirname, join } from "node:path";',
+  ],
+  // Reviewed library for finally cleanup: unlinkIfPresent removes only the path its caller passes (posix-install-supervisor publish,
+  // windows-installer-marker publishWindowsInstallerPid, ownership-mutation-lease addDelegate, each its own unrenamed temp file).
+  "src/lib/cleanup-failure.mjs": [
+    'import { unlinkSync } from "node:fs";',
   ],
   // Admission mutex and home checks precede update mutation.
   "src/update/sync-update-mutex.mjs": [
