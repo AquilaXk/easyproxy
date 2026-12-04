@@ -1,6 +1,6 @@
 ---
 title: opencode
-description: opencode에서 라우팅된 어떤 모델이든 사용하세요. easyproxy가 런타임 provider 블록을 주입하고 사용자의 opencode 설정은 그대로 둡니다.
+description: opencode에서 라우팅된 어떤 모델이든 쓸 수 있습니다. easyproxy가 런타임 provider 블록을 주입하고 사용자의 opencode 설정은 그대로 둡니다.
 ---
 
 opencode는 환경 변수 대신 병합된 JSON 구성 레이어에서 provider를 읽으므로 `ANTHROPIC_BASE_URL`처럼 끼워 넣을 자리가 없습니다. `epx opencode`는 그 간극을
@@ -39,7 +39,7 @@ JSONC를 읽을 때 일부 Windows 편집기가 파일 맨 앞에 붙이는 UTF-
 런타임 레이어를 통해 추가합니다. 이 레이어는 전역/사용자 지정/프로젝트 구성 뒤에
 병합되며 자식 프로세스에서는 충돌하는 키만 덮어씁니다.
 
-| 레이어 | `epx opencode`에서의 동작 |
+| 레이어 | `epx opencode`의 동작 |
 | --- | --- |
 | 전역 / 사용자 지정 / 프로젝트 구성 | 사용자가 쓴 그대로 디스크에 남습니다 |
 | 인라인 런타임 (`OPENCODE_CONFIG_CONTENT`) | 생성된 `provider.easyproxy`와 `providers.easyproxy` 블록을 받습니다(상속된 인라인 config에 병합됨) |
@@ -66,11 +66,11 @@ epx export --client opencode
 건드리지 않습니다. 앞 절의 설명은 그대로 유지되며 블록을 구성에 옮기는 것은
 사용자가 직접 하는 일입니다.
 
-:::caution[병합하고 절대 교체하지 마세요]
-기존 구성에 `provider.easyproxy`와 `providers.easyproxy` 두 블록을 모두 병합하세요. 내보낸 파일로 전체를 바꾸면
+:::caution[병합하고 교체하지 않습니다]
+기존 구성에 `provider.easyproxy`와 `providers.easyproxy` 두 블록을 모두 병합합니다. 내보낸 파일로 전체를 바꾸면
 기존의 공급자, 에이전트, 키 바인딩, MCP 항목이 모두 사라집니다.
 `epx export --out`이 이미 존재하는 파일을 덮어쓰지 못하게 막는 이유가 바로 이것입니다.
-그러니 `--out`은 임시 경로를 가리키게 두고 블록만 옮겨 담으세요:
+그러니 `--out`은 임시 경로를 가리키게 두고 블록만 옮겨 담습니다:
 
 ```bash
 epx export --client opencode --out ~/easyproxy-opencode.json
@@ -79,9 +79,9 @@ epx export --client opencode --out ~/easyproxy-opencode.json
 
 런처의 런타임 블록과 달리, 병합한 블록은 정적인 스냅샷입니다. 카탈로그를 따라가지
 않습니다. provider를 추가하거나 모델 노출을 바꾼 뒤에는 `epx export`를 다시
-실행하세요.
+실행합니다.
 
-병합한 뒤에는 opencode를 실행하기 전에 인증 키를 export하세요. 단, 프록시가
+병합한 뒤에는 opencode를 실행하기 전에 인증 키를 export합니다. 단, 프록시가
 loopback에 바인딩되어 있으면 필요하지 않습니다:
 
 ```bash
@@ -106,7 +106,7 @@ export EASYPROXY_OPENCODE_API_KEY=<your key>
 
 루프백이 아닌 예시:
 
-원격 클라이언트에서 수동으로 설정하는 예시입니다. 먼저 TLS 프런트엔드를 구성하고 해당 HTTPS URL을 사용하세요. EasyProxy는 TLS를 종료하지 않으며 `epx opencode`가 이 URL을 자동으로 찾지도 않습니다. LAN에서도 평문 HTTP는 전송 중 자격 증명을 노출합니다. 대신 프록시를 루프백에 바인딩하고 로컬 SSH 터널을 사용할 수 있습니다. [데이터 리스너 TLS](/ko/guides/remote-hub/#giving-the-data-listener-tls)를 참고하세요.
+원격 클라이언트에서 수동으로 설정하는 예시입니다. 먼저 TLS 프런트엔드를 구성하고 해당 HTTPS URL을 사용합니다. EasyProxy는 TLS를 종료하지 않으며 `epx opencode`가 이 URL을 자동으로 찾지도 않습니다. LAN에서도 평문 HTTP는 전송 중 자격 증명을 노출합니다. 대신 프록시를 루프백에 바인딩하고 로컬 SSH 터널을 사용할 수 있습니다. [데이터 리스너 TLS](/ko/guides/remote-hub/#giving-the-data-listener-tls)를 참고합니다.
 
 ```json
 "options": {
@@ -125,7 +125,7 @@ export EASYPROXY_OPENCODE_API_KEY=<your key>
 루프백 바인드(`127.0.0.1`, 기본값)는 아무 인증도 하지 않으므로 `{env:…}` 참조는
 아무 효과가 없고 변수를 비워 둬도 됩니다. 이것이 중요해지는 것은 `hostname`이
 루프백을 벗어날 때뿐입니다. [원격 접속](/ko/reference/configuration/server/#remote-access)을
-보세요. 이 인증 키는 easyproxy 전용이며 [공급자](/guides/providers/) 아래에
+참고합니다. 이 인증 키는 easyproxy 전용이며 [공급자](/guides/providers/) 아래에
 설정한 upstream provider 키와는 무관합니다.
 
 ## 되돌리기
@@ -142,7 +142,7 @@ export EASYPROXY_OPENCODE_API_KEY=<your key>
 
 `easyproxy` provider 블록은 실행할 때마다 다시 생성되므로 그 안에서 한 모델별
 조정은 유지되지 않습니다. 대신 사용자만의 provider 키 아래에 사용자 정의 항목을
-두세요.
+둡니다.
 
 ## 요구 사항
 

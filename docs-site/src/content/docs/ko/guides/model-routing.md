@@ -27,7 +27,7 @@ fallback하지 않습니다.
 2. **Combo id 또는 alias** — combo가 하나 이상 설정되어 있는 동안에는 canonical `combo/<id>` 또는
    설정된 combo alias가 provider namespace보다 먼저 concrete target을 선택합니다. 설정된 combo가
    하나도 없으면 이름이 정확히 `combo`인 legacy physical provider는 일반 provider namespace로
-   유지됩니다. target selection과 failover 동작은 [Combos](/ko/guides/combos/)를 참고하세요.
+   유지됩니다. target selection과 failover 동작은 [Combos](/ko/guides/combos/)를 참고합니다.
 
 3. **명시적 `provider/model`** — id에 `/`가 포함되어 있고 그 앞부분이 설정된 프로바이더의 이름이면,
    해당 프로바이더가 사용되며 id는 슬래시 뒷부분으로 잘립니다.
@@ -115,14 +115,14 @@ fallback하지 않습니다.
 
 ## 팁
 
-- **Codex account를 명시적으로 지정하려면** `<selector>/<native-openai-model>`(규칙 1)을 사용하세요.
+- **Codex account를 명시적으로 지정하려면** `<selector>/<native-openai-model>`(규칙 1)을 사용합니다.
   이 route는 exact하고 fail closed하므로 다른 account로 조용히 전환하지 않습니다.
-- **라우팅된 모델에는 명시적으로 작성하세요.** exact public id가 combo alias가 아닐 때
-  `provider/model`(규칙 3)을 우선하세요. provider를 직접 지정하며 catalog 동기화 후 Codex가
+- **라우팅된 모델에는 명시적으로 작성합니다.** exact public id가 combo alias가 아닐 때
+  `provider/model`(규칙 3)을 우선합니다. provider를 직접 지정하며 catalog 동기화 후 Codex가
   picker에 표시하는 것과 일치합니다.
 - 프로바이더에 **`models[]` 또는 `defaultModel`을 미리 채워두면** 짧은 id(규칙 5/7)가 `provider/`
   프리픽스 없이 해석됩니다.
 - **프리픽스 패턴은 편의 기능**일 뿐 보장이 아닙니다: 해당 이름(예: `anthropic`, `groq`)의
   프로바이더가 실제로 설정되어 있을 때만 해석됩니다.
 
-이 규칙들이 읽는 프로바이더 필드는 [설정](/ko/reference/configuration/)을 참고하세요.
+이 규칙들이 읽는 프로바이더 필드는 [설정](/ko/reference/configuration/)을 참고합니다.

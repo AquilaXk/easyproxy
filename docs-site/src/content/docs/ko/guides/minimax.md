@@ -10,13 +10,13 @@ MiniMax는 서로 다른 두 명령줄 제품을 제공합니다. easyproxy는 �
 
 ## MiniMax Code
 
-먼저 MiniMax 안내에 따라 MiniMax Code를 설치하고 로그인하세요. 그런 다음 easyproxy를 시작하고 되돌릴 수 있는 파일 연동을 연결합니다.
+먼저 MiniMax 안내에 따라 MiniMax Code를 설치하고 로그인합니다. 그런 다음 easyproxy를 시작하고 되돌릴 수 있는 파일 연동을 연결합니다.
 
 ```bash
 epx start
 ```
 
-이 터미널에서 프록시를 계속 실행하세요. 다른 터미널에서 통합을 활성화하고 MiniMax Code를 시작하세요:
+이 터미널에서 프록시를 계속 실행합니다. 다른 터미널에서 통합을 활성화하고 MiniMax Code를 시작합니다:
 
 ```bash
 epx integration client enable --client mcode
@@ -44,9 +44,9 @@ custom_provider:
           context: 1000000
 ```
 
-생성되는 모델 목록, 컨텍스트 창, 추론 강도 단계는 실행 중인 easyproxy 카탈로그에서 가져옵니다. 컨텍스트 창에는 [사용자 지정 공급자의 추정값](/ko/reference/configuration/providers/#사용자-지정-공급자의-컨텍스트)이 포함될 수 있습니다. 카탈로그에 창이나 강도 단계가 없으면 해당 필드를 생략합니다. MCode는 현재 선택한 강도를 세션에 유지하므로 easyproxy는 선택을 덮어쓰지 않고 `effortOptions`를 내보냅니다. 이 블록은 실제 키를 기록하거나 `defaultModel`을 교체하거나 MiniMax 로그인을 바꾸지 않습니다. MCode에서는 `custom_provider:easyproxy/...` 아래의 모델을 고르세요.
+생성되는 모델 목록, 컨텍스트 창, 추론 강도 단계는 실행 중인 easyproxy 카탈로그에서 가져옵니다. 컨텍스트 창에는 [사용자 지정 공급자의 추정값](/ko/reference/configuration/providers/#사용자-지정-공급자의-컨텍스트)이 포함될 수 있습니다. 카탈로그에 창이나 강도 단계가 없으면 해당 필드를 생략합니다. MCode는 현재 선택한 강도를 세션에 유지하므로 easyproxy는 선택을 덮어쓰지 않고 `effortOptions`를 내보냅니다. 이 블록은 실제 키를 기록하거나 `defaultModel`을 교체하거나 MiniMax 로그인을 바꾸지 않습니다. MCode에서는 `custom_provider:easyproxy/...` 아래의 모델을 고릅니다.
 
-`epx mcode`는 클라이언트를 실행하기 전에 이 프로바이더가 현재 실행 중인 프록시를 가리키는지 확인합니다. 한 번 활성화한 뒤에는 포트나 카탈로그 기능이 달라질 때 `epx sync`로 소유 블록을 갱신합니다. 자동 동기화는 소유하지 않은 블록을 만들거나 삭제한 블록을 다시 만들거나 easyproxy가 기록한 뒤 변경된 파일을 덮어쓰지 않습니다. 의도적으로 재연결하려면 활성화 명령을 사용하세요. 같은 감사 대상 연동 시스템에서 비활성화하거나 복원할 수 있습니다.
+`epx mcode`는 클라이언트를 실행하기 전에 이 프로바이더가 현재 실행 중인 프록시를 가리키는지 확인합니다. 한 번 활성화한 뒤에는 포트나 카탈로그 기능이 달라질 때 `epx sync`로 소유 블록을 갱신합니다. 자동 동기화는 소유하지 않은 블록을 만들거나 삭제한 블록을 다시 만들거나 easyproxy가 기록한 뒤 변경된 파일을 덮어쓰지 않습니다. 의도적으로 재연결하려면 활성화 명령을 사용합니다. 같은 감사 대상 연동 시스템에서 비활성화하거나 복원할 수 있습니다.
 
 ```bash
 epx integration client disable --client mcode
@@ -58,7 +58,7 @@ epx integration client restore --op <opId> [--confirm-drift]
 
 ## MiniMax CLI (`mmx`)
 
-공식 CLI를 별도로 설치하세요.
+공식 CLI를 별도로 설치합니다.
 
 ```bash
 npm install -g mmx-cli
@@ -86,6 +86,6 @@ MMX는 API 기본 URL 아래의 `/anthropic/v1/messages`를 고정해 사용합�
 - `text chat`과 `text repl`만 easyproxy를 통해 라우팅됩니다.
 - 호출자의 자격 증명이나 목적지 선택이 분리된 브리지와 충돌하지 않도록 래퍼는 `--api-key`, `--base-url`, `--region`을 거부합니다.
 - MMX가 원격 바인딩에 필요한 easyproxy 전용 `x-easyproxy-api-key` 수용 헤더를 보낼 수 없어 래퍼는 루프백에서만 작동합니다.
-- `image`, `video`, `speech`, `music`, `vision`, `search`, `quota`, `auth`, `config`, `file`, `update`에는 일반 `mmx`를 실행하세요. 이 명령은 easyproxy가 에뮬레이션하지 않는 MiniMax 전용 API를 호출합니다.
+- `image`, `video`, `speech`, `music`, `vision`, `search`, `quota`, `auth`, `config`, `file`, `update`에는 일반 `mmx`를 실행합니다. 이 명령은 easyproxy가 에뮬레이션하지 않는 MiniMax 전용 API를 호출합니다.
 
-`mmx`의 기본 텍스트 모델은 `MiniMax-M3`입니다. 특정 easyproxy 라우트가 필요하면 `--model <provider/model>`을 전달하세요. 그렇지 않으면 일반 easyproxy 모델 라우팅 규칙이 기본 ID의 사용 가능 여부를 결정합니다.
+`mmx`의 기본 텍스트 모델은 `MiniMax-M3`입니다. 특정 easyproxy 라우트가 필요하면 `--model <provider/model>`을 전달합니다. 그렇지 않으면 일반 easyproxy 모델 라우팅 규칙이 기본 ID의 사용 가능 여부를 결정합니다.

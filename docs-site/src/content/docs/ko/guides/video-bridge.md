@@ -11,14 +11,14 @@ Video Bridge는 easyproxy가 라우팅한 OpenAI가 아닌 모델로 xAI의 Grok
 
 ## 사전 조건
 
-이 사전 조건은 기본 xAI 목적지에 적용됩니다. `images.videoProvider`를 설정했다면 [영상 제공자 선택](#영상-제공자-선택)을 참고하세요.
+이 사전 조건은 기본 xAI 목적지에 적용됩니다. `images.videoProvider`를 설정했다면 [영상 제공자 선택](#영상-제공자-선택)을 참고합니다.
 
 - API 키가 있는 `xai` provider entry (`epx login xai`만으로는 충분하지 않습니다. 비디오 브리지는 OAuth가 아니라 키 인증이 필요합니다)
 - 라우팅 대상 provider로 비OpenAI 모델 사용 예시: Anthropic Claude, Google Gemini
 - 비OpenAI provider를 거치도록 easyproxy 설정
 
 > **⚠ Provider key required:** 비디오 브리지는 `xai` provider가
-> API key auth를 사용할 때만 활성화됩니다. 설정에 다음을 추가하세요:
+> API key auth를 사용할 때만 활성화됩니다. 설정에 다음을 추가합니다:
 >
 > ```json
 > {
@@ -28,11 +28,11 @@ Video Bridge는 easyproxy가 라우팅한 OpenAI가 아닌 모델로 xAI의 Grok
 > }
 > ```
 >
-> `XAI_API_KEY`는 프록시 시작 환경에 설정하고 `${XAI_API_KEY}`와 `authMode: "key"`를 유지하세요. 다른 터미널의 export는 실행 중인 프록시를 바꾸지 않습니다. 소유한 Desktop, 서비스 또는 전경 터미널을 통해 재시작하세요. 키를 커밋이나 로그에 넣지 마세요.
+> `XAI_API_KEY`는 프록시 시작 환경에 설정하고 `${XAI_API_KEY}`와 `authMode: "key"`를 유지합니다. 다른 터미널의 export는 실행 중인 프록시를 바꾸지 않습니다. 소유한 Desktop, 서비스 또는 전경 터미널을 통해 재시작합니다. 키를 커밋이나 로그에 넣지 않습니다.
 
 ## 구성
 
-`images` 설정에 `videoBridgeEnabled: true`를 추가하세요:
+`images` 설정에 `videoBridgeEnabled: true`를 추가합니다:
 
 ```json
 {
@@ -52,11 +52,11 @@ Video Bridge는 easyproxy가 라우팅한 OpenAI가 아닌 모델로 xAI의 Grok
 | `videoBridgeModel` | `"grok-imagine-video-1.5-lite"` | xAI 비디오 모델 id입니다. |
 | `videoMaxRounds` | `2` | 강제 최종 답변 전에 허용하는 최대 video-gen 라운드 수입니다. |
 | `videoTimeoutMs` | `300000` (5분) | 폴링 시간을 포함한 비디오별 타임아웃입니다. |
-| `videoProvider` | 미설정 (xAI) | `video_gen`을 자체 `baseUrl`과 키로 처리할 API 키 제공자(선택). [영상 제공자 선택](#영상-제공자-선택)을 참고하세요. |
+| `videoProvider` | 미설정 (xAI) | `video_gen`을 자체 `baseUrl`과 키로 처리할 API 키 제공자(선택). [영상 제공자 선택](#영상-제공자-선택)을 참고합니다. |
 
 ## 영상 제공자 선택
 
-기본적으로 브리지는 `xai` 제공자의 API 키로 xAI에 `video_gen` 작업을 보냅니다. 같은 비동기 API(`POST {baseUrl}/videos/generations` 후 `GET {baseUrl}/videos/{id}`)를 구현한 다른 백엔드(예: 직접 운영하는 미디어 브리지)로 보내려면 `images.videoProvider`를 설정하세요.
+기본적으로 브리지는 `xai` 제공자의 API 키로 xAI에 `video_gen` 작업을 보냅니다. 같은 비동기 API(`POST {baseUrl}/videos/generations` 후 `GET {baseUrl}/videos/{id}`)를 구현한 다른 백엔드(예: 직접 운영하는 미디어 브리지)로 보내려면 `images.videoProvider`를 설정합니다.
 
 ```json
 {
@@ -78,9 +78,9 @@ Video Bridge는 easyproxy가 라우팅한 OpenAI가 아닌 모델로 xAI의 Grok
 ```
 
 - 지정한 제공자의 `baseUrl`과 API 키만 목적지와 자격 증명으로 사용합니다. 어댑터 종류는 상관없지만 API 키 인증이어야 합니다.
-- `"videoProvider": "xai"`는 `xai` 항목의 `baseUrl`과 관계없이 고정된 `https://api.x.ai/v1`을 사용합니다. 다른 내장 제공자 ID는 거부되므로 사용자 지정 제공자를 지정하세요.
+- `"videoProvider": "xai"`는 `xai` 항목의 `baseUrl`과 관계없이 고정된 `https://api.x.ai/v1`을 사용합니다. 다른 내장 제공자 ID는 거부되므로 사용자 지정 제공자를 지정합니다.
 - 루프백 또는 사설망 `baseUrl`은 다른 제공자 트래픽과 마찬가지로 해당 제공자에 `allowPrivateNetwork: true`가 필요합니다.
-- EasyProxy가 xAI 키로 식별할 수 있는 키(`xai-` 형식 키, `xai` 항목이 가진 키, xAI나 Grok 이름의 환경 변수 참조)는 `https://api.x.ai` 또는 `https://cli-chat-proxy.grok.com`으로만 전송되며 다른 출처는 거부됩니다. 이런 표시가 없는 키는 식별할 수 없으므로 xAI 키를 다른 제공자 항목에 붙여 넣지 마세요. 다른 제공자의 비밀을 가리키는 키체인 참조는 항상 거부되고 일시 중지된 활성 키도 거부되며 `baseUrl`에는 자격 증명, 쿼리, 프래그먼트를 넣을 수 없습니다.
+- EasyProxy가 xAI 키로 식별할 수 있는 키(`xai-` 형식 키, `xai` 항목이 가진 키, xAI나 Grok 이름의 환경 변수 참조)는 `https://api.x.ai` 또는 `https://cli-chat-proxy.grok.com`으로만 전송되며 다른 출처는 거부됩니다. 이런 표시가 없는 키는 식별할 수 없으므로 xAI 키를 다른 제공자 항목에 붙여 넣지 않습니다. 다른 제공자의 비밀을 가리키는 키체인 참조는 항상 거부되고 일시 중지된 활성 키도 거부되며 `baseUrl`에는 자격 증명, 쿼리, 프래그먼트를 넣을 수 없습니다.
 - 제공자가 없거나 비활성화되었거나 일시 중지되었거나 키가 없거나 거부되면 모든 `video_gen` 호출이 그 오류를 모델에 반환합니다. 아무것도 전송하지 않으며 xAI로 대체하지 않습니다.
 - 완성된 영상은 여전히 base64 `data:` URL이나 공개 `https:` URL에서만 내려받으므로 로컬 브리지는 `video.url`로 둘 중 하나를 반환해야 합니다.
 
@@ -118,7 +118,7 @@ Video Bridge는 easyproxy가 라우팅한 OpenAI가 아닌 모델로 xAI의 Grok
 | `grok-imagine-video-1.5-lite` (기본값) | 480p / 720p / 1080p 업스케일 | 첫 프레임 | $0.02 / $0.03 / $0.14 |
 | `grok-imagine-video` | 480p / 720p | 첫 프레임, 7 참조 이미지 | $0.05 / $0.07 / — |
 
-프레임 지정이나 참조 이미지를 사용하려면 `images.videoBridgeModel`을 `grok-imagine-video-1.5`로 설정하세요. 알려진 모델은 화면비 9개를 지원합니다. 알 수 없는 모델은 기존 화면비 7개와 480p/720p만 제공하며 이미지 입력을 받지 않습니다. HTTPS URL과 디코딩 후 10 MiB 이하인 PNG/JPEG/WebP 데이터 URL을 사용할 수 있습니다. 이미지 브리지가 다운로드한 이미지는 아티팩트 URL, 절대 경로 또는 `file:` URL로 한 시간 동안 참조할 수 있습니다. 로컬 파일을 읽지 않고 저장된 원본 URL을 사용합니다. 이 참조는 고정 xAI 대상에서만 작동하며 사용자 지정 `images.videoProvider`에서는 사용할 수 없습니다. 인라인 결과에는 원본 URL이 없고 임시 URL은 더 일찍 만료될 수 있습니다.
+프레임 지정이나 참조 이미지를 사용하려면 `images.videoBridgeModel`을 `grok-imagine-video-1.5`로 설정합니다. 알려진 모델은 화면비 9개를 지원합니다. 알 수 없는 모델은 기존 화면비 7개와 480p/720p만 제공하며 이미지 입력을 받지 않습니다. HTTPS URL과 디코딩 후 10 MiB 이하인 PNG/JPEG/WebP 데이터 URL을 사용할 수 있습니다. 이미지 브리지가 다운로드한 이미지는 아티팩트 URL, 절대 경로 또는 `file:` URL로 한 시간 동안 참조할 수 있습니다. 로컬 파일을 읽지 않고 저장된 원본 URL을 사용합니다. 이 참조는 고정 xAI 대상에서만 작동하며 사용자 지정 `images.videoProvider`에서는 사용할 수 없습니다. 인라인 결과에는 원본 URL이 없고 임시 URL은 더 일찍 만료될 수 있습니다.
 
 
 ## 제한 사항

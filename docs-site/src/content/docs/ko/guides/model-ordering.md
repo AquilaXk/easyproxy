@@ -35,7 +35,7 @@ selector가 없을 때의 priority는 다음과 같습니다.
 5개로 제한합니다. 이는 처음 5개 모델 override만 광고하는 Codex `spawn_agent` 서피스와 맞습니다.
 5개 밖의 모델도 메인 선택기에 계속 표시될 수 있고 정확한 id로 호출할 수 있습니다.
 
-## 같은 priority 안에서의 순서
+## 같은 priority 안의 순서
 
 일반 라우팅 모델은 모두 priority `5`이므로 동률 정렬이 필요합니다. 카탈로그 항목을 만들기 전에
 `gatherRoutedModels()`가 라우팅 모델 목록을 프로바이더 이름순, 그다음 모델 id순으로 알파벳 정렬합니다
@@ -110,7 +110,7 @@ account selector가 있으면 bare native 선택이 selector-qualified 그룹으
 **Sub-agents** 페이지에서는 bare native와 routed id의 순서를 바꿀 수 있습니다. 설정과
 `epx agent subagents set`은 exact account-qualified `<selector>/<native-openai-model>` id도
 지원합니다. 대시보드는 이미 저장된 id를 현재 사용할 수 없어도 보존합니다. 설정 id는
-최대 5개만 사용하세요. account selector가 있으면 bare native 하나가 여러 selector-qualified 행으로
+최대 5개만 사용합니다. account selector가 있으면 bare native 하나가 여러 selector-qualified 행으로
 확장될 수 있으므로 설정 항목과 노출 행이 항상 일대일로 대응하지는 않습니다.
 
 `modelPickerOrder`는 선택기의 표시 순서만 지정합니다. 라우팅 ID인 `<provider>/<model>`만
@@ -119,7 +119,7 @@ account selector가 있으면 bare native 선택이 selector-qualified 그룹으
 들어 있는 행은 featured 우선순위를 유지하고 네이티브 행도 원래 위치를 유지합니다.
 상대적 순서를 정할 라우팅 행은 모두 목록에 넣어야 합니다.
 
-선택기 전체를 정렬하려면 `/`가 없는 카탈로그 ID를 하나 이상 넣으세요. `gpt-5.6-sol`처럼 실제 문자가
+선택기 전체를 정렬하려면 `/`가 없는 카탈로그 ID를 하나 이상 넣습니다. `gpt-5.6-sol`처럼 실제 문자가
 있는 bare ID여야 하며 빈 문자열이나 공백만 있는 항목은 해당하지 않습니다.
 
 ```json
@@ -137,7 +137,7 @@ account selector가 있으면 bare native 선택이 selector-qualified 그룹으
 
 이전에는 `modelPickerOrder`의 bare native ID를 무시했습니다. 이제 기존 목록에 이런 ID가 있으면
 featured 행을 포함한 선택기 전체 정렬이 활성화됩니다. 기존 라우팅 전용 동작을 유지하려면 bare ID를
-제거하세요. 미설정 목록, 빈 목록, 공백만 있는 목록, 라우팅 ID만 있는 목록은 기존 동작을 유지합니다.
+제거합니다. 미설정 목록, 빈 목록, 공백만 있는 목록, 라우팅 ID만 있는 목록은 기존 동작을 유지합니다.
 
 `modelPickerOrder`는 자연 우선순위로 최대 5개의 선호 후보를 고르는 EasyProxy의
 서브에이전트 안내용 계산을 보존합니다. 이동한 각 행의 자연 우선순위는 네이티브 `priority`와 별도로
@@ -156,7 +156,7 @@ V1에는 EasyProxy의 선호 후보 목록을 주입하지 않습니다. V2는 �
 
 ## 대시보드 정렬 프리셋
 
-**Models**에서 기본값·모델 이름순·프로바이더별·사용량순 스냅샷을 선택한 뒤 **순서 적용**을 누르세요. 현재 표시 가능한 라우팅 ID와 `modelPickerOrderMode`(`alphabetical`, `provider`, `most-used`)를 저장합니다. 사용량순은 적용 시 보관된 전체 사용량을 한 번 읽습니다. 다시 열거나 모델이 추가·삭제되어도 자동 재계산하지 않습니다. 기존 사용자 지정·네이티브 전체 순서는 명시적으로 적용하기 전까지 유지됩니다. 기본값은 사용 가능한 모델이 없어도 두 피커 필드를 지웁니다.
+**Models**에서 기본값·모델 이름순·프로바이더별·사용량순 스냅샷을 선택한 뒤 **순서 적용**을 누릅니다. 현재 표시 가능한 라우팅 ID와 `modelPickerOrderMode`(`alphabetical`, `provider`, `most-used`)를 저장합니다. 사용량순은 적용 시 보관된 전체 사용량을 한 번 읽습니다. 다시 열거나 모델이 추가·삭제되어도 자동 재계산하지 않습니다. 기존 사용자 지정·네이티브 전체 순서는 명시적으로 적용하기 전까지 유지됩니다. 기본값은 사용 가능한 모델이 없어도 두 피커 필드를 지웁니다.
 
 `GET/PUT /api/subagent-models`의 `chosen`·`available`은 비활성·누락된 저장 roster도 보존하고 `pickerAvailable`은 선택 가능한 라우팅 ID만 제공합니다. Models는 `pickerOrder`·`pickerOrderMode`만 보내며 `models`를 보내지 않습니다. Roster만 저장하면 피커 설정은 유지됩니다. 잘못된 요청이나 저장 실패는 이전 상태를 보존합니다.
 

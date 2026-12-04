@@ -52,7 +52,7 @@ pool 계정을 고를 수 있습니다. 규칙은 의도적으로 둘로 나뉩�
   이 기능은 들어오는 요청의 계정을 선택하는 라우팅과 별개입니다.
 
 **다운그레이드 안내:** 이전 버전을 실행하기 전에 자동 활성화 설정에서 `nextFiveHourResetAt`과
-`nextWeeklyResetAt`만 제거하세요. 이전 버전의 엄격한 설정 검증은 이 새 필드를 허용하지 않아
+`nextWeeklyResetAt`만 제거합니다. 이전 버전의 엄격한 설정 검증은 이 새 필드를 허용하지 않아
 자동 활성화 설정 전체를 비활성화할 수 있습니다.
 
 ## Sub-agent 모델 선택
@@ -77,7 +77,7 @@ reasoning effort를 알려 줍니다. v2 요청은 Codex가 제공하는 멀티 
 2. **Route** — `router.ts`가 고정된 우선순위에 따라 요청된 모델 id를 설정된 프로바이더로
    매핑합니다: 명시적 `provider/model` → 프로바이더의 `defaultModel` → 내장 prefix 패턴
    (`claude-`, `gpt-`, `o1-`/`o3-`/`o4-`, `llama-`/`mixtral-`/`gemma-`) → 프로바이더의 `models[]` →
-   `defaultProvider` 폴백. [모델 라우팅](/ko/guides/model-routing/)을 참고하세요.
+   `defaultProvider` 폴백. [모델 라우팅](/ko/guides/model-routing/)을 참고합니다.
 
 3. **Authenticate** — `oauth` 프로바이더의 경우, easyproxy가 새로 자동 갱신된 access
    토큰을 bearer 키로 교체하므로 기존 adapter들은 변경 없이 인증됩니다. ChatGPT/Codex pool
@@ -87,7 +87,7 @@ reasoning effort를 알려 줍니다. v2 요청은 Codex가 제공하는 멀티 
 4. **Vision sidecar(선택)** — 라우팅된 모델이 `provider.noVisionModels`에 나열되어 있고
    요청에 이미지가 포함된 경우, easyproxy는 설정된 ChatGPT vision sidecar로 각 이미지를 설명한
    뒤 텍스트로 치환합니다. 덕분에 텍스트 전용 모델도 해당 이미지에 대해 추론할 수 있습니다.
-   [Sidecar](/ko/guides/sidecars/)를 참고하세요.
+   [Sidecar](/ko/guides/sidecars/)를 참고합니다.
 
 5. **Passthrough 빠른 경로** — Responses 패스스루 adapter(`openai-responses` 또는
    `azure-openai`)에서는 Responses 본문을 유지하되 라우팅과 호환성에 필요한 부분만 고칩니다.
@@ -120,4 +120,4 @@ Codex **CLI, App, SDK**를 변경 없이 그대로 지원하고 Codex 업데이�
 Codex 자체를 건드리지 않고 요청마다 프로바이더를 전환할 수 있게 합니다. 이 변환은 양방향이며
 스트리밍에 충실합니다: reasoning 요약, MCP tool 네임스페이스, freeform(`apply_patch`) tool,
 `tool_search` 발견이 모두 정확히 왕복합니다. 이벤트별 매핑은 [아키텍처 레퍼런스](/ko/reference/architecture/)를
-참고하세요.
+참고합니다.

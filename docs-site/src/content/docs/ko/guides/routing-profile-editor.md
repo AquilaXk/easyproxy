@@ -14,7 +14,7 @@ easyproxy 대시보드의 **Models → Routing** 탭에서 `config.json`을 직�
 5. 필요하면 요구 조건, 점수 가중치, 비용 한도(`maxEstimatedCostUsd`, 선택 사항인 `onUnknownCost`), 근거가 없을 때의 동작을 설정합니다.
 6. 프로필을 저장합니다.
 
-프로필 ID는 생성 후 바꿀 수 없습니다. 다른 ID가 필요하면 새 프로필을 만들고 호출자를 수정한 뒤 이전 프로필을 삭제하세요.
+프로필 ID는 생성 후 바꿀 수 없습니다. 다른 ID가 필요하면 새 프로필을 만들고 호출자를 수정한 뒤 이전 프로필을 삭제합니다.
 
 ## 검증과 저장
 
@@ -28,22 +28,22 @@ easyproxy 대시보드의 **Models → Routing** 탭에서 `config.json`을 직�
 
 저장에 성공하면 일반 설정 기록기로 프로필을 저장하고 실시간 상태를 조정하고 모델 카탈로그를 새로 고칩니다. 검증에 실패하면 이전 설정은 그대로 유지되고 오류가 편집기에 표시됩니다.
 
-`limits.maxEstimatedCostUsd`를 설정하면 `limits.onUnknownCost`의 기본값은 `"allow"`입니다. 비용 추정치를 알 수 없어도 한도 자체를 이유로 제외하지 않으며 시험 평가와 실제 라우트 결정 기록에 `cost.capOutcome: "unknown-allowed"`를 남겨 한도가 입증되지 않았음을 알립니다. 상한을 엄격히 지켜야 한다면 `"exclude"`를 설정하세요(`cost-limit-unknown`, `cost.capOutcome: "unknown-excluded"`). `onUnknownCost`만 설정하면 효력이 없으며 한도 결과도 기록되지 않습니다. 이 설정은 `unknownEvidence.cost`와 별개입니다. 후자는 가격 정보가 없을 때 독립적으로 제외하거나 감점할 수 있습니다.
+`limits.maxEstimatedCostUsd`를 설정하면 `limits.onUnknownCost`의 기본값은 `"allow"`입니다. 비용 추정치를 알 수 없어도 한도 자체를 이유로 제외하지 않으며 시험 평가와 실제 라우트 결정 기록에 `cost.capOutcome: "unknown-allowed"`를 남겨 한도가 입증되지 않았음을 알립니다. 상한을 엄격히 지켜야 한다면 `"exclude"`를 설정합니다(`cost-limit-unknown`, `cost.capOutcome: "unknown-excluded"`). `onUnknownCost`만 설정하면 효력이 없으며 한도 결과도 기록되지 않습니다. 이 설정은 `unknownEvidence.cost`와 별개입니다. 후자는 가격 정보가 없을 때 독립적으로 제외하거나 감점할 수 있습니다.
 
 ## 저장된 프로필 시험 평가
 
 후보 기능은 레지스트리 오버라이드를 적용한 유효 프로바이더 설정을 사용합니다. 따라서 지역 요구 조건(`localOnly`와 `remoteAllowed`)은 실제 업스트림 주소를 기준으로 판단합니다. 주소를 분류할 수 없다면 프로필의 `unknownEvidence.capability` 설정으로 자격을 결정합니다. 해석할 수 없는 잘못된 프로바이더 설정은 알 수 없는 기능을 허용하더라도 항상 `route-unavailable`로 제외됩니다. 누락되었거나 비활성화된 프로바이더도 점수 계산 전에 `route-unavailable`로 제외됩니다.
 
-저장된 프로필을 선택하고 **Dry-run evaluation**에서 컨텍스트 창 크기, 도구 사용, 이미지 입력, 구조화 출력 등의 요청 정보를 추가하세요. 시험 평가는 자격과 점수만 계산하며 업스트림 모델에 요청하지 않습니다.
+저장된 프로필을 선택하고 **Dry-run evaluation**에서 컨텍스트 창 크기, 도구 사용, 이미지 입력, 구조화 출력 등의 요청 정보를 추가합니다. 시험 평가는 자격과 점수만 계산하며 업스트림 모델에 요청하지 않습니다.
 
-저장하지 않은 편집 내용은 시험 평가에 사용되지 않습니다. 표시되는 리비전과 평가가 같은 설정을 가리키도록 먼저 프로필을 저장하세요.
+저장하지 않은 편집 내용은 시험 평가에 사용되지 않습니다. 표시되는 리비전과 평가가 같은 설정을 가리키도록 먼저 프로필을 저장합니다.
 
 ## 관리 API
 
 편집기는 다음 엔드포인트를 사용합니다.
 
 - `GET /api/routing-profiles`는 정규화된 프로필과 리비전을 나열합니다.
-- `PUT /api/routing-profiles`는 프로필 하나를 만들거나 갱신합니다. `mode: "create"` 또는 `mode: "update"`를 보내세요. 생성 모드는 기존 ID를 덮어쓰지 않습니다.
+- `PUT /api/routing-profiles`는 프로필 하나를 만들거나 갱신합니다. `mode: "create"` 또는 `mode: "update"`를 보냅니다. 생성 모드는 기존 ID를 덮어쓰지 않습니다.
 - `DELETE /api/routing-profiles?id=<id>`는 프로필 하나를 삭제합니다.
 - `POST /api/routing-profiles/dry-run`은 업스트림 요청 없이 저장된 프로필을 평가합니다.
 

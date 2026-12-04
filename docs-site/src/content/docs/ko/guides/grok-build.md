@@ -78,7 +78,7 @@ Grok Build는 루프백에서도 사용자 정의 모델에 비어 있지 않은
 
 **자동 등록은 루프백 전용입니다.** easyproxy가 비루프백 호스트에 바인드하면, 모든 인터페이스를 노출하는 와일드카드 `0.0.0.0`와 `::`를 포함해 요청은 실제 admission token을 필요로 하고 관리 블록은 그 값을 안전하게 담을 수 없습니다. 토큰을 그대로 쓰면 비밀값이 `~/.grok/config.toml`에 들어가고 다음 `epx start`/`ensure`/`restart` 때 그 자리에 있던 값이 덮어써집니다. 그래서 easyproxy는 그런 경우 아무 것도 쓰지 않고(이전에 루프백 바인드가 남긴 블록도 제거합니다), 사용자는 관리 마커 바깥에서 모델을 직접 설정해야 합니다. 이 위치에서는 easyproxy가 어떤 일을 해도 그 설정을 덮어쓸 수 없습니다. 정확한 테이블은 [수동 설정](#수동-설정-자동-등록-없음)을 보시고 `base_url`(실제로 `grok`가 도달할 수 있는 호스트)과 `api_key`(사용자의 `EASYPROXY_API_AUTH_TOKEN`)를 함께 설정합니다.
 
-여기서는 `api_key`를 `env_key`로 바꾸지 마세요. `env_key`가 해결되지 않아도 요청은 멈추지 않습니다. Grok가 사용자의 xAI 세션 토큰으로 넘어가서 항목이 가리키는 `base_url`로 보냅니다. LAN 배포에서는 그 `base_url`이 xAI가 아닌 평문 HTTP 엔드포인트입니다.
+여기서는 `api_key`를 `env_key`로 바꾸지 않습니다. `env_key`가 해결되지 않아도 요청은 멈추지 않습니다. Grok가 사용자의 xAI 세션 토큰으로 넘어가서 항목이 가리키는 `base_url`로 보냅니다. LAN 배포에서는 그 `base_url`이 xAI가 아닌 평문 HTTP 엔드포인트입니다.
 
 provider 항목에 주입된 `api_key`는 이 모델들에 대한 Grok의 자격 증명 체인에서 가장 먼저 사용되므로 easyproxy를 대상으로 하는 요청에는 추가 Grok 로그인이 필요하지 않습니다. xAI에 직접 접속하는 네이티브 grok 모델과 모든 하니스 기능에는 평소 쓰던 `grok login` / `XAI_API_KEY` 구성을 그대로 유지합니다.
 
@@ -97,7 +97,7 @@ model = "anthropic/claude-opus-4-8"
 model_provider = "easyproxy"
 ```
 
-토큰을 제공하기 전에 TLS 프런트엔드를 구성하고 HTTPS URL을 사용하거나 로컬 터널의 루프백 주소를 사용하세요. Grok은 `api_key` 값을 `~/.grok/config.toml`에 그대로 저장하므로 접근 권한을 제한하고 버전 관리와 공유 백업에서 제외하세요.
+토큰을 제공하기 전에 TLS 프런트엔드를 구성하고 HTTPS URL을 사용하거나 로컬 터널의 루프백 주소를 사용합니다. Grok은 `api_key` 값을 `~/.grok/config.toml`에 그대로 저장하므로 접근 권한을 제한하고 버전 관리와 공유 백업에서 제외합니다.
 
 ```toml
 [model_providers.easyproxy]
@@ -110,7 +110,7 @@ model = "anthropic/claude-opus-4-8"
 model_provider = "easyproxy"
 ```
 
-관리 블록은 이제 `[model_providers.<id>]` 상속을 사용하며 Grok Build 0.2.109 이상(2026-07-21 출시)이 필요합니다. 이전 버전에서는 상속된 `base_url`이 추론 라우팅에 적용되지 않습니다 — 업그레이드하거나 각 `[model.*]` 테이블에 모델별 직접 필드(`base_url`/`api_backend`/`api_key`)를 사용하세요.
+관리 블록은 이제 `[model_providers.<id>]` 상속을 사용하며 Grok Build 0.2.109 이상(2026-07-21 출시)이 필요합니다. 이전 버전에서는 상속된 `base_url`이 추론 라우팅에 적용되지 않으므로 업그레이드하거나 각 `[model.*]` 테이블에 모델별 직접 필드(`base_url`/`api_backend`/`api_key`)를 사용합니다.
 
 점이 들어간 별칭은 반드시 따옴표로 감쌉니다. 대괄호만 쓴 `[model.grok-4.5]`는 id `grok-4.5`가 아니라 세 구간짜리 키 경로입니다. 생성된 별칭은 이런 이유로 점을 아예 쓰지 않습니다.
 
@@ -125,7 +125,7 @@ model_provider = "easyproxy"
 Devin에 직접 요청했을 때, 출력이나 작업 실행 전에 Devin이 사용 제한으로 요청을
 거절하면 JSON 오류를 포함한 HTTP 429를 반환합니다. Grok은 HTTP 200
 스트림의 실패를 일반 500 오류로 표시하는 대신 사용 제한으로 인식할 수 있습니다.
-`Retry-After`가 있으면 다시 요청하기 전에 해당 시간만큼 기다리세요. 한도가 소진됐고
+`Retry-After`가 있으면 다시 요청하기 전에 해당 시간만큼 기다립니다. 한도가 소진됐고
 초기화 시점도 알려지지 않은 경우에는 기본 대기 시간을 붙이지 않습니다. 기존 OAuth 계정
 전환 정책은 그대로 적용됩니다. 비스트리밍 Responses 요청에도 같은 HTTP 429 처리를
 적용합니다.

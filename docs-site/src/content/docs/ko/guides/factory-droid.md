@@ -55,7 +55,7 @@ easyproxy 어댑터나 프로바이더 헤더만 바꿔도 그 비공개 경로�
 Factory는 `droid exec`를 비대화형 자동화 표면으로 문서화하며 스크립트에서는 JSON 출력을
 권장합니다. 장시간 유지되는 통합에는 stream JSON-RPC와 공식 TypeScript/Python SDK도 사용할 수
 있습니다. 자세한 내용은 [Droid Exec 가이드](https://docs.factory.ai/droid-exec/overview)를
-참고하세요.
+참고합니다.
 
 ## 브리지 계약
 
@@ -71,7 +71,7 @@ Droid를 실행하기 전에 요청 전체를 검증해야 합니다. input part
 `tools`에 도구 정의가 하나라도 있거나 `input`에 도구 호출 또는 결과(`function_call`,
 `function_call_output`, `custom_tool_call`, `custom_tool_call_output`)가 있으면 Responses 형식의
 `invalid_request_error`와 함께 HTTP `400`을 반환합니다. `unsupported_bridge_input`처럼 안정적인
-브리지 전용 code를 사용하고 message에서 거부한 필드를 명시하세요. `stream: true`여도 SSE를
+브리지 전용 code를 사용하고 message에서 거부한 필드를 명시합니다. `stream: true`여도 SSE를
 시작하기 전에 이렇게 거부해야 합니다. 지원하지 않는 내용을 버리거나 문자열로 바꾸거나
 프롬프트에 합치면 안 됩니다.
 
@@ -107,8 +107,8 @@ response.output_item.done
 response.completed
 ```
 
-브리지를 `0.0.0.0`에 노출하지 말고 Factory 자격 증명을 브리지 bearer 토큰으로 재사용하지
-마세요.
+브리지를 `0.0.0.0`에 노출하지 않고 Factory 자격 증명을 브리지 bearer 토큰으로 재사용하지
+않습니다.
 
 ## EasyProxy 프로바이더 설정
 
@@ -140,7 +140,7 @@ epx provider add droid \
 ```
 
 모델 ID는 예시입니다. 로그인한 Factory 계정의 `droid exec`에서 실제로 사용할 수 있는 모델만
-남기세요. 이 프로바이더의 업스트림은 Factory HTTP 엔드포인트가 아니라 로컬 브리지이므로
+남깁니다. 이 프로바이더의 업스트림은 Factory HTTP 엔드포인트가 아니라 로컬 브리지이므로
 Factory 추론 전용 헤더를 추가하지 않습니다.
 
 프로바이더를 저장하거나 정적 카탈로그를 바꾼 뒤에는 새 세션이 갱신된 카탈로그를 읽도록 Codex를
@@ -153,7 +153,7 @@ epx doctor
 
 `--restart-codex`는 일치하는 app-server를 재시작하고 Codex 데스크톱 앱을 완전히 종료한 뒤 다시
 띄우므로 진행 중인 대화가 끝납니다. 데스크톱 앱을 그대로 두려면 `--restart-app-server-only`를
-쓰세요. 해당 세션을 끝내거나 저장한 뒤에만 재시작하세요.
+씁니다. 해당 세션을 끝내거나 저장한 뒤에만 재시작합니다.
 
 ## 전체 경로 검증
 
@@ -175,4 +175,4 @@ epx access test droid/glm-5.2 --protocol responses
 정의를 모두 제거하는 범용 플래그가 없습니다. 최소 브리지는 위 계약에 따라 해당 요청을 `400`으로
 거부해야 합니다. 도구 정의, 도구 호출과 결과, 권한, 취소, 풍부한 Droid 이벤트를 처리하려면
 Factory stream JSON-RPC 모드 또는 공식 Droid SDK를 사용하는 상태 유지 브리지가 필요합니다.
-`epx access test` 성공을 Codex 에이전트나 도구 경로 성공으로 간주하지 마세요.
+`epx access test` 성공을 Codex 에이전트나 도구 경로 성공으로 간주하지 않습니다.

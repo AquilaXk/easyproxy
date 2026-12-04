@@ -9,17 +9,17 @@ Cursor는 에이전트 루프를 로컬에서 실행하고 사용자가 설정�
 
 ## 시작하기 전에
 
-놓치기 쉬운 부분이니 먼저 읽어보세요.
+놓치기 쉬운 부분이니 먼저 읽어야 합니다.
 
-- **easyproxy는 이 빌드를 배포하지 않습니다.** Cursor도 문서화하지 않았습니다. cursor.com에서 링크하지 않으며 예고 없이 바뀌거나 제공이 중단될 수 있습니다. 아직 해당 빌드가 없다면 이 가이드는 적용되지 않습니다. 대신 공개 HTTPS 엔드포인트와 커뮤니티 [`epx-cursor`](https://www.npmjs.com/package/epx-cursor) 브리지를 사용하세요.
+- **easyproxy는 이 빌드를 배포하지 않습니다.** Cursor도 문서화하지 않았습니다. cursor.com에서 링크하지 않으며 예고 없이 바뀌거나 제공이 중단될 수 있습니다. 아직 해당 빌드가 없다면 이 가이드는 적용되지 않습니다. 대신 공개 HTTPS 엔드포인트와 커뮤니티 [`epx-cursor`](https://www.npmjs.com/package/epx-cursor) 브리지를 사용합니다.
 - **Cursor 로그인은 여전히 필요합니다.** 로그인 화면이 게이트웨이 설정 창보다 먼저 나옵니다.
 - **Cursor 자체 모델은 사용할 수 없습니다.** 로컬 모드의 선택기에는 게이트웨이가 반환한 모델만 나옵니다. Tab 자동 완성, Cursor 카탈로그(Composer, Auto), Cloud Agents는 꺼집니다. 해당 프로바이더를 설정했다면 easyproxy의 `cursor/*` 경로를 통해 Cursor 프로바이더 모델을 사용할 수는 있습니다.
-- **매 요청에는 Cursor의 로컬 시스템 프롬프트가 포함됩니다.** 두 번째 요청부터는 대략 23k 토큰입니다. 모델을 고를 때 이를 고려하세요.
-- **일반 Cursor와 사용자 데이터를 공유합니다.** 번들 ID와 `~/.cursor`가 같고 macOS의 `Application Support/Cursor`, Windows의 `%APPDATA%\Cursor`, Linux의 `~/.config/Cursor`도 공유합니다. 둘을 분리하려면 `--user-data-dir <dir>`로 실행하고 설정을 복사할 생각이 없다면 첫 실행 때 "Import data from existing Cursor installation"을 선택하지 마세요.
+- **매 요청에는 Cursor의 로컬 시스템 프롬프트가 포함됩니다.** 두 번째 요청부터는 대략 23k 토큰입니다. 모델을 고를 때 이를 고려합니다.
+- **일반 Cursor와 사용자 데이터를 공유합니다.** 번들 ID와 `~/.cursor`가 같고 macOS의 `Application Support/Cursor`, Windows의 `%APPDATA%\Cursor`, Linux의 `~/.config/Cursor`도 공유합니다. 둘을 분리하려면 `--user-data-dir <dir>`로 실행하고 설정을 복사할 생각이 없다면 첫 실행 때 "Import data from existing Cursor installation"을 선택하지 않습니다.
 
 ## 설치된 빌드 확인하기
 
-두 빌드 모두 Dock에서 "Cursor"로 표시되고 번들 ID도 같으므로 `product.json`을 확인하세요.
+두 빌드 모두 Dock에서 "Cursor"로 표시되고 번들 ID도 같으므로 `product.json`을 확인합니다.
 
 | 플랫폼 | product.json |
 |---|---|
@@ -29,7 +29,7 @@ Cursor는 에이전트 루프를 로컬에서 실행하고 사용자가 설정�
 
 로컬 에이전트 빌드에서는 `nameLong`이 `"Cursor Private Inference"`, 일반 빌드에서는 `"Cursor"`입니다. `version`은 빌드 버전이며 작성 당시에는 3.18.25였습니다. 대시보드의 Integrations > Cursor 카드도 같은 검사를 실행해 발견한 빌드를 나열합니다. 로컬 모드는 `product.json`이 아닌 워크벤치 번들 안에서 켜지므로 뒤집을 수 있는 플래그가 없습니다. `nameLong`이 일반 Cursor를 가리키면 해당 설치본은 loopback 게이트웨이에 연결할 수 없습니다.
 
-게이트웨이와 통신하는 에이전트 루프는 같은 설치 루트의 `extensions/cursor-agent-exec/dist/main.js` 파일에 있습니다. easyproxy는 이 파일을 제한된 범위에서 읽기 전용으로 살펴보고 Cursor의 추론 강도 표를 파악합니다. 아래 "모델과 추론 강도"를 참고하세요.
+게이트웨이와 통신하는 에이전트 루프는 같은 설치 루트의 `extensions/cursor-agent-exec/dist/main.js` 파일에 있습니다. easyproxy는 이 파일을 제한된 범위에서 읽기 전용으로 살펴보고 Cursor의 추론 강도 표를 파악합니다. 아래 "모델과 추론 강도"를 참고합니다.
 
 ## 게이트웨이 설정하기
 
@@ -39,10 +39,10 @@ Cursor는 에이전트 루프를 로컬에서 실행하고 사용자가 설정�
 
 | 필드 | 값 |
 |---|---|
-| Base URL | `http://127.0.0.1:10100/v1` (`/v1`을 포함하세요. loopback의 일반 `http://`도 허용됩니다) |
+| Base URL | `http://127.0.0.1:10100/v1` (`/v1`을 포함해야 합니다. loopback의 일반 `http://`도 허용됩니다) |
 | API Key | 서비스에서 API 인증을 사용한다면 `EASYPROXY_API_AUTH_TOKEN` 값, 아니면 `easyproxy-loopback` 같은 임의의 자리표시자 |
 
-**Refresh model list**를 누르세요. 선택기에 easyproxy의 `/v1/models`가 표시되면 원하는 행을 켭니다.
+**Refresh model list**를 누릅니다. 선택기에 easyproxy의 `/v1/models`가 표시되면 원하는 행을 켭니다.
 
 **환경 변수로 설정하기.** 앱은 시작할 때 다음 값을 읽습니다.
 
@@ -54,14 +54,14 @@ CURSOR_LOCAL_AGENT_HEADERS=            # optional, newline-separated "Header-Nam
 
 `CURSOR_LOCAL_AGENT_HEADERS`는 `User-Agent`와 해석되지 않은 `{...}` 자리표시자를 거부합니다. `{gitOrgRepo}`와 `{gitBranch}`는 실제 값으로 확장합니다.
 
-우선순위는 높은 순서대로 모델별 인증 정보 → Settings에 저장한 게이트웨이 → `CURSOR_LOCAL_AGENT_*` → `ANTHROPIC_BASE_URL` / `ANTHROPIC_AUTH_TOKEN`(호환성 폴백)입니다. 환경 변수는 저장된 게이트웨이를 덮어쓰지 않으므로 환경 변수로 전환하려면 먼저 Settings에서 저장된 값을 지우세요.
+우선순위는 높은 순서대로 모델별 인증 정보 → Settings에 저장한 게이트웨이 → `CURSOR_LOCAL_AGENT_*` → `ANTHROPIC_BASE_URL` / `ANTHROPIC_AUTH_TOKEN`(호환성 폴백)입니다. 환경 변수는 저장된 게이트웨이를 덮어쓰지 않으므로 환경 변수로 전환하려면 먼저 Settings에서 저장된 값을 지웁니다.
 
 Cursor Private Inference는 GUI 앱이므로 대화형 셸 프로필만 설정해서는 부족합니다. 앱을 실행하는 프로세스의 환경에 변수가 있어야 합니다.
 
 | OS | 설정 위치 |
 |---|---|
-| macOS | 현재 로그인 세션에는 `launchctl setenv CURSOR_LOCAL_AGENT_BASE_URL http://127.0.0.1:10100/v1`을 사용합니다. 유지하려면 `EnvironmentVariables`가 있는 LaunchAgent를 사용하세요. 터미널에서 앱을 시작해도 됩니다. |
-| Windows | `setx CURSOR_LOCAL_AGENT_BASE_URL http://127.0.0.1:10100/v1`(사용자 범위, 새 프로세스에 적용) 또는 System Properties → Environment Variables를 사용합니다. 그 뒤 앱을 다시 시작하세요. |
+| macOS | 현재 로그인 세션에는 `launchctl setenv CURSOR_LOCAL_AGENT_BASE_URL http://127.0.0.1:10100/v1`을 사용합니다. 유지하려면 `EnvironmentVariables`가 있는 LaunchAgent를 사용합니다. 터미널에서 앱을 시작해도 됩니다. |
+| Windows | `setx CURSOR_LOCAL_AGENT_BASE_URL http://127.0.0.1:10100/v1`(사용자 범위, 새 프로세스에 적용) 또는 System Properties → Environment Variables를 사용합니다. 그 뒤 앱을 다시 시작합니다. |
 | Linux | 디스플레이 관리자 세션에서는 `~/.profile`이나 `~/.pam_environment`를, 데스크톱이 사용자 systemd 세션에서 실행된다면 `systemctl --user set-environment CURSOR_LOCAL_AGENT_BASE_URL=http://127.0.0.1:10100/v1`을 사용합니다. 터미널에서 실행한 AppImage는 해당 셸의 환경을 상속합니다. |
 
 이 빌드는 macOS(arm64, x64, universal), Windows(x64, arm64), Linux(x64, arm64)에서 제공됩니다. 설정 방법은 모두 같습니다.
@@ -98,7 +98,7 @@ easyproxy 대시보드의 Integrations 아래에 **Cursor** 탭이 있습니다(
 
 `anthropic/claude-fable-5-1`, `cursor/kimi-k3`와 표에 없는 다른 모델에는 Reasoning 컨트롤이 없습니다. 게이트웨이가 `supports_reasoning`을 광고하면 Cursor는 해당 ID마다 "Local provider advertises reasoning support for a model with no hardcoded Bottlerocket effort family"라는 로그를 한 줄 남깁니다. 그래도 강도를 고르는 방법은 두 가지입니다.
 
-- **강도별 행**(easyproxy 설정의 `cursorEffortRows: true`, 기본값은 꺼짐): 표에 없는 모델마다 `anthropic/claude-fable-5-1--high`나 `cursor/kimi-k3--max`처럼 강도별 선택기 항목을 게시하고 선택한 강도를 적용해 기본 모델로 라우팅합니다. Cursor가 이미 컨트롤을 표시하는 모델에는 행을 추가하지 않습니다. 정확히 일치하는 알려진 모델 ID는 언제나 `--<effort>` 접미사보다 우선합니다. 켠 뒤 Refresh model list를 누르세요. 대시보드 카드는 모델별 게시 행 수를 표시합니다. 행 선택은 명시적 선택이므로 요청 안의 `epx-effort` 지시보다 우선합니다.
+- **강도별 행**(easyproxy 설정의 `cursorEffortRows: true`, 기본값은 꺼짐): 표에 없는 모델마다 `anthropic/claude-fable-5-1--high`나 `cursor/kimi-k3--max`처럼 강도별 선택기 항목을 게시하고 선택한 강도를 적용해 기본 모델로 라우팅합니다. Cursor가 이미 컨트롤을 표시하는 모델에는 행을 추가하지 않습니다. 정확히 일치하는 알려진 모델 ID는 언제나 `--<effort>` 접미사보다 우선합니다. 켠 뒤 Refresh model list를 누릅니다. 대시보드 카드는 모델별 게시 행 수를 표시합니다. 행 선택은 명시적 선택이므로 요청 안의 `epx-effort` 지시보다 우선합니다.
 - **고정 기본값**(프로바이더의 `modelDefaultReasoningEfforts`): Cursor가 강도를 보내지 않을 때 적용됩니다.
 
 ### "Max"의 두 가지 의미
@@ -118,7 +118,7 @@ easyproxy가 `api_types`에 `responses`를 광고하므로 이 빌드는 에이�
 | 증상 | 확인할 사항 |
 |---|---|
 | 게이트웨이에서 401 응답 | API Key가 `EASYPROXY_API_AUTH_TOKEN`과 일치하지 않습니다. API 인증 없는 loopback 바인딩이라면 어떤 값이든 됩니다. |
-| 선택기가 비어 있음 | easyproxy가 실행 중이지 않거나 Base URL에 `/v1`이 빠졌습니다. 수정한 뒤 Refresh model list를 누르세요. |
-| 모델은 보이지만 Reasoning 컨트롤이 없음 | easyproxy가 v2.41보다 이전 버전이거나 ID가 Cursor 표에 없습니다(대시보드에는 —로 표시). `cursorEffortRows`를 켜거나 프로바이더 기본값을 설정하세요. |
-| 스키마 변경이 반영되지 않음 | Cursor는 Base URL 문자열별로 `/models`를 만료 없이 캐시합니다. Refresh model list를 누르면 다시 읽습니다. 그렇지 않으면 앱을 재시작하거나 URL을 다른 표기(`localhost`와 `127.0.0.1`)로 잠시 저장하세요. |
+| 선택기가 비어 있음 | easyproxy가 실행 중이지 않거나 Base URL에 `/v1`이 빠졌습니다. 수정한 뒤 Refresh model list를 누릅니다. |
+| 모델은 보이지만 Reasoning 컨트롤이 없음 | easyproxy가 v2.41보다 이전 버전이거나 ID가 Cursor 표에 없습니다(대시보드에는 —로 표시). `cursorEffortRows`를 켜거나 프로바이더 기본값을 설정합니다. |
+| 스키마 변경이 반영되지 않음 | Cursor는 Base URL 문자열별로 `/models`를 만료 없이 캐시합니다. Refresh model list를 누르면 다시 읽습니다. 그렇지 않으면 앱을 재시작하거나 URL을 다른 표기(`localhost`와 `127.0.0.1`)로 잠시 저장합니다. |
 | 첫 요청에 23k 토큰 사용 | 예상된 동작입니다. Cursor의 로컬 시스템 프롬프트가 포함됩니다. |

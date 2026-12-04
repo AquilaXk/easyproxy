@@ -3,7 +3,7 @@ title: Pi
 description: Pi에서 라우팅된 모델을 그대로 쓸 수 있습니다. `epx export`가 Pi의 `models.json`에 맞는 커스텀 provider 블록을 내보내고 실행 중인 프록시에 연결합니다.
 ---
 
-Pi는 하나의 전역 JSON 파일에서 공급자를 읽습니다. easyproxy가 Pi를 실행하는 대신 `epx export`가 기본 URL, 모델 목록, 비밀이 아닌 로컬 키 자리표시자가 담긴 `easyproxy` 공급자 블록을 출력합니다. 이 블록을 기존 설정에 병합하세요.
+Pi는 하나의 전역 JSON 파일에서 공급자를 읽습니다. easyproxy가 Pi를 실행하는 대신 `epx export`가 기본 URL, 모델 목록, 비밀이 아닌 로컬 키 자리표시자가 담긴 `easyproxy` 공급자 블록을 출력합니다. 이 블록을 기존 설정에 병합합니다.
 
 ## 빠른 시작
 
@@ -13,7 +13,7 @@ Pi는 하나의 전역 JSON 파일에서 공급자를 읽습니다. easyproxy가
 epx start
 ```
 
-이 프로세스를 실행한 상태로 두고 두 번째 터미널에서 설정을 출력하세요.
+이 프로세스를 실행한 상태로 두고 두 번째 터미널에서 설정을 출력합니다.
 
 ```bash
 epx export --client pi
@@ -46,7 +46,7 @@ epx export --client pi
 }
 ```
 
-생성된 Pi provider에는 `compat.sendSessionAffinityHeaders`가 활성화됩니다. provider를 병합하거나 직접 수정할 때 이 설정을 유지하세요. Pi가 안정적인 세션 식별자를 보내면 EasyProxy가 이를 바탕으로 정규 OpenCode Go 대상의 affinity를 계산합니다. `cacheRetention`이 `none`이면 Pi가 식별자를 보내지 않을 수 있습니다.
+생성된 Pi provider에는 `compat.sendSessionAffinityHeaders`가 활성화됩니다. provider를 병합하거나 직접 수정할 때 이 설정을 유지합니다. Pi가 안정적인 세션 식별자를 보내면 EasyProxy가 이를 바탕으로 정규 OpenCode Go 대상의 affinity를 계산합니다. `cacheRetention`이 `none`이면 Pi가 식별자를 보내지 않을 수 있습니다.
 
 생성된 Pi provider는 `compat.supportsDeveloperRole`도 `false`로 설정합니다. 그래서 Pi는 시스템 프롬프트를 `developer`가 아닌 `system` 역할로 보냅니다. EasyProxy는 Chat Completions 역할을 받은 그대로 전달하는데, OpenAI 호환 업스트림 중 일부는 `developer`를 400으로 거부합니다. `system`은 모든 업스트림이 받습니다.
 
@@ -69,9 +69,9 @@ Pi의 전역 모델 config는 다음과 같습니다.
 ~/.pi/agent/models.json
 ```
 
-:::caution[병합하고 대체하지 마세요]
+:::caution[병합하고 대체하지 않습니다]
 `epx export`는 그 파일을 절대 쓰지 않습니다. `providers.easyproxy` 블록을 그 안에
-병합하세요. 파일을 통째로 바꾸면 이미 설정해 둔 다른 provider가 모두 사라집니다.
+병합합니다. 파일을 통째로 바꾸면 이미 설정해 둔 다른 provider가 모두 사라집니다.
 `--out`은 임시 경로용이며 `--force` 없이 이미 존재하는 파일을 덮어쓰지 못합니다.
 
 ```bash
@@ -81,11 +81,11 @@ epx export --client pi --json > ~/easyproxy-pi-models.json   # or redirect the b
 :::
 
 내보낸 블록은 실시간 뷰가 아니라 고정 스냅샷입니다. provider를 추가하거나 모델
-가시성을 바꾼 뒤에는 `epx export`를 다시 실행하고 새 블록을 옛 블록 위에 병합하세요.
+가시성을 바꾼 뒤에는 `epx export`를 다시 실행하고 새 블록을 옛 블록 위에 병합합니다.
 
 ## 인증 키
 
-내보낸 `apiKey`는 비밀이 아닌 자리표시자 `easyproxy-loopback`입니다. 키 환경 변수를 내보낼 필요가 없습니다. 내보내기는 인증이 없는 루프백 프록시만 허용하며 원격 또는 토큰으로 보호된 프록시는 거부합니다. 공급자 자격 증명은 [공급자](/ko/guides/providers/)에 설명된 easyproxy 설정에 남습니다. 이 Pi 블록에 상위 공급자의 키를 넣지 마세요. 원격 접근에는 프록시 접근 인증을 지원하는 통합을 사용하세요. 자리표시자를 바꿔도 Pi 원격 내보내기가 활성화되지 않습니다.
+내보낸 `apiKey`는 비밀이 아닌 자리표시자 `easyproxy-loopback`입니다. 키 환경 변수를 내보낼 필요가 없습니다. 내보내기는 인증이 없는 루프백 프록시만 허용하며 원격 또는 토큰으로 보호된 프록시는 거부합니다. 공급자 자격 증명은 [공급자](/ko/guides/providers/)에 설명된 easyproxy 설정에 남습니다. 이 Pi 블록에 상위 공급자의 키를 넣지 않습니다. 원격 접근에는 프록시 접근 인증을 지원하는 통합을 사용합니다. 자리표시자를 바꿔도 Pi 원격 내보내기가 활성화되지 않습니다.
 
 ## 모델 메타데이터
 
@@ -97,7 +97,7 @@ epx export --client pi --json > ~/easyproxy-pi-models.json   # or redirect the b
 
 `cost`는 의도적으로 생략합니다. 네 가격 필드가 모두 필요하지만 easyproxy에는 라우팅 모델의 가격 데이터가 없으므로 0을 출력하면 모든 모델이 무료라는 잘못된 의미가 됩니다.
 
-카탈로그의 effort 단계가 **비어 있지 않을 때** `"reasoning": true`를 출력합니다. 단계가 없거나 명시적으로 비어 있으면 출력하지 않습니다. `thinkingLevelMap`은 대응 대상이 없는 Pi 단계를 `null`로 숨겨 선언되지 않은 값을 제안하거나 보내지 않게 합니다. `max` 없이 `ultra`만 선언되면 Pi의 `max`를 `ultra`에 매핑합니다. 다른 매핑은 Pi 문서에 따라 `thinkingLevelMap`을 직접 편집하세요.
+카탈로그의 effort 단계가 **비어 있지 않을 때** `"reasoning": true`를 출력합니다. 단계가 없거나 명시적으로 비어 있으면 출력하지 않습니다. `thinkingLevelMap`은 대응 대상이 없는 Pi 단계를 `null`로 숨겨 선언되지 않은 값을 제안하거나 보내지 않게 합니다. `max` 없이 `ultra`만 선언되면 Pi의 `max`를 `ultra`에 매핑합니다. 다른 매핑은 Pi 문서에 따라 `thinkingLevelMap`을 직접 편집합니다.
 
 `reasoning`은 카탈로그에서 파생된 Pi UI 메타데이터이며 공급자의 네이티브 지원 증거가 아닙니다. 실제 `reasoning_effort`는 어댑터와 모델에 따라 전달, 변환, 제한, 에뮬레이션되거나 생략됩니다(예: `noReasoningModels`). 이 불리언은 Pi가 제어 항목을 제공할지만 결정합니다.
 
@@ -107,7 +107,7 @@ epx export --client pi --json > ~/easyproxy-pi-models.json   # or redirect the b
 위의 형태는 Pi가 공개한 custom-provider 문서를 따른 것입니다. Pi가 설치된 머신의
 실제 `~/.pi/agent/models.json`으로는 아직 검증하지 않았습니다. Pi가 내보낸 블록을
 거부하면 문제는 우리 쪽에 있습니다. Pi가 무엇을 보고했는지와 함께
-[issue로 제보하세요](https://github.com/AquilaXk/easyproxy/issues).
+[issue로 제보합니다](https://github.com/AquilaXk/easyproxy/issues).
 :::
 
 ## 요구 사항

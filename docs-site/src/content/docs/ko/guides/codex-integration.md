@@ -14,7 +14,7 @@ Pool 모드에서는 선택된 저장 계정이 쿨다운 중이고 사용 가�
 인증을 Pool 선택으로 저장하지 않습니다. 특정 계정에 정확히 고정된 요청은 그 계정에 계속 묶입니다.
 
 수동 Pool pin은 우선순위 선호이므로 위 fallback을 허용합니다. 특정 계정만 사용해야 하면
-계정이 지정된 모델을 선택하세요. 관측된 native main을 일시 정지하면 일치하는 호출자 자격 증명의
+계정이 지정된 모델을 선택합니다. 관측된 native main을 일시 정지하면 일치하는 호출자 자격 증명의
 Pool fallback도 거부하지만 별도 호출자 로그인을 main으로 간주하지는 않습니다.
 
 계정 ID·개인/워크스페이스 구독 구분·이메일이 native main과 중복되는 Pool 등록 및 재인증은
@@ -64,7 +64,7 @@ loopback `openai_base_url` 형태에서만 쓰이고 그 키와 함께 제거되
 ### 실험적 컨텍스트 관리 (Codex 0.153+)
 
 지원되는 ChatGPT 계정에서는 Codex의 `config.toml`에 다음 설정을 추가합니다.
-기존 `[features]` 테이블이 있으면 그 안에 병합하세요.
+기존 `[features]` 테이블이 있으면 그 안에 병합합니다.
 
 ```toml
 [features]
@@ -74,7 +74,7 @@ context_management.experimental_mode = true
 기본 내장 loopback 통합에서는 다음 `epx sync` 또는 프록시 시작 시 관리되는 루트
 `openai_base_url`이 `http://127.0.0.1:10100/backend-api/codex`로 바뀝니다. Codex는 이 경로를
 확인한 뒤 `new_context`, history, notes 도구를 활성화합니다. 동기화 후 새 Codex 세션을
-시작하세요. 이 기능은 명시적으로 켜야 하며 사용자 소유 URL과 원격 사용자 지정 provider
+시작합니다. 이 기능은 명시적으로 켜야 하며 사용자 소유 URL과 원격 사용자 지정 provider
 주입은 변경하지 않습니다. 컨텍스트 창이나 압축 한도를 덮어쓰지 않습니다.
 
 이 backend 접두사는 Responses WebSocket 업그레이드를 포함한 기존 데이터 경로의 별칭입니다.
@@ -119,17 +119,17 @@ deadline이 지나면 504를 반환하며 두 경우 모두 업스트림으로 �
 
 소유권이 없거나 만료, 제거, 충돌 또는 재시작으로 소실된 경우 계정 선택이나 upstream 요청
 전에 HTTP 409를 반환합니다. 현재 활성 계정으로 추측하지 않습니다. 기존 세션에서는 기능을
-켜거나 컨텍스트를 초기화하기 전에 체크포인트 또는 지속적으로 보관할 요약을 먼저 저장하세요.
+켜거나 컨텍스트를 초기화하기 전에 체크포인트 또는 지속적으로 보관할 요약을 먼저 저장합니다.
 기능을 켜도 이전 history나 notes를 소급해서 채우지 않으며 소유권이 새로 확인되어도 이전
 backend 콘텐츠가 존재한다는 뜻은 아닙니다. 재시작 후에는 성공한 모델 요청으로 소유권을
-확립한 뒤 컨텍스트 도구를 사용하고 소유권이 충돌하면 새 세션을 시작하세요.
+확립한 뒤 컨텍스트 도구를 사용하고 소유권이 충돌하면 새 세션을 시작합니다.
 
 기존 모델 affinity, cooldown 및 재시도 규칙은 변경하지 않습니다. Notes 쓰기를 포함한
 컨텍스트 요청은 자동 재시도하지 않으며 ChatGPT forward 요청에 같은 키를 사용한 429
 재시도를 추가하지 않습니다. History 트래픽은 모델의 quota-recovery probe를 점유하거나
 완료 처리하지 않습니다.
 
-끄려면 실험 설정을 삭제하거나 `false`로 바꾼 뒤 `epx sync`를 실행하고 새 세션을 시작하세요.
+끄려면 실험 설정을 삭제하거나 `false`로 바꾼 뒤 `epx sync`를 실행하고 새 세션을 시작합니다.
 관리되는 루트 URL은 `/v1`로 돌아갑니다.
 
 키가 없거나 `false`인 동안에는 relay 자체가 존재하지 않습니다. 열 개 엔드포인트는 직접 POST하는
@@ -145,13 +145,13 @@ Codex의 내장 `image_gen` 도구는 `/v1/responses`를 거치지 않습니다.
 
 - **모드 인식 forward 후보 하나:** Pool은 적격한 메인/추가 계정을 선택하고 Direct는 호출자 OAuth bearer를 사용합니다. 설정된 모드는 이미지 요청에도 일관되게 적용됩니다.
 - **OpenAI API-key provider:** forward 후보 중 누구도 인증 실패를 가지지 않을 때만 사용합니다. 고장 나거나 만료된 Pool credential을 별도로 청구되는 API 사용 뒤에 숨기지 않습니다.
-- **명시적 커스텀 provider:** `images.provider`를 OpenAI Images API를 구현한 커스텀 API-key `openai-responses` provider id로 설정할 수 있습니다. 명시적으로 선택한 provider는 닫힌 상태로 실패하며 다른 유료 upstream으로 fallback하지 않습니다. registry-managed provider id는 여기서 허용하지 않습니다. 기본 제공 OpenAI tiers를 쓰려면 `images.provider`를 생략하세요.
+- **명시적 커스텀 provider:** `images.provider`를 OpenAI Images API를 구현한 커스텀 API-key `openai-responses` provider id로 설정할 수 있습니다. 명시적으로 선택한 provider는 닫힌 상태로 실패하며 다른 유료 upstream으로 fallback하지 않습니다. registry-managed provider id는 여기서 허용하지 않습니다. 기본 제공 OpenAI tiers를 쓰려면 `images.provider`를 생략합니다.
 - **xAI Imagine (Grok OAuth) relay:** `images.bridgeEnabled`가 `true`이고 `images.provider`가 비어 있으며 `xai` provider가 설정되어 있으면 `/v1/images/generations`와 `/v1/images/edits`가 `https://api.x.ai/v1`로 전송됩니다. 어떤 credential을 쓰는지는 provider의 `authMode`가 정합니다. `"oauth"`면 `epx login xai`로 받은 Grok CLI grant를 재사용하고 그 외에는 provider의 API key를 씁니다. OAuth 로그인이 key 방식 provider를 활성화하지는 않으며 반대도 마찬가지입니다. ChatGPT credential은 전달되지 않습니다. credential이 없으면 프록시는 ChatGPT에 과금하지 않고 400을 반환합니다. `images.provider`를 명시하면 `/v1/images`는 그 provider가 맡고 그 provider의 검증 오류가 그대로 반환되며 xAI relay는 시도되지 않습니다. relay는 Codex `size` / `aspect_ratio`를 xAI Imagine body에 매핑하고 같은 `{created, data:[{b64_json}]}` 형태를 반환합니다. 배치 전체(인라인 `b64_json`과 내려받은 URL)의 디코드 바이트와 base64 인코드 출력은 합쳐서 100 MiB 미만입니다. 한도를 넘는 배치는 502를 반환합니다. xAI가 인라인 바이트 대신 이미지 URL을 돌려주면 프록시가 credential 없이 직접 내려받습니다. URL은 공개 HTTPS여야 하고(리다이렉트, `file:`, loopback·사설 주소 불가), 파일당 50 MiB 상한이 있으며 결과는 로컬 artifact로 저장되어 인증된 management endpoint로만 제공됩니다. 이 경로는 API-key-only Responses Image Bridge 루프와 별개입니다.
-- **둘 다 없음:** 프록시는 generic 404 대신 명확한 오류를 반환합니다. 라우팅되는 provider(Cursor, Gemini, Kiro 등)는 `image_generation` tool relay를 제공할 수 없습니다. 이 도구를 아예 노출하고 싶지 않다면 Codex에서 `codex features disable image_generation`(`config.toml`의 `[features] image_generation = false`)으로 끄세요.
+- **둘 다 없음:** 프록시는 generic 404 대신 명확한 오류를 반환합니다. 라우팅되는 provider(Cursor, Gemini, Kiro 등)는 `image_generation` tool relay를 제공할 수 없습니다. 이 도구를 아예 노출하고 싶지 않다면 Codex에서 `codex features disable image_generation`(`config.toml`의 `[features] image_generation = false`)으로 끕니다.
 
 도구 선언은 여전히 모델의 Responses 요청과 함께 전달됩니다. API-key Responses provider에서는 easyproxy가 Codex의 private `image_gen` namespace를 업스트림에서 안전한 `image_gen__<inner-name>` alias(예: `image_gen__imagegen`)로 낮춥니다. 이 사용 가능한 alias가 클라이언트 선언을 대체할 때만 중복된 hosted `image_generation` 선언을 제거합니다. 함수 호출은 Codex가 보기 전에 명시적인 `image_gen` namespace로 다시 매핑되고 이후 기록이 업스트림으로 replay될 때 다시 인코딩됩니다. 이렇게 하면 namespace를 예약하거나 점이 들어간 함수 이름을 거부하는 공개 호환 upstream에서도 클라이언트 측 이미지 생성을 호출할 수 있습니다. ChatGPT forward 모드는 건드리지 않으며 네이티브 Responses Lite 형식을 유지합니다.
 
-OpenAI 호환 커스텀 gateway를 쓰려면 전용 provider를 설정하고 standalone Images 요청에만 선택하세요:
+OpenAI 호환 커스텀 gateway를 쓰려면 전용 provider를 설정하고 standalone Images 요청에만 선택합니다:
 
 ```json
 {
@@ -172,7 +172,7 @@ OpenAI 호환 커스텀 gateway를 쓰려면 전용 provider를 설정하고 sta
 
 커스텀 endpoint는 `POST /v1/images/generations`와 `/v1/images/edits`를 받아야 하고 Codex가 기대하는 OpenAI Images response shape를 반환해야 합니다. provider에 설정된 key는 upstream 요청 전에 호출자의 bearer를 대신합니다.
 
-> **참고:** 이것은 Codex `image_generation` 도구(`/images/generations` relay)만 가리킵니다. 이미지 생성이 가능한 Gemini 모델은 `google` adapter를 통해(`responseModalities: ["TEXT", "IMAGE"]`) 이 relay와 무관하게 inline image를 네이티브로 생성합니다. 자세한 내용은 [Adapters](/reference/adapters/#google)를 보세요.
+> **참고:** 이것은 Codex `image_generation` 도구(`/images/generations` relay)만 가리킵니다. 이미지 생성이 가능한 Gemini 모델은 `google` adapter를 통해(`responseModalities: ["TEXT", "IMAGE"]`) 이 relay와 무관하게 inline image를 네이티브로 생성합니다. 자세한 내용은 [Adapters](/reference/adapters/#google)에서 확인할 수 있습니다.
 
 `hostname`이 loopback이 아니면 Codex는 생성된 API auth header를 보내야 합니다. 따라서 인젝터는 전용 provider를 주입합니다:
 
@@ -221,9 +221,9 @@ macOS에서는 명시적 선택, shim, PATH, 기존 설치 경로와 실행 가�
 포함), 번들이나 실행 파일을 정규화할 수 없으면 실행을 거부합니다. 일반 CLI와 다른 회사 앱의
 번들은 기존 실행 정책을 유지합니다.
 
-WSL에서는 `CODEX_HOME`이 비어 있고 Linux `~/.codex` 디렉터리가 없거나 Codex 상태(`config.toml`, `auth.json`, `sessions`, `history.jsonl`)가 전혀 없을 때 `/mnt/c/Users/*/.codex/config.toml` 아래의 단일 Windows Codex Desktop home도 확인합니다. 후보가 정확히 하나면 그 디렉터리를 사용하므로 WSL app-server mode와 Windows Codex Desktop이 같은 config와 auth 파일을 공유합니다. 이 탐지를 덮으려면 `CODEX_HOME`을 명시하세요.
+WSL에서는 `CODEX_HOME`이 비어 있고 Linux `~/.codex` 디렉터리가 없거나 Codex 상태(`config.toml`, `auth.json`, `sessions`, `history.jsonl`)가 전혀 없을 때 `/mnt/c/Users/*/.codex/config.toml` 아래의 단일 Windows Codex Desktop home도 확인합니다. 후보가 정확히 하나면 그 디렉터리를 사용하므로 WSL app-server mode와 Windows Codex Desktop이 같은 config와 auth 파일을 공유합니다. 이 탐지를 덮으려면 `CODEX_HOME`을 명시합니다.
 
-Windows에서 Orca shell은 `CODEX_HOME`과 `ORCA_CODEX_HOME`을 Orca의 번들 런타임 home으로 설정할 수 있지만 ChatGPT/Codex app은 여전히 `%USERPROFILE%\\.codex`를 읽습니다. `epx status`와 `epx doctor`는 이 정확한 불일치를 경고하고 경로는 가린 채 대상 home을 출력합니다. 해당 Orca shell에서 background service를 설치했다면 먼저 원래 shell에서 uninstall하고 `CODEX_HOME`을 app home으로 설정한 뒤 `ORCA_CODEX_HOME`을 해제하고 sync/restore를 다시 실행한 다음 service를 다시 설치하세요.
+Windows에서 Orca shell은 `CODEX_HOME`과 `ORCA_CODEX_HOME`을 Orca의 번들 런타임 home으로 설정할 수 있지만 ChatGPT/Codex app은 여전히 `%USERPROFILE%\\.codex`를 읽습니다. `epx status`와 `epx doctor`는 이 정확한 불일치를 경고하고 경로는 가린 채 대상 home을 출력합니다. 해당 Orca shell에서 background service를 설치했다면 먼저 원래 shell에서 uninstall하고 `CODEX_HOME`을 app home으로 설정한 뒤 `ORCA_CODEX_HOME`을 해제하고 sync/restore를 다시 실행한 다음 service를 다시 설치합니다.
 
 전용 provider 모드의 `requires_openai_auth = true`는 Codex App/TUI의 계정 게이트 화면을 네이티브 Codex와 같은 조건으로 맞춥니다. easyproxy는 `/v1/responses`도 WebSocket으로 제공합니다. 전용 provider는 `"websockets": true`일 때만 `supports_websockets = true`를 광고합니다. loopback에서는 Codex의 빌트인 provider가 먼저 WebSocket을 시도할 수 있으며 비활성화된 proxy는 `426`을 반환해서 Codex가 HTTP/SSE로 fallback합니다.
 
@@ -276,11 +276,11 @@ routed 경로에서 custom 도구를 function으로 낮췄는데 증분 결과�
 추측하거나 버리지 않습니다. 상태를 저장하는 provider의 네이티브 function 및 네이티브 custom
 전용 continuation은 그대로 전달됩니다. 이 검사는 모델명이 아니라 선택된 wire protocol과 도구
 선언을 따릅니다. 저장된 response ID를 복원하지 못하는 gateway에는 해당 provider의
-`statelessResponses`를 명시적으로 켜세요. 다른 provider의 기본값은 바뀌지 않습니다.
+`statelessResponses`를 명시적으로 켭니다. 다른 provider의 기본값은 바뀌지 않습니다.
 
 ## 스레드 식별자와 대화 기록
 
-기본 loopback 형식은 새 thread에 네이티브 `openai` provider 태그를 유지하므로 일반적인 resume history는 다시 매핑할 필요가 없습니다. sync와 restore는 일치하는 백업 manifest만 적용하여 각 thread의 원래 provider, source, event marker를 정확히 복원합니다. manifest가 없는 `easyproxy` row는 변경하지 않으며 legacy 재태깅을 명시적으로 강제하려는 경우에만 `epx recover-history --legacy-openai --yes`를 사용합니다. 이 명령은 의도적으로 범위가 넓습니다. 사용자 메시지가 있고 현재 `easyproxy`로 표시된 모든 thread를 `openai`로 바꾸고 `exec`를 `cli`로 정규화하며 event marker를 설정합니다. 정상적인 dedicated-provider history도 포함됩니다. 상태를 백업하고 이 전체 범위를 의도한 경우에만 사용하세요. non-loopback 전용 provider 모드는 활성 상태일 때만 history를 `easyproxy` provider 아래로 미러링하고 종료할 때는 백업된 메타데이터를 복원합니다. history를 건드리지 않으려면 `syncResumeHistory: false`로 설정하세요.
+기본 loopback 형식은 새 thread에 네이티브 `openai` provider 태그를 유지하므로 일반적인 resume history는 다시 매핑할 필요가 없습니다. sync와 restore는 일치하는 백업 manifest만 적용하여 각 thread의 원래 provider, source, event marker를 정확히 복원합니다. manifest가 없는 `easyproxy` row는 변경하지 않으며 legacy 재태깅을 명시적으로 강제하려는 경우에만 `epx recover-history --legacy-openai --yes`를 사용합니다. 이 명령은 의도적으로 범위가 넓습니다. 사용자 메시지가 있고 현재 `easyproxy`로 표시된 모든 thread를 `openai`로 바꾸고 `exec`를 `cli`로 정규화하며 event marker를 설정합니다. 정상적인 dedicated-provider history도 포함됩니다. 상태를 백업하고 이 전체 범위를 의도한 경우에만 사용합니다. non-loopback 전용 provider 모드는 활성 상태일 때만 history를 `easyproxy` provider 아래로 미러링하고 종료할 때는 백업된 메타데이터를 복원합니다. history를 건드리지 않으려면 `syncResumeHistory: false`로 설정합니다.
 
 ## 모델 카탈로그 동기화
 
@@ -321,7 +321,7 @@ isolate에서는 `import`를 사용할 수 없으며 오래 실행되는 명령�
 `exec`, Browser 또는 Computer Use를 사용할 수 없습니다. 네이티브 OpenAI 항목은 업스트림 tool mode를 그대로
 유지합니다.
 
-`epx sync`가 이 metadata를 변경한 뒤에는 Codex App을 다시 시작하고 새 task를 여세요. 기존 app-server process와
+`epx sync`가 이 metadata를 변경한 뒤에는 Codex App을 다시 시작하고 새 task를 엽니다. 기존 app-server process와
 task는 시작할 때 불러온 catalog와 tool plan을 계속 유지할 수 있습니다.
 
 ### 사용자 지정 모델 표시 이름
@@ -334,7 +334,7 @@ CLI에서 표시 이름을 추가할 수 있습니다(proxy가 live 상태면 ca
 epx models add deepseek deepseek-v4 --display-name "DeepSeek V4" --context-window 128000
 ```
 
-사용자 지정 공급자에서 컨텍스트 창을 명시하지 않으면 카탈로그는 모델 ID 추정을 포함한 [컨텍스트 창 보완 규칙](/ko/reference/configuration/providers/#사용자-지정-공급자의-컨텍스트)을 사용합니다. 중계 서비스가 공급업체의 창보다 적은 용량을 지원하면 창이나 Context cap을 명시하세요.
+사용자 지정 공급자에서 컨텍스트 창을 명시하지 않으면 카탈로그는 모델 ID 추정을 포함한 [컨텍스트 창 보완 규칙](/ko/reference/configuration/providers/#사용자-지정-공급자의-컨텍스트)을 사용합니다. 중계 서비스가 공급업체의 창보다 적은 용량을 지원하면 창이나 Context cap을 명시합니다.
 
 원격 Codex client는 관리자 토큰이 아니라 일반 데이터 플레인 키(`/v1/responses`에 이미 사용하는 것과 같은 자격 증명)로 같은 생성된 catalog를 가져올 수 있습니다:
 
@@ -359,11 +359,11 @@ epx sync-cache
 
 `config.toml`이 이미 `openai`나 `easyproxy`가 아닌 provider를 선택하고 있으면, EasyProxy는 그 파일을 그대로 두고 profile write, catalog/cache refresh, 즉시 및 background Codex history metadata 복원을 건너뜁니다. custom provider를 관리하는 도구는 기존 session에 그 provider id를 붙이는 경우가 많고 활성 id를 바꾸면 그 온전한 session이 Codex의 history view에서 사라질 수 있습니다. 이 보호는 legacy root profile이 선택한 외부 provider에도 동일하게 적용됩니다.
 
-Codex provider configuration의 소유자는 한 도구만 맡게 하세요. 기존 provider manager 뒤에서 EasyProxy를 쓰려면, 그 provider를 `http://127.0.0.1:10100/v1`로 향하게 하고 Responses passthrough를 쓰세요(`wire_api = "responses"` in Codex TOML). Chat Completions translation은 쓰지 않습니다. proxy API auth가 켜져 있으면, 위의 non-loopback provider 형식과 맞추어 `EASYPROXY_API_AUTH_TOKEN`에서 `x-easyproxy-api-key`도 함께 전달하세요. EasyProxy가 routing을 직접 주입하게 하려면 먼저 Codex를 built-in `openai` provider로 되돌리고 사용자가 소유한 root `openai_base_url`을 지운 다음, `epx start`를 다시 실행하세요.
+Codex provider configuration의 소유자는 한 도구만 맡게 합니다. 기존 provider manager 뒤에서 EasyProxy를 쓰려면, 그 provider를 `http://127.0.0.1:10100/v1`로 향하게 하고 Responses passthrough를 씁니다(`wire_api = "responses"` in Codex TOML). Chat Completions translation은 쓰지 않습니다. proxy API auth가 켜져 있으면, 위의 non-loopback provider 형식과 맞추어 `EASYPROXY_API_AUTH_TOKEN`에서 `x-easyproxy-api-key`도 함께 전달합니다. EasyProxy가 routing을 직접 주입하게 하려면 먼저 Codex를 built-in `openai` provider로 되돌리고 사용자가 소유한 root `openai_base_url`을 지운 다음, `epx start`를 다시 실행합니다.
 
 ### 카탈로그 문제 해결
 
-Codex에서 model이 빠졌거나 catalog 순서/가시성이 이상해 보이면 다음 순서로 확인하세요.
+Codex에서 model이 빠졌거나 catalog 순서/가시성이 이상해 보이면 다음 순서로 확인합니다.
 
 1. provider의 **`selectedModels`** - 비어 있지 않은 allowlist는 해당 id만 Codex에 노출합니다. 비어 있거나 생략하면 발견된 model이 모두 노출됩니다. allowlist에 없는 id는 catalog에 절대 들어가지 않습니다.
 2. **`disabledModels`**(top level) - catalog와 `/v1/models`에서 model을 숨기고 bare native GPT slug는 `visibility: "hide"`로 바꿉니다.
@@ -377,15 +377,15 @@ Codex에서 model이 빠졌거나 catalog 순서/가시성이 이상해 보이�
    이 규칙은 라이브 발견 실패 시 폴백 동작을 바꾸지 않습니다.
 4. **Cursor `GetUsableModels`** - Cursor adapter는 `/models`가 아니라 protobuf `GetUsableModels` RPC로 model을 찾습니다. 그래서 Cursor 쪽 변경이 다른 provider와 무관하게 어떤 id가 보이는지 바꿀 수 있습니다.
 5. **캐시와 `epx sync`** - live catalog는 약 5분(`modelCacheTtlMs`, 기본값 `300000`) 동안 캐시됩니다. `epx sync`를 실행하면 새로 가져와서 catalog를 즉시 다시 쓸 수 있습니다.
-6. **실행 중인 Codex `app-server`** - 오래 살아 있는 Codex `app-server`(Desktop / CLI background host)가 이전 목록을 메모리에 쥐고 있으면 디스크 catalog를 다시 쓰는 것만으로는 부족합니다. `epx sync`와 `epx sync-cache`는 그런 process를 감지하면 경고합니다. `epx sync --restart-codex`는 그 process를 재시작하고 macOS·Linux·Windows에서 Codex 데스크톱 앱을 완전히 종료한 뒤 다시 띄워 선택기가 카탈로그를 다시 읽게 합니다. 데스크톱 앱을 그대로 두려면 `--restart-app-server-only`를 쓰거나 일치하는 `app-server` process를 직접 중지하세요.
+6. **실행 중인 Codex `app-server`** - 오래 살아 있는 Codex `app-server`(Desktop / CLI background host)가 이전 목록을 메모리에 쥐고 있으면 디스크 catalog를 다시 쓰는 것만으로는 부족합니다. `epx sync`와 `epx sync-cache`는 그런 process를 감지하면 경고합니다. `epx sync --restart-codex`는 그 process를 재시작하고 macOS·Linux·Windows에서 Codex 데스크톱 앱을 완전히 종료한 뒤 다시 띄워 선택기가 카탈로그를 다시 읽게 합니다. 데스크톱 앱을 그대로 두려면 `--restart-app-server-only`를 쓰거나 일치하는 `app-server` process를 직접 중지합니다.
 
 :::caution[다른 로컬 writer]
-catalog write(`easyproxy-catalog.json`, `config.toml`)는 easyproxy 내부에서만 원자적입니다. 이것은 두 개의 easyproxy 소유 writer가 경합할 때 반쯤만 써진 파일을 막아줄 뿐입니다. 다른 로컬 process, file watcher, sync agent가 easyproxy가 쓴 뒤에 catalog visibility나 순서를 다시 쓸 가능성은 막지 못합니다. Codex는 별도의 `models_cache.json`을 유지하고 독립적으로 갱신할 수 있으므로 이 과정에서 `easyproxy-catalog.json`을 다시 쓰지 않고도 보이는 목록이 바뀔 수 있습니다. proxy가 실행 중인데 model이 예상치 않게 바뀌면, 경쟁 writer를 중지하거나 재설정한 뒤 `epx sync`를 실행하세요. 이것은 외부 writer 위험이지, 확인된 easyproxy 결함이 아닙니다.
+catalog write(`easyproxy-catalog.json`, `config.toml`)는 easyproxy 내부에서만 원자적입니다. 이것은 두 개의 easyproxy 소유 writer가 경합할 때 반쯤만 써진 파일을 막아줄 뿐입니다. 다른 로컬 process, file watcher, sync agent가 easyproxy가 쓴 뒤에 catalog visibility나 순서를 다시 쓸 가능성은 막지 못합니다. Codex는 별도의 `models_cache.json`을 유지하고 독립적으로 갱신할 수 있으므로 이 과정에서 `easyproxy-catalog.json`을 다시 쓰지 않고도 보이는 목록이 바뀔 수 있습니다. proxy가 실행 중인데 model이 예상치 않게 바뀌면, 경쟁 writer를 중지하거나 재설정한 뒤 `epx sync`를 실행합니다. 이것은 외부 writer 위험이지, 확인된 easyproxy 결함이 아닙니다.
 :::
 
 ## 프록시 연결 오류
 
-Codex가 재시도한 뒤 `stream disconnected before completion: error sending request for url (http://127.0.0.1:10100/v1/responses)` 같은 오류로 실패하거나 Claude Code가 비슷한 연결 실패를 보고하면, easyproxy proxy가 실행 중이 아닙니다. 설정된 포트에서 아무도 듣지 않으므로 client가 그 raw connection error를 그대로 보여줍니다. proxy를 다시 시작하세요:
+Codex가 재시도한 뒤 `stream disconnected before completion: error sending request for url (http://127.0.0.1:10100/v1/responses)` 같은 오류로 실패하거나 Claude Code가 비슷한 연결 실패를 보고하면, easyproxy proxy가 실행 중이 아닙니다. 설정된 포트에서 아무도 듣지 않으므로 client가 그 raw connection error를 그대로 보여줍니다. proxy를 다시 시작합니다:
 
 ```bash
 epx start              # foreground
@@ -396,7 +396,7 @@ epx service install    # persistent: auto-starts on login and respawns on crash
 
 ## 서브에이전트 선택기
 
-catalog sync는 선택된 서브에이전트 모델을 Codex가 쓸 수 있게 합니다. picker 순서는 [Codex App model picker](/guides/codex-app-models/#subagent-selection)에서, v1/base/v2 위임과 fallback 동작은 [Sub-agent Surface](/guides/sub-agent-surface/)에서 확인하세요.
+catalog sync는 선택된 서브에이전트 모델을 Codex가 쓸 수 있게 합니다. picker 순서는 [Codex App model picker](/guides/codex-app-models/#subagent-selection)에서, v1/base/v2 위임과 fallback 동작은 [Sub-agent Surface](/guides/sub-agent-surface/)에서 확인합니다.
 
 ## Codex 계정 워밍업
 
@@ -404,7 +404,7 @@ ChatGPT 계정을 추가하거나 재인증할 때 EasyProxy는 일반적으로 
 
 새 OAuth 토큰으로 인증된 사용량 조회에서 5시간·주간·월간 한도 소진이 확인되면 모델 요청 없이 계정을 저장하고 **검증 대기**로 표시합니다. 재시작이나 토큰 갱신 후에도 요청에 사용되지 않습니다. 한도 회복 후 **사용량 새로고침**을 실행하면, 여유가 있는 완전한 최신 사용량을 확인한 뒤 작은 모델 요청을 보내고 완료 응답을 받아야 계정을 사용할 수 있습니다. 조회나 검증 실패 시 대기 상태를 유지합니다. 일반적인 화면 상태 조회는 이 모델 요청을 보내지 않습니다. 최초 등록 때 사용량이 불명확하면 기존 워밍업 검증이 필요합니다.
 
-`epx account refresh openai`와 `epx account list openai --quota --refresh`는 사용량만 조회합니다. 모델 검증은 할당량을 사용하므로 사람의 대시보드 세션이 필요합니다. 할당량이 복구되면 `epx gui`를 열고 **Refresh quotas**를 클릭하세요. 헤드리스 호스트도 브라우저에서 해당 대시보드에 접속해야 하며 관리자 토큰만으로는 검증할 수 없습니다. 일시 정지된 계정도 검증할 수 있지만 일시 정지를 해제하거나 계정을 선택하지는 않습니다. 모델 인증 실패 표시는 검증 또는 재인증에 성공할 때까지 유지됩니다.
+`epx account refresh openai`와 `epx account list openai --quota --refresh`는 사용량만 조회합니다. 모델 검증은 할당량을 사용하므로 사람의 대시보드 세션이 필요합니다. 할당량이 복구되면 `epx gui`를 열고 **Refresh quotas**를 클릭합니다. 헤드리스 호스트도 브라우저에서 해당 대시보드에 접속해야 하며 관리자 토큰만으로는 검증할 수 없습니다. 일시 정지된 계정도 검증할 수 있지만 일시 정지를 해제하거나 계정을 선택하지는 않습니다. 모델 인증 실패 표시는 검증 또는 재인증에 성공할 때까지 유지됩니다.
 
 **Codex Set → Multi-auth**에서 **Codex Auth** 제목 줄의 **Codex 크레딧** 스위치를 켜면 메인 계정과 풀 계정의 최근 크레딧 잔액이 Week 바로 아래에 표시됩니다. 기본값은 꺼짐이며 `showCodexCredits`로 저장됩니다. 잔액은 로케일에 맞는 숫자로 표시하고 응답에 따라 무제한 또는 초과 사용 한도 도달 안내를 표시합니다. 전체 크레딧 한도가 제공되지 않으므로 막대는 백분율이 아닌 사용 가능 상태를 나타냅니다. 스위치는 표시만 제어하며 새 로그인에는 해당 계정의 조회 결과가 필요합니다.
 
@@ -433,7 +433,7 @@ epx config set codexPool '{"excludedPlans":["free"]}'
 
 `epx stop`은 proxy와 설치된 background service를 중지한 뒤 네이티브 Codex 복원을 시도합니다. EasyProxy 소유로 확인된 라우팅 항목을 제거하며 설정 파일을 안전하게 복구할 수 없으면 미완료로 보고합니다.
 
-현재 config 또는 profile이 저장된 원본과 다르고 해당 파일의 주입 상태 해시가 저널에 없으면, 자동 snapshot 복원은 두 파일과 저널을 변경하지 않고 검토용으로 남깁니다. 이미 원본과 같은 파일은 다시 쓰지 않습니다. 기존 라우팅 설정의 재주입도 이 불확실한 원본을 사용하지 않으며 네이티브 설정에서는 새 snapshot을 만들 수 있습니다. [자세한 복구 규칙](/guides/codex-integration/#recovery-without-injection-hashes)을 참고하세요.
+현재 config 또는 profile이 저장된 원본과 다르고 해당 파일의 주입 상태 해시가 저널에 없으면, 자동 snapshot 복원은 두 파일과 저널을 변경하지 않고 검토용으로 남깁니다. 이미 원본과 같은 파일은 다시 쓰지 않습니다. 기존 라우팅 설정의 재주입도 이 불확실한 원본을 사용하지 않으며 네이티브 설정에서는 새 snapshot을 만들 수 있습니다. [자세한 복구 규칙](/guides/codex-integration/#recovery-without-injection-hashes)을 참고합니다.
 
 ```bash
 epx stop       # stop the proxy + service, restore native Codex
@@ -449,7 +449,7 @@ easyproxy가 managed [background service](/ko/reference/cli/lifecycle/#백그라
 
 루트 URL 재정의 방식으로 돌아갈 때 EasyProxy는 기록 사전 점검이 통과하더라도 기존 `[model_providers.easyproxy]` 정의를 설정 적용 전에 유지합니다. 설정 적용 후나 백그라운드 기록 작업 시작 중에 Codex가 기록 형식을 전환해도 이전 `easyproxy` 대화가 제공자를 계속 찾을 수 있습니다. 새 대화는 선택된 루트 제공자를 사용하며 명시적 복원에는 기존의 별도 제거 검사가 적용됩니다.
 
-대화를 강제로 이전하려고 실행 중인 페이지 분할 대화 원본이나 스레드 행을 고치지 마세요. 복구 전에 해당 대화를 닫은 뒤, 개인 대화 내용을 올리지 말고 정확한 오류와 버전을 보고하세요. 백업이나 스크립트 성공만으로 표시 복구가 증명되지는 않으므로 Codex를 다시 열어 확인하세요.
+대화를 강제로 이전하려고 실행 중인 페이지 분할 대화 원본이나 스레드 행을 고치지 않습니다. 복구 전에 해당 대화를 닫은 뒤, 개인 대화 내용을 올리지 말고 정확한 오류와 버전을 보고합니다. 백업이나 스크립트 성공만으로 표시 복구가 증명되지는 않으므로 Codex를 다시 열어 확인합니다.
 
 ## 메인 계정 재인증 취소
 
@@ -461,6 +461,6 @@ easyproxy가 managed [background service](/ko/reference/cli/lifecycle/#백그라
 
 ### 계정 직접 지정과 크레딧 사용
 
-계정이 지정된 모델을 선택해도 크레딧 사용이 자동으로 허용되지는 않습니다. 저장된 계정은 인증 및 전송용 인증정보 준비 시에도 **한도 이후 크레딧 사용** 설정을 따릅니다. 페이싱이나 재시도 대기 후 Responses HTTP 또는 WebSocket 요청을 보내기 직전에도 현재 정책을 확인합니다. 제한된 요청은 인증 오류가 아니라 크레딧 정책을 안내합니다. 한도 초기화를 기다리거나 다른 계정을 선택하고 크레딧 사용이 필요한 경우 해당 계정에서 명시적으로 허용하세요.
+계정이 지정된 모델을 선택해도 크레딧 사용이 자동으로 허용되지는 않습니다. 저장된 계정은 인증 및 전송용 인증정보 준비 시에도 **한도 이후 크레딧 사용** 설정을 따릅니다. 페이싱이나 재시도 대기 후 Responses HTTP 또는 WebSocket 요청을 보내기 직전에도 현재 정책을 확인합니다. 제한된 요청은 인증 오류가 아니라 크레딧 정책을 안내합니다. 한도 초기화를 기다리거나 다른 계정을 선택하고 크레딧 사용이 필요한 경우 해당 계정에서 명시적으로 허용합니다.
 
 저장된 계정을 사용하는 이미지 설명과 웹 검색 도우미도 재시도를 포함한 매 전송 직전에 이 정책을 확인합니다. 도우미 선택 이후 허용 설정이 바뀌거나 한도에 도달하면 해당 요청을 보내지 않고 정책 제한을 안내합니다. 독립 검색 릴레이는 초기화 시점에 맞춘 429를 반환하며 호출자가 직접 제공한 Direct 인증정보의 기존 동작은 유지합니다.

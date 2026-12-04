@@ -38,10 +38,10 @@ Windows에서는 easyproxy가 #32111 충돌을 피하기 위해 스트리밍 응
 
 3. **`streamMode: "eager-relay"`로 bounded relay를 opt-in합니다.** 방법은 두 가지입니다. `config.json`을 수정해 `"streamMode": "eager-relay"`를 추가하거나 관리 API에 `PUT /api/settings`와 `{"streamMode":"eager-relay"}`를 보내 새 턴에 재시작 없이 적용합니다. **충돌 위험 경고:** Bun 1.3.14에서는 이 방식이 #32111의 영향을 받는 스트림 형태를 사용하므로 어떤 OS에서든 스트림 중간에 프로세스가 충돌할 수 있습니다. 서비스 관리자가 다시 시작하겠지만 진행 중이던 요청은 실패합니다. `"legacy-tee"`는 현재 기본값을 고정합니다. Windows에서는 `"auto"`(기본값)가 런타임 게이트 판단을 따르게 합니다. macOS에서는 `"auto"`가 항상 tee를 유지하고 명시적 `"eager-relay"`만 opt-in입니다.
 
-실제 Windows 워크로드에 위 방법 중 하나를 적용해 보셨다면, 변경 전후의 `epx doctor` 메모리 섹션을 [#314](https://github.com/AquilaXk/easyproxy/issues/314)에 공유하세요. 이 완화책의 효과는 실제 환경 검증을 통해 확인하고 있습니다.
+실제 Windows 워크로드에 위 방법 중 하나를 적용해 보셨다면, 변경 전후의 `epx doctor` 메모리 섹션을 [#314](https://github.com/AquilaXk/easyproxy/issues/314)에 공유하면 효과를 확인하는 데 도움이 됩니다. 이 완화책의 효과는 실제 환경 검증을 통해 확인하고 있습니다.
 
 ## Windows 선택 런타임 쓰기 검사 실패
 
 Windows 서비스 설치·복구와 Codex shim 설치·갱신은 선택한 실행 파일이 EasyProxy 설정 루트 안에 디렉터리를 만들고 제거할 수 있는지 검사합니다. 메모리 수정이 아닌 쓰기 정책 검사입니다. 실패하면 서비스 중지, 다운로드, 스테이징, 토큰·실행 파일 쓰기 전에 거부합니다. shim 자동 복구는 안내와 함께 지연되며 시작은 계속됩니다. 정상 상태 또는 비활성화된 shim은 검사하지 않습니다. 다른 런타임을 자동으로 찾지 않습니다. 처음 하는 스케줄러 설치는 이 검사 전에 작업을 등록하고 설정 루트를 확보합니다. 거부되면 새 등록은 되돌리고 확보한 루트는 재시도를 위해 남겨 둡니다.
 
-> 선택한 Bun 런타임이 EasyProxy 설정 디렉터리 안에 디렉터리를 만들고 제거하지 못했습니다. Windows 애플리케이션 정책이 이 실행 파일 위치의 쓰기를 차단할 수 있습니다. `epx` 실행 전에 정책이 허용하는 신뢰할 수 있는 Bun 실행 파일로 `EASYPROXY_BUN_PATH`를 설정하거나 `npm install -g --allow-scripts=bun easyproxy`로 다시 설치한 뒤 재시도하세요. 다른 런타임은 선택하지 않았습니다.
+> 선택한 Bun 런타임이 EasyProxy 설정 디렉터리 안에 디렉터리를 만들고 제거하지 못했습니다. Windows 애플리케이션 정책이 이 실행 파일 위치의 쓰기를 차단할 수 있습니다. `epx` 실행 전에 정책이 허용하는 신뢰할 수 있는 Bun 실행 파일로 `EASYPROXY_BUN_PATH`를 설정하거나 `npm install -g --allow-scripts=bun easyproxy`로 다시 설치한 뒤 재시도합니다. 다른 런타임은 선택하지 않았습니다.

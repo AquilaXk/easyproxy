@@ -42,13 +42,13 @@ major가 패키지 pin과 같고 버전이 pin 이상이면 사용할 수 있습
 `~/Applications/EasyProxy.app/Contents/MacOS/epx` 경로도 안내합니다. 이 경로를 직접 실행할
 수 있지만 패키지 런처가 자동 위임하거나 PATH shim을 설치하지는 않습니다.
 
-번들 런타임을 복구하려면 bun 스크립트를 허용해서 재설치하세요. npm 경고의 축약 명령에는
+번들 런타임을 복구하려면 bun 스크립트를 허용해서 재설치합니다. npm 경고의 축약 명령에는
 패키지 이름이 빠져 있어 현재 디렉터리를 재설치하게 되니, 항상 패키지 이름을 명시해야 합니다:
 
 ```bash
 npm install -g --allow-scripts=bun easyproxy
 
-# 처음에 sudo로 설치했다면 sudo를 유지하세요:
+# 처음에 sudo로 설치했다면 sudo를 유지합니다:
 sudo npm install -g --allow-scripts=bun easyproxy
 ```
 :::
@@ -70,7 +70,7 @@ npm/pnpm update에는 이 안내가 적용되지 않습니다. `epx status`, `ep
 
 릴리스에는 지원되는 macOS, Linux, Windows용 독립 실행형 `epx` 바이너리도 포함됩니다.
 Bun 런타임과 대시보드가 포함되어 있으므로 npm, Node 또는 별도의 Bun 설치가 필요하지 않습니다.
-플랫폼에 맞는 아카이브를 다운로드해 압축을 풀고 다음과 같이 실행하세요.
+플랫폼에 맞는 아카이브를 다운로드해 압축을 풀고 다음과 같이 실행합니다.
 
 ```bash
 ./epx --version
@@ -83,7 +83,7 @@ Bun 런타임과 대시보드가 포함되어 있으므로 npm, Node 또는 별�
 
 안정화 채널인 `latest`에도 ChatGPT, OpenAI API 키, OpenRouter, 실험 단계의 Cursor 경로를 위한
 GPT-5.6 Sol/Terra/Luna 카탈로그 정보가 이미 들어 있습니다. 다만 모델 사용 권한까지 생기는 것은
-아닙니다. 아직 정식 배포되지 않은 easyproxy 빌드를 시험할 때만 preview 채널을 사용하세요:
+아닙니다. 아직 정식 배포되지 않은 easyproxy 빌드를 시험할 때만 preview 채널을 사용합니다:
 
 ```bash
 npm install -g --allow-scripts=bun easyproxy@preview
@@ -105,7 +105,7 @@ bun run dev:gui     # 대시보드 dev 서버 시작 (다른 터미널)
 `bun run dev`는 `bun run dev:proxy`의 별칭으로 남아 있습니다. 프록시 API는 `/healthz`,
 `/v1/responses`, `/api/*`를 노출하며 `GET /`는 `bun run build:gui`가 `gui/dist`를 생성한
 뒤에만 패키징된 대시보드를 서빙합니다. 대시보드를 수정할 때는 `bun run dev:gui`로 프론트엔드를
-별도로 실행하세요.
+별도로 실행합니다.
 
 ## 생성되는 항목
 
@@ -131,4 +131,4 @@ easyproxy는 절대 Codex 설정을 삭제하지 않습니다. 모든 주입은 
 ## 다음
 
 [Quickstart](/ko/getting-started/quickstart/)로 이동해 첫 프로바이더를 설정하거나
-아키텍처를 알아보려면 [작동 방식](/ko/getting-started/how-it-works/)을 읽어 보세요.
+아키텍처를 알아보려면 [작동 방식](/ko/getting-started/how-it-works/)을 읽습니다.

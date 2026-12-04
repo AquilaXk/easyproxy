@@ -18,7 +18,7 @@ easyproxy는 매핑된 계정별로 `<selector>/<native-openai-model>` 행을 �
 숨깁니다. Selector 이름은 사용자가 정하는 공개 label이며 내장된 계정 역할 의미가 없습니다. `selector`가
 붙은 행을 선택하면 매핑된 계정만 사용하고 활성 Pool 계정은 바뀌지 않습니다. 대상 계정을 사용할 수 없으면
 다른 계정으로 전환하지 않고 요청이 실패합니다. 자세한 내용은 [명시적 Codex 계정 selector](/reference/configuration/routing/#exact-codex-account-selectors)를
-참고하세요.
+참고합니다.
 
 계정 한정 행에서 `gpt-daybreak-blue-latest`는 계정 카탈로그에 관측됐을 때만 보존되며 bare native
 allowlist에는 추가되지 않습니다. 이와 별개로 canonical Codex 로그인 forward provider에 다음과 같은
@@ -54,7 +54,7 @@ Pro 가상 id, `daybreak-red-latest`, `daybreak-blue-latest`까지 정확히 열
 일반적인 `gpt-5.6-pro` 별칭은 없습니다. Compact 요청은
 선택한 tier를 유지하되 reasoning 객체 없이 base model만 보냅니다.
 
-선택기 id로 credential 경로를 명시적으로 선택하세요. Pool/Direct는 Providers 페이지에서 바꾸며
+선택기 id로 credential 경로를 명시적으로 선택합니다. Pool/Direct는 Providers 페이지에서 바꾸며
 아래 `<selector>`는 `codexAccountNamespaces`로 매핑한 사용자 지정 공개 label입니다:
 
 ```text
@@ -80,7 +80,7 @@ cp ~/.easyproxy/config.json.pre-openai-tiers-v2.bak ~/.easyproxy/config.json
 
 `epx init`, `epx start`, `epx sync`는 공유 Codex 설정과 카탈로그를 프록시에 연결합니다. 설정 주입,
 카탈로그 동기화, shim, WebSocket 폴백, 복원 메커니즘은 [Codex 통합](/guides/codex-integration/)을
-참고하세요.
+참고합니다.
 
 ## 라우팅 모델이 표시되는 이유
 
@@ -145,7 +145,7 @@ Codex의 모델 캐시를 강제로 오래된 상태로 만듭니다.
 
 Models 페이지의 v1/base/v2 컨트롤은 각 Codex 협업 서피스가 어떤 선택기 항목을 쓰는지 바꿉니다. 기준
 모드, delegation, 상속, 폴백, 암호화된 작업 동작은 [서브에이전트 서피스](/guides/sub-agent-surface/)
-를 참고하세요.
+를 참고합니다.
 
 ## 추론 최상위 단계
 
@@ -201,12 +201,12 @@ Flex 선택지가 표시될 수 있습니다. `modelSupportsServiceTier`에 Luna
 이미 적격인 다른 모델을 제외하는 허용 목록이 되는 것은 아닙니다. 다만 Flex 선택지는
 카탈로그에 게시되는 **일반 라우팅 모델 행**에만 표시되며 Combo 네임스페이스와
 Native Alias 행에는 표시되지 않습니다. 따라서 해당 항목에서 서비스 등급 사용이
-허용된 **모든 일반 라우팅 모델**의 Flex 지원 여부를 확인하세요.
+허용된 **모든 일반 라우팅 모델**의 Flex 지원 여부를 확인합니다.
 Luna만 Flex를 지원한다면 Fast 지원 모델이 다른 모델과 섞이지 않도록
 **별도 프로바이더 항목**으로 분리해야 합니다. Fast 지원만으로 Flex 지원을
 추정해서는 안 됩니다.
 
-EasyProxy의 전역 Fast 설정은 **Auto**(`fastMode` 생략)로 유지하세요.
+EasyProxy의 전역 Fast 설정은 **Auto**(`fastMode` 생략)로 유지합니다.
 Fast 또는 Default 강제 모드는 Flex 선택을 덮어씁니다. `epx sync` 후 Codex의
 모델 목록을 갱신하고 속도 선택기에서 **Flex**를 선택하거나 Codex CLI에서
 `/model <routed-id> --speed=flex`를 사용하면 됩니다. 이는 **선택 가능한 등급**이지
@@ -220,7 +220,7 @@ Fast 또는 Default 강제 모드는 Flex 선택을 덮어씁니다. `epx sync` 
 `service_tier: "ultrafast"`를 지원하는 프로바이더에는 전송 매핑을 한 번 설정하면 됩니다.
 easyproxy가 라우팅 모델의 Codex 기본 속도 메뉴에 **Ultra Fast**를 추가하므로 동기화할 때마다
 `easyproxy-catalog.json`을 직접 수정할 필요가 없습니다. 예를 들어 GPT-6.1 Sol용 API
-프로바이더의 기존 설정에 다음 필드를 병합하세요.
+프로바이더의 기존 설정에 다음 필드를 병합합니다.
 
 ```json
 {
@@ -235,11 +235,11 @@ easyproxy가 라우팅 모델의 Codex 기본 속도 메뉴에 **Ultra Fast**를
 ```
 
 이 매핑은 해당 프로바이더에서 Fast를 사용할 수 있는 모든 모델에 적용됩니다. 일부 모델만
-Ultra Fast를 지원한다면 별도 프로바이더 항목을 사용하세요. 앱에서 선택한 속도를 전달하려면
-easyproxy의 Fast 모드를 **Auto**로 유지하세요(`fastMode` 생략). Fast 강제 모드는 `priority`를
+Ultra Fast를 지원한다면 별도 프로바이더 항목을 사용합니다. 앱에서 선택한 속도를 전달하려면
+easyproxy의 Fast 모드를 **Auto**로 유지합니다(`fastMode` 생략). Fast 강제 모드는 `priority`를
 전송하고 Default 강제 모드는 tier를 제거합니다. 모델 카탈로그를 새로고침하고 앱에 이전
 목록이 남아 있다면 Codex 데스크톱을 다시 시작한 뒤 라우팅 모델의 속도 메뉴에서 **Ultra Fast**를
-선택하세요. 기본 속도는 Standard로 유지됩니다.
+선택합니다. 기본 속도는 Standard로 유지됩니다.
 
 이 선택지를 라우팅 항목에 자동 생성하려면 사용 가능한 `service-tier` 전송 경로와 명시적인
 `ultrafast → ultrafast` 매핑이 있어야 합니다. 일반 Fast 지원이나 GPT와 비슷한 이름만으로는
@@ -284,9 +284,9 @@ Codex Desktop의 원격 서버 모드는 클라이언트 자체 `available_model
 
 Desktop이 허용 목록을 제어할 수 있게 될 때까지:
 
-- 원격 머신의 `~/.codex/config.toml`에서 모델을 직접 설정하세요(예: `model = "input/grok-4.5"`).
+- 원격 머신의 `~/.codex/config.toml`에서 모델을 직접 설정합니다(예: `model = "input/grok-4.5"`).
   picker에는 `Custom`으로 표시될 수 있지만 요청은 설정된 라우팅 모델을 계속 사용합니다.
-- Desktop picker 대신 Codex CLI 또는 TUI를 사용하세요. 이들은 허용 목록을 적용하지 않으며
+- Desktop picker 대신 Codex CLI 또는 TUI를 사용합니다. 이들은 허용 목록을 적용하지 않으며
   라우팅 모델을 정상적으로 나열합니다.
 
 ## 모델 상태 새로고침
@@ -308,7 +308,7 @@ model = "anthropic/claude-sonnet-5"
 epx access test anthropic/claude-sonnet-5 --protocol responses
 ```
 
-두 경로 모두 **요청이 프록시에 도달한 뒤에는** 정상 라우팅되고 이건 테스트로 덮여 있습니다. 다만 Codex 데스크톱 앱은 리저브 모드에서 설정한 모델을 보내지 않습니다. 앱이 자체 `wham/usage` 폴링(`luna_reserve` 업셀과 허용 상태의 `gpt-reserve` 추가 한도)으로 리저브를 판정하고 요청이 나가기 전에 모델 설정을 `gpt-reserve`로 강제하기 때문에 `config.toml` 경로는 앱 안에서 덮어써집니다. 윈도우가 리셋될 때까지는 `epx access test`, 프록시를 통한 Claude Code(`epx claude`), 직접 `/v1` 클라이언트를 쓰세요. [Codex 리저브 모드에서의 라우팅 모델](/guides/codex-integration/#routed-models-during-codex-reserve-mode)도 참고하세요.
+두 경로 모두 **요청이 프록시에 도달한 뒤에는** 정상 라우팅되고 이건 테스트로 덮여 있습니다. 다만 Codex 데스크톱 앱은 리저브 모드에서 설정한 모델을 보내지 않습니다. 앱이 자체 `wham/usage` 폴링(`luna_reserve` 업셀과 허용 상태의 `gpt-reserve` 추가 한도)으로 리저브를 판정하고 요청이 나가기 전에 모델 설정을 `gpt-reserve`로 강제하기 때문에 `config.toml` 경로는 앱 안에서 덮어써집니다. 윈도우가 리셋될 때까지는 `epx access test`, 프록시를 통한 Claude Code(`epx claude`), 직접 `/v1` 클라이언트를 씁니다. [Codex 리저브 모드에서의 라우팅 모델](/guides/codex-integration/#routed-models-during-codex-reserve-mode)도 참고합니다.
 
 
 picker에 오래된 항목이 계속 보이면 카탈로그를 새로 쓰고 대상 Codex 서피스를 다시 시작합니다:

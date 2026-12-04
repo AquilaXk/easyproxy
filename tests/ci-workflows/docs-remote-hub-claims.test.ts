@@ -157,7 +157,7 @@ describe("the one-port hub recipe", () => {
   test("both locales warn that the companion requires a dedicated host", async () => {
     const warnings = [
       ["en", GUIDE, "every process and OS user", "shared or multi-tenant host", "dedicated single-tenant host", "Do not enable"],
-      ["ko", KO_GUIDE, "모든 프로세스와 OS 사용자", "공유 또는 다중 테넌트 호스트에서는 활성화하지 마세요", "전용 단일 테넌트 호스트", "활성화하지 마세요"],
+      ["ko", KO_GUIDE, "모든 프로세스와 OS 사용자", "공유 또는 다중 테넌트 호스트에서는 활성화하지 않습니다", "전용 단일 테넌트 호스트", "활성화하지 않습니다"],
     ] as const;
     for (const [locale, file, localAccess, sharedHost, dedicated, doNotEnable] of warnings) {
       const source = await Bun.file(file).text();
