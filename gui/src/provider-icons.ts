@@ -33,6 +33,8 @@ const PROVIDER_ICON_ALIASES: Record<string, string> = {
   "m365-copilot": "copilot-color.svg",
   "gitlab-duo": "gitlab-duo-color.svg",
   google: "gemini-color.svg",
+  // Retired provider: kept so a leftover google-antigravity row still shows its mark.
+  "google-antigravity": "antigravity-color.svg",
   "antigravity-acp": "antigravity-color.svg",
   "google-vertex": "gemini-color.svg",
   groq: "groq-color.svg",
