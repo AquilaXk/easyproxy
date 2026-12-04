@@ -694,6 +694,7 @@
     "finally-error-masking.test.ts": "lib",
     "codex-transition-state-cleanup-error.test.ts": "codex-integration",
     "codex-cli-update-windows-cleanup-error.test.ts": "codex-integration",
+    "kiro-restore-staging.test.ts": "providers/kiro",
     "rust-lint-policy.test.ts": "ci-workflows",
     "package-version-parity.test.ts": "ci-workflows",
     "test-runner-zero-selection.test.ts": "ci-workflows",

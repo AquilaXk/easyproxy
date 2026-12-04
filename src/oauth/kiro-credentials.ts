@@ -651,13 +651,13 @@ function isKiroRecoveryOwnerAlive(ownerPid: number, ownerProcessInstance?: strin
 
 /** Restore a previously captured CLI database after every kiro-cli child process has exited. */
 export function restoreKiroCliSession(snapshot: KiroCliSessionSnapshot): void {
-  const nonce = `${process.pid}.${Date.now()}.${Math.random().toString(16).slice(2)}`; // NOSONAR: staging file name suffix in the user's own Kiro data directory; mode 0600
+  const nonce = `${process.pid}.${Date.now()}.${Math.random().toString(16).slice(2)}`; // NOSONAR: staging file name suffix in the user's own Kiro data directory; the file is created with flag wx and mode 0600
   const staged = `${snapshot.path}.epx-restore.${nonce}.tmp`;
   const displacedBase = `${snapshot.path}.epx-restore.${nonce}.new`;
   const displaced: Array<{ current: string; backup: string }> = [];
   let published = false;
   try {
-    writeFileSync(staged, snapshot.database, { mode: 0o600 });
+    writeFileSync(staged, snapshot.database, { flag: "wx", mode: 0o600 });
     try { chmodSync(staged, 0o600); } catch { /* platform may ignore chmod */ }
     for (const suffix of ["", "-wal", "-shm", "-journal"]) {
       const current = `${snapshot.path}${suffix}`;
