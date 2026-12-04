@@ -12,6 +12,7 @@ import { formatRequestCount, formatTokenCount } from "../../provider-workspace/u
 import { modelVisible } from "../../model-visibility";
 import { discoveryFailureLabel, type ModelRow } from "../../pages/models-shared";
 import type { ProviderQuotaReportView } from "../../provider-workspace/report";
+import { Notice } from "../../ui";
 import type { AccountQuotaReading, ProviderUsageTotals } from "./types";
 import { authModeLabel } from "./ProviderRail";
 import type { ProviderUpdateCallback } from "./types";
@@ -262,6 +263,7 @@ export default function ProviderOverview({
       <div className="pws-overview-main">
       <section className="pws-section" aria-label={t("pws.connection")}>
         <h3 className="pws-section-title">{t("pws.connection")}</h3>
+        {item.unsupportedReason && <Notice tone="warn">{item.unsupportedReason}</Notice>}
         <dl className="pws-kv">
           <div className="pws-kv-row">
             <dt>{t("dash.status")}</dt>

@@ -14,7 +14,7 @@ export interface ProvidersConfig {
     reasoningWireFormat?: "gateway-object";
     preserveResponsesReasoningContent?: boolean;
     authMode?: string;
-    googleMode?: "ai-studio" | "vertex" | "cloud-code-assist";
+    googleMode?: "ai-studio" | "vertex";
     project?: string;
     location?: string;
     vertexCredentialKind?: "ambient" | "marker" | "reference" | "api-key";
@@ -22,6 +22,7 @@ export interface ProvidersConfig {
     anthropicOAuthInstance?: "anthropic2";
     keyOptional?: boolean;
     disabled?: boolean;
+    unsupportedReason?: string;
     initialModelSelection?: { status: "pending" | "ready" | "all-off"; modelCount?: number };
     discovery?: import("../models-groups").ProviderDiscoverySummary;
     note?: string;
@@ -30,7 +31,6 @@ export interface ProvidersConfig {
     hasProxy?: boolean;
     proxyLabel?: string;
     noProxy?: string | string[];
-    tlsProfile?: { profile: "antigravity-browser"; status: "disabled" | "pending" | "active" | "failed" };
   }>;
 }
 

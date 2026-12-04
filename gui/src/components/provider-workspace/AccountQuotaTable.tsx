@@ -8,7 +8,7 @@ import { startVisibilityPoll } from "../../visibility-poll";
 import "./account-quota-table.css";
 
 const FLAG_TONE: Record<AccountFlag, "ok" | "warn" | "muted" | "danger"> = {
-  banned: "danger", verify: "warn", ok: "ok", slow: "warn", stale: "muted", warning: "warn", probeFailed: "warn",
+  banned: "danger", ok: "ok", stale: "muted", warning: "warn",
   rateLimited: "warn", quotaLimited: "warn", reauth: "warn", paused: "muted",
 };
 
@@ -75,9 +75,7 @@ export function AccountQuotaTable({ accounts, strategy, renderRowContent }: Acco
   const now = useMinuteClock();
   const table = buildQuotaTable(accounts, now, strategy);
   if (table.rows.length === 0) return null;
-  const flagText = (row: QuotaTableRow) => row.flag === "probeFailed"
-    ? t(`acctProbe.status.${row.probeStatus}` as TKey)
-    : t(`acctTable.flag.${row.flag}` as TKey);
+  const flagText = (row: QuotaTableRow) => t(`acctTable.flag.${row.flag}` as TKey);
   const poolLabel = (key: PoolKey) => t(`acctTable.pool.${key}` as TKey);
   const columns = 3 + table.pools.length + (renderRowContent ? 1 : 0);
   return (

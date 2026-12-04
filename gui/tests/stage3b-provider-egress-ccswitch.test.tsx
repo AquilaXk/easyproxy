@@ -57,7 +57,7 @@ afterEach(async () => {
 });
 
 describe("Stage 3B provider egress/keychain/historySlim, CC-Switch modal, and 10100 snippet fallback", () => {
-  test("ProviderEgressAndKeychainSection renders antigravity TLS + proxy + keychain controls and canonical OpenAI historySlim", async () => {
+  test("ProviderEgressAndKeychainSection renders proxy + keychain controls and canonical OpenAI historySlim", async () => {
     const calls: Array<{ url: string; method: string; body?: Record<string, unknown> }> = [];
     globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
       const url = String(input);
@@ -71,11 +71,6 @@ describe("Stage 3B provider egress/keychain/historySlim, CC-Switch modal, and 10
             hasProxy: true,
             proxyLabel: "http://***@127.0.0.1:8888",
             noProxy: "localhost,.internal",
-          },
-          {
-            name: "google-antigravity",
-            hasProxy: false,
-            tlsProfile: { profile: "antigravity-browser", status: "disabled" },
           },
         ]), { status: 200, headers: { "Content-Type": "application/json" } });
       }
@@ -94,7 +89,6 @@ describe("Stage 3B provider egress/keychain/historySlim, CC-Switch modal, and 10
           hasProxy: true,
           proxyLabel: "http://127.0.0.1:7890",
           noProxy: body?.noProxy ?? "127.0.0.1",
-          ...(body?.tlsProfile ? { tlsProfile: { profile: "antigravity-browser", status: "pending" } } : {}),
         }), { status: 200, headers: { "Content-Type": "application/json" } });
       }
       if (url.endsWith("/api/settings") && method === "GET") {
@@ -117,7 +111,7 @@ describe("Stage 3B provider egress/keychain/historySlim, CC-Switch modal, and 10
     const { createRoot } = await import("react-dom/client");
     root = createRoot(host);
 
-    // 1. Key-auth provider: proxy + noProxy + keychain Store, NO tlsProfile or historySlim.
+    // 1. Key-auth provider: proxy + noProxy + keychain Store, NO historySlim.
     await act(async () => {
       root!.render(
         <LanguageProvider>
@@ -138,7 +132,6 @@ describe("Stage 3B provider egress/keychain/historySlim, CC-Switch modal, and 10
     await flushTicks();
     expect(host.textContent).toContain("http://***@127.0.0.1:8888");
     expect(host.textContent).toContain("Move to Keychain");
-    expect(host.textContent).not.toContain("Antigravity Browser TLS Profile");
     expect(host.textContent).not.toContain("Upstream History Slimming");
 
     const storeBtn = [...host.querySelectorAll("button")].find(b => b.textContent?.includes("Move to Keychain"))!;
@@ -146,32 +139,7 @@ describe("Stage 3B provider egress/keychain/historySlim, CC-Switch modal, and 10
     await flushTicks();
     expect(calls.some(c => c.url.endsWith("/api/providers/keychain") && c.method === "POST" && c.body?.action === "store")).toBe(true);
 
-    // 2. google-antigravity: shows Antigravity Browser TLS Profile checkbox.
-    await act(async () => {
-      root!.render(
-        <LanguageProvider>
-          <ProviderEgressAndKeychainSection
-            apiBase="http://127.0.0.1:10100"
-            isCanonicalOpenAi={false}
-            item={{
-              name: "google-antigravity",
-              adapter: "google",
-              baseUrl: "https://cloudcode-pa.googleapis.com",
-              authMode: "oauth",
-              googleMode: "cloud-code-assist",
-            }}
-          />
-        </LanguageProvider>,
-      );
-    });
-    await flushTicks();
-    expect(host.textContent).toContain("Antigravity Browser TLS Profile");
-    const tlsCheckbox = host.querySelector<HTMLInputElement>('input[type="checkbox"]')!;
-    await act(async () => { tlsCheckbox.click(); });
-    await flushTicks();
-    expect(calls.some(c => c.url.includes("/api/providers/egress?name=google-antigravity") && c.body?.tlsProfile === "antigravity-browser")).toBe(true);
-
-    // 3. Canonical OpenAI: renders Upstream History Slimming control and sends PUT /api/settings.
+    // 2. Canonical OpenAI: renders Upstream History Slimming control and sends PUT /api/settings.
     await act(async () => {
       root!.render(
         <LanguageProvider>
@@ -484,8 +452,7 @@ describe("Stage 3B provider egress/keychain/historySlim, CC-Switch modal, and 10
     expect(host.textContent).not.toContain("8787");
   });
 
-  test("ProviderEgressAndKeychainSection resets local state across providers and rolls back tlsEnabled on save failure", async () => {
-    let failPut = false;
+  test("ProviderEgressAndKeychainSection resets local state across providers", async () => {
     globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
       const url = String(input);
       const method = init?.method ?? "GET";
@@ -493,15 +460,13 @@ describe("Stage 3B provider egress/keychain/historySlim, CC-Switch modal, and 10
         return Response.json([
           { name: "alpha", hasProxy: true, proxyLabel: "http://127.0.0.1:8888", noProxy: "localhost" },
           { name: "beta", hasProxy: false, noProxy: "" },
-          { name: "google-antigravity", hasProxy: false, tlsProfile: { profile: "antigravity-browser", status: "disabled" } },
         ]);
       }
       if (url.includes("/api/providers/keychain")) {
         return Response.json({ name: "alpha", store: "plaintext", keychainAvailable: true });
       }
       if (url.includes("/api/providers/egress") && method === "PUT") {
-        if (failPut) return Response.json({ error: "egress rejected" }, { status: 400 });
-        return Response.json({ success: true, hasProxy: false, tlsProfile: { profile: "antigravity-browser", status: "pending" } });
+        return Response.json({ success: true, hasProxy: false });
       }
       return Response.json({});
     }) as typeof fetch;
@@ -562,27 +527,6 @@ describe("Stage 3B provider egress/keychain/historySlim, CC-Switch modal, and 10
     await flushTicks();
     expect(host.querySelector<HTMLInputElement>('input[type="password"]')!.value).toBe("");
     expect(host.textContent).not.toContain("http://127.0.0.1:8888");
-
-    // Switch to google-antigravity and fail PUT /api/providers/egress -> tlsEnabled checkbox rolls back cleanly.
-    await act(async () => {
-      root!.render(
-        <LanguageProvider>
-          <ProviderEgressAndKeychainSection
-            apiBase="http://127.0.0.1:10100"
-            isCanonicalOpenAi={false}
-            item={{ name: "google-antigravity", adapter: "google", baseUrl: "https://cloudcode-pa.googleapis.com", authMode: "oauth", googleMode: "cloud-code-assist" }}
-          />
-        </LanguageProvider>,
-      );
-    });
-    await flushTicks();
-    failPut = true;
-    const tlsBox = host.querySelector<HTMLInputElement>('input[type="checkbox"]')!;
-    expect(tlsBox.checked).toBe(false);
-    await act(async () => { tlsBox.click(); });
-    await flushTicks();
-    expect(tlsBox.checked).toBe(false);
-    expect(host.textContent).toContain("egress rejected");
   });
 
   test("CcSwitchImportModal invalidates preview/consent when sourcePath or allowPrivateNetwork changes and keeps selection on locale change", async () => {
@@ -870,7 +814,7 @@ describe("Stage 3B provider egress/keychain/historySlim, CC-Switch modal, and 10
     expect(host.querySelector('[role="status"]')).toBeNull();
   });
 
-  test("ProviderEgressAndKeychainSection decouples TLS/Clear actions from drafts, protects dirty edits from mount snapshot, and localizes badges", async () => {
+  test("ProviderEgressAndKeychainSection decouples Clear from drafts and protects dirty edits from the mount snapshot", async () => {
     const putBodies: Array<Record<string, unknown>> = [];
     let releaseMountSnapshot: ((res: Response) => void) | undefined;
 
@@ -886,22 +830,13 @@ describe("Stage 3B provider egress/keychain/historySlim, CC-Switch modal, and 10
       if (url.includes("/api/providers/egress") && method === "PUT") {
         putBodies.push(body ?? {});
         if (Object.hasOwn(body ?? {}, "proxy") && body?.proxy === null) {
-          return Response.json({
-            success: true,
-            hasProxy: false,
-            noProxy: "server.kept",
-            tlsProfile: { profile: "antigravity-browser", status: "pending" },
-          });
+          return Response.json({ success: true, hasProxy: false, noProxy: "server.kept" });
         }
         return Response.json({
           success: true,
           hasProxy: true,
           proxyLabel: "http://127.0.0.1:7890",
           noProxy: "server.kept",
-          tlsProfile: {
-            profile: "antigravity-browser",
-            status: body?.tlsProfile ? "active" : "disabled",
-          },
         });
       }
       return Response.json({});
@@ -920,25 +855,19 @@ describe("Stage 3B provider egress/keychain/historySlim, CC-Switch modal, and 10
             apiBase="http://127.0.0.1:10100"
             isCanonicalOpenAi={false}
             item={{
-              name: "google-antigravity",
-              adapter: "google",
-              baseUrl: "https://cloudcode-pa.googleapis.com",
-              authMode: "oauth",
-              googleMode: "cloud-code-assist",
+              name: "alpha",
+              adapter: "openai-chat",
+              baseUrl: "https://api.example.test/v1",
+              authMode: "key",
               hasProxy: true,
               proxyLabel: "http://127.0.0.1:7890",
               noProxy: "initial.local",
-              tlsProfile: { profile: "antigravity-browser", status: "disabled" },
             }}
           />
         </LanguageProvider>,
       );
     });
     await flushTicks(2);
-
-    // Localized Korean badge for disabled tlsStatus rather than raw "disabled".
-    expect(host.textContent).toContain("비활성");
-    expect(host.textContent).not.toContain("disabled");
 
     const inputs = [...host.querySelectorAll<HTMLInputElement>('input.input')];
     const proxyInput = inputs[0]!;
@@ -954,33 +883,22 @@ describe("Stage 3B provider egress/keychain/historySlim, CC-Switch modal, and 10
     await act(async () => {
       releaseMountSnapshot!(Response.json([
         {
-          name: "google-antigravity",
+          name: "alpha",
           hasProxy: true,
           proxyLabel: "http://127.0.0.1:7890",
           noProxy: "server.stale",
-          tlsProfile: { profile: "antigravity-browser", status: "disabled" },
         },
       ]));
     });
     await flushTicks();
     expect(noProxyInput.value).toBe("*.edited.corp");
 
-    // Toggle TLS checkbox -> must send ONLY { tlsProfile } and keep drafts intact.
-    const tlsCheckbox = host.querySelector<HTMLInputElement>('input[type="checkbox"]')!;
-    await act(async () => { tlsCheckbox.click(); });
-    await flushTicks();
-    expect(putBodies[0]).toEqual({ tlsProfile: "antigravity-browser" });
-    expect(proxyInput.value).toBe("not-a-valid-proxy");
-    expect(noProxyInput.value).toBe("*.edited.corp");
-    expect(host.textContent).toContain("활성");
-
-    // Clear proxy -> must send ONLY { proxy: null }, keep unsaved noProxyInput, and sync reset tlsStatus ("pending").
+    // Clear proxy -> must send ONLY { proxy: null } and keep the unsaved noProxyInput.
     const clearBtn = [...host.querySelectorAll("button")].find(b => b.textContent === "프록시 지우기")!;
     await act(async () => { clearBtn.click(); });
     await flushTicks();
-    expect(putBodies[1]).toEqual({ proxy: null });
+    expect(putBodies[0]).toEqual({ proxy: null });
     expect(proxyInput.value).toBe("");
     expect(noProxyInput.value).toBe("*.edited.corp");
-    expect(host.textContent).toContain("대기 중");
   });
 });

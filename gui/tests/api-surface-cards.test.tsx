@@ -200,7 +200,7 @@ test("the Gemini example follows the API switch and uses the advertised models U
   });
   await render(true);
   expect(container.textContent).toContain(en["api.usageGeminiTitle"]);
-  expect(container.textContent).toContain(`${endpoints.geminiModels}/google-antigravity/gemini-3.8-flash:generateContent`);
+  expect(container.textContent).toContain(`${endpoints.geminiModels}/google/gemini-3.8-flash:generateContent`);
   expect(container.textContent).toContain('"parts": [{"text":');
   await render(false);
   expect(container.textContent).not.toContain(en["api.usageGeminiTitle"]);

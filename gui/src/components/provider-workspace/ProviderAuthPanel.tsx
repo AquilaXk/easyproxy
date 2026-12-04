@@ -1,6 +1,5 @@
 import { anthropicSubscriptionLabel } from "../../../../src/providers/anthropic-subscription";
 import { anthropicInstanceRowShapeMatches, isAnthropicInstanceId } from "../../../../src/providers/anthropic-instance-id";
-import { normalizeCloudCodeAppealText, normalizeCloudCodeAppealUrl } from "../../../../src/lib/cloud-code-appeal-link";
 /**
  * ProviderAuthPanel — OAuth accounts, API-key pool, and forward-auth
  * embedding for the workspace Settings tab (WP091). Consumes WP040+WP060
@@ -26,12 +25,9 @@ import NativePassthroughSetting from "./NativePassthroughSetting";
 import { LoginHint as LoginHintView } from "../login-url-block";
 import { OpenBrowserPrefToggle } from "../open-browser-pref-toggle";
 import ProviderAccountQuota from "./ProviderAccountQuota";
-import { AccountProbeButton, AccountProbeResultLine } from "./AccountProbe";
-import { ACCOUNT_PROBE_PROVIDERS, useAccountProbe } from "../../hooks/useAccountProbe";
 import { AccountQuotaTable } from "./AccountQuotaTable";
 import QuotaLiveRefreshSetting from "../QuotaLiveRefreshSetting";
 import { accountQuotaFromReport } from "../../provider-workspace/report";
-import { uncoveredWindows } from "../../provider-workspace/account-quota-table";
 import { GrokCouponBadge, GrokResetCouponModal } from "./GrokResetCoupons";
 import { AnthropicGrantBadge, AnthropicResetGrantModal } from "./AnthropicResetGrants";
 import type { CodexAccountPoolController } from "../../hooks/useCodexAccountPool";
@@ -40,10 +36,7 @@ import { useAnthropicResetGrants } from "../../hooks/useAnthropicResetGrants";
 import { Switch } from "../../ui";
 import { kiroSkipReasonKey } from "../../kiro-device-login-helpers";
 import { isApiTargetCaptureCurrent, targetFetch, type ApiTargetCapture } from "../../api";
-import { useRenderTargetCapture } from "../../use-render-target-capture";
 import KiroDeviceLoginDialog from "../KiroDeviceLoginDialog";
-import OAuthTosWarningModal from "../OAuthTosWarningModal";
-import { oauthRiskAcknowledgementBody } from "../../oauth-tos-risk";
 import type {
   AccountLoadState,
   OAuthAccountRow,
@@ -53,7 +46,6 @@ import type {
   ProviderUpdateCallback,
 } from "./types";
 
-const COCKPIT_IMPORT_MAX_BYTES = 256 * 1024;
 const EMPTY_OAUTH_ACCOUNTS: OAuthAccountRow[] = [];
 const EMPTY_API_KEYS: ApiKeyRow[] = [];
 
@@ -124,73 +116,6 @@ function XaiChatOptInControl({
   );
 }
 
-type CockpitImportResult = {
-  importedCount: number;
-  updatedCount: number;
-  failedCount: number;
-  unsupportedCount: number;
-};
-
-const COCKPIT_RESULT_KEYS = new Set([
-  "totalCount", "importedCount", "updatedCount", "failedCount", "unsupportedCount", "results",
-]);
-const COCKPIT_RESULT_STATUSES = new Set(["imported", "updated", "failed", "unsupported"]);
-const COCKPIT_STATUS_CODES: Record<string, ReadonlySet<string>> = {
-  imported: new Set(["imported"]),
-  updated: new Set(["updated"]),
-  failed: new Set([
-    "invalid_record",
-    "credential_rejected",
-    "identity_mismatch",
-    "missing_project",
-    "persist_failed",
-  ]),
-  unsupported: new Set(["unsupported_provider", "unsupported_format"]),
-};
-
-function isPlainObject(value: unknown): value is Record<string, unknown> {
-  if (!value || typeof value !== "object" || Array.isArray(value)) return false;
-  const prototype = Object.getPrototypeOf(value);
-  return prototype === Object.prototype || prototype === null;
-}
-
-function isSafeCount(value: unknown): value is number {
-  return typeof value === "number" && Number.isSafeInteger(value) && value >= 0;
-}
-
-function safeCockpitImportResult(value: unknown): CockpitImportResult | null {
-  if (!isPlainObject(value) || Object.keys(value).some(key => !COCKPIT_RESULT_KEYS.has(key))) return null;
-  const { totalCount, importedCount, updatedCount, failedCount, unsupportedCount, results } = value;
-  if (
-    !isSafeCount(totalCount)
-    || !isSafeCount(importedCount)
-    || !isSafeCount(updatedCount)
-    || !isSafeCount(failedCount)
-    || !isSafeCount(unsupportedCount)
-    || !Array.isArray(results)
-    || results.length !== totalCount
-    || importedCount + updatedCount + failedCount + unsupportedCount !== totalCount
-  ) return null;
-
-  const observed = { imported: 0, updated: 0, failed: 0, unsupported: 0 };
-  for (const [index, result] of results.entries()) {
-    if (!isPlainObject(result) || Object.keys(result).some(key => !["index", "status", "code"].includes(key))) return null;
-    const status = String(result.status);
-    const code = String(result.code);
-    if (result.index !== index || !COCKPIT_RESULT_STATUSES.has(status)) return null;
-    const allowedCodes = COCKPIT_STATUS_CODES[status];
-    if (!allowedCodes?.has(code)) return null;
-    observed[status as keyof typeof observed] += 1;
-  }
-  if (
-    observed.imported !== importedCount
-    || observed.updated !== updatedCount
-    || observed.failed !== failedCount
-    || observed.unsupported !== unsupportedCount
-  ) return null;
-  return { importedCount, updatedCount, failedCount, unsupportedCount };
-}
-
 export default function ProviderAuthPanel({
   item, apiBase, targetKey, oauth, accounts = EMPTY_OAUTH_ACCOUNTS, keys = EMPTY_API_KEYS, accountLoadState = "ready",
   switchingAccountId = null, pausingAccountId = null, busy = false, loginHint, loginCapture, authHandlers, onCodexActiveNeedsReauthChange,
@@ -217,7 +142,6 @@ export default function ProviderAuthPanel({
 }) {
   const t = useT();
   // The panel's render owns the target for its own import action.
-  const renderCapture = useRenderTargetCapture(apiBase, targetKey);
   const { locale } = useI18n();
   const [addingKey, setAddingKey] = useState(false);
   const [kiroChooser, setKiroChooser] = useState<{ addAccount: boolean } | null>(null);
@@ -229,16 +153,6 @@ export default function ProviderAuthPanel({
   };
   const [newKey, setNewKey] = useState("");
   const [keyBusy, setKeyBusy] = useState(false);
-  const [importBusy, setImportBusy] = useState(false);
-  const [importStatus, setImportStatus] = useState<"idle" | "invalid" | "failed" | "complete">("idle");
-  const [importResult, setImportResult] = useState<CockpitImportResult | null>(null);
-  const importFileRef = useRef<HTMLInputElement>(null);
-  // An imported Antigravity credential carries the same Google account-ban risk as a login, so
-  // the import goes through the same warning dialog. The acknowledgement is never armed ahead of
-  // a pick: every chosen file, whether through the button or the input reached directly, is held
-  // here and imported only from that file's own Continue. Nothing can carry an earlier acceptance
-  // over to a later selection, whatever the engine does with the picker's cancel and focus events.
-  const [importWarning, setImportWarning] = useState<{ file: File } | null>(null);
   const [manualCode, setManualCode] = useState("");
   const [manualCodeBusy, setManualCodeBusy] = useState(false);
   const [manualCodeMsg, setManualCodeMsg] = useState("");
@@ -292,9 +206,6 @@ export default function ProviderAuthPanel({
   const setGrantAccount = (account: OAuthAccountRow | null) => {
     setGrantSelection(account ? { scope: grantScope, account } : null);
   };
-  // Read-only per-account probe (stored token, no refresh); only providers the server implements.
-  const accountProbe = useAccountProbe(apiBase, item.name);
-  const probeEnabled = isOauth && ACCOUNT_PROBE_PROVIDERS.has(item.name) && accounts.length > 0;
   const refreshQuota = async () => {
     if (!onRefreshQuota || refreshingQuota) return;
     const generation = ++quotaRefreshGeneration.current;
@@ -408,60 +319,6 @@ export default function ProviderAuthPanel({
     }
   };
 
-  const importCockpitFile = async (file: File | undefined, acknowledged: boolean) => {
-    if (!file || importBusy) return;
-    if (!acknowledged) {
-      setImportWarning({ file });
-      return;
-    }
-    setImportBusy(true);
-    setImportStatus("idle");
-    setImportResult(null);
-    const capture = renderCapture;
-    try {
-      if (!file.name.toLowerCase().endsWith(".json") || file.size > COCKPIT_IMPORT_MAX_BYTES) {
-        setImportStatus("invalid");
-        return;
-      }
-      let document: unknown;
-      try {
-        document = JSON.parse(await file.text()) as unknown;
-      } catch {
-        setImportStatus("invalid");
-        return;
-      }
-      const response = await targetFetch(capture, `${apiBase}/api/oauth/accounts/import`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ provider: "google-antigravity", format: "cockpit-tools", document, ...oauthRiskAcknowledgementBody("google-antigravity", acknowledged) }),
-      });
-      if (!response.ok) {
-        setImportStatus("failed");
-        return;
-      }
-      const result = safeCockpitImportResult(await response.json().catch(() => null));
-      if (!result) {
-        setImportStatus("failed");
-        return;
-      }
-      setImportResult(result);
-      setImportStatus("complete");
-      // The validated import is complete independently of the best-effort list refresh.
-      // The account-pool owner reports refresh failure through accountLoadState, which
-      // remains visible beside this completed import result.
-      try {
-        await authHandlers.onRetryAccounts?.(item.name);
-      } catch {
-        /* Preserve the completed import state; accountLoadState owns refresh errors. */
-      }
-    } catch {
-      setImportStatus("failed");
-    } finally {
-      if (importFileRef.current) importFileRef.current.value = "";
-      setImportBusy(false);
-    }
-  };
-
   return (
     <section className="pwi-section pwi-auth-section" aria-label={isOauth ? t("pws.availableAccounts") : t("pws.apiKeys")}>
       {/*
@@ -474,7 +331,7 @@ export default function ProviderAuthPanel({
       */}
       <div className="pwi-auth-head">
         <h3 className="pwi-section-title">{isOauth ? t("pws.availableAccounts") : t("pws.apiKeys")}</h3>
-        {((((isOauth && loggedIn) || isKeyAuth) && canRefreshQuota) || probeEnabled) && (
+        {(((isOauth && loggedIn) || isKeyAuth) && canRefreshQuota) && (
           <div className="pwi-auth-head-actions">
             {((isOauth && loggedIn) || isKeyAuth) && canRefreshQuota && <>
             {quotaRefreshResult && (
@@ -493,13 +350,6 @@ export default function ProviderAuthPanel({
               {refreshingQuota ? t("codexAuth.refreshingQuota") : t("codexAuth.refreshQuota")}
             </button>
             </>}
-            {probeEnabled && (
-              <button type="button" className="btn btn-ghost btn-sm" title={t("acctProbe.hint")}
-                aria-busy={accountProbe.allPending} disabled={accountProbe.busy}
-                onClick={() => { void accountProbe.probeAll(accounts.map(account => account.id)); }}>
-                {accountProbe.allPending ? t("acctProbe.testing") : t("acctProbe.testAll")}
-              </button>
-            )}
           </div>
         )}
       </div>
@@ -516,7 +366,7 @@ export default function ProviderAuthPanel({
         )}
         {/* An API-key Anthropic row has no pool card, but the global switch still applies to Claude Code. */}
         {item.name === "anthropic" && !isOauth && (
-          <NativePassthroughSetting protocol="claude" key={`${apiBase}:passthrough`} apiBase={apiBase} targetKey={targetKey} />
+          <NativePassthroughSetting key={`${apiBase}:passthrough`} apiBase={apiBase} targetKey={targetKey} />
         )}
         {isOauth && (
           <>
@@ -532,59 +382,7 @@ export default function ProviderAuthPanel({
             )}
             {/* Global Claude Code setting; it decides whether Claude Code's own traffic reaches the pool above. */}
             {item.name === "anthropic" && (
-              <NativePassthroughSetting protocol="claude" key={`${apiBase}:passthrough`} apiBase={apiBase} targetKey={targetKey} />
-            )}
-            {item.name === "google-antigravity" && (
-              <NativePassthroughSetting protocol="gemini" apiBase={apiBase} targetKey={targetKey} />
-            )}
-            {item.name === "google-antigravity" && (
-              <div className="pwi-auth-add-key">
-                <div>
-                  <div id="cockpit-import-description" className="pwi-auth-row-secondary">
-                    {t("pws.cockpitImportDescription")}
-                  </div>
-                  <label className="sr-only" htmlFor="cockpit-import-file">{t("pws.cockpitImportFileLabel")}</label>
-                  <input
-                    ref={importFileRef}
-                    id="cockpit-import-file"
-                    type="file"
-                    accept="application/json,.json"
-                    className="sr-only"
-                    aria-describedby="cockpit-import-description cockpit-import-status"
-                    disabled={importBusy}
-                    onChange={event => { void importCockpitFile(event.currentTarget.files?.[0], false); }}
-                  />
-                </div>
-                <button type="button" className="btn btn-ghost btn-sm" disabled={importBusy}
-                  onClick={() => importFileRef.current?.click()}>
-                  {importBusy ? t("pws.cockpitImporting") : t("pws.cockpitImportChooseFile")}
-                </button>
-                {importWarning && (
-                  <OAuthTosWarningModal
-                    providerId="google-antigravity"
-                    providerLabel="Google Antigravity"
-                    onCancel={() => {
-                      setImportWarning(null);
-                      if (importFileRef.current) importFileRef.current.value = "";
-                    }}
-                    onContinue={() => {
-                      const pending = importWarning;
-                      setImportWarning(null);
-                      void importCockpitFile(pending.file, true);
-                    }}
-                  />
-                )}
-                <div id="cockpit-import-status" role="status" aria-live="polite">
-                  {importStatus === "invalid" && t("pws.cockpitImportInvalid")}
-                  {importStatus === "failed" && t("pws.cockpitImportFailed")}
-                  {importStatus === "complete" && importResult && t("pws.cockpitImportComplete", {
-                    imported: importResult.importedCount,
-                    updated: importResult.updatedCount,
-                    failed: importResult.failedCount,
-                    unsupported: importResult.unsupportedCount,
-                  })}
-                </div>
-              </div>
+              <NativePassthroughSetting key={`${apiBase}:passthrough`} apiBase={apiBase} targetKey={targetKey} />
             )}
             <div className="pwi-auth-status-row">
               <span className={`pwi-auth-dot ${activeNeedsReauth ? "pwi-auth-dot--warn" : loggedIn ? "pwi-auth-dot--ok" : "pwi-auth-dot--off"}`} aria-hidden="true" />
@@ -676,19 +474,16 @@ export default function ProviderAuthPanel({
               return (
               <AccountQuotaTable
                 accounts={accounts.map(account => {
-                  const probe = accountProbe.entries[account.id];
                   return {
                     id: account.id, label: oauthAccountDisplayLabel(accounts, account, t), plan: account.plan,
                     planLabel: isAnthropicPool ? anthropicSubscriptionLabel(account.plan) : undefined,
                     active: account.active, paused: account.paused === true, needsReauth: accountShowsReauth(account),
-                    verifyRequired: account.needsReauthReason === "verify_account",
                     ...(account.paused && account.pauseDetails?.reason === "account_permission_denied" ? { banned: {
                       message: account.pauseEvidence?.message,
                       pausedAt: account.pauseDetails.pausedAt,
                       statusCode: account.pauseEvidence?.statusCode,
                     } } : {}),
                     health: account.health, quota: accountQuotaFromReport({ quota: account.quota }), quotaUnavailable: account.quotaUnavailable,
-                    ...(probe && "result" in probe ? { probe: { status: probe.result.status, latencyMs: probe.result.latencyMs } } : {}),
                   };
                 })}
                 renderRowContent={row => {
@@ -738,10 +533,6 @@ export default function ProviderAuthPanel({
                         {t(account.paused ? "codexAuth.resume" : "codexAuth.pause")}
                       </button>
                     )}
-                    {probeEnabled && (
-                      <AccountProbeButton controller={accountProbe} accountId={account.id} label={row.account.label}
-                        disabled={accountProbe.busy} />
-                    )}
                     <button type="button" className="btn btn-ghost btn-sm"
                       aria-label={`${t("prov.editAlias")} — ${row.account.label}`}
                       onClick={() => void authHandlers.onEditAlias(item.name, "oauth", account.id, account.alias)}>
@@ -757,27 +548,18 @@ export default function ProviderAuthPanel({
                   </>;
                   const healthSummary = isAnthropicPool ? null : formatOAuthHealthSummary(t, item.name, account.id, account.health);
                   const covered = Object.keys(row.cells).length > 0;
-                  // Windows the pool columns already show are not repeated; anything else (per-model
-                  // rows, monthly, credits) still renders here so the list drops no reading.
+                  // Readings the pool columns already show are not repeated; anything else (custom
+                  // windows, monthly, credits) still renders here so the list drops no reading.
                   const rest = covered && row.account.quota ? accountQuotaFromReport({ quota: {
                     ...row.account.quota,
-                    customWindows: uncoveredWindows(row.account.quota.customWindows),
                     ...(row.cells.subscription ? { fiveHourPercent: undefined, fiveHourResetAt: undefined, weeklyPercent: undefined, weeklyResetAt: undefined } : {}),
                   } }) : null;
-                  const appealUrl = account.paused ? normalizeCloudCodeAppealUrl(account.pauseEvidence?.appealUrl) : undefined;
-                  const probeEntry = probeEnabled ? accountProbe.entries[account.id] : undefined;
                   const threshold = isAnthropicPool && account.autoSwitchThresholdOverride !== undefined
                     && account.autoSwitchThreshold !== undefined && authHandlers.onAccountThreshold;
                   const parts = [
                     healthSummary && <p key="health">{healthSummary}</p>,
                     inCooldown && <p key="cooldown">{t("pws.healthCooldownHint")}</p>,
                     account.paused && row.flag !== "banned" && <p key="paused">{t("pws.accountPausedHint")}</p>,
-                    appealUrl && (
-                      <a key="appeal" className="text-highlight underline" href={appealUrl} target="_blank" rel="noopener noreferrer">
-                        {normalizeCloudCodeAppealText(account.pauseEvidence?.appealText) ?? t("accountPause.submitAppeal")}
-                      </a>
-                    ),
-                    probeEntry && <AccountProbeResultLine key="probe" entry={probeEntry} />,
                     threshold && (
                       <AccountAutoSwitchControl key="threshold"
                         accountLabel={row.account.label} inputId={`anthropic-threshold-${account.id}`}

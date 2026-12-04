@@ -342,7 +342,7 @@ export function ApiKeysUsagePanel({
     "messages": [{"role": "user", "content": ${sampleInput}}]
   }'`;
 
-  const geminiModelAction = "google-antigravity/gemini-3.8-flash:generateContent";
+  const geminiModelAction = "google/gemini-3.8-flash:generateContent";
   const geminiExample = `curl ${endpoints.geminiModels}/${geminiModelAction} \\
   -H "x-easyproxy-api-key: epx_YOUR_KEY_HERE" \\
   -H "Content-Type: application/json" \\

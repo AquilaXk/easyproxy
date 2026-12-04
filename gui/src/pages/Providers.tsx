@@ -603,7 +603,7 @@ export default function Providers({
       setOauthTosPending({ provider, addAccount, ...(accountId ? { accountId } : {}) });
       return;
     }
-    void loginOAuth(provider, addAccount, accountId, false, row);
+    void loginOAuth(provider, addAccount, accountId, row);
   };
 
   if (!config) {
@@ -885,7 +885,7 @@ export default function Providers({
           const pending = oauthTosPending;
           if (!pending) return;
           setOauthTosPending(null);
-          void loginOAuth(pending.provider, pending.addAccount, pending.accountId, true);
+          void loginOAuth(pending.provider, pending.addAccount, pending.accountId);
         }}
       />
       {importLinkOpen && (

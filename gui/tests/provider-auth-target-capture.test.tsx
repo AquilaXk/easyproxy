@@ -102,14 +102,14 @@ test("manual code uses the original login capture", async () => {
   expect(calls).toEqual(["/api/oauth/login/code"]);
 });
 
-test("cached Gemini quota keeps its timeout and distinct read timestamps in the table", async () => {
+test("cached quota keeps its timeout and distinct read timestamps in the table", async () => {
   const now = Date.now();
   await mountPanel({
-    item: item("google-antigravity"),
+    item: item("xai"),
     accounts: [{
       id: "acct1", active: true, quotaMode: "probe", quotaUnavailable: true, quotaFailure: "timeout",
       quotaReadAt: now - 2 * 60_000,
-      quota: { updatedAt: now - 10 * 60_000, customWindows: [{ label: "Gem", percent: 20 }] },
+      quota: { updatedAt: now - 10 * 60_000, weeklyPercent: 20 },
     }],
   });
   const table = host.querySelector('[data-testid="account-quota-table"]')!;
@@ -121,7 +121,7 @@ test("cached Gemini quota keeps its timeout and distinct read timestamps in the 
 });
 
 test("an unrecognized upstream tier renders as text in the quota table", async () => {
-  await mountPanel({ item: item("google-antigravity"), accounts: [{ id: "acct1", active: true, plan: "__proto__" }] });
+  await mountPanel({ item: item("xai"), accounts: [{ id: "acct1", active: true, plan: "__proto__" }] });
   const table = host.querySelector('[data-testid="account-quota-table"]')!;
   expect(table.textContent).toContain("__proto__");
 });
@@ -145,31 +145,4 @@ test("an A code cannot be posted to B after a same-base target change", async ()
   configureApiTargets(relayTargets("https://hub-b.example"));
   await submitCode("A-code");
   expect(calls).toBe(0);
-});
-
-test("a cockpit import opened on A cannot post its document to B", async () => {
-  let posts = 0;
-  globalThis.fetch = (async (_input, init) => {
-    if (init?.method === "POST") posts += 1;
-    return Response.json({ importedCount: 1, updatedCount: 0, failedCount: 0, unsupportedCount: 0 });
-  }) as typeof fetch;
-  configureApiTargets(standaloneApiTargets(""));
-  await mountPanel({ item: item("google-antigravity") });
-  let releaseText!: (text: string) => void;
-  const file = {
-    name: "cockpit.json",
-    size: 16,
-    text: () => new Promise<string>(resolve => { releaseText = resolve; }),
-  } as unknown as File;
-  const input = host.querySelector<HTMLInputElement>("#cockpit-import-file")!;
-  Object.defineProperty(input, "files", { configurable: true, value: [file] });
-  await act(async () => { input.dispatchEvent(new win.Event("change", { bubbles: true })); });
-  // The pick is held behind the Antigravity risk dialog; accepting it starts the import on A.
-  const dialog = host.querySelector("dialog")!;
-  await act(async () => { dialog.querySelector<HTMLInputElement>('input[type="checkbox"]')!.click(); });
-  await act(async () => { dialog.querySelector<HTMLButtonElement>(".modal-actions .btn-primary")!.click(); });
-  expect(releaseText).toBeDefined();
-  configureApiTargets(relayTargets("https://hub-b.example"));
-  await act(async () => { releaseText(JSON.stringify({ accounts: [] })); await Promise.resolve(); });
-  expect(posts).toBe(0);
 });

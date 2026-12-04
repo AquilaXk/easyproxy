@@ -3,25 +3,19 @@ import { useT } from "../../i18n/shared";
 import { isApiTargetCaptureCurrent, targetFetch } from "../../api";
 import { useRenderTargetCapture } from "../../use-render-target-capture";
 
-type NativeProtocol = "claude" | "gemini";
+const READ_PATH = "/api/claude-code";
 
-function readPassthrough(payload: unknown, protocol: NativeProtocol): boolean | null {
-  const info = payload as {
-    nativePassthrough?: unknown;
-    settings?: { rollout?: { geminiNativeAntigravity?: unknown } };
-  } | null;
-  const value = protocol === "gemini" ? info?.settings?.rollout?.geminiNativeAntigravity : info?.nativePassthrough;
+function readPassthrough(payload: unknown): boolean | null {
+  const value = (payload as { nativePassthrough?: unknown } | null)?.nativePassthrough;
   return typeof value === "boolean" ? value : null;
 }
 
-/** A provider account card that saves just its protocol's native passthrough setting. */
+/** A provider account card that saves just the Claude Code native passthrough setting. */
 export default function NativePassthroughSetting({
-  apiBase, targetKey, protocol,
-}: { apiBase: string; targetKey?: string; protocol: NativeProtocol }) {
+  apiBase, targetKey,
+}: { apiBase: string; targetKey?: string }) {
   const t = useT();
-  const gemini = protocol === "gemini";
-  const readPath = gemini ? "/api/protocols" : "/api/claude-code";
-  const title = t(gemini ? "pws.geminiNativePassthrough" : "claude.nativePassthrough");
+  const title = t("claude.nativePassthrough");
   const capture = useRenderTargetCapture(apiBase, targetKey);
   const [enabled, setEnabled] = useState<boolean | null>(null);
   const [loadFailed, setLoadFailed] = useState(false);
@@ -38,14 +32,14 @@ export default function NativePassthroughSetting({
   useEffect(() => {
     let cancelled = false;
     const ac = new AbortController();
-    void targetFetch(capture, `${apiBase}${readPath}`, { signal: ac.signal, cache: "no-store" })
+    void targetFetch(capture, `${apiBase}${READ_PATH}`, { signal: ac.signal, cache: "no-store" })
       .then(response => {
         if (!response.ok) throw new Error("load");
         return response.json() as Promise<unknown>;
       })
       .then(json => {
         if (cancelled || !isApiTargetCaptureCurrent(capture)) return;
-        const saved = readPassthrough(json, protocol);
+        const saved = readPassthrough(json);
         if (saved === null) throw new Error("load");
         setEnabled(saved);
         setLoadFailed(false);
@@ -59,7 +53,7 @@ export default function NativePassthroughSetting({
       cancelled = true;
       ac.abort();
     };
-  }, [apiBase, capture, protocol, readPath, reloadVersion]);
+  }, [apiBase, capture, reloadVersion]);
 
   const toggle = async () => {
     if (enabled === null || saving) return;
@@ -67,18 +61,16 @@ export default function NativePassthroughSetting({
     setSaving(true);
     setSaveFailed(false);
     try {
-      const response = await targetFetch(capture, `${apiBase}${gemini ? "/api/protocols/settings" : readPath}`, {
-        method: gemini ? "PATCH" : "PUT",
+      const response = await targetFetch(capture, `${apiBase}${READ_PATH}`, {
+        method: "PUT",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(gemini
-          ? { rollout: { geminiNativeAntigravity: requested } }
-          : { nativePassthrough: requested }),
+        body: JSON.stringify({ nativePassthrough: requested }),
       });
       if (!mountedRef.current || !isApiTargetCaptureCurrent(capture)) return;
       if (!response.ok) throw new Error("save");
       const json: unknown = await response.json();
       if (!mountedRef.current || !isApiTargetCaptureCurrent(capture)) return;
-      const saved = readPassthrough(json, protocol);
+      const saved = readPassthrough(json);
       if (saved !== requested) throw new Error("save");
       setEnabled(saved);
     } catch {
@@ -94,14 +86,14 @@ export default function NativePassthroughSetting({
 
   const loading = enabled === null && !loadFailed;
   return (
-    <div className={`card anthropic-pool-card ${protocol}-native-passthrough-card`} aria-busy={loading || saving}>
+    <div className="card anthropic-pool-card claude-native-passthrough-card" aria-busy={loading || saving}>
       <div className="card-row" style={{ alignItems: "flex-start", gap: 12 }}>
         <div style={{ flex: 1 }}>
           <strong>{title}</strong>
           <div className="card-sub" style={{ marginTop: 4 }}>
             {loadFailed
-              ? t(gemini ? "pws.geminiNativePassthroughLoadFailed" : "claude.nativePassthroughLoadFailed")
-              : loading ? t("common.loading") : t(gemini ? "pws.geminiNativePassthroughDesc" : "claude.nativePassthroughDesc")}
+              ? t("claude.nativePassthroughLoadFailed")
+              : loading ? t("common.loading") : t("claude.nativePassthroughDesc")}
           </div>
         </div>
         <button

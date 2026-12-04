@@ -8,7 +8,7 @@
  */
 
 export type PoolWindow = "fiveHour" | "weekly";
-export type PoolKey = "gemini" | "claudeGpt" | "argon" | "subscription";
+export type PoolKey = "subscription";
 
 interface QuotaWindowLike { label: string; percent: number; resetAt?: number }
 export interface QuotaLike {
@@ -22,32 +22,12 @@ export interface QuotaLike {
 type Reading = { percent: number; resetAt?: number };
 interface PoolSpec {
   key: PoolKey;
-  /** Scarce pools are spent soonest-reset first; Gemini is effectively unlimited. */
+  /** Scarce pools are spent soonest-reset first. */
   scarce: boolean;
   read(quota: QuotaLike): Partial<Record<PoolWindow, Reading>>;
 }
 
-/** Window labels a pool column already shows; every other custom window stays in the row's detail line. */
-const POOL_LABELS = new Set<string>();
-
-const byLabel = (fiveHour: string, weekly: string) => {
-  POOL_LABELS.add(fiveHour);
-  POOL_LABELS.add(weekly);
-  return (quota: QuotaLike) => {
-    const find = (label: string) => quota.customWindows?.find(window => window.label === label);
-    const out: Partial<Record<PoolWindow, Reading>> = {};
-    const short = find(fiveHour);
-    const long = find(weekly);
-    if (short) out.fiveHour = short;
-    if (long) out.weekly = long;
-    return out;
-  };
-};
-
 export const QUOTA_POOLS: readonly PoolSpec[] = [
-  { key: "gemini", scarce: false, read: byLabel("Gem", "Gem (Weekly)") },
-  { key: "claudeGpt", scarce: true, read: byLabel("Cla", "Cla (Weekly)") },
-  { key: "argon", scarce: false, read: byLabel("Argon", "Argon (Weekly)") },
   {
     key: "subscription",
     scarce: true,
@@ -58,16 +38,8 @@ export const QUOTA_POOLS: readonly PoolSpec[] = [
   },
 ];
 
-/** Custom windows no pool column shows (per-model rows, unknown labels), in their original order. */
-export function uncoveredWindows<W extends { label: string }>(windows: readonly W[] | undefined): W[] {
-  return (windows ?? []).filter(window => !POOL_LABELS.has(window.label));
-}
-
 /** Upstream tier ids seen in the wild, mapped to their product names. Anything else shows raw. */
 const PLAN_NAMES: Readonly<Record<string, string>> = {
-  "g1-pro-tier": "Pro",
-  "free-tier": "Free",
-  "standard-tier": "Standard",
   free: "Free",
   plus: "Plus",
   pro: "Pro",
@@ -86,10 +58,7 @@ export function planDisplayName(plan: string | null | undefined, planLabel?: str
   return Object.hasOwn(PLAN_NAMES, tier) ? PLAN_NAMES[tier]! : label;
 }
 
-export type AccountFlag = "ok" | "banned" | "paused" | "verify" | "reauth" | "rateLimited" | "quotaLimited" | "warning" | "probeFailed" | "slow" | "stale";
-
-/** A probe slower than this is flagged; real Antigravity quota reads answer in about a second. */
-export const SLOW_PROBE_MS = 8_000;
+export type AccountFlag = "ok" | "banned" | "paused" | "reauth" | "rateLimited" | "quotaLimited" | "warning" | "stale";
 
 export interface QuotaTableAccount {
   id: string;
@@ -99,8 +68,6 @@ export interface QuotaTableAccount {
   active: boolean;
   paused: boolean;
   needsReauth?: boolean;
-  /** Upstream asked for account verification (a 403), as opposed to a refused refresh token. */
-  verifyRequired?: boolean;
   /**
    * Auto-paused because upstream refused the account itself (`account_permission_denied`).
    * The row replaces its quota cells with one notice; resuming is the manual way back.
@@ -109,7 +76,6 @@ export interface QuotaTableAccount {
   health?: { status: string; reason?: string };
   quota?: QuotaLike | null;
   quotaUnavailable?: boolean;
-  probe?: { status: string; latencyMs?: number };
 }
 
 export interface PoolCell {
@@ -123,8 +89,6 @@ export interface QuotaTableRow {
   account: QuotaTableAccount;
   plan: string | null;
   flag: AccountFlag;
-  /** Probe status when the flag came from a probe, for its label. */
-  probeStatus?: string;
   cells: Partial<Record<PoolKey, Partial<Record<PoolWindow, PoolCell>>>>;
   /** Scarce pools whose soonest reset among usable accounts belongs to this row. */
   next: PoolKey[];
@@ -145,22 +109,17 @@ function clampRemaining(usedPercent: number): number {
   return Math.max(0, Math.min(100, 100 - usedPercent));
 }
 
-function accountFlag(account: QuotaTableAccount): { flag: AccountFlag; probeStatus?: string } {
+function accountFlag(account: QuotaTableAccount): { flag: AccountFlag } {
   if (account.banned) return { flag: "banned" };
   if (account.paused) return { flag: "paused" };
-  if (account.verifyRequired) return { flag: "verify" };
   if (account.needsReauth || account.health?.status === "reauth_required") return { flag: "reauth" };
   if (account.health?.status === "cooldown") return { flag: account.health.reason === "rate_limit" ? "rateLimited" : "quotaLimited" };
-  const probe = account.probe;
-  // An expired access token is routine (refreshed on the next request), not a failed probe.
-  if (probe && probe.status !== "ok" && probe.status !== "paused" && probe.status !== "token_expired") return { flag: "probeFailed", probeStatus: probe.status };
   if (account.health?.status === "warning") return { flag: "warning" };
-  if (probe?.status === "ok" && typeof probe.latencyMs === "number" && probe.latencyMs > SLOW_PROBE_MS) return { flag: "slow" };
   if (account.quotaUnavailable) return { flag: account.quota ? "warning" : "stale" };
   return { flag: "ok" };
 }
 
-const USABLE: ReadonlySet<AccountFlag> = new Set(["ok", "slow", "stale", "warning"]);
+const USABLE: ReadonlySet<AccountFlag> = new Set(["ok", "stale", "warning"]);
 
 /**
  * `strategy` is the pool's effective selection strategy. The `next` marker projects reset-first

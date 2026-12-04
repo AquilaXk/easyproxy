@@ -205,7 +205,7 @@ test("a login started from Kimi (Responses) selects the Kimi (Responses) row whe
   // The status poll waits 2 s between reads; run it at once so the test needs no sleep.
   globalThis.setTimeout = ((callback: () => void) => { queueMicrotask(callback); return 0; }) as unknown as typeof setTimeout;
   try {
-    await act(async () => { await login("kimi", false, undefined, false, "kimi-responses"); });
+    await act(async () => { await login("kimi", false, undefined, "kimi-responses"); });
   } finally {
     globalThis.setTimeout = realSetTimeout;
   }

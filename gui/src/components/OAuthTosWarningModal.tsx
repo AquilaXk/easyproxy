@@ -45,7 +45,6 @@ export default function OAuthTosWarningModal({
   if (!level) return null;
 
   const copy = oauthTosCopyKeys(providerId, level);
-  const danger = copy.tone === "danger";
   // A multi-line conditions string is a checklist; render each line as its own item.
   const conditionLines = copy.conditions ? t(copy.conditions).split("\n").filter(line => line.trim()) : [];
 
@@ -66,21 +65,14 @@ export default function OAuthTosWarningModal({
     >
       <button type="button" className="modal-backdrop-dismiss" aria-label={t("common.close")} tabIndex={-1} onClick={onCancel} />
       <div
-        className={danger ? "modal-card oauth-tos-card oauth-tos-card--danger" : "modal-card"}
+        className="modal-card"
         {...modalCardClickGuard}
-        style={{ maxWidth: danger ? 520 : 460 }}
+        style={{ maxWidth: 460 }}
       >
-        {danger ? (
-          <h3 id={titleId} className="oauth-tos-danger-title">
-            <IconAlert width={22} height={22} aria-hidden="true" />
-            <span>{t(copy.title, { provider: providerLabel })}</span>
-          </h3>
-        ) : (
-          <h3 id={titleId}>{t(copy.title, { provider: providerLabel })}</h3>
-        )}
+        <h3 id={titleId}>{t(copy.title, { provider: providerLabel })}</h3>
         <div
           id={bodyId}
-          className={danger ? "notice-err oauth-tos-danger-body" : "notice-warn"}
+          className="notice-warn"
           style={{ marginTop: 12, display: "flex", gap: 8, alignItems: "flex-start" }}
         >
           <IconAlert width={16} height={16} style={{ flexShrink: 0, marginTop: 2 }} aria-hidden="true" />
@@ -99,12 +91,12 @@ export default function OAuthTosWarningModal({
           </p>
         )}
         {copy.saferPath && (
-          <p className={danger ? "oauth-tos-safer text-label" : "muted text-label"} style={{ marginTop: 12 }}>
+          <p className="muted text-label" style={{ marginTop: 12 }}>
             {t(copy.saferPath)}
           </p>
         )}
         <label
-          className={danger ? "oauth-tos-ack oauth-tos-ack--danger" : "oauth-tos-ack"}
+          className="oauth-tos-ack"
           style={{ display: "flex", gap: 8, alignItems: "flex-start", marginTop: 14 }}
         >
           <input
@@ -122,7 +114,7 @@ export default function OAuthTosWarningModal({
           </button>
           <button
             type="button"
-            className={danger ? "btn btn-primary oauth-tos-continue--danger" : "btn btn-primary"}
+            className="btn btn-primary"
             disabled={!acknowledged || submitted}
             onClick={handleContinue}
           >

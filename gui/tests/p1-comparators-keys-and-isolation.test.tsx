@@ -6,7 +6,6 @@ import type { Root } from "react-dom/client";
 import { barWidth, buildQuotaRows, isQuotaExhausted, isQuotaWarn, maxQuotaUtilisation } from "../src/components/QuotaBars";
 import { keyedLintFindings, lintPromptLayer } from "../src/components/codex-set/prompt-lint";
 import { clearClientResourceStoresForTests } from "../src/client-resource";
-import { useAccountProbe } from "../src/hooks/useAccountProbe";
 import { LanguageProvider } from "../src/i18n/provider";
 import CodexIntegrationPage from "../src/pages/integrations/CodexIntegrationPage";
 import Integrations from "../src/pages/Integrations";
@@ -88,52 +87,6 @@ test("QuotaBars math and row sorting guard NaN/Infinity cleanly", () => {
     customWindows: [{ label: "Alpha", percent: 10 }, { label: "Beta", percent: 20 }],
   }, null, t);
   expect(rows.map(row => row.label)).toEqual(["Alpha", "Beta"]);
-});
-
-test("useAccountProbe discards stale target A results after switching apiBase", async () => {
-  let releaseTargetA!: (resp: Response) => void;
-  Object.defineProperty(globalThis, "fetch", {
-    configurable: true,
-    value: async (input: RequestInfo | URL) => {
-      const url = String(input);
-      if (url.startsWith("http://a.local/")) {
-        return new Promise<Response>(resolve => { releaseTargetA = resolve; });
-      }
-      return Response.json({ results: [] });
-    },
-  });
-
-  const latest: Array<{ probeOne: (id: string) => Promise<void>; entries: Record<string, unknown>; busy: boolean }> = [];
-  function ProbeHarness({ apiBase }: { apiBase: string }) {
-    const ctrl = useAccountProbe(apiBase, "google-antigravity");
-    latest.push({ probeOne: ctrl.probeOne, entries: ctrl.entries, busy: ctrl.busy });
-    return <div data-busy={String(ctrl.busy)} data-count={Object.keys(ctrl.entries).length} />;
-  }
-
-  const { createRoot } = await import("react-dom/client");
-  await act(async () => {
-    root = createRoot(host);
-    root.render(<ProbeHarness apiBase="http://a.local" />);
-  });
-  let pendingProbe!: Promise<void>;
-  await act(async () => {
-    pendingProbe = latest.at(-1)!.probeOne("acct-1");
-  });
-  expect((host.firstElementChild as HTMLElement).getAttribute("data-busy")).toBe("true");
-
-  await act(async () => {
-    root!.render(<ProbeHarness apiBase="http://b.local" />);
-  });
-  expect((host.firstElementChild as HTMLElement).getAttribute("data-busy")).toBe("false");
-  expect((host.firstElementChild as HTMLElement).getAttribute("data-count")).toBe("0");
-
-  await act(async () => {
-    releaseTargetA(Response.json({
-      results: [{ accountId: "acct-1", status: "ok", httpStatus: 200, reason: null, message: null }],
-    }));
-    await pendingProbe;
-  });
-  expect((host.firstElementChild as HTMLElement).getAttribute("data-count")).toBe("0");
 });
 
 test("Home assigns unique React keys when duplicate timestamp+model+status failures occur", async () => {

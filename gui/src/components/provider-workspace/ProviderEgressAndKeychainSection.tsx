@@ -7,14 +7,12 @@ import { IconEye, IconEyeOff } from "../../icons";
 import { Select } from "../../ui";
 import type { WorkspaceItem } from "./types";
 
-type TlsProfileStatus = "disabled" | "pending" | "active" | "failed";
 type KeychainStoreKind = "plaintext" | "keychain" | "mixed" | "env" | "absent" | "gcp-sa";
 
 interface LiveProviderEgressMeta {
   hasProxy?: boolean;
   proxyLabel?: string;
   noProxy?: string | string[];
-  tlsProfile?: { profile: "antigravity-browser"; status: TlsProfileStatus };
 }
 
 interface KeychainStateResponse {
@@ -35,10 +33,6 @@ function formatNoProxyValue(value: string | string[] | undefined): string {
   if (typeof value === "string") return value;
   if (Array.isArray(value)) return value.join(", ");
   return "";
-}
-
-function isTlsProfileEnabled(tlsProfile?: LiveProviderEgressMeta["tlsProfile"]): boolean {
-  return tlsProfile?.profile === "antigravity-browser" && tlsProfile.status !== "disabled";
 }
 
 interface LiveDetailsSnapshot {
@@ -104,8 +98,6 @@ export function ProviderEgressAndKeychainSection({
   const [noProxyInput, setNoProxyInput] = useState(() => formatNoProxyValue(item.noProxy));
   const [hasProxy, setHasProxy] = useState(item.hasProxy === true);
   const [proxyLabel, setProxyLabel] = useState(item.proxyLabel ?? "");
-  const [tlsEnabled, setTlsEnabled] = useState(() => isTlsProfileEnabled(item.tlsProfile));
-  const [tlsStatus, setTlsStatus] = useState<TlsProfileStatus>(item.tlsProfile?.status ?? "disabled");
   const [egressSaving, setEgressSaving] = useState(false);
   const [egressMsg, setEgressMsg] = useState<{ ok: boolean; text: string } | null>(null);
 
@@ -118,15 +110,8 @@ export function ProviderEgressAndKeychainSection({
   const [historySlimMsg, setHistorySlimMsg] = useState<{ ok: boolean; text: string } | null>(null);
 
   const supportsKeychain = item.authMode !== "oauth" && item.authMode !== "forward" && item.authMode !== "local";
-  const supportsTlsProfile =
-    (item.name === "google-antigravity"
-      && item.adapter === "google"
-      && item.authMode === "oauth"
-      && item.googleMode === "cloud-code-assist")
-    || item.tlsProfile !== undefined;
 
   const noProxyDirtyRef = useRef(false);
-  const tlsDirtyRef = useRef(false);
 
   const applySnapshot = useCallback((snapshot: LiveDetailsSnapshot) => {
     if (snapshot.providerMeta) {
@@ -134,10 +119,6 @@ export function ProviderEgressAndKeychainSection({
       setProxyLabel(snapshot.providerMeta.proxyLabel ?? "");
       if (!noProxyDirtyRef.current) {
         setNoProxyInput(formatNoProxyValue(snapshot.providerMeta.noProxy));
-      }
-      if (!tlsDirtyRef.current) {
-        setTlsEnabled(isTlsProfileEnabled(snapshot.providerMeta.tlsProfile));
-        setTlsStatus(snapshot.providerMeta.tlsProfile?.status ?? "disabled");
       }
     }
     if (snapshot.keychain) setKeychainState(snapshot.keychain);
@@ -176,15 +157,12 @@ export function ProviderEgressAndKeychainSection({
     if (prevProviderKeyRef.current !== providerKey) {
       prevProviderKeyRef.current = providerKey;
       noProxyDirtyRef.current = false;
-      tlsDirtyRef.current = false;
       const current = latestItemRef.current;
       setProxyInput("");
       setShowProxy(false);
       setNoProxyInput(formatNoProxyValue(current.noProxy));
       setHasProxy(current.hasProxy === true);
       setProxyLabel(current.proxyLabel ?? "");
-      setTlsEnabled(isTlsProfileEnabled(current.tlsProfile));
-      setTlsStatus(current.tlsProfile?.status ?? "disabled");
       setEgressMsg(null);
       setKeychainState(null);
       setKeychainMsg(null);
@@ -203,28 +181,18 @@ export function ProviderEgressAndKeychainSection({
     return () => ac.abort();
   }, [apiBase, applySnapshot, isCanonicalOpenAi, item.name, supportsKeychain]);
 
-  const saveEgress = async (override?: { proxy?: string | null; tlsEnabled?: boolean }) => {
+  const saveEgress = async (override?: { proxy?: string | null }) => {
     if (apiBase === undefined || egressSaving) return;
     const startProviderKey = `${apiBase}::${item.name}`;
     setEgressSaving(true);
     setEgressMsg(null);
-    const isTlsToggle = override?.tlsEnabled !== undefined;
     const isClearProxy = override?.proxy === null;
-    const rollbackTlsIfOverridden = () => {
-      if (override?.tlsEnabled !== undefined) {
-        setTlsEnabled(!override.tlsEnabled);
-        tlsDirtyRef.current = false;
-      }
-    };
-    const body: Record<string, unknown> = isTlsToggle
-      ? { tlsProfile: override.tlsEnabled ? "antigravity-browser" : null }
-      : isClearProxy
-        ? { proxy: null }
-        : {
-            noProxy: noProxyInput.trim() || null,
-            ...(supportsTlsProfile ? { tlsProfile: tlsEnabled ? "antigravity-browser" : null } : {}),
-            ...(proxyInput.trim() ? { proxy: proxyInput.trim() } : {}),
-          };
+    const body: Record<string, unknown> = isClearProxy
+      ? { proxy: null }
+      : {
+          noProxy: noProxyInput.trim() || null,
+          ...(proxyInput.trim() ? { proxy: proxyInput.trim() } : {}),
+        };
     try {
       const res = await fetch(`${apiBase}/api/providers/egress?name=${encodeURIComponent(item.name)}`, {
         method: "PUT",
@@ -233,7 +201,6 @@ export function ProviderEgressAndKeychainSection({
       });
       if (!mountedRef.current || prevProviderKeyRef.current !== startProviderKey) return;
       if (!res.ok) {
-        rollbackTlsIfOverridden();
         const errJson = await res.json().catch(() => null) as { error?: string } | null;
         if (!mountedRef.current || prevProviderKeyRef.current !== startProviderKey) return;
         setEgressMsg({ ok: false, text: errJson?.error ?? uxT(locale, "providerEgress.saveFailed") });
@@ -242,30 +209,18 @@ export function ProviderEgressAndKeychainSection({
       const payload = await res.json().catch(() => null) as LiveProviderEgressMeta | null;
       if (!mountedRef.current || prevProviderKeyRef.current !== startProviderKey) return;
       if (!payload || typeof payload !== "object") {
-        rollbackTlsIfOverridden();
         setEgressMsg({ ok: false, text: uxT(locale, "providerEgress.saveFailed") });
         return;
       }
-      if (isTlsToggle) {
-        setTlsEnabled(isTlsProfileEnabled(payload.tlsProfile));
-        setTlsStatus(payload.tlsProfile?.status ?? "disabled");
-        tlsDirtyRef.current = false;
-      } else if (isClearProxy) {
+      if (isClearProxy) {
         setHasProxy(payload.hasProxy === true);
         setProxyLabel(payload.proxyLabel ?? "");
         setProxyInput("");
-        if (!tlsDirtyRef.current) {
-          setTlsEnabled(isTlsProfileEnabled(payload.tlsProfile));
-          setTlsStatus(payload.tlsProfile?.status ?? "disabled");
-        }
       } else {
         setHasProxy(payload.hasProxy === true);
         setProxyLabel(payload.proxyLabel ?? "");
         setNoProxyInput(formatNoProxyValue(payload.noProxy));
         noProxyDirtyRef.current = false;
-        setTlsEnabled(isTlsProfileEnabled(payload.tlsProfile));
-        setTlsStatus(payload.tlsProfile?.status ?? "disabled");
-        tlsDirtyRef.current = false;
         if (proxyInput.trim()) setProxyInput("");
       }
       setEgressMsg({
@@ -277,7 +232,6 @@ export function ProviderEgressAndKeychainSection({
       onRefreshConfig?.();
     } catch {
       if (!mountedRef.current || prevProviderKeyRef.current !== startProviderKey) return;
-      rollbackTlsIfOverridden();
       setEgressMsg({ ok: false, text: uxT(locale, "providerEgress.saveFailed") });
     } finally {
       if (mountedRef.current && prevProviderKeyRef.current === startProviderKey) setEgressSaving(false);
@@ -368,15 +322,6 @@ export function ProviderEgressAndKeychainSection({
     }
   })();
 
-  const tlsStatusText = (() => {
-    switch (tlsStatus) {
-      case "pending": return uxT(locale, "providerEgress.tlsStatusPending");
-      case "active": return uxT(locale, "providerEgress.tlsStatusActive");
-      case "failed": return uxT(locale, "providerEgress.tlsStatusFailed");
-      default: return uxT(locale, "providerEgress.tlsStatusDisabled");
-    }
-  })();
-
   return (
     <section className="pwi-pacing-card" aria-labelledby="pwi-egress-title">
       <div className="pwi-pacing-head">
@@ -429,31 +374,6 @@ export function ProviderEgressAndKeychainSection({
           />
         </label>
       </div>
-
-      {supportsTlsProfile && (
-        <label className="pwi-settings-field" style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
-          <input
-            type="checkbox"
-            checked={tlsEnabled}
-            disabled={egressSaving}
-            onChange={e => {
-              const checked = e.target.checked;
-              tlsDirtyRef.current = true;
-              setTlsEnabled(checked);
-              void saveEgress({ tlsEnabled: checked });
-            }}
-          />
-          <span>
-            <span className="pwi-settings-label">
-              {uxT(locale, "providerEgress.tlsAntigravity")}{" "}
-              <span className="badge badge-muted">{tlsStatusText}</span>
-            </span>
-            <span className="muted text-label" style={{ display: "block", marginTop: 2 }}>
-              {uxT(locale, "providerEgress.tlsDesc")}
-            </span>
-          </span>
-        </label>
-      )}
 
       <div className="flex flex-wrap items-center gap-2">
         <button

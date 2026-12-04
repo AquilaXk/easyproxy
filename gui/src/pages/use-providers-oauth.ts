@@ -2,7 +2,6 @@ import { useCallback, useEffect, useLayoutEffect, useRef } from "react";
 import type { TFn } from "../i18n/shared";
 import { readJsonIfOk } from "../fetch-json";
 import { openBrowserRequestField } from "../oauth-open-browser-pref";
-import { oauthRiskAcknowledgementBody } from "../oauth-tos-risk";
 import { afterOAuthCancellation, cancelOAuthLogin, oauthLoginStatusUrl, readOAuthLoginStart, type OAuthLoginAttempt } from "../oauth-cancellation-barrier";
 import { parseBrowserLaunch, type BrowserLaunch } from "../oauth-browser-launch";
 import { BROWSER_LOGIN_POLL_ATTEMPTS, loginPollAttempts } from "../oauth-login-budget";
@@ -179,8 +178,7 @@ export function useProvidersOAuth({
     notify(t("prov.loginCancelled", { provider: oauthLabel(provider) }), false);
   }, [aliveRef, apiBase, bumpLoginGeneration, cancelServerLogin, notify, setBusy, setLoginInfo, t, targetKey]);
 
-  /** `riskAcknowledged` comes only from the warning dialog's Continue (see oauthRiskAcknowledgementBody). */
-  const loginOAuth = async (provider: string, addAccount = false, accountId?: string, riskAcknowledged = false, row?: string) => {
+  const loginOAuth = async (provider: string, addAccount = false, accountId?: string, row?: string) => {
     const capture: OAuthLoginAttempt = { ...renderCapture };
     activeLoginCapturesRef.current.set(provider, capture);
     endedLoginCapturesRef.current.delete(provider);
@@ -209,7 +207,6 @@ export function useProvidersOAuth({
             ...(addAccount || reauthTargetId ? { addAccount: true } : {}),
             ...(reauthTargetId ? { accountId: reauthTargetId, reauth: true } : {}),
             ...(row ? { row } : {}),
-            ...oauthRiskAcknowledgementBody(provider, riskAcknowledged),
           }),
         }).then(res => readOAuthLoginStart(capture, provider, res));
       });

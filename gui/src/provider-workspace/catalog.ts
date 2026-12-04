@@ -47,7 +47,7 @@ export interface WorkspaceProvider {
   transientRetryOn5xx?: { enabled?: boolean; attempts?: number };
   upstreamHttpVersion?: "auto" | "http1.1" | "h1" | "http2" | "h2";
   authMode?: "key" | "forward" | "oauth" | "local" | string;
-  googleMode?: "ai-studio" | "vertex" | "cloud-code-assist";
+  googleMode?: "ai-studio" | "vertex";
   project?: string;
   location?: string;
   vertexCredentialKind?: "ambient" | "marker" | "reference" | "api-key";
@@ -57,6 +57,8 @@ export interface WorkspaceProvider {
   /** Free pricing (may still require an API key). */
   freeTier?: boolean;
   disabled?: boolean;
+  /** Server-stated reason a configured row can no longer be used (a retired provider). */
+  unsupportedReason?: string;
   note?: string;
   allowPrivateNetwork?: boolean;
   preserveResponsesReasoningContent?: boolean;
@@ -76,7 +78,6 @@ export interface WorkspaceProvider {
   hasProxy?: boolean;
   proxyLabel?: string;
   noProxy?: string | string[];
-  tlsProfile?: { profile: "antigravity-browser"; status: "disabled" | "pending" | "active" | "failed" };
   initialModelSelection?: { status: "pending" | "ready" | "all-off"; modelCount?: number };
   discovery?: ProviderDiscoverySummary;
 }

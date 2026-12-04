@@ -2,7 +2,6 @@ import { useCallback, useEffect, useLayoutEffect, useRef } from "react";
 import type { TFn } from "../i18n/shared";
 import { readJsonIfOk } from "../fetch-json";
 import { openBrowserRequestField } from "../oauth-open-browser-pref";
-import { oauthRiskAcknowledgementBody } from "../oauth-tos-risk";
 import { afterOAuthCancellation, cancelOAuthLogin, oauthLoginStatusUrl, readOAuthLoginStart, type OAuthLoginAttempt } from "../oauth-cancellation-barrier";
 import type { LoginHintData } from "./login-url-block";
 import { parseBrowserLaunch, type BrowserLaunch } from "../oauth-browser-launch";
@@ -151,8 +150,6 @@ export function useAddProviderOAuth({
   const loginOAuth = useCallback(async (
     providerId: string,
     setters: OAuthLoginSetters,
-    // Only the warning dialog's Continue passes true (see oauthRiskAcknowledgementBody).
-    riskAcknowledged = false,
     /** A sibling row (Kimi (Responses)) the login publishes instead of the login's own row. */
     row?: string,
   ) => {
@@ -185,7 +182,7 @@ export function useAddProviderOAuth({
         return targetFetch(capture, `${apiBase}/api/oauth/login`, {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ provider: providerId, ...(row ? { row } : {}), ...openBrowserRequestField(), ...oauthRiskAcknowledgementBody(providerId, riskAcknowledged) }),
+          body: JSON.stringify({ provider: providerId, ...(row ? { row } : {}), ...openBrowserRequestField() }),
         }).then(res => readOAuthLoginStart(capture, providerId, res));
       });
       if (!result) return;

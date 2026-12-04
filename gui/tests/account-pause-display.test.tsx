@@ -57,8 +57,6 @@ test.each(["fr", "ko"] as const)("provider OAuth and key tooltips use the app lo
   }
 });
 
-const appealHref = "https://forms.gle/appeal-fixture";
-
 test("the banned quota row shows only the display fields from the OAuth pause response", () => {
   const account = {
     id: "banned-account-fixture",
@@ -67,13 +65,11 @@ test("the banned quota row shows only the display fields from the OAuth pause re
     paused: true,
     pauseDetails: { ...details, reason: "account_permission_denied" },
     pauseEvidence: {
-      message: "This service has been disabled in this account for violation of Terms of Service.",
+      message: "Your account is suspended.",
       statusCode: 403,
-      appealUrl: appealHref,
-      appealText: "Request a review",
     },
   } satisfies OAuthAccount;
-  const item = { name: "google-antigravity", authMode: "oauth", adapter: "google" } as WorkspaceItem;
+  const item = { name: "xai", authMode: "oauth", adapter: "openai-chat" } as WorkspaceItem;
   const win = render(<ProviderAuthPanel item={item} apiBase="" oauth={{ loggedIn: true }} authHandlers={handlers}
     accounts={[account]} />, "en");
 
@@ -86,45 +82,10 @@ test("the banned quota row shows only the display fields from the OAuth pause re
       account.pauseEvidence.message,
       new Date(account.pauseDetails.pausedAt).toLocaleString() + " · HTTP 403",
     ]);
-    const link = row.querySelector("a");
-    expect(link?.textContent).toBe(account.pauseEvidence.appealText);
-    expect(link?.getAttribute("href")).toBe(appealHref);
+    expect(row.querySelector("a")).toBeNull();
     expect(row.textContent).not.toContain(account.id);
     expect(row.textContent).not.toContain(account.pauseDetails.reason);
-    expect(row.textContent).not.toContain(appealHref);
   } finally { void win.happyDOM.close(); }
-});
-
-function renderAppeal(locale: Locale, appealText?: string, paused = true, appealUrl = appealHref) {
-  const item = { name: "google-antigravity", authMode: "oauth", adapter: "google" } as WorkspaceItem;
-  return render(<ProviderAuthPanel item={item} apiBase="" oauth={{ loggedIn: true }} authHandlers={handlers}
-    accounts={[{ id: "account-fixture", alias: "Appeal fixture", active: false, paused, pauseDetails: details,
-      pauseEvidence: { statusCode: 403, appealUrl, appealText } }]} />, locale);
-}
-
-test.each(LOCALES)("paused OAuth details show the translated appeal action in $code", ({ code }) => {
-  const win = renderAppeal(code, "<b>Invalid vendor label</b>");
-  try {
-    const link = win.document.querySelector(`.aqt-detail a[href="${appealHref}"]`);
-    expect(link?.textContent).toBe(DICTS[code]["accountPause.submitAppeal"]);
-    expect(link?.textContent?.trim()).toBeTruthy();
-    expect(link?.getAttribute("target")).toBe("_blank");
-    expect(link?.getAttribute("rel")).toBe("noopener noreferrer");
-    expect(link?.closest("button")).toBeNull();
-  } finally { void win.happyDOM.close(); }
-});
-
-test("paused OAuth details use a plain vendor label and omit links on resumed rows or unsafe URLs", () => {
-  for (const [paused, url, expected] of [
-    [true, appealHref, "Request a review"],
-    [false, appealHref, undefined],
-    [true, "javascript:void(0)", undefined],
-  ] as const) {
-    const win = renderAppeal("en", "Request a review", paused, url);
-    try {
-      expect(win.document.querySelector(".aqt-detail a")?.textContent).toBe(expected);
-    } finally { void win.happyDOM.close(); }
-  }
 });
 
 test("API-key pool rows render dedicated Pause and Resume buttons when onPauseApiKey is supplied", () => {

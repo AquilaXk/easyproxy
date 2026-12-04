@@ -26,7 +26,7 @@ type ProviderOption = {
   disabled?: boolean;
   hiddenFromPicker?: boolean;
   authMode?: string;
-  googleMode?: "ai-studio" | "vertex" | "cloud-code-assist";
+  googleMode?: "ai-studio" | "vertex";
   canonicalOpenAiForward?: boolean;
   knownSubscriptionOAuth?: boolean;
   vertexCredentialKind?: "marker" | "ambient" | "reference" | "api-key";
@@ -51,7 +51,7 @@ type ProviderDto = {
   defaultModel?: string;
   models?: string[];
   authMode?: string;
-  googleMode?: "ai-studio" | "vertex" | "cloud-code-assist";
+  googleMode?: "ai-studio" | "vertex";
   canonicalOpenAiForward?: boolean;
   knownSubscriptionOAuth?: boolean;
   vertexCredentialKind?: "marker" | "ambient" | "reference" | "api-key";
