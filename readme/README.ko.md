@@ -166,7 +166,7 @@ epx start                         # 프록시 + 대시보드: localhost:10100
 데스크톱 앱은 같은 프록시와 대시보드를 네이티브 창에 담은 것으로 트레이와 번들된 `epx`를 포함합니다.
 이미 실행 중인 프록시에 붙거나 번들된 프록시를 시작하며 대시보드는 프록시 포트에서 열립니다
 (다른 포트를 설정하지 않았다면 **http://localhost:10100**). 플랫폼에 맞는 파일을
-[최신 릴리스](https://github.com/AquilaXk/easyproxy/releases/latest)에서 플랫폼에 맞는 파일을 받습니다.
+[최신 릴리스](https://github.com/AquilaXk/easyproxy/releases/latest)에서 고릅니다.
 
 | 플랫폼 | 파일 | 참고 |
 |---|---|---|
@@ -191,7 +191,7 @@ epx start                         # 프록시 + 대시보드: localhost:10100
 | Linux (x64 / arm64) | 완전 지원 | systemd (user unit) | x86_64 `.AppImage` / `.deb` |
 | Windows (x64) | 완전 지원 | Task Scheduler (숨김) / 선택적 네이티브 서비스 (`--native`, WinSW) | x64 `.msi` |
 
-CLI 설치에는 [Node](https://nodejs.org) 18 이상이 필요하고 데스크톱 앱은 Node와 Bun 모두 필요 없습니다. Bun 런타임은 `npm install` 때 번들되므로 따로 설치할 필요가 없고 Windows에서도 WSL이 필요 없습니다. npm이 번들 런타임의 설치 스크립트를 막았다면 [설치 문서](https://aquilaxk.github.io/easyproxy/ko/getting-started/installation/)를 참고합니다.
+CLI 설치에는 [Node](https://nodejs.org) 18 이상이 필요하고 데스크톱 앱은 Node와 Bun 모두 필요 없습니다. Bun 런타임은 `npm install` 때 번들되므로 따로 설치할 필요가 없고 Windows에서도 WSL이 필요 없습니다. npm이 번들 런타임의 설치 스크립트를 막았다면 [설치 문서](https://aquilaxk.github.io/easyproxy/ko/getting-started/installation/)를 확인합니다.
 
 </details>
 
@@ -281,8 +281,8 @@ epx start     # 또는 `epx service`
 epx init      # 대화형 설정: ~/.easyproxy/config.json을 쓰고 Codex를 연결합니다
 ```
 
-`epx init`은 프록시를 시작하지 않습니다. 프록시를 먼저 시작합니다. 나중이어도 순서는 상관없지만
-`epx provider add`와 `epx combo set` 같은 헤드리스 명령은 **실행 중인** 프록시와 통신하며
+`epx init`은 프록시를 시작하지 않으므로 `epx start`로 따로 시작합니다. `epx init`은 나중에 실행해도 되지만
+`epx provider add`와 `epx combo set` 같은 헤드리스 명령은 **실행 중인** 프록시와 통신하므로 프록시에
 닿지 않으면 nonzero로 종료합니다. `epx status` / `epx doctor` / `epx health`는 실행 상태를 보고합니다.
 
 > **easyproxy를 설치하거나 실행하는 에이전트 안내:**
@@ -403,7 +403,7 @@ npm uninstall -g easyproxy
 <details>
 <summary><b>ChatGPT 계정 풀 (고급)</b></summary>
 
-파워 유저를 위한 셀프 호스팅 옵션입니다. 켜기 전에 각 프로바이더의 약관을 확인해야 합니다.
+파워 유저를 위한 셀프 호스팅 옵션입니다. 켜기 전에 각 프로바이더의 약관을 먼저 확인합니다.
 
 easyproxy는 Codex 인증용 **ChatGPT 계정 풀**도 관리합니다. ChatGPT / Codex 계정을 여러 개 넣고
 대시보드에서 5시간 / 주간 / 30일 쿼터를 갱신합니다. 쿼터 라우팅을 켜면 새 세션은 사용량이 가장 적은
@@ -454,14 +454,14 @@ bun run test
 유지보수용 source-of-truth 노트는 [`structure/`](../structure)에, 보안 보고는 [`SECURITY.md`](../SECURITY.md)에 있습니다.
 아직 공개되지 않은 취약점은 공개 이슈가 아니라
 [GitHub 비공개 취약점 보고](https://github.com/AquilaXk/easyproxy/security/advisories/new)로
-비공개로 제보합니다.
+제보합니다.
 기술 창구는 이 양식뿐이고 보안 전용 메일 주소는 없습니다. 이후 논의도 비공개 보고 안에서 이어갑니다.
 공개 이슈에는 일정 조율 정도만 올릴 수 있고 취약점 내용은 올릴 수 없습니다. 접수 확인은 트리아지가
 아니며 최초 응답 시한도 약속하지 않습니다.
 
 ## 피드백
 
-버그를 찾았거나 필요한 기능이 있으면 [GitHub Issues](https://github.com/AquilaXk/easyproxy/issues)에 남깁니다. 설치와 사용법 질문은 [Discussions Q&A](https://github.com/AquilaXk/easyproxy/discussions/categories/q-a)에서 받습니다. 대부분은 [문서](https://aquilaxk.github.io/easyproxy/ko/)에 답이 있습니다. EasyProxy가 도움이 되었다면 스타를 누르면 다른 사람이 프로젝트를 쉽게 찾을 수 있습니다.
+버그를 찾았거나 필요한 기능이 있으면 [GitHub Issues](https://github.com/AquilaXk/easyproxy/issues)에 남깁니다. 설치와 사용법 질문은 [Discussions Q&A](https://github.com/AquilaXk/easyproxy/discussions/categories/q-a)에서 받습니다. 대부분은 [문서](https://aquilaxk.github.io/easyproxy/ko/)에 답이 있습니다. EasyProxy가 도움이 되었다면 스타를 남길 수 있습니다. 스타는 다른 사람이 프로젝트를 쉽게 찾는 데 도움이 됩니다.
 
 ## 후원
 
