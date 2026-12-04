@@ -47,6 +47,8 @@ const ALIASES: &[(&str, &str)] = &[
     ("m365-copilot", "copilot-color.svg"),
     ("gitlab-duo", "gitlab-duo-color.svg"),
     ("google", "gemini-color.svg"),
+    // Retired provider: a leftover google-antigravity row keeps its mark (same as the dashboard).
+    ("google-antigravity", "antigravity-color.svg"),
     ("antigravity-acp", "antigravity-color.svg"),
     ("google-vertex", "gemini-color.svg"),
     ("groq", "groq-color.svg"),
