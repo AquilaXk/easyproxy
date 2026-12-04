@@ -211,13 +211,30 @@ jobs:
           bun run rust:clippy -- --crate desktop/src-tauri
           cargo test --locked --manifest-path desktop/src-tauri/Cargo.toml --lib -- --test-threads=1
 
+      # The desktop test step pulls ~200 GTK/WebKit packages; a slow Ubuntu mirror once held it past
+      # the job timeout. Keep the downloaded .deb files between runs so only changed packages are fetched.
+      - name: Cache Linux desktop apt packages
+        if: runner.os == 'Linux'
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/apt-archives
+          # One entry per runner image: saved once, not on every run, so it does not evict the Bun and Rust caches.
+          key: apt-desktop-${{ runner.arch }}-${{ env.ImageOS }}-${{ env.ImageVersion }}-v1
+          restore-keys: |
+            apt-desktop-${{ runner.arch }}-${{ env.ImageOS }}-
+
       - name: Install Linux desktop test dependencies and run desktop tests
         if: runner.os == 'Linux'
         shell: bash
         run: |
           set -euo pipefail
-          sudo apt-get update
-          sudo apt-get install -y --no-install-recommends libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev libdbus-1-dev patchelf
+          archives="$HOME/apt-archives"
+          mkdir -p "$archives/partial"
+          apt_opts=(-o Acquire::Retries=3 -o Acquire::http::Timeout=30 -o Dir::Cache::Archives="$archives")
+          sudo apt-get "${apt_opts[@]}" update
+          sudo apt-get "${apt_opts[@]}" install -y --no-install-recommends libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev libdbus-1-dev patchelf
+          sudo rm -rf "$archives/partial" "$archives/lock"
+          sudo chown -R "$(id -u):$(id -g)" "$archives"
           bun run --cwd desktop prepare-sidecar
           bun run rust:clippy -- --crate desktop/src-tauri
           cargo test --locked --manifest-path desktop/src-tauri/Cargo.toml --lib -- --test-threads=1
