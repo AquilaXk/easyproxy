@@ -53,6 +53,8 @@ export const desktopCompatibilityCopyJa = {
   "desktopCompat.observedPackage": "最後に検出されたパッケージバージョン", "desktopCompat.lastObservedAt": "検出日時", "desktopCompat.noObservedPackage": "未検出",
 } as const;
 export const accountProbeCopyJa = {
+  "pws.retired.googleAntigravity": "google-antigravity は、Google の Antigravity 規約が OAuth トークンのサードパーティ製ソフトウェアでの利用を禁じているため削除されました。保存済みのアカウントはそのまま保持され、アカウントタブまたは epx account remove google-antigravity <id> --yes で削除できます。代わりに公式の Antigravity CLI(antigravity-acp プリセット)か Gemini API キーを使ってください。",
+  "pws.retired.guideLink": "Antigravity CLI のガイド",
 "modelDiscover.now": "今すぐ検出", "modelDiscover.running": "検出中…",
   "modelDiscover.recent": "最近追加されたモデル", "modelDiscover.none": "新しいモデルはまだ記録されていません。", "modelDiscover.result": "ライブモデル {count} 件、新規 {added} 件",
   "modelDiscover.failed": "検出に失敗しました", "modelDiscover.inProgress": "モデルを検出中です。しばらくしてからもう一度お試しください。", "modelDiscover.static": "このプロバイダーはライブ検出がオフです。",

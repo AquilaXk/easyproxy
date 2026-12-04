@@ -53,6 +53,8 @@ export const desktopCompatibilityCopyEn = {
   "desktopCompat.observedPackage": "Last observed package version", "desktopCompat.lastObservedAt": "Observed at", "desktopCompat.noObservedPackage": "Not detected",
 } as const;
 export const accountProbeCopyEn = {
+  "pws.retired.googleAntigravity": "google-antigravity was removed because Google's Antigravity terms forbid using its OAuth tokens in third-party software. Stored accounts are kept and can be deleted in the Accounts tab or with: epx account remove google-antigravity <id> --yes. Use the official Antigravity CLI (the antigravity-acp preset) or a Gemini API key instead.",
+  "pws.retired.guideLink": "Antigravity CLI guide",
 "modelDiscover.now": "Discover now", "modelDiscover.running": "Discovering…",
   "modelDiscover.recent": "Recently added models", "modelDiscover.none": "No new models recorded yet.", "modelDiscover.result": "{count} live models, {added} new",
   "modelDiscover.failed": "Discovery failed", "modelDiscover.inProgress": "Model discovery is already in progress. Try again shortly.", "modelDiscover.static": "Live discovery is off for this provider.",

@@ -53,6 +53,8 @@ export const desktopCompatibilityCopyRu = {
   "desktopCompat.observedPackage": "Последняя обнаруженная версия пакета", "desktopCompat.lastObservedAt": "Время проверки", "desktopCompat.noObservedPackage": "Не обнаружена",
 } as const;
 export const accountProbeCopyRu = {
+  "pws.retired.googleAntigravity": "google-antigravity удалён, потому что условия Antigravity от Google запрещают использовать его токены OAuth в стороннем ПО. Сохранённые аккаунты остаются и их можно удалить на вкладке «Аккаунты» или командой: epx account remove google-antigravity <id> --yes. Вместо этого используйте официальный Antigravity CLI (пресет antigravity-acp) или ключ Gemini API.",
+  "pws.retired.guideLink": "Руководство по Antigravity CLI",
 "modelDiscover.now": "Найти сейчас", "modelDiscover.running": "Поиск…",
   "modelDiscover.recent": "Недавно добавленные модели", "modelDiscover.none": "Новые модели пока не обнаружены.", "modelDiscover.result": "Моделей: {count}, новых: {added}",
   "modelDiscover.failed": "Поиск не удался", "modelDiscover.inProgress": "Поиск моделей уже идёт. Повторите попытку чуть позже.", "modelDiscover.static": "Для этого провайдера поиск моделей отключён.",

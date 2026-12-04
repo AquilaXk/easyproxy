@@ -53,6 +53,8 @@ export const desktopCompatibilityCopyVi = {
   "desktopCompat.observedPackage": "Phiên bản gói quan sát lần cuối", "desktopCompat.lastObservedAt": "Thời điểm quan sát", "desktopCompat.noObservedPackage": "Không phát hiện",
 } as const;
 export const accountProbeCopyVi = {
+  "pws.retired.googleAntigravity": "google-antigravity đã bị gỡ vì điều khoản Antigravity của Google cấm dùng token OAuth của nó trong phần mềm bên thứ ba. Các tài khoản đã lưu vẫn được giữ lại và có thể xóa ở tab Tài khoản hoặc bằng lệnh: epx account remove google-antigravity <id> --yes. Hãy dùng Antigravity CLI chính thức (preset antigravity-acp) hoặc khóa API Gemini.",
+  "pws.retired.guideLink": "Hướng dẫn Antigravity CLI",
 "modelDiscover.now": "Khám phá ngay", "modelDiscover.running": "Đang khám phá…",
   "modelDiscover.recent": "Mô hình mới thêm gần đây", "modelDiscover.none": "Chưa ghi nhận mô hình mới nào.", "modelDiscover.result": "{count} mô hình trực tiếp, {added} mới",
   "modelDiscover.failed": "Khám phá thất bại", "modelDiscover.inProgress": "Đang khám phá mô hình. Hãy thử lại sau giây lát.", "modelDiscover.static": "Nhà cung cấp này đang tắt khám phá trực tiếp.",

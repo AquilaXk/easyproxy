@@ -2,6 +2,7 @@
  * ProviderDetails — the detail header + tab shell (WP090+091). Owns tab state
  * and composes the Overview/Models/Usage/Settings panels.
  */
+import { isRetiredProvider } from "../../provider-workspace/retired-provider";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { readJsonOrThrow } from "../../fetch-json";
 import { useT } from "../../i18n/shared";
@@ -202,6 +203,7 @@ export default function ProviderDetails({
     settingsSaveRef.current = save;
   }, []);
   const isDisabled = item.disabled === true;
+  const retired = isRetiredProvider(item);
   const free = useMemo(() => isFreeProvider(item), [item]);
   const local = useMemo(() => isLocalProvider(item), [item]);
   const authSurface = useMemo(() => providerAuthSurface(item), [item]);
@@ -374,9 +376,11 @@ export default function ProviderDetails({
           </h2>
         </div>
         <div className="pws-detail-actions">
-          <button type="button" className="btn btn-ghost btn-sm" onClick={() => void handleCopyShareLink()}>
-            {shareFeedback ?? t("pws.shareLink")}
-          </button>
+          {!retired && (
+            <button type="button" className="btn btn-ghost btn-sm" onClick={() => void handleCopyShareLink()}>
+              {shareFeedback ?? t("pws.shareLink")}
+            </button>
+          )}
           {!isDefault && !isDisabled && onSetDefault && (
             <button type="button" className="btn btn-ghost btn-sm" onClick={() => onSetDefault(item.name)}>
               {t("prov.setDefault")}
@@ -399,7 +403,7 @@ export default function ProviderDetails({
               <Switch
                 on={!isDisabled}
                 onClick={() => onSetDisabled(item.name, !isDisabled)}
-                disabled={isDefault}
+                disabled={isDefault || retired}
                 label={t("pws.enabledLabel")}
               />
             </div>

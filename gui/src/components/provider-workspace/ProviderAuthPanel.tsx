@@ -1,4 +1,5 @@
 import { anthropicSubscriptionLabel } from "../../../../src/providers/anthropic-subscription";
+import { isRetiredProvider } from "../../provider-workspace/retired-provider";
 import { anthropicInstanceRowShapeMatches, isAnthropicInstanceId } from "../../../../src/providers/anthropic-instance-id";
 /**
  * ProviderAuthPanel — OAuth accounts, API-key pool, and forward-auth
@@ -304,7 +305,9 @@ export default function ProviderAuthPanel({
   const activeReauthAccount = accounts.find(a => a.active && a.needsReauth);
   const activeNeedsReauth = Boolean(activeReauthAccount);
   const quotaRows = isOauth ? accounts : keys;
-  const canRefreshQuota = Boolean(onRefreshQuota)
+  // A removed provider keeps its accounts for cleanup: no sign-in, re-auth or quota read applies.
+  const retired = isRetiredProvider(item);
+  const canRefreshQuota = Boolean(onRefreshQuota) && !retired
     && !(quotaRows.length > 0 && quotaRows.every(row => row.quotaMode === "unsupported"));
 
   const submitKey = async () => {
@@ -392,14 +395,14 @@ export default function ProviderAuthPanel({
                   : (oauth?.error || (oauth?.loggedIn === false ? t("pws.notLoggedInTitle") : t("startup.unverified")))}
               </span>
               <span className="pwi-auth-actions">
-                {activeReauthAccount && (
+                {!retired && activeReauthAccount && (
                   <button type="button" className="btn btn-primary btn-sm" disabled={busy} onClick={() => void authHandlers.onReauth(item.name, activeReauthAccount.id)}>
                     {t("pws.reauthenticate")}
                   </button>
                 )}
                 {canLogout ? (
                   <button type="button" className="btn btn-ghost btn-sm" onClick={() => void authHandlers.onLogout(item.name)}>{t("prov.logout")}</button>
-                ) : (
+                ) : !retired && (
                   <button ref={item.name === "kiro" ? kiroLoginTriggerRef : undefined} type="button" className="btn btn-primary btn-sm" disabled={busy || (item.name === "kiro" && Boolean(kiroChooser))} onClick={() => openLogin(false)}>
                     {busy ? <span className="pwi-spin-inline" aria-hidden="true" /> : <IconLock style={{ width: 13, height: 13 }} aria-hidden="true" />}
                     {busy ? t("prov.waitingBrowser") : t("prov.login")}
@@ -407,7 +410,7 @@ export default function ProviderAuthPanel({
                 )}
               </span>
             </div>
-            {!busy && <OpenBrowserPrefToggle />}
+            {!busy && !retired && <OpenBrowserPrefToggle />}
             {busy && hintForThis && (
               <div className="pwi-auth-wait">
                 <span className="pwi-spin-inline" aria-hidden="true" />
@@ -603,7 +606,7 @@ export default function ProviderAuthPanel({
             {accountLoadState === "ready" && loggedIn && accounts.length === 0 && (
               <div className="pwi-auth-state pwi-auth-state--empty">{t("pws.noAccounts")}</div>
             )}
-            {loggedIn && (
+            {loggedIn && !retired && (
               <div className="pwi-auth-actions">
                 <button ref={item.name === "kiro" ? kiroAddTriggerRef : undefined} type="button" className="btn btn-ghost btn-sm"
                   onClick={() => openLogin(true)} disabled={busy || Boolean(switchingAccountId) || (item.name === "kiro" && Boolean(kiroChooser))}>

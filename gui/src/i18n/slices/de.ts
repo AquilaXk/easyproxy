@@ -53,6 +53,8 @@ export const desktopCompatibilityCopyDe = {
   "desktopCompat.observedPackage": "Zuletzt erkannte Paketversion", "desktopCompat.lastObservedAt": "Erkannt am", "desktopCompat.noObservedPackage": "Nicht erkannt",
 } as const;
 export const accountProbeCopyDe = {
+  "pws.retired.googleAntigravity": "google-antigravity wurde entfernt, weil die Antigravity-Bedingungen von Google die Nutzung seiner OAuth-Token in Drittsoftware verbieten. Gespeicherte Konten bleiben erhalten und lassen sich im Tab Konten oder mit epx account remove google-antigravity <id> --yes löschen. Nutze stattdessen die offizielle Antigravity-CLI (Preset antigravity-acp) oder einen Gemini-API-Schlüssel.",
+  "pws.retired.guideLink": "Anleitung zur Antigravity-CLI",
 "modelDiscover.now": "Jetzt abrufen", "modelDiscover.running": "Wird abgerufen…",
   "modelDiscover.recent": "Kürzlich hinzugekommene Modelle", "modelDiscover.none": "Noch keine neuen Modelle erfasst.", "modelDiscover.result": "{count} Live-Modelle, {added} neu",
   "modelDiscover.failed": "Abruf fehlgeschlagen", "modelDiscover.inProgress": "Modelle werden bereits abgerufen. Versuche es in Kürze erneut.", "modelDiscover.static": "Live-Abruf ist für diesen Anbieter aus.",

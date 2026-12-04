@@ -53,6 +53,8 @@ export const desktopCompatibilityCopyZhTw = {
   "desktopCompat.observedPackage": "上次偵測到的套件版本", "desktopCompat.lastObservedAt": "偵測時間", "desktopCompat.noObservedPackage": "未偵測到",
 } as const;
 export const accountProbeCopyZhTw = {
+  "pws.retired.googleAntigravity": "google-antigravity 已移除，因為 Google 的 Antigravity 條款禁止在第三方軟體中使用其 OAuth 權杖。已儲存的帳號會保留，可在「帳號」分頁或用 epx account remove google-antigravity <id> --yes 刪除。請改用官方 Antigravity CLI（antigravity-acp 預設）或 Gemini API 金鑰。",
+  "pws.retired.guideLink": "Antigravity CLI 指南",
 "modelDiscover.now": "立即探索", "modelDiscover.running": "探索中…",
   "modelDiscover.recent": "最近新增的模型", "modelDiscover.none": "尚未記錄到新模型。", "modelDiscover.result": "共 {count} 個線上模型，新增 {added} 個",
   "modelDiscover.failed": "探索失敗", "modelDiscover.inProgress": "正在探索模型，請稍後重試。", "modelDiscover.static": "此供應商未開啟線上探索。",

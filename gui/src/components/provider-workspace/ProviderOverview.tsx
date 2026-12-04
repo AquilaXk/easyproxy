@@ -12,7 +12,8 @@ import { formatRequestCount, formatTokenCount } from "../../provider-workspace/u
 import { modelVisible } from "../../model-visibility";
 import { discoveryFailureLabel, type ModelRow } from "../../pages/models-shared";
 import type { ProviderQuotaReportView } from "../../provider-workspace/report";
-import { Notice } from "../../ui";
+import { RetiredProviderNotice } from "./RetiredProviderNotice";
+import { isRetiredProvider } from "../../provider-workspace/retired-provider";
 import type { AccountQuotaReading, ProviderUsageTotals } from "./types";
 import { authModeLabel } from "./ProviderRail";
 import type { ProviderUpdateCallback } from "./types";
@@ -83,6 +84,8 @@ export default function ProviderOverview({
   const status = binProviderStatus(item);
   const needsAttention = Boolean(item.activeNeedsReauth) || oauth?.needsReauth === true;
   const needsOAuthLogin = item.authMode === "oauth" && oauth?.loggedIn === false;
+  // A removed provider keeps its row for cleanup only: no routing, testing or client setup applies.
+  const retired = isRetiredProvider(item);
   const requests = usageTotals?.requests;
   const tokens = usageTotals?.totalTokens;
   const fallbackProbeController = useProviderProbeState(item, apiBase, connectionIdentity, availableModels);
@@ -263,7 +266,7 @@ export default function ProviderOverview({
       <div className="pws-overview-main">
       <section className="pws-section" aria-label={t("pws.connection")}>
         <h3 className="pws-section-title">{t("pws.connection")}</h3>
-        {item.unsupportedReason && <Notice tone="warn">{item.unsupportedReason}</Notice>}
+        {retired && <RetiredProviderNotice />}
         <dl className="pws-kv">
           <div className="pws-kv-row">
             <dt>{t("dash.status")}</dt>
@@ -290,7 +293,7 @@ export default function ProviderOverview({
             <dd>{item.defaultModel ?? <span className="muted">—</span>}</dd>
           </div>
         </dl>
-        <div className="pws-first-response" aria-label={t("pws.firstResponse.title")}>
+        {!retired && <div className="pws-first-response" aria-label={t("pws.firstResponse.title")}>
           <div className="pws-first-response-row" data-first-response-step="provider" data-step-state={providerStepState}>
             <span className="pws-first-response-label">{t("pws.firstResponse.stepProvider")}</span>
             <span className={providerStepState === "saved" ? "pws-status-ok" : "pws-status-warn"}>
@@ -354,8 +357,8 @@ export default function ProviderOverview({
               </button>
             )}
           </div>
-        </div>
-        {apiBase !== undefined && (
+        </div>}
+        {!retired && apiBase !== undefined && (
           <div className="row" style={{ marginTop: 12, alignItems: "center" }}>
             <button
               type="button"
@@ -386,7 +389,7 @@ export default function ProviderOverview({
             )}
           </div>
         )}
-        {apiBase !== undefined && (
+        {!retired && apiBase !== undefined && (
           <ProviderCompletionTest
             key={item.name}
             apiBase={apiBase}
@@ -403,7 +406,7 @@ export default function ProviderOverview({
             onFixModels={openModelsAction}
           />
         )}
-        {onEditSettings && (
+        {!retired && onEditSettings && (
           <button type="button" className="link-btn pws-edit-settings-link" onClick={onEditSettings}>
             {t("pws.editSettings")}
           </button>
