@@ -124,7 +124,7 @@ export function releaseMatrixTargets(workflowText: string): {
  * bar would leave foo's bytes unchecked while bar's are checked twice.
  */
 export function verifyChecksumsWithDigests(dir: string): { count: number; assets: Record<string, string> } {
-  const checksumFiles = readdirSync(dir).filter(name => name.endsWith(".sha256")).sort();
+  const checksumFiles = readdirSync(dir).filter(name => name.endsWith(".sha256")).sort(compareCodeUnits);
   if (checksumFiles.length === 0) throw new Error(`No .sha256 files found in ${dir}`);
   const assets: Record<string, string> = {};
   for (const checksumFile of checksumFiles) {
@@ -280,7 +280,7 @@ export function verifyReleaseAssets(options: VerifyReleaseAssetsOptions): Releas
   // Every signature present is verified, required or not: a tampered signature in
   // an unsigned dry-run bundle must fail, not be skipped.
   let signaturesVerified = 0;
-  for (const name of readdirSync(dir).filter(candidate => candidate.endsWith(".sig")).sort()) {
+  for (const name of readdirSync(dir).filter(candidate => candidate.endsWith(".sig")).sort(compareCodeUnits)) {
     const payload = join(dir, name.slice(0, -".sig".length));
     if (!existsSync(payload)) throw new Error(`Signature ${name} has no payload beside it`);
     verifyUpdaterSignature(payload, updaterKey);

@@ -27,6 +27,7 @@ import { randomBytes } from "node:crypto";
 import { existsSync, lstatSync, mkdirSync, readFileSync, readdirSync, readlinkSync, realpathSync, statSync, writeFileSync } from "node:fs";
 import { basename, delimiter, dirname, isAbsolute, join, parse, relative, resolve, sep } from "node:path";
 import { isInMarkedPnpmCustomStore } from "./pnpm-store-layout.mjs";
+import { compareCodeUnits } from "../lib/code-unit-order.mjs";
 
 /**
  * Dependency lookup confined to the candidate's OWN tree. This is the npm contract and it
@@ -809,7 +810,7 @@ export function sweepUpdateLeftovers({ packageDir, pkgName, log = () => {}, deps
   }
   // npm renames a package it is replacing to ".<name>-<random>" during a direct global install.
   const renameAsidePrefix = "." + basename(packageDir) + "-";
-  for (const name of names.sort()) {
+  for (const name of names.sort(compareCodeUnits)) {
     const full = join(scopeDir, name);
     if (name.startsWith(STAGE_PREFIX)) {
       const marker = readOwnedStageMarker(full, pkgName);
@@ -888,7 +889,7 @@ export function bootRestoreProbe(packageDir, deps = {}) {
   const scopeDir = dirname(packageDir);
   let backups = [];
   try {
-    backups = readdirSync(scopeDir).filter(name => name.startsWith(".epx-backup-")).sort();
+    backups = readdirSync(scopeDir).filter(name => name.startsWith(".epx-backup-")).sort(compareCodeUnits);
   } catch {
     return { action: "none" };
   }

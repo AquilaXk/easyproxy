@@ -815,7 +815,7 @@ function writePreRestoreSnapshot(
 
   const existing = readdirSync(backupsDir)
     .filter(name => name.startsWith("pre-restore-") && name.endsWith(".json"))
-    .sort();
+    .sort(compareCodeUnits);
   if (existing.length > MAX_PRE_RESTORE_SNAPSHOTS) {
     const excess = existing.slice(0, existing.length - MAX_PRE_RESTORE_SNAPSHOTS);
     for (const oldFile of excess) {

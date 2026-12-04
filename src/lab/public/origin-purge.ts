@@ -32,7 +32,7 @@ export function recoverPublicOriginsForPurge(configDir?: string): PurgeOriginRec
   cleanupStalePrivateFileStagesInDir(dir);
   const names = readdirSync(dir)
     .filter((name) => !isPrivateFileStageName(name) && ORIGIN_RE.test(name))
-    .sort();
+    .sort(compareCodeUnits);
   const identities: PurgeOriginIdentity[] = [];
   let skipped = 0;
 

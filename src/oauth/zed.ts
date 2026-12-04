@@ -128,7 +128,7 @@ export async function loginZed(ctrl: OAuthController): Promise<OAuthCredentials>
     throw error;
   } finally {
     manualStop.abort();
-    server?.stop(true);
+    await server?.stop(true);
   }
 }
 

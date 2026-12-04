@@ -55,7 +55,7 @@ export async function startSelfSampler(options: SamplerOptions) {
       jscHeap = null;
     }
 
-    writer.write(JSON.stringify({
+    void writer.write(JSON.stringify({
       type: "self-sample",
       wallMs: Date.now(),
       n: sampleNumber,
@@ -93,7 +93,7 @@ export async function startSelfSampler(options: SamplerOptions) {
         errors.push(error);
       }
       try {
-        writer.end();
+        await writer.end();
       } catch (error) {
         errors.push(error);
       }

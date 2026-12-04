@@ -14,6 +14,7 @@ import {
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { quarantineFinalEperm, WRAPPED_TEST_ROOT_NAME, type LockedTempDiagnostic } from "./test-temp-lock";
+import { compareCodeUnits } from "../src/lib/code-unit-order.mjs";
 
 export const TEST_TEMP_OWNER_FILE = ".easyproxy-test-owner.json";
 export const TEST_TEMP_RECOVERY_AGE_MS = 48 * 60 * 60 * 1000;
@@ -299,7 +300,7 @@ export function recoverStaleTestTempArtifacts(options: RecoveryOptions = {}): Te
 
   let names: string[];
   try {
-    names = readdirSync(tempRoot).sort();
+    names = readdirSync(tempRoot).sort(compareCodeUnits);
   } catch {
     result.errors += 1;
     return result;

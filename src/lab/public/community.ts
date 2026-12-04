@@ -23,6 +23,7 @@ import type {
   PublicEvidenceRevocationV1,
 } from "./types";
 import { PublicEvidenceValidationError } from "./validate";
+import { compareCodeUnits } from "../../lib/code-unit-order.mjs";
 
 const MAX_IMPORT_BYTES = 2 * 1024 * 1024;
 const MAX_CACHE_FILES = 512;
@@ -148,7 +149,7 @@ function cacheUsage(configDir?: string): { names: string[]; bytes: number } {
   cleanupStalePrivateFileStagesInDir(dir);
   const names = readdirSync(dir)
     .filter((name) => !isMutationLockEntryName(name) && !isPrivateFileStageName(name))
-    .sort();
+    .sort(compareCodeUnits);
   if (names.length > MAX_CACHE_FILES) {
     throw new PublicEvidenceValidationError("community_cache_bound", "community cache file bound exceeded");
   }

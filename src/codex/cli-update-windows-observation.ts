@@ -38,14 +38,14 @@ function inventory(prefix: string) {
     acl.push({ path: win32.toNamespacedPath(path), directory: st.isDirectory(), policy: "write-private" });
     if (st.isDirectory()) {
       directories.push(`${relative}:${st.dev}:${st.ino}`);
-      for (const name of readdirSync(path).sort()) walk(`${relative}/${name}`);
+      for (const name of readdirSync(path).sort(compareCodeUnits)) walk(`${relative}/${name}`);
     } else {
       total += st.size;
       if (st.size > BigInt(MAX_CODEX_MEMBER_BYTES) || total > BigInt(MAX_CODEX_UNPACKED_BYTES)) throw new Error("installation_readback_limit");
       paths.push(relative);
     }
   };
-  for (const relative of readdirSync(prefix).sort()) if (relative !== ".epx-codex-cli-apply.lock") walk(relative);
+  for (const relative of readdirSync(prefix).sort(compareCodeUnits)) if (relative !== ".epx-codex-cli-apply.lock") walk(relative);
   const absent = roots.filter(root => !paths.includes(root) && !directories.some(dir => dir.startsWith(root + ":")));
   return { paths, directories, acl, absent };
 }

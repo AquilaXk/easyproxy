@@ -22,6 +22,7 @@ import {
 import { homedir, tmpdir } from "node:os";
 import { join, relative, resolve } from "node:path";
 import { Database } from "bun:sqlite";
+import { compareCodeUnits } from "../../src/lib/code-unit-order.mjs";
 
 const SENTINEL = "/etc/easyproxy-disposable-service-host-v1";
 const SENTINEL_BYTES = "EASYPROXY_DISPOSABLE_SERVICE_HOST_V1\n";
@@ -103,7 +104,7 @@ async function emptyRegistrationGate(extraArtifact?: string): Promise<void> {
 function byteManifest(root: string): Record<string, string> {
   const entries: Record<string, string> = {};
   const walk = (dir: string) => {
-    for (const name of readdirSync(dir).sort()) {
+    for (const name of readdirSync(dir).sort(compareCodeUnits)) {
       const path = join(dir, name);
       const stat = lstatSync(path);
       const key = relative(root, path);

@@ -246,7 +246,7 @@ if (import.meta.main) {
   const files = renderManagementSurfaces();
   const extra = readdirSync(DIRECTORY).filter(file =>
     /^01_surface_.*\.md$/.test(file) && !Object.hasOwn(files, file)
-    && readFileSync(join(DIRECTORY, file), "utf8").includes(OWNER)).sort();
+    && readFileSync(join(DIRECTORY, file), "utf8").includes(OWNER)).sort((a, b) => (a < b ? -1 : a > b ? 1 : 0));
   for (const file of extra) console.error(`Unexpected generated chapter: ${file}. Review and remove it explicitly; generation never deletes files.`);
   if (process.argv.includes("--check")) {
     const stale = Object.entries(files).filter(([file, content]) =>

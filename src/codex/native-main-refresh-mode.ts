@@ -151,7 +151,8 @@ export async function requestCodexAuthStatus(
   });
   aborted.catch(() => { /* observed through the race below */ });
   try {
-    const send = (message: unknown) => proc.stdin.write(JSON.stringify(message) + "\n");
+    // Write errors surface through the awaited `proc.stdin.flush()` below.
+    const send = (message: unknown): void => { void proc.stdin.write(JSON.stringify(message) + "\n"); };
     send({ id: 1, method: "initialize", params: { clientInfo: { name: "easyproxy", title: null, version: "0" } } });
     send({ method: "initialized" });
     send({ id: 2, method: "getAuthStatus", params: { includeToken: true, refreshToken: options.refresh } });

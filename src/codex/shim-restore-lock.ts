@@ -18,6 +18,7 @@ import { isProcessAlive } from "../lib/process-control";
 import { sameFileIdentity, type FileIdentity } from "../lib/file-identity";
 import { sameFingerprint, stableShimPathProbe, type ShimPathFingerprint } from "./shim-fingerprint";
 import { fileErrorCode } from "./shim-state-file";
+import { compareCodeUnits } from "../lib/code-unit-order.mjs";
 
 const CODEX_SHIM_RESTORE_LOCK_STALE_MS = 30_000;
 
@@ -77,7 +78,7 @@ function readShimRestoreLockSnapshot(path: string): ShimRestoreLockSnapshot | nu
   try {
     lockIdentity = lstatSync(path, { bigint: true });
     if (!lockIdentity.isDirectory()) return null;
-    entries = readdirSync(path).sort();
+    entries = readdirSync(path).sort(compareCodeUnits);
   } catch {
     return null;
   }

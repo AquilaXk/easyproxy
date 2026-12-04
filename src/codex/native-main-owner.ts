@@ -317,7 +317,7 @@ export function nativeMainOwnerHomesOpenAtOrBelow(root: string): string[] {
   const base = fold(root);
   const open: string[] = [];
   const candidates = [
-    ...[...entries.values()].filter(entry => entry.database || entry.file || entry.drive || entry.timer),
+    ...[...entries.values()].filter(entry => entry.database !== undefined || entry.file !== undefined || entry.drive !== undefined || entry.timer !== undefined),
     ...detachedEntries,
   ];
   for (const entry of candidates) {

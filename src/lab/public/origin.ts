@@ -77,13 +77,13 @@ function originNames(dir: string): string[] {
   cleanupStalePrivateFileStagesInDir(dir);
   return readdirSync(dir)
     .filter((name) => !isPrivateFileStageName(name) && ORIGIN_RE.test(name))
-    .sort();
+    .sort(compareCodeUnits);
 }
 
 function foreignOriginNames(dir: string): string[] {
   return readdirSync(dir)
     .filter((name) => !isPrivateFileStageName(name) && !ORIGIN_RE.test(name))
-    .sort();
+    .sort(compareCodeUnits);
 }
 
 function pathExistsConservatively(path: string): boolean {

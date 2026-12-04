@@ -1581,7 +1581,7 @@ function createNodeLaunchContext() {
     proof: launchProof,
     anthropicEnvSlots: preBunAnthropicSlots,
     // Running this shim under Bun can already have loaded project dotenv.
-    managedRelease: process.versions.bun === undefined && process.env.EPX_MANAGED_RELEASE === "1",
+    managedRelease: typeof process.versions.bun !== "string" && process.env.EPX_MANAGED_RELEASE === "1",
     codexCliInspectionEnv: codexCliUpdateInspectionContext ? {
       codexCliPath: preBunCodexCliPath,
       path: preBunPath,

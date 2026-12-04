@@ -153,7 +153,7 @@ export abstract class OAuthCallbackFlow {
       this.ctrl.onProgress?.("Exchanging authorization code for tokens...");
       return await this.exchangeToken(code, state, redirectUri);
     } finally {
-      for (const server of servers) server.stop();
+      for (const server of servers) void server.stop();
     }
   }
 
@@ -213,7 +213,7 @@ export abstract class OAuthCallbackFlow {
         // so the caller falls back to a fresh one. IPv6 merely unsupported/unavailable
         // (EAFNOSUPPORT etc.) keeps the IPv4-only degradation.
         if (isAddrInUse(err)) {
-          for (const server of servers) server.stop(true);
+          for (const server of servers) void server.stop(true);
           throw err;
         }
       }

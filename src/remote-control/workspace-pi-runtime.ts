@@ -160,7 +160,7 @@ class PiRpcProcess {
   async close(): Promise<void> {
     try {
       if (!this.closed) {
-        try { this.child.stdin.end(); } catch { /* already closed */ }
+        try { void this.child.stdin.end(); } catch { /* already closed */ }
       }
       const graceful = await waitForRemoteWorkspaceProcessExit(this.child, 1_500);
       if (!graceful) {
@@ -175,8 +175,8 @@ class PiRpcProcess {
   private send(value: Record<string, unknown>): void {
     const line = `${JSON.stringify(value)}\n`;
     if (Buffer.byteLength(line, "utf8") > MAX_JSON_LINE_BYTES) throw new Error("Pi RPC message is too large");
-    this.child.stdin.write(line);
-    this.child.stdin.flush();
+    void this.child.stdin.write(line);
+    void this.child.stdin.flush();
   }
 
   private async read(): Promise<void> {

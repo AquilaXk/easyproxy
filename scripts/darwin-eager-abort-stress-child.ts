@@ -122,8 +122,8 @@ const server = Bun.serve({
       if (!shuttingDown) {
         shuttingDown = true;
         emit({ type: "shutdown-ack" });
-        setTimeout(() => {
-          server.stop(true);
+        setTimeout(async () => {
+          await server.stop(true);
           process.exit(0);
         }, 25);
       }

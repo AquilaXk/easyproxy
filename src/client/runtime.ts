@@ -215,7 +215,7 @@ export async function recycleStandalone(
   }
   activeSupervisor = null;
   try {
-    activeServer?.stop(true);
+    await activeServer?.stop(true);
   } catch (error) {
     console.warn(`[client] listener stop failed: ${error instanceof Error ? error.message : String(error)}`);
   }
@@ -614,7 +614,7 @@ export async function startClientRuntime(
         return;
       }
       try {
-        activeServer?.stop(true);
+        await activeServer?.stop(true);
       } catch (error) {
         console.warn(`[client] listener stop failed: ${error instanceof Error ? error.message : String(error)}`);
       } finally {

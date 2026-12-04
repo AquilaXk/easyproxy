@@ -11,6 +11,8 @@ const OWNER_PATHS = ["commandPath", "packagePath", "globalDir", "globalRoot", "g
  * Freeze physical owner paths at observation time; failure to resolve any path refuses the update.
  * A global-store owner also carries its canonical store, lexical store path and virtual-store
  * directories; a legacy group carries none of them.
+ * @param {any} owner
+ * @returns {Record<string, any> & { store?: string, storePath?: string, virtualStoreDirs?: string[] }}
  */
 export function canonicalOrchestratedPnpmOwner(owner) {
   const base = Object.fromEntries(OWNER_PATHS.map(field => [field, realpathSync.native(owner[field])]));

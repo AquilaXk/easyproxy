@@ -67,7 +67,7 @@ export function loadVerifiedLocalBundle(options: {
     throw new Error(`Release receipt commit ${receipt.sha} != ${options.sourceSha}`);
   }
   const bundleDir = resolve(options.bundleDir);
-  const files = readdirSync(bundleDir).sort();
+  const files = readdirSync(bundleDir).sort(compareCodeUnits);
   if (files.length === 0) {
     throw new Error(`Release bundle directory is empty: ${bundleDir}`);
   }

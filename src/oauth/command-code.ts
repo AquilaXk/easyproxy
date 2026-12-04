@@ -182,7 +182,7 @@ function createCallbackServer(state: string): {
       }));
     } catch (error) {
       if (isAddrInUse(error)) {
-        for (const server of servers) server.stop(true);
+        for (const server of servers) void server.stop(true);
         throw error;
       }
       // IPv6 unsupported (EAFNOSUPPORT etc.) degrades to the IPv4-only listener.
@@ -299,7 +299,7 @@ export async function loginCommandCode(ctrl: OAuthController, options: CommandCo
     };
   } finally {
     if (timeoutId) clearTimeout(timeoutId);
-    for (const server of servers) server.stop(true);
+    for (const server of servers) await server.stop(true);
   }
 }
 

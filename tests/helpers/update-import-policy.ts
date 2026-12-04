@@ -404,7 +404,9 @@ const baseStaticImports: Readonly<Record<string, readonly string[]>> = {
     "import { randomBytes } from \"node:crypto\";",
     "import { existsSync, lstatSync, mkdirSync, readFileSync, readdirSync, readlinkSync, realpathSync, statSync, writeFileSync } from \"node:fs\";",
     "import { basename, delimiter, dirname, isAbsolute, join, parse, relative, resolve, sep } from \"node:path\";",
-    "import { isInMarkedPnpmCustomStore } from \"./pnpm-store-layout.mjs\";"
+    "import { isInMarkedPnpmCustomStore } from \"./pnpm-store-layout.mjs\";",
+    // Pure string ordering; no runtime capability.
+    "import { compareCodeUnits } from \"../lib/code-unit-order.mjs\";"
   ],
   "src/update/tray-update-plan.mjs": [],
   "src/update/update-failure-guidance.mjs": [

@@ -522,7 +522,7 @@ export function createLinkWebsocketGate(deps: LinkWebsocketGateDeps) {
           pending.delete(link);
           track(ws, link.linkId);
           link.traffic = deps.traffic?.begin(link.linkId);
-          base.open?.(ws);
+          void base.open?.(ws);
           const state: SocketState = {
             openedAt: now(), idleSince: null, drainingSince: null, closeAfterTurn: false,
             book: deps.activity?.beginSocket(link.linkId) ?? null, unsubscribe: () => {},
@@ -593,7 +593,7 @@ export function createLinkWebsocketGate(deps: LinkWebsocketGateDeps) {
         // Bun calls drain when the send buffer empties; a link pump waits for it (design 6.2).
         drain(ws) {
           ws.data.link?.drained?.();
-          base.drain?.(ws);
+          void base.drain?.(ws);
         },
         message(ws, raw) {
           const link = ws.data.link;
@@ -616,7 +616,7 @@ export function createLinkWebsocketGate(deps: LinkWebsocketGateDeps) {
             holdOnClose(ws);
             // A link pump waiting for a drain stops waiting once the socket is gone.
             ws.data.link?.drained?.();
-            base.close?.(ws, code, reason);
+            void base.close?.(ws, code, reason);
           } finally {
             const link = ws.data.link;
             const state = states.get(ws);

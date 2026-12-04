@@ -21,7 +21,7 @@ const events = Bun.file(eventsPath).writer();
 let active = 0;
 
 const record = (row: Record<string, unknown>): void => {
-  events.write(JSON.stringify({ wallMs: Date.now(), ...row }) + "\n");
+  void events.write(JSON.stringify({ wallMs: Date.now(), ...row }) + "\n");
 };
 
 const sampler = await startSelfSampler({
@@ -134,7 +134,7 @@ await new Promise<void>((resolve) => {
       errors.push(error);
     }
     try {
-      events.end();
+      await events.end();
     } catch (error) {
       errors.push(error);
     }

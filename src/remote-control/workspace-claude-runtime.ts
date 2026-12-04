@@ -165,8 +165,8 @@ export class ClaudeRemoteWorkspaceRuntimeFactory implements RemoteWorkspaceRunti
       });
       active = child;
       try {
-        child.stdin.write(text);
-        child.stdin.end();
+        void child.stdin.write(text);
+        void child.stdin.end();
       } catch (error) {
         await stopRemoteWorkspaceProcess(child);
         if (active === child) active = null;

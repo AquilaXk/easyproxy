@@ -673,8 +673,8 @@ export function createNativeRemoteWorkspaceCommandRunner(
       }, request.timeoutMs + 2_000);
       try {
         if (!cancelled) {
-          child.stdin.write(body);
-          child.stdin.end();
+          void child.stdin.write(body);
+          void child.stdin.end();
         }
         const [stdoutResult, stderrResult, exitResult] = await Promise.allSettled([
           collectBoundedOutput(child.stdout, reserve, stop, fn => stopper.registerCancel(fn)),
@@ -702,7 +702,7 @@ export function createNativeRemoteWorkspaceCommandRunner(
         clearTimeout(timer);
         stopper.cleanup();
         request.signal?.removeEventListener("abort", cancel);
-        try { child.stdin.end(); } catch { /* helper already closed stdin */ }
+        try { void child.stdin.end(); } catch { /* helper already closed stdin */ }
       }
     },
   };

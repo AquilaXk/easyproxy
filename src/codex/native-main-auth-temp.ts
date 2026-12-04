@@ -15,6 +15,7 @@ import { dirname, join, resolve } from "node:path";
 
 import type { NativeProfileContext } from "./native-profile-store";
 import { NativeProfileError } from "./native-profile-types";
+import { compareCodeUnits } from "../lib/code-unit-order.mjs";
 
 const AUTH_TEMP_NAME = /^auth\.json\.epx\.[1-9]\d*\.[1-9]\d*\.tmp$/;
 const MAX_AUTH_TEMP_RESIDUES = 128;
@@ -82,7 +83,7 @@ function inspectExactPath(path: string, parent: string, expected?: PathIdentity)
 
 function exactResidues(parent: string, parentIdentity: PathIdentity): string[] {
   inspectCanonicalParent(parent, parentIdentity);
-  const names = readdirSync(parent).filter(name => AUTH_TEMP_NAME.test(name)).sort();
+  const names = readdirSync(parent).filter(name => AUTH_TEMP_NAME.test(name)).sort(compareCodeUnits);
   inspectCanonicalParent(parent, parentIdentity);
   if (names.length > MAX_AUTH_TEMP_RESIDUES) throw cleanupRequired();
   return names;

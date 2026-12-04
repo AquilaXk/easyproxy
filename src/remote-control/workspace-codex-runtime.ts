@@ -174,7 +174,7 @@ class JsonLineRpcProcess {
   async close(): Promise<void> {
     try {
       if (!this.closed) {
-        try { this.child.stdin.end(); } catch { /* child already closed */ }
+        try { void this.child.stdin.end(); } catch { /* child already closed */ }
       }
       const graceful = await waitForRemoteWorkspaceProcessExit(this.child, 1_500);
       if (!graceful) {
@@ -190,8 +190,8 @@ class JsonLineRpcProcess {
     if (this.closed) throw this.closeError ?? new Error("Codex App Server is closed");
     const line = `${JSON.stringify(message)}\n`;
     if (Buffer.byteLength(line, "utf8") > MAX_JSON_LINE_BYTES) throw new Error("Codex App Server message is too large");
-    this.child.stdin.write(line);
-    this.child.stdin.flush();
+    void this.child.stdin.write(line);
+    void this.child.stdin.flush();
   }
 
   private async readStdout(): Promise<void> {

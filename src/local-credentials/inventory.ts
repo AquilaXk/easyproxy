@@ -191,7 +191,7 @@ export function scanLocalCredentials(accounts: readonly string[] = []): { count:
     const s = lstatSync(path, { bigint: true });
     if (!s.isDirectory() || s.isSymbolicLink()) throw new Error("Unsafe credential directory");
     const names = readdirSync(path);
-    vector.push(`${path}:${s.dev}:${s.ino}:${JSON.stringify(names.sort())}`);
+    vector.push(`${path}:${s.dev}:${s.ino}:${JSON.stringify(names.sort(compareCodeUnits))}`);
     if (child !== undefined) {
       if (names.some(name => name !== child)) throw new Error("Unknown staging home");
       emptyDirectory(join(path, child));

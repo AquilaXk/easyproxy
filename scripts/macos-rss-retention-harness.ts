@@ -92,7 +92,7 @@ class Log {
   }
 
   add(row: Record<string, unknown>): void {
-    this.writer.write(JSON.stringify({ wallMs: Date.now(), ...row }) + "\n");
+    void this.writer.write(JSON.stringify({ wallMs: Date.now(), ...row }) + "\n");
   }
 
   async flush(): Promise<void> {
@@ -107,7 +107,7 @@ class Log {
       errors.push(error);
     }
     try {
-      this.writer.end();
+      await this.writer.end();
     } catch (error) {
       errors.push(error);
     }

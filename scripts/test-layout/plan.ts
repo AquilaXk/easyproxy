@@ -1,6 +1,7 @@
 import { readdirSync, statSync } from "node:fs";
 import { basename, join, relative, sep } from "node:path";
 import { loadLayout, resolveTarget, type Layout } from "./schema";
+import { compareCodeUnits } from "../../src/lib/code-unit-order.mjs";
 
 export interface Move {
   from: string; // relative to repo root, posix
@@ -16,7 +17,7 @@ export function repoRootFromHere(): string {
 export function listTestFiles(root: string): string[] {
   const out: string[] = [];
   const walk = (dir: string) => {
-    for (const entry of readdirSync(dir).sort()) {
+    for (const entry of readdirSync(dir).sort(compareCodeUnits)) {
       const full = join(dir, entry);
       if (statSync(full).isDirectory()) {
         if (entry !== "helpers" && entry !== "fixtures" && entry !== "node_modules") walk(full);

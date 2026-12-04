@@ -358,7 +358,7 @@ async function runCompatibilityE2E(): Promise<void> {
     console.log(`DSH ${DSH_RC6_VERSION} compatibility E2E passed: parallel tool continuation and unknown-model refusal`);
   } finally {
     if (proxy) await proxy.stop(true);
-    upstream?.stop(true);
+    await upstream?.stop(true);
     if (previousEasyProxyHome === undefined) delete process.env.EASYPROXY_HOME;
     else process.env.EASYPROXY_HOME = previousEasyProxyHome;
     rmSync(root, { recursive: true, force: true });
