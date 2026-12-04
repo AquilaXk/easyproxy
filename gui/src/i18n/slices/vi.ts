@@ -54,6 +54,7 @@ export const desktopCompatibilityCopyVi = {
 } as const;
 export const accountProbeCopyVi = {
   "pws.retired.googleAntigravity": "google-antigravity đã bị gỡ vì điều khoản Antigravity của Google cấm dùng token OAuth của nó trong phần mềm bên thứ ba. Các tài khoản đã lưu vẫn được giữ lại và có thể xóa ở tab Tài khoản hoặc bằng lệnh: epx account remove google-antigravity <id> --yes. Hãy dùng Antigravity CLI chính thức (preset antigravity-acp) hoặc khóa API Gemini.",
+  "pws.retired.storedAccounts": "Tài khoản đã lưu",
   "pws.retired.guideLink": "Hướng dẫn Antigravity CLI",
 "modelDiscover.now": "Khám phá ngay", "modelDiscover.running": "Đang khám phá…",
   "modelDiscover.recent": "Mô hình mới thêm gần đây", "modelDiscover.none": "Chưa ghi nhận mô hình mới nào.", "modelDiscover.result": "{count} mô hình trực tiếp, {added} mới",

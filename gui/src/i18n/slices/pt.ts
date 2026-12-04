@@ -54,6 +54,7 @@ export const desktopCompatibilityCopyPt = {
 } as const;
 export const accountProbeCopyPt = {
   "pws.retired.googleAntigravity": "O google-antigravity foi removido porque os termos do Antigravity do Google proíbem usar seus tokens OAuth em software de terceiros. As contas salvas são mantidas e podem ser excluídas na aba Contas ou com: epx account remove google-antigravity <id> --yes. Use a CLI oficial do Antigravity (preset antigravity-acp) ou uma chave de API do Gemini.",
+  "pws.retired.storedAccounts": "Contas salvas",
   "pws.retired.guideLink": "Guia da CLI do Antigravity",
 "modelDiscover.now": "Descobrir agora", "modelDiscover.running": "Descobrindo…",
   "modelDiscover.recent": "Modelos adicionados recentemente", "modelDiscover.none": "Nenhum modelo novo registrado ainda.", "modelDiscover.result": "{count} modelos ativos, {added} novos",

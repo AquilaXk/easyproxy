@@ -54,6 +54,7 @@ export const desktopCompatibilityCopyTr = {
 } as const;
 export const accountProbeCopyTr = {
   "pws.retired.googleAntigravity": "google-antigravity kaldırıldı çünkü Google'ın Antigravity şartları OAuth belirteçlerinin üçüncü taraf yazılımlarda kullanılmasını yasaklıyor. Kayıtlı hesaplar korunur; Hesaplar sekmesinden veya şu komutla silinebilir: epx account remove google-antigravity <id> --yes. Bunun yerine resmî Antigravity CLI'yi (antigravity-acp ön ayarı) veya bir Gemini API anahtarını kullanın.",
+  "pws.retired.storedAccounts": "Kayıtlı hesaplar",
   "pws.retired.guideLink": "Antigravity CLI kılavuzu",
 "modelDiscover.now": "Şimdi keşfet", "modelDiscover.running": "Keşfediliyor…",
   "modelDiscover.recent": "Son eklenen modeller", "modelDiscover.none": "Henüz yeni model kaydedilmedi.", "modelDiscover.result": "{count} canlı model, {added} yeni",

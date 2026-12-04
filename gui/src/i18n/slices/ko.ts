@@ -54,6 +54,7 @@ export const desktopCompatibilityCopyKo = {
 } as const;
 export const accountProbeCopyKo = {
   "pws.retired.googleAntigravity": "google-antigravity는 Google의 Antigravity 약관이 OAuth 토큰을 서드파티 소프트웨어에서 쓰는 것을 금지해 제거되었습니다. 저장된 계정은 그대로 보관되며 계정 탭이나 `epx account remove google-antigravity <id> --yes` 명령으로 삭제할 수 있습니다. 대신 공식 Antigravity CLI(antigravity-acp 프리셋)나 Gemini API 키를 사용하세요.",
+  "pws.retired.storedAccounts": "저장된 계정",
   "pws.retired.guideLink": "Antigravity CLI 안내",
 "modelDiscover.now": "지금 검색", "modelDiscover.running": "검색 중…",
   "modelDiscover.recent": "최근 추가된 모델", "modelDiscover.none": "아직 기록된 새 모델이 없습니다.", "modelDiscover.result": "실시간 모델 {count}개, 새 모델 {added}개",

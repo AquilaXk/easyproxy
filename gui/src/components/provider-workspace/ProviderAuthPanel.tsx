@@ -323,7 +323,7 @@ export default function ProviderAuthPanel({
   };
 
   return (
-    <section className="pwi-section pwi-auth-section" aria-label={isOauth ? t("pws.availableAccounts") : t("pws.apiKeys")}>
+    <section className="pwi-section pwi-auth-section" aria-label={isOauth ? t(retired ? "pws.retired.storedAccounts" : "pws.availableAccounts") : t("pws.apiKeys")}>
       {/*
         The refresh control is in the section HEAD, not only at the foot of the list.
         Every account renders a stack of 5-hour/weekly/Fable bars, so with two accounts
@@ -333,7 +333,7 @@ export default function ProviderAuthPanel({
         is, next to "Add account", because that is the account-management cluster.
       */}
       <div className="pwi-auth-head">
-        <h3 className="pwi-section-title">{isOauth ? t("pws.availableAccounts") : t("pws.apiKeys")}</h3>
+        <h3 className="pwi-section-title">{isOauth ? t(retired ? "pws.retired.storedAccounts" : "pws.availableAccounts") : t("pws.apiKeys")}</h3>
         {(((isOauth && loggedIn) || isKeyAuth) && canRefreshQuota) && (
           <div className="pwi-auth-head-actions">
             {((isOauth && loggedIn) || isKeyAuth) && canRefreshQuota && <>
@@ -388,12 +388,14 @@ export default function ProviderAuthPanel({
               <NativePassthroughSetting key={`${apiBase}:passthrough`} apiBase={apiBase} targetKey={targetKey} />
             )}
             <div className="pwi-auth-status-row">
-              <span className={`pwi-auth-dot ${activeNeedsReauth ? "pwi-auth-dot--warn" : loggedIn ? "pwi-auth-dot--ok" : "pwi-auth-dot--off"}`} aria-hidden="true" />
-              <span className="pwi-auth-status-text">
-                {loggedIn
-                  ? t("pws.loggedInTitle")
-                  : (oauth?.error || (oauth?.loggedIn === false ? t("pws.notLoggedInTitle") : t("startup.unverified")))}
-              </span>
+              {!retired && <>
+                <span className={`pwi-auth-dot ${activeNeedsReauth ? "pwi-auth-dot--warn" : loggedIn ? "pwi-auth-dot--ok" : "pwi-auth-dot--off"}`} aria-hidden="true" />
+                <span className="pwi-auth-status-text">
+                  {loggedIn
+                    ? t("pws.loggedInTitle")
+                    : (oauth?.error || (oauth?.loggedIn === false ? t("pws.notLoggedInTitle") : t("startup.unverified")))}
+                </span>
+              </>}
               <span className="pwi-auth-actions">
                 {!retired && activeReauthAccount && (
                   <button type="button" className="btn btn-primary btn-sm" disabled={busy} onClick={() => void authHandlers.onReauth(item.name, activeReauthAccount.id)}>
@@ -476,6 +478,7 @@ export default function ProviderAuthPanel({
               const controlsLocked = Boolean(switchingAccountId) || Boolean(pausingAccountId);
               return (
               <AccountQuotaTable
+                stored={retired}
                 accounts={accounts.map(account => {
                   return {
                     id: account.id, label: oauthAccountDisplayLabel(accounts, account, t), plan: account.plan,
@@ -502,14 +505,14 @@ export default function ProviderAuthPanel({
                       aria-label={`${row.account.label}${organizationName ? ` — ${organizationName}` : ""}${row.plan ? ` — ${row.plan}` : ""}${account.active ? ` — ${t("pws.accountCurrent")}` : ""}`}
                       title={account.paused && account.pauseDetails ? formatAccountPauseTooltip(t, locale, account.pauseDetails) : undefined}
                       disabled={Boolean(account.paused || showReauth || inCooldown || controlsLocked)}>
-                      <span className={`pwi-auth-dot ${showReauth ? "pwi-auth-dot--warn" : account.active && !account.paused ? "pwi-auth-dot--ok" : "pwi-auth-dot--off"}`} aria-hidden="true" />
+                      <span className={`pwi-auth-dot ${showReauth ? "pwi-auth-dot--warn" : account.active && !account.paused && !retired ? "pwi-auth-dot--ok" : "pwi-auth-dot--off"}`} aria-hidden="true" />
                       <span className="aqt-account-copy">
                         <span className="aqt-account-label">{row.account.label}</span>
                         {account.maskedLabel && account.maskedLabel !== row.account.label &&
                           <span className="aqt-account-secondary faint">{account.maskedLabel}</span>}
                         {organizationName && <span className="aqt-account-secondary aqt-account-organization faint">{organizationName}</span>}
                       </span>
-                      {account.active && !account.paused && <span className="badge badge-primary">{t("prov.accountActive")}</span>}
+                      {account.active && !account.paused && !retired && <span className="badge badge-primary">{t("prov.accountActive")}</span>}
                       {kiroReason && <span className="badge badge-amber">{t(kiroReason)}</span>}
                       {switchingAccountId === account.id && <span className="badge badge-muted">{t("pws.accountSwitching")}</span>}
                     </button>

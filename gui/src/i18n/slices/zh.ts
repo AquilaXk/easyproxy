@@ -54,6 +54,7 @@ export const desktopCompatibilityCopyZh = {
 } as const;
 export const accountProbeCopyZh = {
   "pws.retired.googleAntigravity": "google-antigravity 已移除，因为 Google 的 Antigravity 条款禁止在第三方软件中使用其 OAuth 令牌。已保存的账号会保留，可在“账号”标签页或用 epx account remove google-antigravity <id> --yes 删除。请改用官方 Antigravity CLI（antigravity-acp 预设）或 Gemini API 密钥。",
+  "pws.retired.storedAccounts": "已保存的账号",
   "pws.retired.guideLink": "Antigravity CLI 指南",
 "modelDiscover.now": "立即发现", "modelDiscover.running": "发现中…",
   "modelDiscover.recent": "最近新增的模型", "modelDiscover.none": "还没有记录到新模型。", "modelDiscover.result": "共 {count} 个在线模型，新增 {added} 个",

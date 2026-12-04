@@ -423,7 +423,7 @@ export default function ProviderOverview({
         </section>
       )}
 
-      <section className="pws-section" aria-label={t("pws.authSummary")}>
+      {!retired && <section className="pws-section" aria-label={t("pws.authSummary")}>
         <h3 className="pws-section-title">{t("pws.authSummary")}</h3>
         {needsAttention ? (
           <div className="pws-auth-summary pws-auth-summary--warn" role="status">
@@ -471,7 +471,7 @@ export default function ProviderOverview({
             </span>
           </div>
         )}
-      </section>
+      </section>}
       <NotesSection item={item} onUpdateProvider={onUpdateProvider} />
       </div>
 

@@ -54,6 +54,7 @@ export const desktopCompatibilityCopyJa = {
 } as const;
 export const accountProbeCopyJa = {
   "pws.retired.googleAntigravity": "google-antigravity は、Google の Antigravity 規約が OAuth トークンのサードパーティ製ソフトウェアでの利用を禁じているため削除されました。保存済みのアカウントはそのまま保持され、アカウントタブまたは epx account remove google-antigravity <id> --yes で削除できます。代わりに公式の Antigravity CLI(antigravity-acp プリセット)か Gemini API キーを使ってください。",
+  "pws.retired.storedAccounts": "保存済みアカウント",
   "pws.retired.guideLink": "Antigravity CLI のガイド",
 "modelDiscover.now": "今すぐ検出", "modelDiscover.running": "検出中…",
   "modelDiscover.recent": "最近追加されたモデル", "modelDiscover.none": "新しいモデルはまだ記録されていません。", "modelDiscover.result": "ライブモデル {count} 件、新規 {added} 件",

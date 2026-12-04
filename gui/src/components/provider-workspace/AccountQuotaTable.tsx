@@ -55,6 +55,8 @@ export interface AccountQuotaTableProps {
   accounts: readonly QuotaTableAccount[];
   /** The pool's effective strategy; the `next` marker shows only under reset-first. */
   strategy?: string;
+  /** Accounts kept only so they can be removed: no active highlight and no healthy badge. */
+  stored?: boolean;
   /** Supplies the account control, actions column, and full-width detail content for each row. */
   renderRowContent?: (row: QuotaTableRow) => { account: ReactNode; actions: ReactNode; details: ReactNode };
 }
@@ -70,7 +72,7 @@ function hasContent(node: ReactNode): boolean {
  * controls and a detail line. Below a container width the rows stack instead of scrolling, so
  * the controls never leave the screen.
  */
-export function AccountQuotaTable({ accounts, strategy, renderRowContent }: AccountQuotaTableProps) {
+export function AccountQuotaTable({ accounts, strategy, stored = false, renderRowContent }: AccountQuotaTableProps) {
   const t = useT();
   const now = useMinuteClock();
   const table = buildQuotaTable(accounts, now, strategy);
@@ -103,11 +105,11 @@ export function AccountQuotaTable({ accounts, strategy, renderRowContent }: Acco
             const bannedLine = table.pools.length === 0 && row.account.banned ? <BannedNotice banned={row.account.banned} /> : null;
             const withDetails = bannedLine !== null || hasContent(content?.details);
             return (
-              <tbody key={row.account.id} className={`aqt-group${row.account.active ? " aqt-group--active" : ""}${withDetails ? " aqt-group--details" : ""}`} data-flag={row.flag}>
+              <tbody key={row.account.id} className={`aqt-group${row.account.active && !stored ? " aqt-group--active" : ""}${withDetails ? " aqt-group--details" : ""}`} data-flag={row.flag}>
                 <tr className="aqt-row">
                   <th scope="row" className="aqt-account">
                     {content ? content.account : <>
-                      <span className={`pwi-auth-dot ${row.account.active && !row.account.paused ? "pwi-auth-dot--ok" : "pwi-auth-dot--off"}`} aria-hidden="true" />
+                      <span className={`pwi-auth-dot ${row.account.active && !row.account.paused && !stored ? "pwi-auth-dot--ok" : "pwi-auth-dot--off"}`} aria-hidden="true" />
                       {row.account.label}
                     </>}
                   </th>
@@ -136,7 +138,7 @@ export function AccountQuotaTable({ accounts, strategy, renderRowContent }: Acco
                         </td>
                       );
                     }))}
-                  <td className="aqt-status"><span className={`aqt-flag aqt-flag--${FLAG_TONE[row.flag]}`}>{flagText(row)}</span></td>
+                  <td className="aqt-status">{!(stored && row.flag === "ok") && <span className={`aqt-flag aqt-flag--${FLAG_TONE[row.flag]}`}>{flagText(row)}</span>}</td>
                   {content && <td className="aqt-actions-cell"><div className="aqt-actions">{content.actions}</div></td>}
                 </tr>
                 {withDetails && (

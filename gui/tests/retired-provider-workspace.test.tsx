@@ -12,6 +12,7 @@ import { tr } from "../src/i18n/tr";
 import { vi } from "../src/i18n/vi";
 import { zh } from "../src/i18n/zh";
 import { zhTW } from "../src/i18n/zh-TW";
+import { AccountQuotaTable } from "../src/components/provider-workspace/AccountQuotaTable";
 import ProviderDetails from "../src/components/provider-workspace/ProviderDetails";
 import ProviderOverview from "../src/components/provider-workspace/ProviderOverview";
 import { RETIRED_PROVIDER_GUIDE_URL, RETIRED_PROVIDER_REASON } from "../src/provider-workspace/retired-provider";
@@ -34,12 +35,14 @@ test("a retired provider shows the translated reason with the guide link and dro
   expect(markup).not.toContain(en["pws.firstResponse.openProviderModels"]);
   expect(markup).not.toContain(en["pws.testConnection"]);
   expect(markup).not.toContain(en["pws.editSettings"]);
+  expect(markup).not.toContain(`aria-label="${en["pws.authSummary"]}"`);
   expect(markup).not.toContain('class="pws-first-response"');
   // The same overview keeps all of it for an ordinary provider.
   const ordinary = render(<ProviderOverview item={live} apiBase="" onOpenConnect={noop} onOpenModelsTab={noop} onEditSettings={noop} />);
   expect(ordinary).toContain(en["pws.testConnection"]);
   expect(ordinary).toContain('class="pws-first-response"');
   expect(ordinary).not.toContain(en["pws.retired.guideLink"]);
+  expect(ordinary).toContain(`aria-label="${en["pws.authSummary"]}"`);
 });
 
 test("the reason and its link text exist in every dashboard locale", () => {
@@ -64,4 +67,18 @@ test("the enable switch of a retired provider is disabled, an ordinary one stays
   expect(retiredMarkup).not.toContain(en["pws.shareLink"]);
   expect(ordinaryMarkup).toContain(en["pws.shareLink"]);
   expect(retiredMarkup).toContain(en["pws.removeConfirmTitle"]);
+});
+
+test("stored accounts of a retired provider carry no active highlight and no healthy badge", () => {
+  const account = { id: "a1", label: "one@example.test", plan: null, active: true, paused: false };
+  const stored = render(<AccountQuotaTable stored accounts={[account]} renderRowContent={() => ({ account: "one@example.test", actions: null, details: [] })} />);
+  const ordinary = render(<AccountQuotaTable accounts={[account]} renderRowContent={() => ({ account: "one@example.test", actions: null, details: [] })} />);
+  expect(ordinary).toContain("aqt-group--active");
+  expect(ordinary).toContain(en["acctTable.flag.ok"]);
+  expect(stored).not.toContain("aqt-group--active");
+  expect(stored).not.toContain(en["acctTable.flag.ok"]);
+  expect(en["pws.retired.storedAccounts"]).not.toBe(en["pws.availableAccounts"]);
+  for (const catalog of [ko, de, fr, ja, pt, ru, tr, vi, zh, zhTW]) {
+    expect(catalog["pws.retired.storedAccounts"]).not.toBe(catalog["pws.availableAccounts"]);
+  }
 });
