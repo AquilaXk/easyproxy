@@ -146,7 +146,7 @@ export const TELEMETRY_LEADERBOARD_STRINGS: Record<TelemetryLeaderboardLocale, T
     profileNotRanked: "순위 없음",
     profileFamilies: "이번 달 주요 모델 계열",
     profileClose: "닫기",
-    howToJoin: "easyproxy 대시보드 홈 화면에서 프로필을 연결하거나 epx telemetry profile connect를 실행하세요. 연결을 해제하면 삭제됩니다.",
+    howToJoin: "easyproxy 대시보드 홈 화면에서 프로필을 연결하거나 epx telemetry profile connect를 실행합니다. 연결을 해제하면 삭제됩니다.",
   },
   "zh-cn": {
     title: "排行榜",

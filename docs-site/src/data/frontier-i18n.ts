@@ -320,7 +320,7 @@ export const FRONTIER_STRINGS = {
   "frontier.board.cybench.sourceNote": "Instantané indicatif de cybench.github.io : pourcentage de tâches CTF professionnelles résolues sans aide. De nombreuses lignes proviennent de fiches système ou de sous-ensembles, et non d’une exécution uniforme de la suite complète. Les coûts sont des estimations relatives d’exécution d’agent, car Cybench ne publie pas de coût par tâche. Il ne s’agit pas de mesures EasyProxy en direct.",
 },
   ko: {
-  "frontier.subtitle": "공개 코딩 에이전트 벤치마크에서 모델을 비교합니다: 능력 vs 작업당 비용. 도메인을 고른 뒤 보드를 선택하세요. 스냅샷 데이터이며 EasyProxy 릴리스 때 갱신합니다(실시간 계측 아님).",
+  "frontier.subtitle": "공개 코딩 에이전트 벤치마크에서 모델을 비교합니다: 능력 vs 작업당 비용. 도메인을 고른 뒤 보드를 선택합니다. 스냅샷 데이터이며 EasyProxy 릴리스 때 갱신합니다(실시간 계측 아님).",
   "frontier.updated": "스냅샷 {date}",
   "frontier.tasks": "작업 {count}개",
   "frontier.domainsAria": "작업 도메인",
@@ -378,10 +378,10 @@ export const FRONTIER_STRINGS = {
   "frontier.col.efficiencyNa": "점수 / $",
   "frontier.empty": "벤치마크 데이터가 없습니다.",
   "frontier.noMatches": "필터에 맞는 모델이 없습니다.",
-  "frontier.noCostParts": "이 보드에는 토큰 비용 분해가 없습니다. Answer / Reasoning / Cache / Input 스택은 AA Intelligence Index를 여세요.",
+  "frontier.noCostParts": "이 보드에는 토큰 비용 분해가 없습니다. Answer / Reasoning / Cache / Input 스택은 AA Intelligence Index에서 볼 수 있습니다.",
   "frontier.boardNoCostParts": "이 보드에는 비용 분해가 없습니다 — Cost stack은 토큰 비용 항목이 있는 보드에서만 사용할 수 있습니다.",
   "frontier.noMultiEffort": "이 보드에는 비교할 다중 추론 수준 행이 없습니다.",
-  "frontier.boardNoMultiEffort": "이 보드에는 다중 추론 수준이 없습니다 — FrontierCode(또는 다른 다중 수준 보드)를 여세요.",
+  "frontier.boardNoMultiEffort": "이 보드에는 다중 추론 수준이 없습니다 — FrontierCode(또는 다른 다중 수준 보드)에서 볼 수 있습니다.",
   "frontier.col.harness": "하네스",
   "frontier.filter.harness": "하네스",
   "frontier.board.deepswe.title": "DeepSWE",
@@ -391,7 +391,7 @@ export const FRONTIER_STRINGS = {
   "frontier.board.aa-coding-agent.title": "AA Coding Agent",
   "frontier.board.aa-coding-agent.xLabel": "작업당 비용 (USD)",
   "frontier.board.aa-coding-agent.yLabel": "Coding Agent Index",
-  "frontier.board.aa-coding-agent.sourceNote": "Artificial Analysis Coding Agent Index 스냅샷(GPT-5.6 GA 이후, 2026-07-09)입니다. provenance.url을 참고하세요. EasyProxy 실시간 측정값이 아닙니다.",
+  "frontier.board.aa-coding-agent.sourceNote": "Artificial Analysis Coding Agent Index 스냅샷(GPT-5.6 GA 이후, 2026-07-09)입니다. 출처는 provenance.url에 있습니다. EasyProxy 실시간 측정값이 아닙니다.",
   "frontier.board.aa-intelligence-index.title": "AA Intelligence Index",
   "frontier.board.aa-intelligence-index.xLabel": "Intelligence Index 작업당 비용 (USD)",
   "frontier.board.aa-intelligence-index.yLabel": "Intelligence Index",
@@ -399,7 +399,7 @@ export const FRONTIER_STRINGS = {
   "frontier.board.frontiercode.title": "FrontierCode",
   "frontier.board.frontiercode.xLabel": "롤아웃당 평균 비용 (USD)",
   "frontier.board.frontiercode.yLabel": "Mergeability score",
-  "frontier.board.frontiercode.sourceNote": "Cognition FrontierCode 스냅샷입니다. 인용 전 cognition.com에서 확인하세요. EasyProxy 실시간 측정값이 아닙니다.",
+  "frontier.board.frontiercode.sourceNote": "Cognition FrontierCode 스냅샷입니다. 인용하기 전에 cognition.com에서 확인해야 합니다. EasyProxy 실시간 측정값이 아닙니다.",
   "frontier.board.frontierswe.title": "FrontierSWE",
   "frontier.board.frontierswe.xLabel": "상대 API 비용 (blended $/MTok)",
   "frontier.board.frontierswe.yLabel": "Dominance",
@@ -423,7 +423,7 @@ export const FRONTIER_STRINGS = {
   "frontier.board.cybench.title": "Cybench",
   "frontier.board.cybench.xLabel": "추정 상대 실행 비용 (USD)",
   "frontier.board.cybench.yLabel": "Unguided % solved",
-  "frontier.board.cybench.sourceNote": "Cybench unguided 해결률 예시입니다. 비용은 상대 추정이며 재게시 시 Cybench를 인용하세요. EasyProxy 실시간 측정값이 아닙니다."
+  "frontier.board.cybench.sourceNote": "Cybench unguided 해결률 예시입니다. 비용은 상대 추정이며 재게시할 때는 Cybench를 출처로 밝혀야 합니다. EasyProxy 실시간 측정값이 아닙니다."
 },
   "zh-cn": {
   "frontier.subtitle": "在公开编程代理基准上比较模型：能力 vs 每任务成本。先选领域再选榜单。为快照数据，随 EasyProxy 发版更新，非实时计量。",
