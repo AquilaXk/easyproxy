@@ -3,6 +3,9 @@ contact_links:
   - name: Security Vulnerability Report
     url: https://github.com/AquilaXk/easyproxy/security/advisories/new
     about: Report undisclosed security issues privately (see SECURITY.md).
+  - name: Questions (Discussions Q&A)
+    url: https://github.com/AquilaXk/easyproxy/discussions/categories/q-a
+    about: Ask setup and usage questions here; issues are for bugs and feature requests.
   - name: Documentation
     url: https://aquilaxk.github.io/easyproxy/
-    about: Setup and usage questions are answered in the docs; issues are for bugs and feature requests.
+    about: Guides and reference for setup, providers and clients.

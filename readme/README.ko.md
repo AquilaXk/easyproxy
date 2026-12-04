@@ -461,7 +461,7 @@ bun run test
 
 ## 피드백
 
-버그를 찾았거나 필요한 기능이 있으면 [GitHub Issues](https://github.com/AquilaXk/easyproxy/issues)에 남기거나 [문서](https://aquilaxk.github.io/easyproxy/ko/)를 확인해 주세요. EasyProxy가 도움이 되었다면 스타를 눌러 주세요. 다른 사람도 프로젝트를 쉽게 찾을 수 있습니다.
+버그를 찾았거나 필요한 기능이 있으면 [GitHub Issues](https://github.com/AquilaXk/easyproxy/issues)에 남겨 주세요. 설치와 사용법 질문은 [Discussions Q&A](https://github.com/AquilaXk/easyproxy/discussions/categories/q-a)에서 받고, 대부분은 [문서](https://aquilaxk.github.io/easyproxy/ko/)에 답이 있습니다. EasyProxy가 도움이 되었다면 스타를 눌러 주세요. 다른 사람도 프로젝트를 쉽게 찾을 수 있습니다.
 
 ## 후원
 

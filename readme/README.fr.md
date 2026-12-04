@@ -488,7 +488,7 @@ le trier, et aucun délai de première réponse n'est promis.
 
 ## Retours
 
-Vous avez trouvé un bug ou il vous manque une fonctionnalité ? [Ouvrez un ticket](https://github.com/AquilaXk/easyproxy/issues) ou consultez la [documentation](https://aquilaxk.github.io/easyproxy/fr/). Si EasyProxy vous fait gagner du temps, une étoile aide d'autres développeurs à le découvrir.
+Vous avez trouvé un bug ou il vous manque une fonctionnalité ? [Ouvrez un ticket](https://github.com/AquilaXk/easyproxy/issues). Les questions d'installation et d'utilisation vont dans [Discussions Q&A](https://github.com/AquilaXk/easyproxy/discussions/categories/q-a), et la [documentation](https://aquilaxk.github.io/easyproxy/fr/) répond à la plupart d'entre elles. Si EasyProxy vous fait gagner du temps, une étoile aide d'autres développeurs à le découvrir.
 
 ## Sponsoriser
 

@@ -490,7 +490,7 @@ bun run test
 
 ## Обратная связь
 
-Нашли ошибку или не хватает функции? [Откройте задачу](https://github.com/AquilaXk/easyproxy/issues) или загляните в [документацию](https://aquilaxk.github.io/easyproxy/ru/). Если EasyProxy экономит вам время, звезда поможет другим найти проект.
+Нашли ошибку или не хватает функции? [Откройте задачу](https://github.com/AquilaXk/easyproxy/issues). Вопросы по установке и использованию задавайте в [Discussions Q&A](https://github.com/AquilaXk/easyproxy/discussions/categories/q-a), а на большинство из них отвечает [документация](https://aquilaxk.github.io/easyproxy/ru/). Если EasyProxy экономит вам время, звезда поможет другим найти проект.
 
 ## Спонсорство
 

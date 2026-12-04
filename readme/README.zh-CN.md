@@ -461,7 +461,7 @@ bun run test
 
 ## 反馈
 
-发现了错误或缺少功能？请在 [GitHub Issues](https://github.com/AquilaXk/easyproxy/issues) 提交反馈，或查阅[文档](https://aquilaxk.github.io/easyproxy/zh-cn/)。如果 EasyProxy 帮你节省了时间，点一颗星能让更多人发现它。
+发现了错误或缺少功能？请在 [GitHub Issues](https://github.com/AquilaXk/easyproxy/issues) 提交反馈。安装和使用问题请到 [Discussions Q&A](https://github.com/AquilaXk/easyproxy/discussions/categories/q-a) 提问，大部分在[文档](https://aquilaxk.github.io/easyproxy/zh-cn/)中已有答案。如果 EasyProxy 帮你节省了时间，点一颗星能让更多人发现它。
 
 ## 赞助
 

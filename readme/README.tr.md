@@ -491,7 +491,7 @@ için bir süre taahhüt edilmez.
 
 ## Geri bildirim
 
-Bir hata mı buldunuz ya da eksik bir özellik mi var? [GitHub Issues](https://github.com/AquilaXk/easyproxy/issues) üzerinden bildirin ya da [belgelere](https://aquilaxk.github.io/easyproxy/tr/) göz atın. EasyProxy zaman kazandırıyorsa yıldız vermeniz başkalarının da keşfetmesine yardımcı olur.
+Bir hata mı buldunuz ya da eksik bir özellik mi var? [GitHub Issues](https://github.com/AquilaXk/easyproxy/issues) üzerinden bildirin. Kurulum ve kullanım soruları [Discussions Q&A](https://github.com/AquilaXk/easyproxy/discussions/categories/q-a) bölümüne; çoğunun yanıtı [belgelerde](https://aquilaxk.github.io/easyproxy/tr/) var. EasyProxy zaman kazandırıyorsa yıldız vermeniz başkalarının da keşfetmesine yardımcı olur.
 
 ## Sponsorluk
 

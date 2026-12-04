@@ -494,7 +494,7 @@ Acknowledging a report is not the same as triaging it, and no first-response tar
 
 ## Feedback
 
-Found a bug or missing a feature? [Open an issue](https://github.com/AquilaXk/easyproxy/issues) or check the [documentation](https://aquilaxk.github.io/easyproxy/). If EasyProxy saves you time, a star helps others find it.
+Found a bug or missing a feature? [Open an issue](https://github.com/AquilaXk/easyproxy/issues). Setup and usage questions go to [Discussions Q&A](https://github.com/AquilaXk/easyproxy/discussions/categories/q-a), and the [documentation](https://aquilaxk.github.io/easyproxy/) covers most of them. If EasyProxy saves you time, a star helps others find it.
 
 ## Sponsor
 

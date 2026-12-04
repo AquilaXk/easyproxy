@@ -480,7 +480,7 @@ bun run test
 
 ## フィードバック
 
-不具合を見つけた場合や欲しい機能がある場合は、[GitHub Issues](https://github.com/AquilaXk/easyproxy/issues) に起票するか、[ドキュメント](https://aquilaxk.github.io/easyproxy/ja/)を確認してください。EasyProxy が役に立ったら、スターを付けていただけると他の開発者も見つけやすくなります。
+不具合を見つけた場合や欲しい機能がある場合は、[GitHub Issues](https://github.com/AquilaXk/easyproxy/issues) に起票してください。セットアップや使い方の質問は [Discussions Q&A](https://github.com/AquilaXk/easyproxy/discussions/categories/q-a) へどうぞ。多くは[ドキュメント](https://aquilaxk.github.io/easyproxy/ja/)で解決できます。EasyProxy が役に立ったら、スターを付けていただけると他の開発者も見つけやすくなります。
 
 ## スポンサー
 
