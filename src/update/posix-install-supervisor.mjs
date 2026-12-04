@@ -1,9 +1,10 @@
 import { spawn } from "node:child_process";
 import { guardedSpawnSync } from "./mutation-guard.mjs";
-import { readFileSync, renameSync, unlinkSync, writeFileSync } from "node:fs";
+import { readFileSync, renameSync, writeFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { dirname, join } from "node:path";
 import { randomUUID } from "node:crypto";
+import { runCleanup, unlinkIfPresent } from "../lib/cleanup-failure.mjs";
 
 // The supervisor runs through a dedicated entry file: this library is also bundled into the
 // compiled CLI, where every module shares one entry URL, so it must have no top-level effects.
@@ -29,13 +30,17 @@ function publish(path, pid) {
   if (marker.phase !== "mutating" || !Number.isSafeInteger(marker.pid)) throw Error("invalid update marker");
   const temp = `${path}.${randomUUID()}.tmp`;
   let created = false;
+  let failure;
   try {
     writeFileSync(temp, JSON.stringify({ ...marker, installerPid: pid, installerPgid: pid }), { flag: "wx", mode: 0o600 });
     created = true;
     renameSync(temp, path);
     created = false;
+  } catch (error) {
+    failure = { error };
+    throw error;
   } finally {
-    if (created) try { unlinkSync(temp); } catch (error) { if (error.code !== "ENOENT") throw error; } // NOSONAR: a temporary marker that cannot be removed is surfaced; only ENOENT is tolerated
+    if (created) runCleanup(() => unlinkIfPresent(temp), failure);
   }
 }
 

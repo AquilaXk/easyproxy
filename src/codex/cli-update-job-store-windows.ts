@@ -192,8 +192,14 @@ export class WindowsApplyAcquisition {
   }
 }
 
+/**
+ * Callers match this type to retain the acquisition, so it stays the thrown error even when the
+ * acquisition body failed first; that body error rides along as `cause`.
+ */
 export class WindowsCliToolchainCleanupError extends Error {
-  constructor(readonly acquisition: WindowsApplyAcquisition) { super("toolchain_cleanup_unverified"); }
+  constructor(readonly acquisition: WindowsApplyAcquisition, bodyFailure?: { error: unknown }) {
+    super("toolchain_cleanup_unverified", bodyFailure ? { cause: bodyFailure.error } : undefined);
+  }
 }
 // Failed native closes remain strongly owned even when acquisition rejects.
 const retainedToolchains = new Set<WindowsApplyAcquisition>();
@@ -962,6 +968,7 @@ export async function openWindowsCliToolchainAuthority(node: string, npmRoot: st
   const acquisition = new WindowsApplyAcquisition(ctx, pins);
   retainedToolchains.add(acquisition);
   let transferred = false, closed = false, total = 0;
+  let bodyFailure: { error: unknown } | undefined;
   const entries: WindowsAclEntry[] = [], observations: unknown[] = [];
   const canonical = (handle: bigint): string => {
     const buffer = Buffer.alloc(32768 * 2);
@@ -1023,9 +1030,12 @@ export async function openWindowsCliToolchainAuthority(node: string, npmRoot: st
       if (pins.remaining) throw new WindowsCliToolchainCleanupError(acquisition);
       retainedToolchains.delete(acquisition); return true;
     } };
+  } catch (error) {
+    bodyFailure = { error };
+    throw error;
   } finally { if (!transferred) {
     pins.closeAll(kernel);
-    if (pins.remaining) throw new WindowsCliToolchainCleanupError(acquisition); // NOSONAR: pins that cannot be closed must surface as an error; the toolchain stays retained so nothing is lost silently
+    if (pins.remaining) throw new WindowsCliToolchainCleanupError(acquisition, bodyFailure); // NOSONAR: pins that cannot be closed must surface as this typed error so callers retain the toolchain; the acquisition failure is its cause
     retainedToolchains.delete(acquisition);
   } }
 }

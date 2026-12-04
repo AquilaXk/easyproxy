@@ -16,6 +16,7 @@ import {
   writeFileSync,
 } from "node:fs";
 import { basename, dirname, join } from "node:path";
+import { runCleanup, unlinkIfPresent } from "../lib/cleanup-failure.mjs";
 
 const WAIT_MS = 2_000;
 const POLL_MS = 20;
@@ -200,6 +201,7 @@ function createLeaseHandle(path, generation, token, options) {
       if (released || !current || current.generation !== generation || current.delegated || !observed || !sameOwner(current.snapshot, observed)) throw new Error("mutation lease is no longer held");
       const temporary = `${path}.${randomUUID()}.tmp`;
       let created = false;
+      let failure;
       try {
         writeFileSync(temporary, `${JSON.stringify({ ...observed.record, delegatePid: pid })}\n`, { flag: "wx", mode: 0o600 });
         created = true;
@@ -208,8 +210,11 @@ function createLeaseHandle(path, generation, token, options) {
         const updated = readOwner(path);
         if (!updated || updated.record.token !== token || updated.record.delegatePid !== pid) throw new Error("mutation lease delegate could not be verified");
         current.snapshot = updated;
+      } catch (error) {
+        failure = { error };
+        throw error;
       } finally {
-        if (created) { try { unlinkSync(temporary); } catch (error) { if (error?.code !== "ENOENT") throw error; } } // NOSONAR: a temporary owner file that cannot be removed is surfaced; only ENOENT is tolerated
+        if (created) runCleanup(() => unlinkIfPresent(temporary), failure);
       }
     },
     release: () => {

@@ -1,6 +1,7 @@
 /** Bounded JSON ingress for management commands; domain validation stays with the caller. */
 import { constants } from "node:fs";
 import { open, stat, type FileHandle } from "node:fs/promises";
+import { runCleanupAsync } from "../lib/cleanup-failure.mjs";
 import { MANAGEMENT_JSON_BODY_MAX_BYTES } from "../server/management/body";
 import { CliUsageError, readSecretBytes, type CliStdin, type RuntimeApiDeps } from "./runtime-api";
 
@@ -67,6 +68,7 @@ async function fileBytes(path: string, timeoutMs: number): Promise<Uint8Array> {
   let handle: FileHandle | undefined;
   let stream: ReturnType<FileHandle["createReadStream"]> | undefined;
   let bytes: Uint8Array | undefined;
+  let failure: { error: unknown } | undefined;
   try {
     // Preflight avoids opening known devices/FIFOs. O_NONBLOCK plus fstat also
     // refuses a FIFO substituted between the path check and the actual open.
@@ -88,13 +90,21 @@ async function fileBytes(path: string, timeoutMs: number): Promise<Uint8Array> {
     stream.once("close", () => stream?.removeListener("error", ignoreTeardownError));
     bytes = await boundedStdin(stream, remaining);
     return bytes;
+  } catch (error) {
+    failure = { error };
+    throw error;
   } finally {
     stream?.destroy();
-    try { await handle?.close(); }
-    catch {
-      bytes?.fill(0);
-      throw new JsonInputFailure("Unable to close JSON input file"); // NOSONAR: a failed close must fail the read with a fixed label that never echoes input; the buffer is zeroed first
-    }
+    await runCleanupAsync(() => closeInput(handle, bytes), failure);
+  }
+}
+
+/** A failed close fails the read with a fixed label that never echoes input; the buffer is zeroed first. */
+async function closeInput(handle: FileHandle | undefined, bytes: Uint8Array | undefined): Promise<void> {
+  try { await handle?.close(); }
+  catch {
+    bytes?.fill(0);
+    throw new JsonInputFailure("Unable to close JSON input file");
   }
 }
 

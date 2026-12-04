@@ -18,9 +18,9 @@ import {
   lstatSync,
   openSync,
   realpathSync,
-  unlinkSync,
 } from "node:fs";
 import { basename, dirname, join } from "node:path";
+import { runCleanup, unlinkIfPresent } from "../lib/cleanup-failure.mjs";
 import { fileIdentityKey } from "../lib/file-identity";
 
 import { Database } from "bun:sqlite";
@@ -302,6 +302,7 @@ function publishAdoptionDatabase(
   const parent = dirname(finalDatabasePath);
   const tempPath = join(parent, `.${basename(finalDatabasePath)}.adopt-${process.pid}-${randomUUID()}.tmp`);
   let tempPresent = false;
+  let failure: { error: unknown } | undefined;
   try {
     const fd = openSync(tempPath, "wx", 0o600);
     closeSync(fd);
@@ -333,13 +334,12 @@ function publishAdoptionDatabase(
     options.onCheckpoint?.("published");
     if (process.platform !== "win32") fsyncDir(parent);
   } catch (error) {
-    if (errorCode(error) !== "EEXIST") throw error;
-  } finally {
-    if (tempPresent) {
-      try { unlinkSync(tempPath); } catch (error) {
-        if (errorCode(error) !== "ENOENT") throw error; // NOSONAR: a temp file that cannot be removed is surfaced; only ENOENT is tolerated
-      }
+    if (errorCode(error) !== "EEXIST") {
+      failure = { error };
+      throw error;
     }
+  } finally {
+    if (tempPresent) runCleanup(() => unlinkIfPresent(tempPath), failure);
   }
 }
 

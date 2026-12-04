@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
-import { readFileSync, renameSync, unlinkSync, writeFileSync } from "node:fs";
+import { readFileSync, renameSync, writeFileSync } from "node:fs";
 import { dirname } from "node:path";
+import { runCleanup, unlinkIfPresent } from "../lib/cleanup-failure.mjs";
 import { probeProcessAlive } from "./mutation-guard.mjs";
 import { assertNotRealHomeUnderTest } from "./test-home-guard.mjs";
 
@@ -33,12 +34,16 @@ export function publishWindowsInstallerPid(markerPath, pid, { gone = supervisorG
   }
   const temp = `${markerPath}.${randomUUID()}.tmp`;
   let created = false;
+  let failure;
   try {
     writeFileSync(temp, JSON.stringify({ ...marker, installerPid: pid }), { flag: "wx", mode: 0o600 });
     created = true;
     renameSync(temp, markerPath);
     created = false;
+  } catch (error) {
+    failure = { error };
+    throw error;
   } finally {
-    if (created) try { unlinkSync(temp); } catch (error) { if (error.code !== "ENOENT") throw error; } // NOSONAR: a temporary marker that cannot be removed is surfaced; only ENOENT is tolerated
+    if (created) runCleanup(() => unlinkIfPresent(temp), failure);
   }
 }
