@@ -52,9 +52,9 @@ const LABELS: Record<Locale, Record<LogGuardOperationLabelKey, string>> = {
   ko: {
     applying: "Log Guard 변경 적용 중…",
     "error.generic": "Codex 로그 저장소를 업데이트하지 못했습니다.",
-    "error.codex_running": "Codex 로그 저장소를 변경하기 전에 Codex를 종료하세요.",
+    "error.codex_running": "Codex 로그 저장소를 변경하기 전에 Codex를 종료해야 합니다.",
     "error.process_enumeration_failed": "Codex가 종료되었는지 확인할 수 없어 Log Guard 작업을 시작하지 않았습니다.",
-    "error.busy": "Codex 로그 데이터베이스가 사용 중입니다. Codex를 종료한 뒤 다시 시도하세요.",
+    "error.busy": "Codex 로그 데이터베이스가 사용 중입니다. Codex를 종료한 뒤 다시 시도할 수 있습니다.",
     "error.unsupported_schema": "이 Codex 로그 스키마는 이 작업을 지원하지 않습니다.",
     "error.unsafe_path": "Codex 로그 데이터베이스 경로가 안전성 검사를 통과하지 못했습니다.",
     "error.database_error": "Codex 로그 데이터베이스를 업데이트하지 못했습니다.",
