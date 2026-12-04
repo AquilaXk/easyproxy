@@ -1,4 +1,5 @@
 import { isCanonicalOpenAiForwardProvider, CODEX_FORWARD_BASE_URL } from "../../providers/openai-tiers";
+import { isRetiredGoogleAntigravity, RETIRED_GOOGLE_ANTIGRAVITY_MESSAGE } from "../../providers/retired-google-antigravity";
 import { codexAccountNamespaceProviderCollisionError } from "../../codex/account-namespace-match";
 import {
   isValidProviderName,
@@ -257,6 +258,7 @@ export function applyProviderPatchFields(
     if (rawBody.disabled && name === config.defaultProvider) {
       return { error: "cannot disable the default provider; set another default first" };
     }
+    if (!rawBody.disabled && isRetiredGoogleAntigravity(name)) return { error: RETIRED_GOOGLE_ANTIGRAVITY_MESSAGE };
     next.disabled = rawBody.disabled;
     touched = true;
   }

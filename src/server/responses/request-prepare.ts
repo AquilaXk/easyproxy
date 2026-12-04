@@ -7,6 +7,7 @@ import { failLinkTurnExpansion, markLinkTurnMissing, observeLinkTurnExpansion } 
 import { inputAdmissionRefusalMessage } from "./input-admission";
 import { clientFacingModelLabel, clientFacingModelText } from "../../lib/error-destination";
 import { markProxyError } from "../../lib/client-error-body";
+import { RetiredProviderError } from "../../providers/retired-google-antigravity";
 import { completeClaudeBridgePoolIdentity } from "../claude-bridge-pool-session";
 import type { ResponsesRequestContext, ResponsesAdmissionState, ResponsesDispatchers } from "./core-options";
 import { addProtocolEntryReason } from "../../protocols/trace";
@@ -961,7 +962,8 @@ export async function prepareResponsesRequest(
       // no-eligible reason) so failed policy requests stay auditable.
       logCtx.routeDecision = err.trace;
     }
-    return formatErrorResponse(404, "invalid_request_error", err instanceof Error ? err.message : String(err));
+    const refusal = formatErrorResponse(404, "invalid_request_error", err instanceof Error ? err.message : String(err));
+    return err instanceof RetiredProviderError ? markProxyError(refusal) : refusal;
   }
 
   const budgetHoldRefusal = await reservePreDispatchApiKeyHold({

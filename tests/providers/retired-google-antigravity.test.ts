@@ -6,9 +6,13 @@ import { collectOAuthDoctorChecks } from "../../src/cli/doctor";
 import { loadConfig } from "../../src/config";
 import { startServer } from "../../src/server";
 import { handleResponses } from "../../src/server/responses";
+import { handleChatCompletions } from "../../src/server/chat-completions";
+import { handleClaudeMessages } from "../../src/server/claude-messages";
 import { routeModel } from "../../src/router";
+import { parseRequest } from "../../src/responses/parser";
+import { planWebSearch, shouldResolveOpenAiWebSearchSidecar } from "../../src/web-search";
 import { getAccountSet } from "../../src/oauth/store";
-import { RETIRED_GOOGLE_ANTIGRAVITY_MESSAGE } from "../../src/providers/retired-google-antigravity";
+import { RETIRED_GOOGLE_ANTIGRAVITY_MESSAGE, RETIRED_GOOGLE_ANTIGRAVITY_REASON } from "../../src/providers/retired-google-antigravity";
 import { installIsolatedCodexHome, type IsolatedCodexHome } from "../helpers/isolated-codex-home";
 import { managementFetch } from "../helpers/management-auth";
 import { removeTreeWithRetry } from "../helpers/remove-tree";
@@ -32,6 +36,7 @@ function writeLegacyFiles(): void {
     defaultProvider: PROVIDER,
     googleAntigravityStaticCatalogVersion: 2,
     webSearchSidecar: { enabled: true, backend: "gemini" },
+    claudeCode: { webSearchSidecar: { backend: "gemini" } },
     protocols: { rollout: { antigravityDirect: true, geminiNativeAntigravity: true, directEncoders: true } },
     providers: {
       [PROVIDER]: {
@@ -113,6 +118,70 @@ describe("legacy google-antigravity configuration", () => {
     expect(body.error.message).toContain("antigravity-acp");
   });
 
+  test("a worker thread that loads the config does not repeat the warning", async () => {
+    const moduleUrl = new URL("../../src/providers/retired-google-antigravity.ts", import.meta.url).href;
+    const source = `
+      import { parentPort } from "node:worker_threads";
+      const warnings = [];
+      console.warn = (...args) => { warnings.push(String(args[0])); };
+      const { disableRetiredGoogleAntigravityProvider } = await import(${JSON.stringify(moduleUrl)});
+      const parsed = { providers: { "google-antigravity": { adapter: "google" } } };
+      disableRetiredGoogleAntigravityProvider(parsed);
+      parentPort.postMessage({ warnings, disabled: parsed.providers["google-antigravity"].disabled });
+    `;
+    const worker = new Worker(`data:text/javascript;base64,${Buffer.from(source).toString("base64")}`);
+    const result = await new Promise<{ warnings: string[]; disabled: boolean }>((resolve, reject) => {
+      worker.onmessage = event => resolve(event.data);
+      worker.onerror = event => reject(new Error(event.message));
+    });
+    worker.terminate();
+    expect(result).toEqual({ warnings: [], disabled: true });
+  });
+
+  test("a web-search sidecar that named the retired backend loads switched off instead of re-routing", () => {
+    const config = loadConfig();
+    expect(config.webSearchSidecar).toMatchObject({ enabled: false, backend: "gemini" });
+    expect(config.claudeCode?.webSearchSidecar).toMatchObject({ enabled: false, backend: "gemini" });
+    const parsed = parseRequest({ model: "fixture/model", input: "search", stream: true, tools: [{ type: "web_search" }] });
+    expect(planWebSearch(config, parsed, false, config.providers.fixture!, "model", undefined)).toBeUndefined();
+    expect(shouldResolveOpenAiWebSearchSidecar(config, parsed, false)).toBe(false);
+  });
+
+  test("doctor warns about the sidecar alone once the provider row and accounts are gone", async () => {
+    const raw = JSON.parse(readFileSync(join(home, "config.json"), "utf8"));
+    delete raw.providers[PROVIDER];
+    raw.defaultProvider = "fixture";
+    writeFileSync(join(home, "config.json"), JSON.stringify(raw), { mode: 0o600 });
+    rmSync(join(home, "auth.json"));
+    const checks = await collectOAuthDoctorChecks();
+    expect(checks.some(check => check.message === RETIRED_GOOGLE_ANTIGRAVITY_MESSAGE)).toBe(true);
+  });
+
+  test("chat completions and messages answer with the same retired reason", async () => {
+    const config = loadConfig();
+    const post = (path: string, handler: typeof handleChatCompletions | typeof handleClaudeMessages, model: string, body: Record<string, unknown>) =>
+      handler(new Request(`http://localhost${path}`, {
+        method: "POST", headers: { "content-type": "application/json" },
+        body: JSON.stringify({ model, stream: false, ...body }),
+      }), config, { model: "", provider: "" });
+    for (const model of [`${PROVIDER}/gemini-3.8-flash`, "agy/gemini-3.8-flash"]) {
+      const chat = await post("/v1/chat/completions", handleChatCompletions, model, { messages: [{ role: "user", content: "hi" }] });
+      expect(chat.status).toBe(404);
+      expect(JSON.stringify(await chat.json())).toContain("Antigravity terms forbid");
+      const messages = await post("/v1/messages", handleClaudeMessages, model, { max_tokens: 16, messages: [{ role: "user", content: "hi" }] });
+      expect(messages.status).toBe(404);
+      expect(JSON.stringify(await messages.json())).toContain("Antigravity terms forbid");
+    }
+  });
+
+  test("a user-configured agy alias on another provider still wins over the retired shorthand", () => {
+    const config = loadConfig();
+    config.providers.fixture!.alias = "agy";
+    expect(routeModel(config, "agy/model").providerName).toBe("fixture");
+    config.providers.fixture!.alias = undefined;
+    expect(() => routeModel(config, "agy/model")).toThrow(RETIRED_GOOGLE_ANTIGRAVITY_MESSAGE);
+  });
+
   test("a login attempt through the management API is refused with the same message", async () => {
     loadConfig();
     const server = startServer(0);
@@ -145,12 +214,27 @@ describe("legacy google-antigravity configuration", () => {
     const server = startServer(0);
     try {
       const rows = await (await managementFetch(new URL("/api/providers", server.url))).json() as Array<Record<string, unknown>>;
-      expect(rows.find(row => row.name === PROVIDER)).toMatchObject({ disabled: true, unsupportedReason: RETIRED_GOOGLE_ANTIGRAVITY_MESSAGE });
+      expect(rows.find(row => row.name === PROVIDER)).toMatchObject({ disabled: true, unsupportedReason: RETIRED_GOOGLE_ANTIGRAVITY_REASON, unsupportedMessage: RETIRED_GOOGLE_ANTIGRAVITY_MESSAGE });
       expect(rows.find(row => row.name === "fixture")?.unsupportedReason).toBeUndefined();
       // The dashboard reads its provider list from /api/config, so the reason travels there too.
       const config = await (await managementFetch(new URL("/api/config", server.url))).json() as { providers: Record<string, Record<string, unknown>> };
-      expect(config.providers[PROVIDER]).toMatchObject({ disabled: true, unsupportedReason: RETIRED_GOOGLE_ANTIGRAVITY_MESSAGE });
+      expect(config.providers[PROVIDER]).toMatchObject({ disabled: true, unsupportedReason: RETIRED_GOOGLE_ANTIGRAVITY_REASON, unsupportedMessage: RETIRED_GOOGLE_ANTIGRAVITY_MESSAGE });
       expect(config.providers.fixture!.unsupportedReason).toBeUndefined();
+    } finally { await server.stop(true); }
+  });
+
+  test("the provider cannot be switched back on through the management API", async () => {
+    loadConfig();
+    const server = startServer(0);
+    try {
+      const response = await managementFetch(new URL(`/api/providers?name=${PROVIDER}`, server.url), {
+        method: "PATCH", headers: { "content-type": "application/json" },
+        body: JSON.stringify({ disabled: false }),
+      });
+      expect(response.status).toBe(400);
+      expect((await response.json() as { error: string }).error).toBe(RETIRED_GOOGLE_ANTIGRAVITY_MESSAGE);
+      const rows = await (await managementFetch(new URL("/api/providers", server.url))).json() as Array<Record<string, unknown>>;
+      expect(rows.find(row => row.name === PROVIDER)?.disabled).toBe(true);
     } finally { await server.stop(true); }
   });
 

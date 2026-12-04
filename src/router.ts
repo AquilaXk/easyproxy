@@ -69,7 +69,7 @@ import { resolveModelPolicy, type ResolvedModelPolicy } from "./providers/resolv
 import {
   isRetiredGoogleAntigravity,
   RETIRED_GOOGLE_ANTIGRAVITY_ALIAS,
-  RETIRED_GOOGLE_ANTIGRAVITY_MESSAGE,
+  RetiredProviderError,
   RETIRED_GOOGLE_ANTIGRAVITY_PROVIDER,
 } from "./providers/retired-google-antigravity";
 
@@ -727,8 +727,6 @@ function routeModelInternal(
 
     if (hasOwnProvider(config.providers, requestedProvider)) {
       provName = requestedProvider;
-    } else if (requestedLower === RETIRED_GOOGLE_ANTIGRAVITY_ALIAS && hasOwnProvider(config.providers, RETIRED_GOOGLE_ANTIGRAVITY_PROVIDER)) {
-      provName = RETIRED_GOOGLE_ANTIGRAVITY_PROVIDER;
     } else {
       const providerEntries = Object.entries(config.providers);
       // Pass 1: explicit configured provider aliases (operator override always wins)
@@ -739,6 +737,10 @@ function routeModelInternal(
         provName = configuredMatches[0]![0];
       } else if (configuredMatches.length > 1) {
         throw new Error("provider alias '" + requestedProvider + "' is ambiguous: " + configuredMatches.map(([n]) => n).sort(compareCodeUnits).join(", "));
+      } else if (requestedLower === RETIRED_GOOGLE_ANTIGRAVITY_ALIAS && hasOwnProvider(config.providers, RETIRED_GOOGLE_ANTIGRAVITY_PROVIDER)
+        && !providerEntries.some(([name]) => name.toLowerCase() === requestedLower)) {
+        // The retired provider's old `agy` shorthand, honoured only when no configured name or alias claims it.
+        provName = RETIRED_GOOGLE_ANTIGRAVITY_PROVIDER;
       } else {
         // Pass 2: built-in registry aliases, only for providers that do NOT have an explicit alias override
         // and whose registry alias has not been claimed by another configured provider name or alias
@@ -772,7 +774,7 @@ function routeModelInternal(
     }
     if (hasOwnProvider(config.providers, provName)) {
       const prov = config.providers[provName];
-      if (prov.disabled === true) throw new Error(isRetiredGoogleAntigravity(provName) ? RETIRED_GOOGLE_ANTIGRAVITY_MESSAGE : `Provider is disabled: ${provName}`);
+      if (prov.disabled === true) throw isRetiredGoogleAntigravity(provName) ? new RetiredProviderError() : new Error(`Provider is disabled: ${provName}`);
       const { list: known, set: knownSet } = resolveKnownModelIdsCached(provName, prov, config);
       // Self-namespaced native id — the vendor segment equals the provider id, so the FULL ref is
       // itself a known model (e.g. orcarouter/auto). Route it whole instead of stripping to the
@@ -879,7 +881,7 @@ function routeModelInternal(
   }
   if (hasOwnProvider(config.providers, config.defaultProvider)) {
     const defaultProv = config.providers[config.defaultProvider];
-    if (defaultProv.disabled === true) throw new Error(isRetiredGoogleAntigravity(config.defaultProvider) ? RETIRED_GOOGLE_ANTIGRAVITY_MESSAGE : `Default provider is disabled: ${config.defaultProvider}`);
+    if (defaultProv.disabled === true) throw isRetiredGoogleAntigravity(config.defaultProvider) ? new RetiredProviderError() : new Error(`Default provider is disabled: ${config.defaultProvider}`);
     return routeResult(config, config.defaultProvider, defaultProv, modelId, "default-provider", "default-provider", redirectState);
   }
 

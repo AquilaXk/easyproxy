@@ -152,7 +152,7 @@ import type { ManagementContext } from "./context";
 import { readManagementJsonBody, rethrowManagementBodyTooLarge } from "./body";
 import { anthropicInstancePublicationError, mergeProviderEditorRow, preserveAnthropicInstanceMarker } from "./provider-instance-ownership";
 import { providerProxyDisplayFields } from "../../lib/provider-egress";
-import { isRetiredGoogleAntigravity, RETIRED_GOOGLE_ANTIGRAVITY_MESSAGE } from "../../providers/retired-google-antigravity";
+import { isRetiredGoogleAntigravity, RETIRED_GOOGLE_ANTIGRAVITY_MESSAGE, RETIRED_GOOGLE_ANTIGRAVITY_REASON } from "../../providers/retired-google-antigravity";
 import { handleProviderTestRoute } from "./provider-connection-test";
 import {
   adoptProviderEditorCandidate,
@@ -226,7 +226,7 @@ export async function handleProviderRoutes(ctx: ManagementContext): Promise<Resp
       authMode: p.authMode,
       apiKeyTransport: p.apiKeyTransport,
       disabled: p.disabled === true,
-      ...(isRetiredGoogleAntigravity(name) ? { unsupportedReason: RETIRED_GOOGLE_ANTIGRAVITY_MESSAGE } : {}),
+      ...(isRetiredGoogleAntigravity(name) ? { unsupportedReason: RETIRED_GOOGLE_ANTIGRAVITY_REASON, unsupportedMessage: RETIRED_GOOGLE_ANTIGRAVITY_MESSAGE } : {}),
       codexAccountMode: providerCodexAccountMode(name, p),
       ...(name === "xai" ? { xaiResponsesOptInState: xaiResponsesOptInState(p) } : {}),
       // Only opt-in Fast lanes (Anthropic fast mode bills usage credits) get a dashboard switch.

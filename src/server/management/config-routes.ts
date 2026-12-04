@@ -1,5 +1,5 @@
 import { readConfigForAdmittedMutation } from "../../config/persisted-mutation";
-import { isRetiredGoogleAntigravity, RETIRED_GOOGLE_ANTIGRAVITY_MESSAGE } from "../../providers/retired-google-antigravity";
+import { isRetiredGoogleAntigravity, RETIRED_GOOGLE_ANTIGRAVITY_MESSAGE, RETIRED_GOOGLE_ANTIGRAVITY_REASON } from "../../providers/retired-google-antigravity";
 import { getConfigDir as configRoot, withConfigDirHardeningSettled as settleConfigRoot } from "../../config/paths";
 import { WindowsSecretAclSettleTimeoutError } from "../../lib/windows-secret-acl";
 import { MAIN_ACCOUNT_HARD_LOCK_MIN_PERCENT } from "../../codex/quota-types";
@@ -398,7 +398,10 @@ async function handleConfigRoutesImpl(ctx: ManagementContext): Promise<Response 
     for (const [name, provider] of Object.entries(config.providers)) {
       const publicProvider = dto.providers[name];
       if (publicProvider) publicProvider.hasApiKey = providerHasStoredApiKey(provider);
-      if (publicProvider && isRetiredGoogleAntigravity(name)) publicProvider.unsupportedReason = RETIRED_GOOGLE_ANTIGRAVITY_MESSAGE;
+      if (publicProvider && isRetiredGoogleAntigravity(name)) {
+        publicProvider.unsupportedReason = RETIRED_GOOGLE_ANTIGRAVITY_REASON;
+        publicProvider.unsupportedMessage = RETIRED_GOOGLE_ANTIGRAVITY_MESSAGE;
+      }
     }
     return jsonResponse(withProviderCatalogCapabilityDTO(dto, config));
   }
