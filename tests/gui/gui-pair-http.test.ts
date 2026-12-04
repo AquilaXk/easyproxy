@@ -12,6 +12,7 @@ import { randomBytes } from "node:crypto";
 import { createGuiPairCapability, GUI_PAIR_BROWSER_ORIGIN_HEADER, GUI_PAIR_CAPABILITY_HEADER,
   GUI_PAIR_EXPECTED_PID_HEADER, GUI_PAIR_EXPIRES_AT_HEADER, GUI_PAIR_NONCE_HEADER, GUI_PAIR_PATH } from "../../src/lib/gui-pair-capability";
 import { GUI_PAIR_INTENT_HEADER } from "../../src/lib/gui-pair-intent";
+import { runtimeRootEnv } from "../helpers/runtime-root-env";
 
 const DEADLINE = watchdogMs(30_000);
 
@@ -170,7 +171,7 @@ describe("standalone CLI pairing", () => {
       TMP: join(root, "tmp"), TEMP: join(root, "tmp"), PATH: join(root, "empty-bin"),
       EPX_OWNER_REGISTRY_DIR: join(root, "owner-registry"), NO_PROXY: "127.0.0.1,localhost",
       EPX_TEST_HOME_GUARD: "1", EPX_DISABLE_UPDATE_CHECK: "1", EASYPROXY_KIRO_MODEL_DISCOVERY: "0",
-      CODEX_CI: "1",
+      CODEX_CI: "1", ...runtimeRootEnv(),
     };
     // Preserve only the guard's deny-list, the Windows OS locator and the run-private transpiler
     // cache, never the rest of the parent environment.
@@ -375,7 +376,7 @@ describe("Desktop pairing origin policy", () => {
       TMP: join(root, "tmp"), TEMP: join(root, "tmp"), PATH: join(root, "empty-bin"),
       EPX_OWNER_REGISTRY_DIR: join(root, "owner-registry"), NO_PROXY: "127.0.0.1,localhost",
       EPX_TEST_HOME_GUARD: "1", EPX_DISABLE_UPDATE_CHECK: "1", EASYPROXY_KIRO_MODEL_DISCOVERY: "0",
-      CODEX_CI: "1",
+      CODEX_CI: "1", ...runtimeRootEnv(),
     };
     if (process.env.EPX_REAL_HOME) env.EPX_REAL_HOME = process.env.EPX_REAL_HOME;
     if (process.platform === "win32" && process.env.SystemRoot) env.SystemRoot = process.env.SystemRoot;

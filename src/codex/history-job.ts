@@ -24,6 +24,7 @@ import type {
   HistoryWorkerResult,
 } from "./history-worker";
 import { currentHistoryDbBusyTimeoutMs, resolveExistingHistoryBackupPath } from "./history-provider";
+import { testRuntimeRootEnvForWorker } from "../lib/test-home-guard";
 import { spawnWorker } from "../lib/worker-embed";
 import type { CodexHistoryFailureReason, CodexHistoryVerifiedNoopProof } from "./history-provider";
 import { getCodexHome, resolveCodexStateDbPath } from "./paths";
@@ -452,6 +453,7 @@ export async function runCodexHistoryJob(
       env: {
         ...(process.env.CODEX_HOME ? { CODEX_HOME: process.env.CODEX_HOME } : {}),
         ...(process.env.EASYPROXY_HOME ? { EASYPROXY_HOME: process.env.EASYPROXY_HOME } : {}),
+        ...testRuntimeRootEnvForWorker(),
       },
     });
   });

@@ -17,6 +17,7 @@ import {
 } from "node:fs";
 import { isAbsolute, join, resolve } from "node:path";
 
+import { isTestHomeGuardArmed, TEST_RUNTIME_TMP_ENV } from "../lib/test-home-guard";
 import { resolveTrustedWindowsPowerShellExe } from "../lib/windows-elevation";
 import { WINDOWS_PRINCIPAL_LOOKUP_TIMEOUT_MS } from "../lib/windows-user-principal";
 import { resolveWindowsCurrentSid } from "./windows-current-sid";
@@ -353,7 +354,27 @@ function ensurePrivatePosixDirectory(path: string, uid: number): void {
   assertPrivatePosixDirectory(path, uid);
 }
 
+/**
+ * Validates the test override exactly as strictly as the namespace root itself: an absolute,
+ * canonical, real directory owned by the effective uid with mode 0700. It replaces the
+ * root-owned sticky `/tmp` check, which a per-run private directory cannot satisfy.
+ */
+function resolveTestRuntimeTmp(override: string): string {
+  if (!isAbsolute(override)) refuse("The test runtime temporary directory must be an absolute path.");
+  let real: string;
+  try {
+    real = realpathSync.native(override);
+  } catch (cause) {
+    refuse("The test runtime temporary directory cannot be resolved.", cause);
+  }
+  if (real !== override) refuse("The test runtime temporary directory must be a canonical path.");
+  assertPrivatePosixDirectory(real, process.getuid!());
+  return real;
+}
+
 function resolveTrustedPosixTmp(): string {
+  const testOverride = process.env[TEST_RUNTIME_TMP_ENV]?.trim();
+  if (testOverride && isTestHomeGuardArmed()) return resolveTestRuntimeTmp(testOverride);
   let realTmp: string;
   try {
     realTmp = realpathSync.native(POSIX_TMP_PATH);

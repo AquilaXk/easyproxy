@@ -26,7 +26,9 @@
  * that, armed by the same flag set below.
  */
 import { afterAll, afterEach, beforeEach } from "bun:test";
-import { isTestHomeGuardArmed, protectedHomeForTests } from "../src/lib/test-home-guard";
+import { mkdirSync, realpathSync } from "node:fs";
+import { join } from "node:path";
+import { isTestHomeGuardArmed, protectedHomeForTests, TEST_RUNTIME_TMP_ENV } from "../src/lib/test-home-guard";
 import { createIsolatedTestEnvironment, liveInstallEnvNames, terminalColorOverrideEnvNames } from "../scripts/test";
 import { gitRepositoryEnvNames } from "../scripts/git-repository-env";
 import { createGitConfigGuard } from "./helpers/git-config-guard";
@@ -58,6 +60,14 @@ const isolated = createIsolatedTestEnvironment();
 for (const [key, value] of Object.entries(isolated.env)) {
   if (value !== undefined) process.env[key] = value;
 }
+// The Codex lock namespace lives in a per-user runtime root under the system temp directory, not
+// under HOME, so the sandbox above does not reach it and the installed EasyProxy shares that root.
+// Every test home hashes to a new lock file there; one week of runs left ~60,000 of them. Point the
+// runtime temp parent at a private directory inside this run's sandbox. Children inherit it through
+// process.env; the sandbox removal at exit takes the directory with it.
+const runtimeTmp = join(isolated.root, "runtime-tmp");
+mkdirSync(runtimeTmp, { mode: 0o700 });
+process.env[TEST_RUNTIME_TMP_ENV] = realpathSync.native(runtimeTmp);
 // Drop inherited GIT_DIR/GIT_WORK_TREE (scripts/git-repository-env.ts). Deleting them reaches
 // node:child_process and spread envs only: Bun.spawn without an `env` option keeps the environment
 // this process started with, which is why tests/helpers/git-fixture.ts always passes one.

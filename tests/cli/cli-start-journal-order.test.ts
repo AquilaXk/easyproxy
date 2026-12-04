@@ -16,6 +16,7 @@ import {
   selectAuthoritativeServiceState,
   serviceStatePathsForHomes,
 } from "../../src/service/state-record.mjs";
+import { runtimeRootEnv } from "../helpers/runtime-root-env";
 
 // Every wait here is bounded by a real `epx start` child coming up: spawning Bun,
 // binding a port, and writing its runtime record. That is intrinsic to the
@@ -81,6 +82,7 @@ function fixture(): Fixture {
       EASYPROXY_HOME: epxHome,
       XDG_RUNTIME_DIR: runtime,
       NO_PROXY: "127.0.0.1,localhost",
+      ...runtimeRootEnv(),
     },
   };
 }

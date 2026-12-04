@@ -8,6 +8,7 @@ import type { Desktop3pModelEntry } from "../../src/claude/desktop-3p";
 import { repoPath, fixturePath } from "../helpers/repo-root";
 import { removeTreeWithRetry } from "../helpers/remove-tree";
 import { SERVER_BUDGET_MS, SPAWN_BUDGET_MS } from "../helpers/test-budget";
+import { runtimeRootEnv } from "../helpers/runtime-root-env";
 
 const DATA_KEY = "test-key";
 const cliPath = repoPath("src/cli/index.ts");
@@ -46,6 +47,7 @@ function fixture(side: string, allowedOrigins: string[]) {
     CI: "true", TERM: "dumb", NO_PROXY: "127.0.0.1,localhost",
     EPX_TEST_ALLOWED_ORIGINS: JSON.stringify(allowedOrigins),
     EPX_TEST_DENIED_REQUESTS: paths.denied,
+    ...runtimeRootEnv(),
   };
   mkdirSync(env.XDG_RUNTIME_DIR!, { recursive: true });
   if (process.platform === "win32") {

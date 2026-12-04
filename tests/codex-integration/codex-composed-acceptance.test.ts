@@ -68,6 +68,7 @@ import { claimOwnedServiceHome, withOwnedServiceHomePreload } from "../helpers/o
 import { HISTORY_BUSY_TIMEOUT_ENV } from "../helpers/history-busy-timeout-preload";
 import { INTERNAL_DEADLINE_MS, SERVER_BUDGET_MS } from "../helpers/test-budget";
 import { repoRoot as resolveRepoRoot } from "../helpers/repo-root";
+import { runtimeRootEnv } from "../helpers/runtime-root-env";
 
 /**
  * Bound for a request the fixture deliberately HOLDS open: the provider's /models response
@@ -264,6 +265,9 @@ class Fixture {
       CODEX_HOME: this.codex,
       EASYPROXY_HOME: this.epx,
       XDG_RUNTIME_DIR: this.runtime,
+      // The whitelist drops the preload's runtime-root override; without it the children would
+      // lock under the shared `/tmp/easyproxy-runtime-v1-<uid>` and diverge from `lockPath`.
+      ...runtimeRootEnv(),
       EASYPROXY_API_AUTH_TOKEN: this.dataToken,
       // `/api/*` is the management plane, distinct from the data-plane token.
       // A fixed fixture value avoids reading the generated credential file.

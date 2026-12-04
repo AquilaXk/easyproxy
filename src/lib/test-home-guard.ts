@@ -27,6 +27,13 @@ import { fileURLToPath } from "node:url";
 
 const GUARD_ENV = "EPX_TEST_HOME_GUARD";
 /**
+ * Test-only replacement for the POSIX temp parent that holds `easyproxy-runtime-v1-<uid>`
+ * (`src/codex/user-identity.ts`). Without it every test home hashes to a new lock file inside the
+ * developer's real runtime root, which the installed EasyProxy shares. `tests/preload.ts` points it
+ * at a directory inside the per-run sandbox; production code honours it only while the guard is armed.
+ */
+export const TEST_RUNTIME_TMP_ENV = "EPX_TEST_RUNTIME_TMP";
+/**
  * Set by `scripts/test.ts` to the ORIGINAL home before it hands the child a rewritten
  * HOME. On that path `homedir()` already points at the sandbox by the time this module
  * loads, so the true home is only knowable from this hand-off.
@@ -152,6 +159,16 @@ export function isTestHomeGuardArmed(): boolean {
   if (flag === "1") return true;
   if (flag === "0") return false;
   return isBunTestFileProcess();
+}
+
+/**
+ * The runtime-root seam as a Worker must receive it. A Worker's `process.env` is a startup snapshot
+ * and its entry module is not a test file, so it sees neither the preload's override nor an armed
+ * guard, and would lock under the developer's real runtime root. Empty outside an armed test run.
+ */
+export function testRuntimeRootEnvForWorker(): { EPX_TEST_HOME_GUARD?: string; EPX_TEST_RUNTIME_TMP?: string } {
+  const override = process.env[TEST_RUNTIME_TMP_ENV]?.trim();
+  return override && isTestHomeGuardArmed() ? { [GUARD_ENV]: "1", [TEST_RUNTIME_TMP_ENV]: override } : {};
 }
 
 /**

@@ -72,7 +72,12 @@ export interface HistoryWorkerRunMessage {
    */
   readonly busyTimeoutMs?: number;
   /** Env snapshot: a Worker may not observe parent mutations on every platform. */
-  readonly env?: { readonly CODEX_HOME?: string; readonly EASYPROXY_HOME?: string };
+  readonly env?: {
+    readonly CODEX_HOME?: string;
+    readonly EASYPROXY_HOME?: string;
+    readonly EPX_TEST_HOME_GUARD?: string;
+    readonly EPX_TEST_RUNTIME_TMP?: string;
+  };
 }
 
 export type HistoryWorkerResult =
@@ -236,6 +241,8 @@ if (typeof self !== "undefined" && typeof (self as { onmessage?: unknown }) === 
     try {
       if (message.env?.CODEX_HOME) process.env.CODEX_HOME = message.env.CODEX_HOME;
       if (message.env?.EASYPROXY_HOME) process.env.EASYPROXY_HOME = message.env.EASYPROXY_HOME;
+      if (message.env?.EPX_TEST_HOME_GUARD) process.env.EPX_TEST_HOME_GUARD = message.env.EPX_TEST_HOME_GUARD;
+      if (message.env?.EPX_TEST_RUNTIME_TMP) process.env.EPX_TEST_RUNTIME_TMP = message.env.EPX_TEST_RUNTIME_TMP;
       // Before any DB open: the timeout has to be in force for the first `openStateDb`, not
       // after the writer has already waited out this realm's default.
       if (message.busyTimeoutMs !== undefined) adoptHistoryDbBusyTimeout(message.busyTimeoutMs);

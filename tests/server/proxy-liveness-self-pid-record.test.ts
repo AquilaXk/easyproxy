@@ -7,6 +7,7 @@ import { observeProxyLiveness, type LivenessIo } from "../../src/server/proxy-li
 import { watchdogMs } from "../helpers/ci-watchdog";
 import { removeTreeWithRetry } from "../helpers/remove-tree";
 import { repoPath } from "../helpers/repo-root";
+import { runtimeRootEnv } from "../helpers/runtime-root-env";
 
 // #8552: a container runs the proxy as PID 1 on every start, so the record the previous container
 // left names PID 1 too -- the starting process itself. Signalling it succeeds and its command line
@@ -217,6 +218,7 @@ async function startAfterOwnLifetime(ownerScope: unknown): Promise<{ child: Retu
       SELF_PID_CLI: repoPath("src/cli/index.ts"),
       SELF_PID_PORT: String(port),
       SELF_PID_SCOPE: JSON.stringify(ownerScope),
+      ...runtimeRootEnv(),
     },
     stdout: "pipe",
     stderr: "pipe",

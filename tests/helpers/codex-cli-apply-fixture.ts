@@ -7,6 +7,7 @@ import type { CodexCliApplyResult } from "../../src/codex/cli-update-apply";
 import { createCodexCliTestRoot } from "./codex-cli-fixture-root";
 import { removeTreeWithRetry } from "./remove-tree";
 import { helperPath } from "./repo-root";
+import { runtimeRootEnv } from "./runtime-root-env";
 
 let fixtureNode: string | undefined;
 export function resolveCodexCliFixtureNode(): string {
@@ -245,6 +246,7 @@ export function createCodexCliApplyFixture(root: string, platform: NodeJS.Platfo
     CODEX_CLI_PATH: launcher, EPX_NO_DESKTOP_HANDOFF: "1", EASYPROXY_BUN_PATH: process.execPath,
     EPX_TEST_HOME_GUARD: process.env.EPX_TEST_HOME_GUARD, EPX_REAL_HOME: process.env.EPX_REAL_HOME,
     NODE_COMPILE_CACHE: nodeCompileCache,
+    ...runtimeRootEnv(),
   };
   return { root, prefix, home, temporaryRoot, launcher, node, env, trace, old, target, privateNpm: (args: string[]) => privateNpm(root, args) };
 }
