@@ -3,6 +3,7 @@ import { chmodSync, existsSync, mkdirSync, readFileSync, rmSync, statSync } from
 import { dirname, join } from "node:path";
 import { atomicWriteFileAsync, getConfigDir, type AtomicWriteAsyncTestSeam } from "../config";
 import { enforceAppOwnedMemoryBudget } from "../lib/app-owned-memory";
+import { compareCodeUnits } from "../lib/code-unit-order.mjs";
 
 /**
  * Gemini & Vertex `thoughtSignature` reasoning-replay ledger.
@@ -194,7 +195,7 @@ function streamCanonicalValue(value: unknown, emit: (piece: string) => void, dep
   if (sortedKeys.length > MAX_CANONICAL_OBJECT_KEYS) {
     throw new CanonicalOverflowSignal();
   }
-  sortedKeys.sort();
+  sortedKeys.sort(compareCodeUnits);
   emit("{");
   for (let i = 0; i < sortedKeys.length; i += 1) {
     if (i > 0) emit(",");
