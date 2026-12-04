@@ -52,6 +52,7 @@ shipped v1 配置自动迁移到 marker 2 的单一选项行。原配置只保�
 
 :::caution[已移除 Google Antigravity 登录]
 EasyProxy 不再登录 Google Antigravity（`google-antigravity`，别名 `agy`）：Antigravity 条款禁止在第三方软件中使用其签发的 OAuth 令牌。`config.json` 中遗留的 `google-antigravity` 行仍会加载，但处于禁用状态并保持原样；路由到它的请求会因配置错误失败并说明原因，`epx doctor` 也会给出警告。已保存的账户不会被删除：用 `epx account remove google-antigravity <id> --yes`（或在仪表盘中）移除账户，用 `epx provider remove google-antigravity` 移除该行。使用 Gemini 请改用 API 密钥（`google` 预设）、Vertex AI，或通过 [`antigravity-acp` 预设](/guides/api-key-catalog/#antigravity-cli-acp-local)使用 Google 官方 CLI。
+指向旧 `gemini` 后端的网页搜索 sidecar 会以关闭状态加载，不会改走其他提供者。
 :::
 
 [`retryOn429`](/zh-cn/reference/configuration/)（同 key 的 429 重试）仅适用于 API-key 提供商

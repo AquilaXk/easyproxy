@@ -75,6 +75,7 @@ etiketler; bunlar normalde hem `authMode` hem de `apiKey`'i atlar.
 
 :::caution[Google Antigravity girişi kaldırıldı]
 EasyProxy artık Google Antigravity'ye (`google-antigravity`, takma ad `agy`) giriş yapmaz: Antigravity şartları, verdiği OAuth belirteçlerinin üçüncü taraf yazılımda kullanılmasını yasaklar. `config.json` içinde kalan `google-antigravity` satırı yine yüklenir ancak devre dışı ve olduğu gibi tutulur; ona yönelen istekler nedenini söyleyen bir yapılandırma hatasıyla başarısız olur ve `epx doctor` uyarı verir. Kayıtlı hesaplar silinmez: hesapları `epx account remove google-antigravity <id> --yes` (veya panelden), satırı `epx provider remove google-antigravity` ile kaldırın. Gemini için bir API anahtarı (`google` ön ayarı), Vertex AI veya [`antigravity-acp` ön ayarı](/guides/api-key-catalog/#antigravity-cli-acp-local) üzerinden Google'ın resmî CLI'sini kullanın.
+Eski `gemini` arka ucuna ayarlı bir web arama yan hizmeti, başka bir sağlayıcıya geçmek yerine kapalı olarak yüklenir.
 :::
 
 [`retryOn429`](/tr/reference/configuration/) aynı anahtarla 429 yeniden oynatma

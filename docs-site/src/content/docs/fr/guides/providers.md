@@ -65,6 +65,7 @@ registre intégré classe séparément les préréglages locaux ; ceux-ci omette
 
 :::caution[La connexion Google Antigravity a été supprimée]
 EasyProxy ne se connecte plus à Google Antigravity (`google-antigravity`, alias `agy`) : les conditions d'Antigravity interdisent d'utiliser ses jetons OAuth dans des logiciels tiers. Une ligne `google-antigravity` restée dans `config.json` se charge toujours, mais désactivée et intacte ; les requêtes qui lui sont adressées échouent avec une erreur de configuration qui en donne la raison, et `epx doctor` la signale. Les comptes enregistrés ne sont pas supprimés : retirez-les avec `epx account remove google-antigravity <id> --yes` (ou depuis le tableau de bord) et la ligne avec `epx provider remove google-antigravity`. Pour Gemini, utilisez une clé d'API (le préréglage `google`), Vertex AI ou la CLI de Google via le [préréglage `antigravity-acp`](/guides/api-key-catalog/#antigravity-cli-acp-local).
+Un sidecar de recherche web réglé sur l'ancien backend `gemini` se charge désactivé au lieu de basculer vers un autre fournisseur.
 :::
 
 La relance d'une requête 429 avec la même clé, configurée par

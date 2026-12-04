@@ -56,6 +56,7 @@ shipped v1 config는 marker 2의 단일 옵션 행으로 자동 이관됩니다.
 
 :::caution[Google Antigravity 로그인이 제거되었습니다]
 EasyProxy는 더 이상 Google Antigravity(`google-antigravity`, 별칭 `agy`)에 로그인하지 않습니다. Google의 Antigravity 약관은 발급된 OAuth 토큰을 서드파티 소프트웨어에서 쓰는 것을 금지합니다. `config.json`에 남은 `google-antigravity` 행은 계속 읽히지만 비활성화된 채 그대로 보존되며, 이 행으로 라우팅되는 요청은 사유를 알려 주는 설정 오류로 실패하고 `epx doctor`가 경고합니다. 저장된 계정은 삭제되지 않습니다. `epx account remove google-antigravity <id> --yes`(또는 대시보드)로 계정을, `epx provider remove google-antigravity`로 행을 지우세요. Gemini는 API 키(`google` 프리셋), Vertex AI, 또는 [`antigravity-acp` 프리셋](/guides/api-key-catalog/#antigravity-cli-acp-local)을 통한 Google 공식 CLI를 사용하세요.
+예전 `gemini` 백엔드로 설정된 웹 검색 사이드카는 다른 프로바이더로 넘어가지 않고 꺼진 상태로 로드됩니다.
 :::
 
 [`retryOn429`](/ko/reference/configuration/)（동일 키 429 재시도）는 API 키 프로바이더

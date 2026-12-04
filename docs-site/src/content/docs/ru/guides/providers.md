@@ -64,6 +64,7 @@ description: Все способы, которыми easyproxy аутентиф�
 
 :::caution[Вход в Google Antigravity удалён]
 EasyProxy больше не выполняет вход в Google Antigravity (`google-antigravity`, псевдоним `agy`): условия Antigravity запрещают использовать выдаваемые им OAuth-токены в стороннем ПО. Оставшаяся в `config.json` строка `google-antigravity` по-прежнему загружается, но отключена и не изменяется; запросы к ней завершаются ошибкой конфигурации с объяснением причины, а `epx doctor` выводит предупреждение. Сохранённые аккаунты не удаляются: уберите их командой `epx account remove google-antigravity <id> --yes` (или в панели), а строку — командой `epx provider remove google-antigravity`. Для Gemini используйте API-ключ (пресет `google`), Vertex AI или официальный CLI Google через [пресет `antigravity-acp`](/guides/api-key-catalog/#antigravity-cli-acp-local).
+Сайдкар веб-поиска со старым бэкендом `gemini` загружается выключенным и не переключается на другого провайдера.
 :::
 
 Повтор при 429 на том же ключе ([`retryOn429`](/ru/reference/configuration/)) применим только к

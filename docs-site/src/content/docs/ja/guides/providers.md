@@ -56,6 +56,7 @@ Codex login を Pool モードで使うと、Providers の概要には任意の 
 
 :::caution[Google Antigravity のサインインは削除されました]
 EasyProxy は Google Antigravity (`google-antigravity`、エイリアス `agy`) にサインインしなくなりました。Google の Antigravity 規約は、発行される OAuth トークンをサードパーティ製ソフトウェアで使うことを禁じています。`config.json` に残った `google-antigravity` の行は読み込まれますが、無効化され内容も変更されません。その行宛てのリクエストは理由を示す設定エラーで失敗し、`epx doctor` が警告します。保存済みアカウントは削除されません。`epx account remove google-antigravity <id> --yes`（またはダッシュボード）でアカウントを、`epx provider remove google-antigravity` で行を削除してください。Gemini には API キー（`google` プリセット）、Vertex AI、または [`antigravity-acp` プリセット](/guides/api-key-catalog/#antigravity-cli-acp-local)経由の Google 公式 CLI を使います。
+旧 `gemini` バックエンドを指定した Web 検索サイドカーは、別のプロバイダーに切り替わらず、無効の状態で読み込まれます。
 :::
 
 [`retryOn429`](/ja/reference/configuration/)（同一キーでの 429 リトライ）は API キー プロバイダー

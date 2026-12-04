@@ -276,6 +276,7 @@ about it. Stored accounts are not deleted. Remove them with
 `epx provider remove google-antigravity`. For Gemini, use an API key (the `google` preset), Vertex
 AI, or Google's own CLI through the
 [`antigravity-acp` preset](/guides/api-key-catalog/#antigravity-cli-acp-local).
+A web-search sidecar set to the old `gemini` backend loads switched off instead of falling back to another provider.
 :::
 
 Gemini 4 Argon (`gemini-4-argon`) is listed on the `google` preset with low, medium (the

@@ -56,6 +56,7 @@ preset 通常同時省略 `authMode` 與 `apiKey`。
 
 :::caution[已移除 Google Antigravity 登入]
 EasyProxy 不再登入 Google Antigravity（`google-antigravity`，別名 `agy`）：Antigravity 條款禁止在第三方軟體中使用其簽發的 OAuth 權杖。`config.json` 中遺留的 `google-antigravity` 列仍會載入，但處於停用狀態並維持原樣；路由到它的請求會因設定錯誤而失敗並說明原因，`epx doctor` 也會發出警告。已儲存的帳號不會被刪除：用 `epx account remove google-antigravity <id> --yes`（或在儀表板中）移除帳號，用 `epx provider remove google-antigravity` 移除該列。使用 Gemini 請改用 API 金鑰（`google` 預設）、Vertex AI，或透過 [`antigravity-acp` 預設](/guides/api-key-catalog/#antigravity-cli-acp-local)使用 Google 官方 CLI。
+指向舊 `gemini` 後端的網頁搜尋 sidecar 會以關閉狀態載入，不會改走其他供應商。
 :::
 
 [`retryOn429`](/zh-tw/reference/configuration/) 的 same-key 429 replay 只適用於 API-key provider
