@@ -8,6 +8,8 @@ import { files, rawMutationViolations, updateModuleFiles } from "../helpers/upda
 import { helperControlInventory } from "../helpers/update-helper-inventory";
 import { helperControlContracts } from "../helpers/update-helper-control-contracts";
 
+// Both lint cases type-check every update module (~3 s alone); a loaded CI runner needs far more than Bun's 5 s default.
+const LINT_TIMEOUT_MS = 60_000;
 const api = openUpdateLintParser();
 afterAll(() => api.close());
 test("known-pattern lint finds no unclassified update primitive references", async () => {
@@ -19,7 +21,7 @@ test("known-pattern lint finds no unclassified update primitive references", asy
     failures.push(...rawMutationViolations(source,file).map(f=>file+": "+f));
   }} finally {await snapshot.dispose();}
   expect(scanFiles.length).toBeGreaterThan(35); expect(failures).toEqual([]);
-});
+}, LINT_TIMEOUT_MS);
 
 test("one refused mutation closes every later kind despite home re-matching", () => {
   for (const throws of [false, true]) {
@@ -58,4 +60,4 @@ test("known-pattern helper inventory has explicit control-site contracts", async
   expect(helpers.length).toBeGreaterThan(30);
   expect(files).toContain("src/update/job-windows-restart.ts");
   if (process.env.EPX_TEST_UPDATE_GUARD_TABLE === "1") console.log(JSON.stringify({ helpers, helperSites: sites }, null, 2));
-});
+}, LINT_TIMEOUT_MS);
