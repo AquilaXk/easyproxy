@@ -713,7 +713,13 @@ describe("the cli-update selection gate covers the whole restart ladder", () => 
 
 test.skipIf(process.platform !== "darwin")("the macOS process list parses ps rows under a non-English locale", () => {
   const install = { id: "all", root: "/", relaunch: "all" };
-  const listed = withKoreanLocale(() => darwinDesktopAppAdapter.listProcesses(darwinDefaultExec, install));
-  const own = listed?.find(entry => entry.pid === process.pid);
-  expect(own?.createdAt).toMatch(/^[A-Z][a-z]{2} [A-Z][a-z]{2} +\d{1,2} \d{2}:\d{2}:\d{2} \d{4}$/);
+  // A child started by absolute path, so its comm is under "/" however the test runner itself was launched.
+  const child = Bun.spawn(["/bin/sleep", "30"], { stdout: "ignore", stderr: "ignore" });
+  try {
+    const listed = withKoreanLocale(() => darwinDesktopAppAdapter.listProcesses(darwinDefaultExec, install));
+    const entry = listed?.find(candidate => candidate.pid === child.pid);
+    expect(entry?.createdAt).toMatch(/^[A-Z][a-z]{2} [A-Z][a-z]{2} +\d{1,2} \d{2}:\d{2}:\d{2} \d{4}$/);
+  } finally {
+    child.kill();
+  }
 });
