@@ -853,9 +853,9 @@ export default function Providers({
           clearStatus();
           setWorkspaceSelected(current => current ?? name);
           modelsNotice.open(name, !config.providers[name]);
-          fetchConfig();
-          fetchOauth();
-          fetchProviderQuotas(true);
+          void fetchConfig();
+          void fetchOauth();
+          void fetchProviderQuotas(true);
           bumpModelsRefresh();
         }}
         onAccountLogin={onAccountLogin}
