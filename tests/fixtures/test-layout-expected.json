@@ -884,6 +884,7 @@
   "kiro-restore-staging.test.ts": "providers/kiro",
   "rust-lint-policy.test.ts": "ci-workflows",
   "package-version-parity.test.ts": "ci-workflows",
+  "test-runner-coverage-lanes.test.ts": "ci-workflows",
   "test-runner-zero-selection.test.ts": "ci-workflows",
   "build-release-changelog.test.ts": "ci-workflows",
   "retired-google-antigravity.test.ts": "providers",

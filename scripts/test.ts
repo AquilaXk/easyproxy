@@ -4,6 +4,7 @@ import { homedir, tmpdir } from "node:os";
 import { basename, join } from "node:path";
 import { SUPERVISOR_MARKER_ENVS } from "../src/lib/supervisor-markers";
 import { gitRepositoryEnvNames, withoutGitRepositoryEnv } from "./git-repository-env";
+import { withLaneCoverageDirs } from "./lib/coverage-lane-dirs";
 import { getTestRunnerBun } from "./lib/test-runner-bun";
 import {
   acquireTestRunLock,
@@ -551,14 +552,14 @@ export function resolveBunTestPlan(
   const ignores = SERIAL_FULL_SUITE_FILES.flatMap(file => ["--path-ignore-patterns", `**/${basename(file)}`]);
   mainArgs.splice(rootIndex === -1 ? mainArgs.length : rootIndex, 0, ...ignores);
   const serialRequested = withoutParallelOverride(requested);
-  return [
+  return withLaneCoverageDirs([
     { label: "parallel suite", args: mainArgs, timeoutMs: mainTimeout },
     ...SERIAL_FULL_SUITE_FILES.map(file => ({
       label: basename(file),
       args: resolveBunTestArgs(["--parallel=1", ...serialRequested, `./tests/${file}`]),
       timeoutMs: serialLaneTimeoutMs(file) ?? 3 * 60 * 1000,
     })),
-  ];
+  ]);
 }
 
 function waitWithTimeout<T>(promise: Promise<T>, timeoutMs: number): Promise<T | null> {
