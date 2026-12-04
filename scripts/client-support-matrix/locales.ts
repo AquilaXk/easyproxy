@@ -145,7 +145,7 @@ export const LOCALES = {
     intro: "easyproxy는 AI 코딩 도구와 모델을 잇는 하나의 로컬 게이트웨이입니다. 일부 도구는 직접(네이티브로) 설정하고 나머지는 로컬 프록시를 가리키는 설정 파일을 내보내거나 관리합니다. 이 페이지는 코드 레지스트리에서 생성되므로 현재 릴리스가 제공하는 내용과 정확히 일치합니다.",
     levelsHeading: "지원 수준",
     implementedDefinition: "레지스트리에 등록된 클라이언트입니다. 내보내는 설정의 경우 표의 프로토콜은 easyproxy가 생성하는 설정에서 읽으며 바뀌면 생성이 실패합니다. *검토됨* 표시는 설정 자체가 아니라 리뷰에서 나온 특정 엔드포인트를 뜻합니다(네이티브 클라이언트, 설정값을 특정 엔드포인트로 바꾸는 클라이언트). 생성기는 리뷰한 코드가 그대로 있는지 확인합니다. 'OpenAI 호환' 행은 엔드포인트를 단정하지 않습니다.",
-    testCoveredDefinition: "implemented이면서 리뷰로 고른 이 클라이언트의 테스트 케이스가 연결되어 있습니다. 생성기는 테스트가 존재하고 비활성화되지 않았는지만 확인하므로 무엇을 검증하는지는 테스트를 직접 읽어 보세요.",
+    testCoveredDefinition: "implemented이면서 리뷰로 고른 이 클라이언트의 테스트 케이스가 연결되어 있습니다. 생성기는 테스트가 존재하고 비활성화되지 않았는지만 확인하므로 무엇을 검증하는지는 테스트를 직접 읽어야 합니다.",
     clientsHeading: "클라이언트",
     columns: { client: "클라이언트", native: "네이티브", configExport: "설정 내보내기", managed: "관리형 파일 연동", protocol: "수신 프로토콜", level: "지원 수준", runtime: "실행 검증", notes: "참고" },
     runtimeDefinition: "특정 시점의 관찰 기록입니다. 표에 적힌 클라이언트 제품·버전을 해당 easyproxy 버전에 맞춰 명시한 시나리오대로 그 날짜에 사람이 실행하고 증거를 연결했습니다. 다른 버전이나 제품에 대해서는 아무것도 보장하지 않습니다. 증거는 결과를 추가할 때 리뷰하며 생성기가 다시 실행하지는 않습니다. 대시(—)는 기록된 결과가 없다는 뜻입니다.",
@@ -170,7 +170,7 @@ export const LOCALES = {
     endpointsHeading: "수신 엔드포인트",
     endpointsIntro: "프록시는 아래 프로토콜을 받습니다. 위 목록에 없는 도구도 이 중 하나로 사용자 지정 엔드포인트를 설정할 수 있으면 연결할 수 있습니다.",
     maintenanceHeading: "이 페이지 최신 상태 유지",
-    maintenance: "이 페이지는 `scripts/generate-client-support-matrix.ts`가 내보내기·관리형 연동·네이티브 연동 레지스트리로부터 생성합니다. 클라이언트를 추가하려면 `scripts/client-support-matrix/metadata.ts`에 항목을 넣고 `bun run docs:clients`를 실행하세요. 커밋된 페이지가 오래되면 `bun run docs:clients:check`가 실패합니다.",
+    maintenance: "이 페이지는 `scripts/generate-client-support-matrix.ts`가 내보내기·관리형 연동·네이티브 연동 레지스트리로부터 생성합니다. 클라이언트를 추가하려면 `scripts/client-support-matrix/metadata.ts`에 항목을 넣고 `bun run docs:clients`를 실행합니다. 커밋된 페이지가 오래되면 `bun run docs:clients:check`가 실패합니다.",
   },
   "zh-cn": {
     title: "客户端支持",
