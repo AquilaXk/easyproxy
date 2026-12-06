@@ -11,8 +11,70 @@ import {
 } from "node:fs";
 import { homedir, tmpdir } from "node:os";
 import { join, resolve } from "node:path";
+import { runCleanup } from "../src/lib/cleanup-failure.mjs";
 import { evaluateLivePolicy, type LiveOutcome } from "./openai-hardening-live-policy";
 import { buildSanitizedRuntimeEnv } from "./openai-hardening-runtime-env";
+
+export interface RuntimeSmokeTeardownDeps {
+  stopChildren: () => Promise<void>;
+  readStateHashes: () => unknown;
+  readListenerIdentity: () => unknown;
+  removeRoot: () => void;
+  hashesBefore: unknown;
+  liveBefore: unknown;
+}
+
+/**
+ * Runs smoke teardown without replacing a failure the body already threw.
+ * Every cleanup or invariant error after a body failure is attached as `suppressed`
+ * on the body error; after a clean body, the first teardown error is thrown and any
+ * later teardown error is attached to it as `suppressed`.
+ */
+export async function finalizeRuntimeSmokeTeardown(
+  deps: RuntimeSmokeTeardownDeps,
+  bodyFailure: { error: unknown } | undefined,
+): Promise<void> {
+  const teardownErrors: unknown[] = [];
+
+  try { await deps.stopChildren(); } catch (error) { teardownErrors.push(error); }
+
+  let hashesAfter: unknown;
+  let hasHashes = false;
+  let liveAfter: unknown;
+  let hasLive = false;
+  try {
+    try { hashesAfter = deps.readStateHashes(); hasHashes = true; } catch (error) { teardownErrors.push(error); }
+    try { liveAfter = deps.readListenerIdentity(); hasLive = true; } catch (error) { teardownErrors.push(error); }
+  } finally {
+    try { deps.removeRoot(); } catch (error) { teardownErrors.push(error); }
+  }
+
+  if (hasHashes && JSON.stringify(deps.hashesBefore) !== JSON.stringify(hashesAfter)) {
+    teardownErrors.push(new Error("real user state changed during runtime-smoke teardown"));
+  }
+  if (hasLive && JSON.stringify(deps.liveBefore) !== JSON.stringify(liveAfter)) {
+    teardownErrors.push(new Error("live 127.0.0.1:10100 listener identity changed during runtime-smoke teardown"));
+  }
+  if (teardownErrors.length === 0) return;
+
+  if (bodyFailure) {
+    const primary = bodyFailure.error;
+    if (teardownErrors.length > 1 && (typeof primary !== "object" || primary === null || !Object.isExtensible(primary))) {
+      throw new AggregateError([primary, ...teardownErrors], "Cleanup failed after the operation failed.");
+    }
+    for (const error of teardownErrors) {
+      runCleanup(() => { throw error; }, bodyFailure);
+    }
+    return;
+  }
+
+  const [first, ...rest] = teardownErrors;
+  const firstFailure = { error: first };
+  for (const error of rest) {
+    runCleanup(() => { throw error; }, firstFailure);
+  }
+  throw first;
+}
 
 type ChildReady = {
   type: "ready";
@@ -137,6 +199,7 @@ async function checkLiveKey(): Promise<void> {
   if (decision.failed) process.exitCode = 1;
 }
 
+if (import.meta.main) {
 if (Bun.argv.includes("--check-live-key")) {
   try {
     await checkLiveKey();
@@ -296,6 +359,7 @@ if (Bun.argv.includes("--check-live-key")) {
     };
   }
 
+  let bodyFailure: { error: unknown } | undefined;
   try {
     const first = await startChild();
     const firstHealth = await fetch(`http://127.0.0.1:${first.ready.port}/healthz`).then(response => response.json()) as ChildReady;
@@ -471,16 +535,20 @@ if (Bun.argv.includes("--check-live-key")) {
       clientHistory: clientHistory.verdict,
       live10100Unchanged: true,
     }) + "\n");
+  } catch (error) {
+    bodyFailure = { error };
+    throw error;
   } finally {
-    for (const child of children) await stopChild(child).catch(() => undefined);
-    const hashesAfterFinally = stateHashes(realState);
-    const liveAfterFinally = listenerIdentity10100();
-    rmSync(root, { recursive: true, force: true });
-    if (JSON.stringify(hashesBefore) !== JSON.stringify(hashesAfterFinally)) {
-      throw new Error("real user state changed during runtime-smoke teardown"); // NOSONAR: teardown invariant check; failing the smoke run on changed real state is the point and cleanup has already run
-    }
-    if (JSON.stringify(liveBefore) !== JSON.stringify(liveAfterFinally)) {
-      throw new Error("live 127.0.0.1:10100 listener identity changed during runtime-smoke teardown");
-    }
+    await finalizeRuntimeSmokeTeardown({
+      stopChildren: async () => {
+        for (const child of children) await stopChild(child).catch(() => undefined);
+      },
+      readStateHashes: () => stateHashes(realState),
+      readListenerIdentity: () => listenerIdentity10100(),
+      removeRoot: () => rmSync(root, { recursive: true, force: true }),
+      hashesBefore,
+      liveBefore,
+    }, bodyFailure);
   }
+}
 }

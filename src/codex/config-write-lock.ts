@@ -195,13 +195,18 @@ function fileDigest(path: string): string | null {
 /** Native children use the acquisition witness, never a fresh home resolution. */
 export class ConfigWriteDestinationChanged extends Error {
   readonly retryable = false;
-  constructor(message = "Codex configuration destination changed; files and recovery evidence were preserved.") { super(message); }
+  constructor(
+    message = "Codex configuration destination changed; files and recovery evidence were preserved.",
+    options?: ErrorOptions,
+  ) {
+    super(message, options);
+  }
 }
 /** Refuse before transition staging: native Codex always writes home/config.toml. */
 export function assertNativeConfigWriteDestination(configPath: string, held: LockHandle): string {
   let canonical: string;
   try { canonical = assertConfigWriteDestination(configPath, held); }
-  catch { throw new ConfigWriteDestinationChanged(); }
+  catch (cause) { throw new ConfigWriteDestinationChanged(undefined, { cause }); }
   const home = realpathSync.native(dirname(canonical));
   if (basename(canonical) !== "config.toml" || canonical !== join(home, "config.toml")) {
     throw new ConfigWriteDestinationChanged("Native feature changes are unavailable when config.toml is a symlink to a differently named file.");
@@ -229,7 +234,7 @@ export function withConfigWriteRecovery<T>(
   if (nested && !options.requireMatchingPreimage) return run();
   let canonical: string;
   try { canonical = assertConfigWriteDestination(configPath, held); }
-  catch { throw new ConfigWriteDestinationChanged(); }
+  catch (cause) { throw new ConfigWriteDestinationChanged(undefined, { cause }); }
   const identity = canonicalFileIdentity(canonical);
   const preimage = identity === null ? null : readFileSync(canonical);
   if (canonicalFileIdentity(canonical) !== identity) throw new ConfigWriteDestinationChanged();
@@ -275,9 +280,17 @@ export function withConfigWriteRecovery<T>(
         atomicWriteFileStreamed(recoveryPath, fd => writeFileSync(fd, recovery.preimage ?? Buffer.from('{"preimage":"absent"}\n')));
         evidence = `recovery evidence retained at ${recoveryPath}`;
       } catch { /* Preserve the refusal and diagnostic even when evidence storage fails. */ }
-      throw new ConfigWriteDestinationChanged(`Codex configuration destination changed; canonical preimage recovery refused: ${recoveryError instanceof Error ? recoveryError.message : String(recoveryError)}; ${evidence}.`);
+      throw new ConfigWriteDestinationChanged(
+        `Codex configuration destination changed; canonical preimage recovery refused: ${recoveryError instanceof Error ? recoveryError.message : String(recoveryError)}; ${evidence}.`,
+        { cause: error },
+      );
     }
-    if (changed) throw new ConfigWriteDestinationChanged(`${error instanceof Error ? error.message : String(error)}; canonical preimage restored and recovery evidence preserved.`);
+    if (changed) {
+      throw new ConfigWriteDestinationChanged(
+        `${error instanceof Error ? error.message : String(error)}; canonical preimage restored and recovery evidence preserved.`,
+        { cause: error },
+      );
+    }
     throw error;
   } finally { recoveries.delete(held); }
 }
@@ -307,11 +320,21 @@ export function runConfigWriteChild(
       }
       env.CODEX_HOME = realpathSync.native(dirname(canonical));
       validateBeforeSpawn();
+      let bodyFailure: { error: unknown } | undefined;
       try { run(env, validateBeforeSpawn); }
+      catch (error) {
+        bodyFailure = { error };
+        throw error;
+      }
       // Even a failed child can replace config.toml. Observe only after it entered.
       finally {
         try { if (readyToSpawn) hooks.afterRename?.(canonical); }
-        catch { throw new ConfigWriteDestinationChanged(); } // NOSONAR: a destination that changed after the child ran must fail the write even when the child itself failed
+        catch (cleanupError) {
+          throw new ConfigWriteDestinationChanged(
+            undefined,
+            { cause: bodyFailure ? bodyFailure.error : cleanupError },
+          ); // NOSONAR: a destination that changed after the child ran must fail the write even when the child itself failed; the original or observation failure rides along as cause
+        }
       }
     });
   }, { refreshBeforeSpawn: true, preimage: transitionPreimage });

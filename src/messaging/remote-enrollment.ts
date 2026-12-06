@@ -3,6 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { buildExecArgv, buildFingerprintArgv, buildProbeArgv, remoteEpxArgv, isSshAlias } from "../link/ssh-argv";
 import { parseFingerprintLine } from "../link/fingerprint";
+import { runCleanup } from "../lib/cleanup-failure.mjs";
 import { MessageBudget } from "./budget";
 import { capability, exactRecord, RemoteCapacity, REMOTE_PROTOCOL, remoteError, validAlias,
   validCapability, validMachine, validPort, REMOTE_LIMITS, type RemoteState } from "./remote-contract";
@@ -37,6 +38,7 @@ export async function probeRemoteHost(ssh: string, budget: MessageBudget, capaci
   if (!isSshAlias(ssh)) throw remoteError("invalid_ssh_alias", "Choose a valid SSH destination.");
   const root = mkdtempSync(join(tmpdir(), "epx-message-probe-"));
   const path = join(root, "known_hosts");
+  let bodyFailure: { error: unknown } | undefined;
   try {
     writeRemoteFile(path, "");
     await runner(buildProbeArgv({ alias: ssh, tempKnownHostsFile: path, route: null }), budget, capacity);
@@ -47,8 +49,11 @@ export async function probeRemoteHost(ssh: string, budget: MessageBudget, capaci
       throw remoteError("invalid_host_key", "SSH probe did not return one bounded alias-bound host key.");
     }
     return { fingerprint, hostKey };
+  } catch (error) {
+    bodyFailure = { error };
+    throw error;
   } finally {
-    rmSync(root, { recursive: true, force: true });
+    runCleanup(() => rmSync(root, { recursive: true, force: true }), bodyFailure);
   }
 }
 /** Versioned private stdio control: invoked over confirmed SSH, never the network messaging gateway. */
@@ -135,6 +140,7 @@ export async function enrollRemoteHost(store: RemoteMessageStore, alias: string,
     throw remoteError("enrollment_pending", "Pending enrollment no longer matches this node; reconcile it explicitly.");
   }
   const hostsPath = join(store.directory, `enrollment_known_hosts-${params.transaction}-${crypto.randomUUID()}`);
+  let bodyFailure: { error: unknown } | undefined;
   try {
     withRemoteLock(store.directory, () => {
       if (readRemoteFile(pendingPath) !== JSON.stringify(pending)) {
@@ -157,8 +163,8 @@ export async function enrollRemoteHost(store: RemoteMessageStore, alias: string,
         || !validPort(reply.port) || !validCapability(reply.capability)) {
         throw new Error("Invalid enrollment reply identity, port or capability.");
       }
-    } catch {
-      throw remoteError("enrollment_unknown", "Remote enrollment may have committed. Reconcile the retained transaction, if present; do not create a replacement automatically.");
+    } catch (cause) {
+      throw remoteError("enrollment_unknown", "Remote enrollment may have committed. Reconcile the retained transaction, if present; do not create a replacement automatically.", { cause });
     }
     if (reply.rejected === "peer_capacity") {
       throw remoteError("peer_capacity", "The remote node has no free messaging peer slot. Retry the same transaction after freeing a slot, or explicitly abandon it.");
@@ -191,17 +197,24 @@ export async function enrollRemoteHost(store: RemoteMessageStore, alias: string,
       }, () => {
         if (ownsJournal) forgetPendingTransaction(store, params.transaction as string);
       });
-    } catch {
-      throw remoteError("enrollment_unknown", "Remote enrollment committed, but local completion is uncertain. Inspect current enrollment and any retained transaction before an explicit retry.");
+    } catch (cause) {
+      throw remoteError("enrollment_unknown", "Remote enrollment committed, but local completion is uncertain. Inspect current enrollment and any retained transaction before an explicit retry.", { cause });
     }
     return { protocol: REMOTE_PROTOCOL, alias, machine, enrolled: true, outbound: "messages", inbound,
       inboundOptInCommand: `epx message hosts allow-inbound ${machine.id} --json` };
+  } catch (error) {
+    bodyFailure = { error };
+    throw error;
   } finally {
     // The unique attempt owns this path, not the shared journal; a busy mutation must not prevent cleanup.
     try {
       if (readRemoteFile(hostsPath) !== null) removeRemoteFile(hostsPath);
-    } catch {
-      throw remoteError("remote_storage_unknown", "Enrollment scratch cleanup could not be confirmed. Inspect local state before recovery; the remote enrollment may have committed."); // NOSONAR: unconfirmed scratch cleanup must surface as remote_storage_unknown so recovery is not attempted blind
+    } catch (cleanupError) {
+      throw remoteError(
+        "remote_storage_unknown",
+        "Enrollment scratch cleanup could not be confirmed. Inspect local state before recovery; the remote enrollment may have committed.",
+        { cause: bodyFailure ? bodyFailure.error : cleanupError },
+      ); // NOSONAR: unconfirmed scratch cleanup must surface as remote_storage_unknown so recovery is not attempted blind; the body or cleanup failure rides along as cause
     }
   }
 }

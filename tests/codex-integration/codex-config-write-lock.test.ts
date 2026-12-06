@@ -1228,3 +1228,54 @@ test("acquisition does not admit a dangling symlink as a preceding writer's dele
     expect(existsSync(lockPath)).toBe(false);
   } finally { spy.mockRestore(); }
 });
+
+test("runConfigWriteChild attaches the original child failure as cause when post-child observation fails", () => {
+  const { ConfigWriteDestinationChanged, runConfigWriteChild } = require("../../src/codex/config-write-lock") as typeof import("../../src/codex/config-write-lock");
+  const config = fixtureConfig('model = "a"\n');
+  const other = fixtureConfig('model = "b"\n');
+  const alias = join(mkdtempSync(join(tmpdir(), "epx-child-cause-")), "config.toml");
+  roots.push(join(alias, ".."));
+  symlinkSync(config, alias);
+  const childFailure = new Error("native child exited with status 42");
+  let thrown: unknown;
+  withConfigWriteLock(alias, held => {
+    try {
+      runConfigWriteChild(alias, held, () => {
+        unlinkSync(alias);
+        symlinkSync(other, alias);
+        throw childFailure;
+      });
+    } catch (error) {
+      thrown = error;
+    }
+  });
+  expect(thrown).toBeInstanceOf(ConfigWriteDestinationChanged);
+  // Outer recovery wraps the inner ConfigWriteDestinationChanged whose cause is the original child error.
+  const outer = thrown as Error & { cause?: unknown };
+  expect(outer.cause).toBeInstanceOf(ConfigWriteDestinationChanged);
+  expect((outer.cause as Error & { cause?: unknown }).cause).toBe(childFailure);
+});
+
+test("runConfigWriteChild attaches the observation failure as cause when destination changes after a clean child", () => {
+  const { ConfigWriteDestinationChanged, runConfigWriteChild } = require("../../src/codex/config-write-lock") as typeof import("../../src/codex/config-write-lock");
+  const config = fixtureConfig('model = "a"\n');
+  const other = fixtureConfig('model = "b"\n');
+  const alias = join(mkdtempSync(join(tmpdir(), "epx-child-clean-cause-")), "config.toml");
+  roots.push(join(alias, ".."));
+  symlinkSync(config, alias);
+  let thrown: unknown;
+  withConfigWriteLock(alias, held => {
+    try {
+      runConfigWriteChild(alias, held, () => {
+        unlinkSync(alias);
+        symlinkSync(other, alias);
+      });
+    } catch (error) {
+      thrown = error;
+    }
+  });
+  expect(thrown).toBeInstanceOf(ConfigWriteDestinationChanged);
+  const outer = thrown as Error & { cause?: unknown };
+  expect(outer.cause).toBeInstanceOf(ConfigWriteDestinationChanged);
+  expect((outer.cause as Error & { cause?: unknown }).cause).toBeInstanceOf(Error);
+});

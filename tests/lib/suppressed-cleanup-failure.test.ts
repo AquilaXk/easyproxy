@@ -3,6 +3,7 @@ import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { runCleanup, runCleanupAsync, suppressedErrors, unlinkIfPresent } from "../../src/lib/cleanup-failure.mjs";
+import { finalizeRuntimeSmokeTeardown } from "../../scripts/openai-provider-option-runtime-smoke";
 
 const cleanupFailure = Object.assign(new Error("cleanup failed"), { code: "EIO" });
 const failing = () => { throw cleanupFailure; };
@@ -61,4 +62,81 @@ test("unlinkIfPresent tolerates a missing file and surfaces any other failure", 
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
+});
+
+test("runtime-smoke teardown keeps the primary body error and attaches teardown failures as suppressed", async () => {
+  const primary = Object.assign(new Error("smoke probe failed"), { code: "EPROBE" });
+  let removed = false;
+  let thrown: unknown;
+  try {
+    let bodyFailure: { error: unknown } | undefined;
+    try {
+      throw primary;
+    } catch (error) {
+      bodyFailure = { error };
+      throw error;
+    } finally {
+      await finalizeRuntimeSmokeTeardown({
+        stopChildren: async () => {},
+        readStateHashes: () => ({ a: "changed" }),
+        readListenerIdentity: () => ({ present: true }),
+        removeRoot: () => { removed = true; },
+        hashesBefore: { a: "before" },
+        liveBefore: { present: false },
+      }, bodyFailure);
+    }
+  } catch (error) {
+    thrown = error;
+  }
+  expect(removed).toBe(true);
+  expect(thrown).toBe(primary);
+  const suppressed = suppressedErrors(primary);
+  expect(suppressed).toHaveLength(2);
+  expect((suppressed[0] as Error).message).toContain("real user state changed");
+  expect((suppressed[1] as Error).message).toContain("live 127.0.0.1:10100 listener identity changed");
+});
+
+test("runtime-smoke teardown throws the teardown failure after a clean body and suppresses secondary checks", async () => {
+  let removed = false;
+  let thrown: unknown;
+  try {
+    await finalizeRuntimeSmokeTeardown({
+      stopChildren: async () => {},
+      readStateHashes: () => ({ a: "changed" }),
+      readListenerIdentity: () => ({ present: true }),
+      removeRoot: () => { removed = true; },
+      hashesBefore: { a: "before" },
+      liveBefore: { present: false },
+    }, undefined);
+  } catch (error) {
+    thrown = error;
+  }
+  expect(removed).toBe(true);
+  expect(thrown).toBeInstanceOf(Error);
+  expect((thrown as Error).message).toContain("real user state changed");
+  const suppressed = suppressedErrors(thrown);
+  expect(suppressed).toHaveLength(1);
+  expect((suppressed[0] as Error).message).toContain("live 127.0.0.1:10100 listener identity changed");
+});
+
+test("runtime-smoke teardown still removes root and preserves a non-extensible primary error", async () => {
+  const frozenPrimary = Object.freeze({ reason: "frozen" });
+  let removed = false;
+  let thrown: unknown;
+  try {
+    await finalizeRuntimeSmokeTeardown({
+      stopChildren: async () => { throw new Error("child stop failed"); },
+      readStateHashes: () => ({ a: "changed" }),
+      readListenerIdentity: () => ({ present: false }),
+      removeRoot: () => { removed = true; },
+      hashesBefore: { a: "before" },
+      liveBefore: { present: false },
+    }, { error: frozenPrimary });
+  } catch (error) {
+    thrown = error;
+  }
+  expect(removed).toBe(true);
+  expect(thrown).toBeInstanceOf(AggregateError);
+  expect((thrown as AggregateError).errors[0]).toBe(frozenPrimary);
+  expect((thrown as AggregateError).errors).toHaveLength(3);
 });

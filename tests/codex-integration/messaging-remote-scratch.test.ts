@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { MessageBudget } from "../../src/messaging/budget";
 import { RemoteCapacity } from "../../src/messaging/remote-contract";
 import { enrollRemoteHost, handleEnrollmentControl, type RemoteControlRunner } from "../../src/messaging/remote-enrollment";
-import { abandonRemoteEnrollment, pendingRemoteEnrollment } from "../../src/messaging/remote-enrollment-recovery";
+import { abandonRemoteEnrollment, parseEnrollmentJournal, pendingRemoteEnrollment } from "../../src/messaging/remote-enrollment-recovery";
 import { readRemoteFile, writeRemoteFile } from "../../src/messaging/remote-files";
 import { remoteMessagingPair } from "../helpers/messaging-remote";
 
@@ -126,4 +126,67 @@ test.skipIf(process.platform === "win32")("abandoned and overlapping enrollment 
     expect(readRemoteFile(paths[0]!)).toBeNull();
     expect(pair.aStore.peer("worker").hostKey).toBe("fixture ssh-ed25519 second\n");
   } finally { release(); await Promise.allSettled([first]); budget.dispose(); await pair.close(); }
+});
+
+test.skipIf(process.platform === "win32")("unconfirmed scratch removal attaches the body failure as cause when enrollment also failed", async () => {
+  const pair = remoteMessagingPair(), budget = new MessageBudget(), capacity = new RemoteCapacity();
+  pair.aStore.mutate(state => { state.peers = []; });
+  pair.bStore.mutate(state => { state.peers = []; });
+  const runnerFailure = new Error("ssh transport dropped mid-enrollment");
+  const runner: RemoteControlRunner = async (argv, _budget, _capacity, stdin) => {
+    if (argv[0] === "ssh-keygen") return "256 SHA256:fixture fake (ED25519)\n";
+    const path = argv.find(arg => arg.startsWith("UserKnownHostsFile="))!.slice(19);
+    if (stdin === undefined) { writeRemoteFile(path, "fixture ssh-ed25519 Zml4dHVyZQ==\n"); return ""; }
+    unlinkSync(path);
+    mkdirSync(path, { mode: 0o700 });
+    throw runnerFailure;
+  };
+  let thrown: unknown;
+  try {
+    try {
+      await enrollRemoteHost(pair.aStore, "worker", "fixture", "SHA256:fixture", budget, capacity, runner);
+    } catch (error) {
+      thrown = error;
+    }
+    expect(thrown).toMatchObject({ code: "remote_storage_unknown" });
+    const cause = (thrown as Error & { cause?: unknown }).cause as (Error & { code?: string; cause?: unknown }) | undefined;
+    expect(cause).toMatchObject({ code: "enrollment_unknown" });
+    expect(cause?.cause).toBe(runnerFailure);
+  } finally { budget.dispose(); await pair.close(); }
+});
+
+test.skipIf(process.platform === "win32")("unconfirmed scratch removal after a clean body attaches the cleanup failure as cause", async () => {
+  const pair = remoteMessagingPair(), budget = new MessageBudget(), capacity = new RemoteCapacity();
+  pair.aStore.mutate(state => { state.peers = []; });
+  pair.bStore.mutate(state => { state.peers = []; });
+  const runner: RemoteControlRunner = async (argv, _budget, _capacity, stdin) => {
+    if (argv[0] === "ssh-keygen") return "256 SHA256:fixture fake (ED25519)\n";
+    const path = argv.find(arg => arg.startsWith("UserKnownHostsFile="))!.slice(19);
+    if (stdin === undefined) { writeRemoteFile(path, "fixture ssh-ed25519 Zml4dHVyZQ==\n"); return ""; }
+    const reply = handleEnrollmentControl(pair.bStore, JSON.parse(stdin));
+    unlinkSync(path);
+    mkdirSync(path, { mode: 0o700 });
+    return JSON.stringify(reply);
+  };
+  let thrown: unknown;
+  try {
+    try {
+      await enrollRemoteHost(pair.aStore, "worker", "fixture", "SHA256:fixture", budget, capacity, runner);
+    } catch (error) {
+      thrown = error;
+    }
+    expect(thrown).toMatchObject({ code: "remote_storage_unknown" });
+    expect((thrown as Error & { cause?: unknown }).cause).toBeInstanceOf(Error);
+  } finally { budget.dispose(); await pair.close(); }
+});
+
+test("parseEnrollmentJournal attaches the underlying parse failure as cause", () => {
+  let thrown: unknown;
+  try {
+    parseEnrollmentJournal("{not-json");
+  } catch (error) {
+    thrown = error;
+  }
+  expect(thrown).toMatchObject({ code: "invalid_enrollment_journal" });
+  expect((thrown as Error & { cause?: unknown }).cause).toBeInstanceOf(SyntaxError);
 });

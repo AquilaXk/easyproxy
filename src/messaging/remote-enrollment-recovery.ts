@@ -24,7 +24,9 @@ export function parseEnrollmentJournal(text: string): EnrollmentJournal {
       || !validPort(params.port)) throw new Error();
     // Preserve the parsed record's property order for exact saved-transaction ownership checks.
     return saved as unknown as EnrollmentJournal;
-  } catch { throw remoteError("invalid_enrollment_journal", "Pending enrollment cannot be safely interpreted; explicit operator recovery is required."); }
+  } catch (cause) {
+    throw remoteError("invalid_enrollment_journal", "Pending enrollment cannot be safely interpreted; explicit operator recovery is required.", { cause });
+  }
 }
 
 /** Validate a recovery journal before exposing metadata or authorizing its exact removal. */

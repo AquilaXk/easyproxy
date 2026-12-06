@@ -1,8 +1,8 @@
 /** Typed failure whose message is safe for CLI receipts, never raw daemon or helper output. */
 export class LocalMessagingError extends Error {
   /** Attach a stable failure code to caller-authored, sanitized explanatory text. */
-  constructor(readonly code: string, message: string) {
-    super(message);
+  constructor(readonly code: string, message: string, options?: ErrorOptions) {
+    super(message, options);
     this.name = "LocalMessagingError";
   }
 }

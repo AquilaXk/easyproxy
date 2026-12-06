@@ -22,8 +22,8 @@ export interface RemoteState {
 }
 
 /** Fail closed with authored diagnostics rather than untrusted transport/configuration output. */
-export function remoteError(code: string, message: string): LocalMessagingError {
-  return new LocalMessagingError(code, message);
+export function remoteError(code: string, message: string, options?: ErrorOptions): LocalMessagingError {
+  return new LocalMessagingError(code, message, options);
 }
 /** Accept an exact bounded object schema, including rejection of unknown fields. */
 export function exactRecord(value: unknown, keys: readonly string[]): Record<string, unknown> {
