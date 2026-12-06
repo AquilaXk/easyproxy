@@ -195,6 +195,7 @@ html:lang(ko) .lp-download { word-break: keep-all; overflow-wrap: break-word; }
   --cl-fg: #f7f5f2;
   --cl-bg: #0c0d12;
   --cl-muted-fg: rgba(247, 245, 242, 0.82);
+  --cl-accent-warm-hi: #ffa766;
   --cl-border: rgba(255, 255, 255, 0.16);
   --cl-surface: rgba(255, 255, 255, 0.08);
   --px: 0;
@@ -255,8 +256,8 @@ html:lang(ko) .lp-download { word-break: keep-all; overflow-wrap: break-word; }
 }
 :root[data-theme='light'] .lp-field-scrim {
   background:
-    radial-gradient(78% 58% at 50% 32%, rgba(4, 42, 68, 0.62), rgba(4, 52, 82, 0.24) 72%, rgba(4, 52, 82, 0.06) 100%),
-    linear-gradient(180deg, rgba(3, 34, 58, 0.48) 0%, rgba(4, 46, 74, 0.28) 46%, rgba(4, 46, 74, 0.10) 100%);
+    radial-gradient(84% 64% at 50% 34%, rgba(3, 32, 54, 0.72), rgba(4, 42, 68, 0.36) 72%, rgba(4, 46, 74, 0.12) 100%),
+    linear-gradient(180deg, rgba(3, 30, 52, 0.56) 0%, rgba(4, 38, 64, 0.42) 52%, rgba(4, 42, 68, 0.16) 100%);
 }
 .lp-hero-copy {
   position: relative;
@@ -296,6 +297,10 @@ html:lang(ko) .lp-download { word-break: keep-all; overflow-wrap: break-word; }
   border-radius: 2px;
   background: var(--cl-accent-warm);
   box-shadow: 0 0 8px var(--cl-accent-warm);
+}
+:root[data-theme='light'] .lp-announce {
+  background: rgba(4, 26, 44, 0.62);
+  border-color: rgba(255, 255, 255, 0.28);
 }
 .lp-announce:hover {
   border-color: rgba(255, 255, 255, 0.38);
@@ -353,7 +358,8 @@ html:lang(ko) .lp-download { word-break: keep-all; overflow-wrap: break-word; }
   max-width: 56ch;
   font-size: clamp(0.98rem, 1.35vw, 1.1rem);
   line-height: 1.65;
-  color: rgba(247, 245, 242, 0.8);
+  color: rgba(247, 245, 242, 0.9);
+  text-shadow: 0 2px 14px rgba(3, 22, 38, 0.42);
   text-wrap: balance;
 }
 
@@ -420,14 +426,14 @@ html:lang(ko) .lp-download { word-break: keep-all; overflow-wrap: break-word; }
   max-width: 100%;
   margin: 1.125rem 0 0;
   font-size: var(--sl-text-sm);
-  color: rgba(247, 245, 242, 0.74);
+  color: rgba(247, 245, 242, 0.92);
 }
 .lp-install-label {
   font-family: var(--sl-font-mono);
   font-size: 0.75rem;
   letter-spacing: 0.04em;
   text-transform: uppercase;
-  opacity: 0.85;
+  text-shadow: 0 1px 10px rgba(3, 22, 38, 0.5);
 }
 .lp-dl-cmd {
   display: inline-flex;
@@ -489,21 +495,21 @@ html:lang(ko) .lp-download { word-break: keep-all; overflow-wrap: break-word; }
   font-weight: 500;
 }
 :root[data-theme='light'] .lp-chips li {
-  background: rgba(4, 34, 56, 0.52);
-  border-color: rgba(255, 255, 255, 0.24);
+  background: rgba(4, 28, 48, 0.68);
+  border-color: rgba(255, 255, 255, 0.26);
 }
 :root[data-theme='light'] .lp-btn-ghost {
-  background: rgba(4, 34, 56, 0.44);
-  border-color: rgba(255, 255, 255, 0.32);
+  background: rgba(4, 28, 48, 0.6);
+  border-color: rgba(255, 255, 255, 0.34);
 }
 :root[data-theme='light'] .lp-btn-ghost:hover {
-  background: rgba(4, 34, 56, 0.6);
+  background: rgba(4, 28, 48, 0.74);
 }
 .lp-chip-mark { width: 15px; height: 15px; flex: none; opacity: 0.92; }
 .lp-chips .lp-chip-more { padding: 0; border-style: dashed; background: rgba(5, 22, 36, 0.28); }
-:root[data-theme='light'] .lp-chips .lp-chip-more { background: rgba(4, 34, 56, 0.44); }
-.lp-chip-more a { padding: 0.32rem 0.72rem; color: #c7e2ff; text-decoration: none; }
-.lp-chip-more a:hover { color: #eaf4ff; text-decoration: underline; }
+:root[data-theme='light'] .lp-chips .lp-chip-more { background: rgba(4, 28, 48, 0.64); }
+.lp-chip-more a { padding: 0.32rem 0.72rem; color: #d6ecff; text-decoration: none; }
+.lp-chip-more a:hover { color: #f0f7ff; text-decoration: underline; }
 
 /* ---- macOS window chrome + framed walls (Mixdog-inspired) ------------------ */
 .lp-stage-in {

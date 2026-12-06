@@ -530,13 +530,23 @@ const docsMap = [
 			<div class="lp-field-photo" data-depth="1" data-sea="hero">
 				<picture class="lp-field-sea lp-field-light">
 					<source media="(prefers-reduced-motion: reduce)" srcset={`${base}hero-sea-light-poster.webp`} />
-					<img src={`${base}hero-sea-light.webp`} alt="" width="960" height="540" loading="eager" decoding="async" />
+					<img src={`${base}hero-sea-light.webp`} alt="" width="832" height="468" loading="lazy" decoding="async" />
 				</picture>
 				<picture class="lp-field-sea lp-field-dark">
 					<source media="(prefers-reduced-motion: reduce)" srcset={`${base}hero-sea-dark-poster.webp`} />
-					<img src={`${base}hero-sea-dark.webp`} alt="" width="960" height="540" loading="eager" decoding="async" />
+					<img src={`${base}hero-sea-dark.webp`} alt="" width="832" height="468" loading="lazy" decoding="async" />
 				</picture>
 			</div>
+			<script is:inline>
+				(() => {
+					const active = document.documentElement.dataset.theme === 'light' ? 'light' : 'dark';
+					const img = document.querySelector(`[data-sea="hero"] .lp-field-${active} img`);
+					if (img) {
+						img.loading = 'eager';
+						img.fetchPriority = 'high';
+					}
+				})();
+			</script>
 			<div class="lp-field-scrim"></div>
 		</div>
 		<div class="lp-hero-copy">
@@ -1016,11 +1026,11 @@ const docsMap = [
 		<div class="lp-sea-cta" data-sea="cta" aria-hidden="true">
 			<picture class="lp-field-sea lp-field-light">
 				<source media="(prefers-reduced-motion: reduce)" srcset={`${base}hero-sea-light-poster.webp`} />
-				<img src={`${base}hero-sea-light.webp`} alt="" width="960" height="540" loading="lazy" decoding="async" />
+				<img src={`${base}hero-sea-light.webp`} alt="" width="832" height="468" loading="lazy" decoding="async" />
 			</picture>
 			<picture class="lp-field-sea lp-field-dark">
 				<source media="(prefers-reduced-motion: reduce)" srcset={`${base}hero-sea-dark-poster.webp`} />
-				<img src={`${base}hero-sea-dark.webp`} alt="" width="960" height="540" loading="lazy" decoding="async" />
+				<img src={`${base}hero-sea-dark.webp`} alt="" width="832" height="468" loading="lazy" decoding="async" />
 			</picture>
 		</div>
 		<a class="lp-github-cta" href={GITHUB_URL} aria-label={githubAccessibleName}

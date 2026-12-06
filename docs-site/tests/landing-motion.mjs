@@ -338,13 +338,18 @@ try {
 
     // Redesigned translucent sea hero, connectivity topology map, bento grid, and closing sea CTA.
     const redesignMetrics = await downloadPage.evaluate(() => {
-      const heroSeaImg = document.querySelector('[data-sea="hero"] .lp-field-dark img');
-      const ctaSeaImg = document.querySelector('[data-sea="cta"] .lp-field-dark img');
+      const activeTheme = document.documentElement.dataset.theme === 'light' ? 'light' : 'dark';
+      const inactiveTheme = activeTheme === 'light' ? 'dark' : 'light';
+      const heroSeaImg = document.querySelector(`[data-sea="hero"] .lp-field-${activeTheme} img`);
+      const inactiveHeroImg = document.querySelector(`[data-sea="hero"] .lp-field-${inactiveTheme} img`);
+      const ctaSeaImg = document.querySelector(`[data-sea="cta"] .lp-field-${activeTheme} img`);
       return {
+        activeTheme,
         hasHeroField: Boolean(document.querySelector('.lp-hero-field')),
         hasSeaPanels: document.querySelectorAll('[data-sea]').length,
         hasLegacyCloud: document.querySelectorAll('[data-cloud], .lp-cloud-cta').length,
         heroSeaLoaded: Boolean(heroSeaImg && heroSeaImg.complete && heroSeaImg.naturalWidth > 0),
+        inactiveHeroSkipped: Boolean(inactiveHeroImg && inactiveHeroImg.naturalWidth === 0),
         heroSeaSrc: heroSeaImg?.currentSrc ?? '',
         ctaSeaSrc: ctaSeaImg?.getAttribute('src') ?? '',
         hasReducedPosterSources: document.querySelectorAll('[data-sea] source[media="(prefers-reduced-motion: reduce)"]').length,
@@ -359,9 +364,10 @@ try {
     assert.equal(redesignMetrics.hasHeroField, true, 'sea hero card renders');
     assert.equal(redesignMetrics.hasSeaPanels, 2, 'hero and closing CTA mount animated sea backdrops');
     assert.equal(redesignMetrics.hasLegacyCloud, 0, 'legacy sky/cloud backdrop elements are removed');
-    assert.equal(redesignMetrics.heroSeaLoaded, true, 'hero animated sea WebP loads cleanly');
-    assert.ok(redesignMetrics.heroSeaSrc.endsWith('hero-sea-dark.webp'), `hero sea loads animated dark WebP: ${redesignMetrics.heroSeaSrc}`);
-    assert.ok(redesignMetrics.ctaSeaSrc.endsWith('hero-sea-dark.webp'), `closing CTA mounts animated dark WebP: ${redesignMetrics.ctaSeaSrc}`);
+    assert.equal(redesignMetrics.heroSeaLoaded, true, 'active theme hero animated sea WebP loads cleanly');
+    assert.equal(redesignMetrics.inactiveHeroSkipped, true, 'inactive theme hero sea WebP is not eagerly fetched');
+    assert.ok(redesignMetrics.heroSeaSrc.endsWith(`hero-sea-${redesignMetrics.activeTheme}.webp`), `hero sea loads active animated WebP: ${redesignMetrics.heroSeaSrc}`);
+    assert.ok(redesignMetrics.ctaSeaSrc.endsWith(`hero-sea-${redesignMetrics.activeTheme}.webp`), `closing CTA mounts active animated WebP: ${redesignMetrics.ctaSeaSrc}`);
     assert.equal(redesignMetrics.hasReducedPosterSources, 4, 'hero and CTA provide light+dark static reduced-motion sea posters');
     assert.equal(redesignMetrics.hasTopology, 4, 'connectivity topology map renders hub + 3 target nodes');
     assert.ok(redesignMetrics.hasBentoCells >= 8, `feature bento grid renders illustrated cards: ${redesignMetrics.hasBentoCells}`);
@@ -374,7 +380,7 @@ try {
 
   // Regression guard: 320px narrow mobile across all 9 locales under no-preference motion
   // (split headings active), mobile CLI pill unwrapped, 2x2 demo dock visible, gutter resize hydration,
-  // and WebGL2 context loss/recovery.
+  // and single-theme / reduced-motion sea backdrop loading and transitions.
   for (const locale of ['', 'es/', 'fr/', 'ko/', 'zh-cn/', 'zh-tw/', 'ru/', 'ja/', 'tr/']) {
     const mobPage = await browser.newPage({ viewport: { width: 320, height: 844 }, reducedMotion: 'no-preference' });
     await mobPage.route('https://api.github.com/**', route => route.abort());
@@ -408,11 +414,45 @@ try {
     await mobPage.close();
   }
 
-  const resiliencePage = await browser.newPage({ viewport: { width: 1440, height: 900 }, reducedMotion: 'no-preference' });
+  const resiliencePage = await browser.newPage({ viewport: { width: 1440, height: 900 }, reducedMotion: 'no-preference', colorScheme: 'dark' });
   const pageErrors = [];
+  const darkColdSeaRequests = [];
   resiliencePage.on('pageerror', (err) => pageErrors.push(String(err)));
+  resiliencePage.on('request', (req) => {
+    if (req.url().includes('hero-sea-')) darkColdSeaRequests.push(req.url().split('/').pop());
+  });
   await resiliencePage.route('https://api.github.com/**', route => route.abort());
   await open(resiliencePage);
+  await resiliencePage.waitForFunction(() => {
+    const img = document.querySelector('[data-sea="hero"] .lp-field-dark img');
+    return Boolean(img && img.complete && img.naturalWidth > 0);
+  }, null, { timeout: 5000 });
+  assert.equal(darkColdSeaRequests.includes('hero-sea-dark.webp'), true, `dark cold load fetches dark sea WebP: ${JSON.stringify(darkColdSeaRequests)}`);
+  assert.equal(darkColdSeaRequests.some((name) => name.includes('light')), false, `dark cold load does not fetch inactive light sea assets: ${JSON.stringify(darkColdSeaRequests)}`);
+
+  // Verify live animation actually updates rendered hero pixels under no-preference motion.
+  const animShotA = await resiliencePage.locator('.lp-hero-field').screenshot();
+  await pause(resiliencePage, 450);
+  const animShotB = await resiliencePage.locator('.lp-hero-field').screenshot();
+  assert.equal(Buffer.compare(animShotA, animShotB) !== 0, true, 'animated sea backdrop visibly updates across frames');
+
+  // Verify light cold load only fetches light sea assets (no inactive dark WebP download).
+  const lightColdPage = await browser.newPage({ viewport: { width: 1440, height: 900 }, reducedMotion: 'no-preference' });
+  const lightColdSeaRequests = [];
+  await lightColdPage.addInitScript(() => { localStorage.setItem('starlight-theme', 'light'); });
+  lightColdPage.on('request', (req) => {
+    if (req.url().includes('hero-sea-')) lightColdSeaRequests.push(req.url().split('/').pop());
+  });
+  await lightColdPage.route('https://api.github.com/**', route => route.abort());
+  await open(lightColdPage);
+  await lightColdPage.waitForFunction(() => {
+    const img = document.querySelector('[data-sea="hero"] .lp-field-light img');
+    return Boolean(img && img.complete && img.naturalWidth > 0 && img.currentSrc.endsWith('hero-sea-light.webp'));
+  }, null, { timeout: 5000 });
+  assert.equal(lightColdSeaRequests.includes('hero-sea-light.webp'), true, `light cold load fetches light sea WebP: ${JSON.stringify(lightColdSeaRequests)}`);
+  assert.equal(lightColdSeaRequests.some((name) => name.includes('dark')), false, `light cold load does not fetch inactive dark sea assets: ${JSON.stringify(lightColdSeaRequests)}`);
+  await lightColdPage.close();
+
   await resiliencePage.setViewportSize({ width: 1920, height: 900 });
   await pause(resiliencePage, 150);
   const resilience = await resiliencePage.evaluate(() => {
@@ -443,6 +483,13 @@ try {
     return Boolean(img && img.complete && img.naturalWidth > 0 && img.currentSrc.endsWith('hero-sea-light.webp'));
   }, null, { timeout: 3000 });
   await resiliencePage.evaluate(() => { document.documentElement.dataset.theme = 'dark'; });
+
+  // Closing CTA lazy-loads its animated sea backdrop cleanly when scrolled into view.
+  await resiliencePage.locator('.lp-sea-cta').scrollIntoViewIfNeeded();
+  await resiliencePage.waitForFunction(() => {
+    const img = document.querySelector('[data-sea="cta"] .lp-field-dark img');
+    return Boolean(img && img.complete && img.naturalWidth > 0 && img.currentSrc.endsWith('hero-sea-dark.webp'));
+  }, null, { timeout: 5000 });
   assert.deepEqual(pageErrors, [], `no uncaught errors during resize/theme/motion transitions: ${JSON.stringify(pageErrors)}`);
 
   await resiliencePage.setViewportSize({ width: 1440, height: 900 });
