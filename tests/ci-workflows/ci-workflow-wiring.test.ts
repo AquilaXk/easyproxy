@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { selectCiLanes } from "../../scripts/ci/select-ci-lanes";
 import { repoPath } from "../helpers/repo-root";
 
@@ -72,8 +72,10 @@ describe("CI lane selection", () => {
       "app/Sources/MenuBarCore/State.swift",
       "package.json",
       "tests/windows/smoke.test.ts",
+      "tests/codex-integration/codex-runtime-root-isolation.test.ts",
       "tests/preload.ts",
       "tests/helpers/fixture-windows-runtime-preload.ts",
+      "tests/fixtures/parent-stop-runner.ts",
       ".github/actions/apt-packages/action.yml",
     ]) {
       expect(
@@ -100,7 +102,12 @@ describe("CI lane selection", () => {
     expect(selectCiLanes({
       eventName: "pull_request",
       fullGateInput: false,
-      changedFiles: ["TODO.md", "tests/lib/example.test.ts"],
+      changedFiles: [
+        "TODO.md",
+        "tests/lib/example.test.ts",
+        "tests/codex-integration/other.test.ts",
+        "tests/codex-integration/codex-runtime-root-isolation.test.ts.bak",
+      ],
     })).toEqual({ full: false, crossPlatform: false, docs: false });
   });
 });
@@ -179,6 +186,30 @@ describe("CI and Release workflow wiring", () => {
     expect(ciRaw).not.toContain("sudo apt-get");
     expect(relRaw).not.toContain("sudo apt-get");
     expect(aptRaw).toContain("read -r -d '' -a packages");
+  });
+
+  test("Windows cross-platform step runs both tests/windows and codex runtime-root isolation, and lane selection covers them", () => {
+    const winStep = ci.jobs?.["cross-platform"]?.steps?.find(
+      s => s.if === "runner.os == 'Windows'" && s.run?.includes("scripts/test.ts"),
+    );
+    expect(winStep?.name).toBe("Run Windows suite and desktop tests");
+    const run = winStep?.run ?? "";
+    expect(run).toContain("bun scripts/test.ts ./tests/windows");
+    expect(run).toContain("bun scripts/test.ts ./tests/codex-integration/codex-runtime-root-isolation.test.ts");
+
+    const targets = Array.from(run.matchAll(/bun scripts\/test\.ts\s+\.\/(tests\/[^\s]+)/g), m => m[1]!);
+    expect(targets).toEqual([
+      "tests/windows",
+      "tests/codex-integration/codex-runtime-root-isolation.test.ts",
+    ]);
+    for (const target of targets) {
+      expect(existsSync(repoPath(target)), target).toBe(true);
+      const sampleFile = target.endsWith(".test.ts") ? target : `${target}/smoke.test.ts`;
+      expect(
+        selectCiLanes({ eventName: "pull_request", fullGateInput: false, changedFiles: [sampleFile] }).crossPlatform,
+        sampleFile,
+      ).toBe(true);
+    }
   });
 
   test("dependency-audit.yml audits every Bun lockfile tree before failing", () => {

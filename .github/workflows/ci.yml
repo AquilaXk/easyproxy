@@ -280,6 +280,7 @@ jobs:
         run: |
           set -euo pipefail
           bun scripts/test.ts ./tests/windows
+          bun scripts/test.ts ./tests/codex-integration/codex-runtime-root-isolation.test.ts
           bun run --cwd desktop prepare-sidecar
           bun run rust:clippy -- --crate desktop/src-tauri
           cargo test --locked --manifest-path desktop/src-tauri/Cargo.toml --lib -- --test-threads=1
