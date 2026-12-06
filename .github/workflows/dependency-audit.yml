@@ -56,12 +56,20 @@ jobs:
         with:
           role: runtime
 
+      # One job, one runner: every Bun lockfile tree is audited and reported, then any finding fails the step.
       - name: Run high-severity Bun dependency audit
         run: |
           set -euo pipefail
-          bun run audit:high
-          (cd desktop && bun audit --audit-level=high)
-          (cd docs-site && bun audit --audit-level=high)
+          status=0
+          for directory in . gui desktop docs-site; do
+            echo "::group::bun audit ${directory} (--audit-level=high)"
+            (cd "$directory" && bun audit --audit-level=high) || {
+              echo "::error::bun audit found high or critical advisories in ${directory}"
+              status=1
+            }
+            echo "::endgroup::"
+          done
+          exit "$status"
 
   audit-cargo:
     name: audit-cargo

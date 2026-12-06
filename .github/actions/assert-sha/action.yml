@@ -1,0 +1,25 @@
+name: Assert checked-out SHA
+description: >-
+  Fails unless HEAD matches the exact 40-character commit SHA this run is meant
+  to verify, so a reusable workflow call or release fan-out can never silently
+  verify the default branch.
+inputs:
+  expected:
+    description: Full 40-character lowercase commit SHA the checkout must be at
+    required: true
+runs:
+  using: composite
+  steps:
+    - name: Verify checked-out commit SHA
+      shell: bash
+      env:
+        EXPECTED: ${{ inputs.expected }}
+      run: |
+        set -euo pipefail
+        if [[ ! "$EXPECTED" =~ ^[0-9a-f]{40}$ ]]; then
+          echo "::error::expected SHA must be a full 40-character lowercase hex commit SHA (got: ${EXPECTED})"
+          exit 1
+        fi
+        actual="$(git rev-parse HEAD)"
+        echo "verified commit: ${actual} (expected ${EXPECTED})"
+        test "$actual" = "$EXPECTED"

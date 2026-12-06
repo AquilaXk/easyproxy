@@ -12,7 +12,7 @@
  * finding left after inline `nosemgrep` and .semgrepignore, exits 1. Lower severities are
  * summarised and never block. Exit 2 means a tool is missing or failed to run.
  */
-import { mkdirSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 
@@ -30,6 +30,40 @@ export const SEMGREP_RULESETS: readonly string[] = [
   "p/secrets",
 ];
 export const SEMGREP_BLOCKING_SEVERITY = "ERROR";
+
+export interface SarifResult {
+  suppressions?: unknown[];
+  [key: string]: unknown;
+}
+
+export interface SarifRun {
+  results?: SarifResult[];
+  [key: string]: unknown;
+}
+
+export interface SarifLog {
+  runs?: SarifRun[];
+  [key: string]: unknown;
+}
+
+/**
+ * Strip results silenced by inline `nosemgrep` comments from a Semgrep SARIF log.
+ * GitHub code scanning ignores SARIF `suppressions` entries and opens alerts for them anyway,
+ * so reviewed suppressions are removed before SARIF upload while every active result stays intact.
+ */
+export function dropSuppressedSarif(log: SarifLog): { log: SarifLog; dropped: number } {
+  let dropped = 0;
+  const runs = (log.runs ?? []).map(run => {
+    if (!Array.isArray(run.results)) return run;
+    const results = run.results.filter(result => {
+      const suppressed = Array.isArray(result.suppressions) && result.suppressions.length > 0;
+      if (suppressed) dropped += 1;
+      return !suppressed;
+    });
+    return { ...run, results };
+  });
+  return { log: { ...log, runs }, dropped };
+}
 
 const INSTALL_HINTS = {
   trivy: "brew install trivy",
@@ -205,11 +239,22 @@ function scanSemgrep(root: string, workDir: string, sarifDir: string | null): Sc
   requireTool("semgrep");
   warnOnVersionDrift("semgrep", version(["semgrep", "--version"]), SEMGREP_VERSION);
   const reportPath = join(workDir, "semgrep.json");
-  const cmd = ["semgrep", "scan", "--metrics=off", "--disable-version-check", "--quiet", "--output", join(workDir, "semgrep.txt"), "--json-output", reportPath];
-  if (sarifDir) cmd.push("--sarif-output", join(sarifDir, "semgrep.sarif"));
+  const sarifPath = sarifDir ? join(sarifDir, "semgrep.sarif") : null;
+  const cmd = [
+    "semgrep", "scan", "--metrics=off", "--disable-version-check", "--quiet",
+    "--output", join(workDir, "semgrep.txt"),
+    "--json-output", reportPath,
+  ];
+  if (sarifPath) cmd.push("--sarif-output", sarifPath);
   for (const ruleset of SEMGREP_RULESETS) cmd.push("--config", ruleset);
   cmd.push(".");
   run(cmd, root);
+  if (sarifPath) {
+    const { log, dropped } = dropSuppressedSarif(JSON.parse(readFileSync(sarifPath, "utf8")) as SarifLog);
+    writeFileSync(sarifPath, JSON.stringify(log), "utf8");
+    const kept = (log.runs ?? []).reduce((sum, item) => sum + (item.results?.length ?? 0), 0);
+    console.log(`semgrep sarif: dropped ${dropped} suppressed result(s), kept ${kept}`);
+  }
   return summarizeSemgrep(JSON.parse(readFileSync(reportPath, "utf8")) as SemgrepReport);
 }
 

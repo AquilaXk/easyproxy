@@ -4,6 +4,7 @@ import {
   SEMGREP_RULESETS,
   SEMGREP_VERSION,
   TRIVY_VERSION,
+  dropSuppressedSarif,
   formatSummary,
   parseArgs,
   summarizeSemgrep,
@@ -98,6 +99,30 @@ describe("security-scan shared config", () => {
   test("Semgrep rulesets live only in the script", () => {
     expect(SEMGREP_RULESETS.length).toBeGreaterThan(0);
     expect(workflow).not.toMatch(/p\/(default|typescript|rust|secrets|github-actions)/);
+  });
+
+  test("dropSuppressedSarif removes nosemgrep-suppressed entries while preserving active results", () => {
+    const input = {
+      version: "2.1.0",
+      runs: [
+        {
+          tool: { driver: { name: "Semgrep" } },
+          results: [
+            { ruleId: "a", message: { text: "active" } },
+            { ruleId: "b", suppressions: [] },
+            { ruleId: "c", suppressions: [{ kind: "inSource", justification: "reviewed" }] },
+            { ruleId: "d", suppressions: [{ kind: "external" }] },
+          ],
+        },
+        { tool: { driver: { name: "Empty" } } },
+      ],
+    };
+    const { log, dropped } = dropSuppressedSarif(input);
+    expect(dropped).toBe(2);
+    expect(log.runs?.[0]?.results?.map(r => r.ruleId)).toEqual(["a", "b"]);
+    expect(log.runs?.[1]?.results).toBeUndefined();
+    // Original object is not mutated in place.
+    expect(input.runs[0]!.results).toHaveLength(4);
   });
 
   test("Trivy config points at the ignore file and every ignore entry carries a reason", () => {

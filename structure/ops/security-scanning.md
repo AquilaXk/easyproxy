@@ -30,10 +30,12 @@ worktree when comparing with CI.
 
 `.github/workflows/security-scan.yml` runs on push to `main`, pull requests, a weekly schedule, and manual dispatch.
 The `trivy` and `semgrep` jobs install the pinned versions (`aquasecurity/setup-trivy` with `v0.76.2`, `pip install
-semgrep==1.187.0`) and call `bun run security:scan --trivy-only|--semgrep-only --sarif-dir sarif`. Each job then uploads
-its SARIF to GitHub code scanning (categories `trivy` and `semgrep`), skipped for fork pull requests whose token cannot
-write security events. `tests/ci-workflows/security-scan-config.test.ts` fails when the workflow versions drift from the
-script or when the workflow repeats a Semgrep ruleset.
+semgrep==1.187.0`) and call `bun run security:scan --trivy-only|--semgrep-only --sarif-dir sarif`.
+`scripts/security-scan.ts` strips `nosemgrep`-suppressed entries from `semgrep.sarif` before upload so reviewed
+suppressions do not open alerts in GitHub code scanning. Each job then uploads its SARIF to GitHub code scanning
+(categories `trivy` and `semgrep`), skipped for fork pull requests whose token cannot write security events.
+`tests/ci-workflows/security-scan-config.test.ts` fails when the workflow versions drift from the script or when the
+workflow repeats a Semgrep ruleset.
 
 Raise a pinned version in the script constants and the workflow together.
 

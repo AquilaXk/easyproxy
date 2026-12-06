@@ -6,26 +6,87 @@ on:
   pull_request:
     branches: [main]
   workflow_dispatch:
+    inputs:
+      full_gate:
+        description: "Run every CI lane (gates, cross-platform matrix, and docs)"
+        required: false
+        default: false
+        type: boolean
+  workflow_call:
+    inputs:
+      ref:
+        description: "Immutable 40-character commit SHA to verify; every checkout asserts this SHA"
+        required: true
+        type: string
+      full_gate:
+        description: "Run every CI lane (always forced true on workflow_call)"
+        required: false
+        default: true
+        type: boolean
 
 permissions:
   contents: read
 
 concurrency:
-  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
-  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+  group: ${{ github.event_name == 'pull_request' && format('ci-pr-{0}', github.event.pull_request.number) || github.event_name == 'push' && format('ci-{0}', github.ref) || format('ci-run-{0}', github.run_id) }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
+  changes:
+    name: changes
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    outputs:
+      full: ${{ steps.lanes.outputs.full }}
+      cross_platform: ${{ steps.lanes.outputs.cross_platform }}
+      docs: ${{ steps.lanes.outputs.docs }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7
+        with:
+          ref: ${{ inputs.ref || github.sha }}
+          fetch-depth: 1
+          persist-credentials: false
+          submodules: false
+
+      - name: Assert checked-out SHA
+        if: inputs.ref != ''
+        uses: ./.github/actions/assert-sha
+        with:
+          expected: ${{ inputs.ref }}
+
+      - name: Setup project Bun
+        uses: ./.github/actions/setup-project-bun
+        with:
+          role: runtime
+
+      - name: Select CI lanes
+        id: lanes
+        env:
+          FULL_GATE: ${{ inputs.full_gate }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
+          HEAD_SHA: ${{ inputs.ref || github.sha }}
+        run: bun scripts/ci/select-ci-lanes.ts
+
   gates:
     name: gates
+    needs: changes
     runs-on: ubuntu-latest
     timeout-minutes: 40
     steps:
       - name: Checkout
         uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7
         with:
+          ref: ${{ inputs.ref || github.sha }}
           fetch-depth: 0
           persist-credentials: false
           submodules: false
+
+      - name: Assert checked-out SHA
+        if: inputs.ref != ''
+        uses: ./.github/actions/assert-sha
+        with:
+          expected: ${{ inputs.ref }}
 
       - name: Setup project Bun
         uses: ./.github/actions/setup-project-bun
@@ -49,7 +110,7 @@ jobs:
         env:
           EVENT_NAME: ${{ github.event_name }}
           BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
-          HEAD_SHA: ${{ github.sha }}
+          HEAD_SHA: ${{ inputs.ref || github.sha }}
         run: |
           if [ -n "${BASE_SHA:-}" ] && [ "$BASE_SHA" != "0000000000000000000000000000000000000000" ] && git cat-file -e "${BASE_SHA}^{commit}" 2>/dev/null; then
             bun scripts/check-repo-hygiene.ts --commits "${BASE_SHA}..${HEAD_SHA}"
@@ -89,6 +150,8 @@ jobs:
 
   cross-platform:
     name: cross-platform (${{ matrix.label }})
+    needs: changes
+    if: needs.changes.outputs.cross_platform == 'true'
     runs-on: ${{ matrix.os }}
     timeout-minutes: 30
     strategy:
@@ -111,8 +174,15 @@ jobs:
       - name: Checkout
         uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7
         with:
+          ref: ${{ inputs.ref || github.sha }}
           persist-credentials: false
           submodules: false
+
+      - name: Assert checked-out SHA
+        if: inputs.ref != ''
+        uses: ./.github/actions/assert-sha
+        with:
+          expected: ${{ inputs.ref }}
 
       - name: Setup Rust
         uses: dtolnay/rust-toolchain@02cb101ec7c40f2c49e1d9714d64511d8e1b74de # master
@@ -223,18 +293,18 @@ jobs:
           restore-keys: |
             apt-desktop-${{ runner.arch }}-${{ env.ImageOS }}-
 
-      - name: Install Linux desktop test dependencies and run desktop tests
+      - name: Install Linux desktop test dependencies
+        if: runner.os == 'Linux'
+        uses: ./.github/actions/apt-packages
+        with:
+          packages: libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev libdbus-1-dev patchelf
+          archives-dir: ~/apt-archives
+
+      - name: Run Linux desktop tests
         if: runner.os == 'Linux'
         shell: bash
         run: |
           set -euo pipefail
-          archives="$HOME/apt-archives"
-          mkdir -p "$archives/partial"
-          apt_opts=(-o Acquire::Retries=3 -o Acquire::http::Timeout=30 -o Dir::Cache::Archives="$archives")
-          sudo apt-get "${apt_opts[@]}" update
-          sudo apt-get "${apt_opts[@]}" install -y --no-install-recommends libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev libdbus-1-dev patchelf
-          sudo rm -rf "$archives/partial" "$archives/lock"
-          sudo chown -R "$(id -u):$(id -g)" "$archives"
           bun run --cwd desktop prepare-sidecar
           bun run rust:clippy -- --crate desktop/src-tauri
           cargo test --locked --manifest-path desktop/src-tauri/Cargo.toml --lib -- --test-threads=1
@@ -252,14 +322,23 @@ jobs:
 
   docs:
     name: docs
+    needs: changes
+    if: needs.changes.outputs.docs == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
       - name: Checkout
         uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7
         with:
+          ref: ${{ inputs.ref || github.sha }}
           persist-credentials: false
           submodules: false
+
+      - name: Assert checked-out SHA
+        if: inputs.ref != ''
+        uses: ./.github/actions/assert-sha
+        with:
+          expected: ${{ inputs.ref }}
 
       - name: Setup project Bun
         uses: ./.github/actions/setup-project-bun
@@ -278,3 +357,36 @@ jobs:
         run: |
           bun install --cwd docs-site --frozen-lockfile
           bun run --cwd docs-site build
+
+  # Single pass/fail aggregator for branch protection and workflow_call callers.
+  # A job whose own `if` selected it (or any job on a full run) must have succeeded;
+  # skipped is accepted only when a pull request or incremental dispatch did not select it.
+  complete:
+    name: complete
+    if: always()
+    needs: [changes, gates, cross-platform, docs]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Require every selected CI gate
+        env:
+          CHANGES: ${{ needs.changes.result }}
+          FULL: ${{ needs.changes.outputs.full }}
+          GATES: ${{ needs.gates.result }}
+          CROSS_PLATFORM: ${{ needs.cross-platform.result }}
+          DOCS: ${{ needs.docs.result }}
+          SEL_CROSS_PLATFORM: ${{ needs.changes.outputs.cross_platform == 'true' }}
+          SEL_DOCS: ${{ needs.changes.outputs.docs == 'true' }}
+        run: |
+          set -euo pipefail
+          [[ "$CHANGES" == success ]] || { echo "changes ended ${CHANGES}" >&2; exit 1; }
+          [[ "$GATES" == success ]] || { echo "gates ended ${GATES}" >&2; exit 1; }
+          gate() {
+            if [[ "$FULL" == true || "$2" == true ]]; then
+              [[ "$3" == success ]] || { echo "$1 was selected and ended $3" >&2; return 1; }
+            else
+              [[ "$3" == success || "$3" == skipped ]] || { echo "$1 was not selected and ended $3" >&2; return 1; }
+            fi
+          }
+          gate cross-platform "$SEL_CROSS_PLATFORM" "$CROSS_PLATFORM"
+          gate docs "$SEL_DOCS" "$DOCS"

@@ -1,0 +1,56 @@
+name: apt packages
+description: >-
+  Installs Ubuntu packages through bounded, retried apt-get calls, disables
+  man-db auto-update, and configures persistent apt network retries/timeouts for
+  any later apt-get in the job.
+inputs:
+  packages:
+    description: Space-separated package names
+    required: true
+  archives-dir:
+    description: Optional cached apt archives directory (e.g. ~/apt-archives)
+    required: false
+    default: ""
+runs:
+  using: composite
+  steps:
+    - name: Install system packages
+      shell: bash
+      env:
+        PACKAGES: ${{ inputs.packages }}
+        ARCHIVES_DIR: ${{ inputs.archives-dir }}
+      run: |
+        set -euo pipefail
+        # Per-download retries and stall timeouts for every apt-get in this job.
+        printf '%s\n' 'Acquire::Retries "3";' 'Acquire::http::Timeout "30";' 'Acquire::https::Timeout "30";' \
+          | sudo tee /etc/apt/apt.conf.d/80-ci-network > /dev/null
+        # man-db re-indexes every installed manual page afterwards; nothing on a CI runner reads them.
+        sudo rm -f /var/lib/man-db/auto-update
+        apt_opts=()
+        if [ -n "$ARCHIVES_DIR" ]; then
+          case "$ARCHIVES_DIR" in
+            "~"/*) ARCHIVES_DIR="${HOME}/${ARCHIVES_DIR#\~/}" ;;
+          esac
+          mkdir -p "$ARCHIVES_DIR/partial"
+          apt_opts+=(-o "Dir::Cache::Archives=$ARCHIVES_DIR")
+        fi
+        # Each call is bounded by timeout and retried so a stalled mirror fails over cleanly.
+        apt_retry() {
+          local limit="$1" attempt
+          shift
+          for attempt in 1 2 3; do
+            if sudo timeout -k 10 "$limit" apt-get "${apt_opts[@]}" "$@"; then
+              return 0
+            fi
+            echo "apt-get $1 failed (attempt ${attempt}/3)" >&2
+            sleep $((attempt * 5))
+          done
+          return 1
+        }
+        read -ra packages <<< "$PACKAGES"
+        apt_retry 120 update -qq
+        apt_retry 480 install -y --no-install-recommends "${packages[@]}"
+        if [ -n "$ARCHIVES_DIR" ]; then
+          sudo rm -rf "$ARCHIVES_DIR/partial" "$ARCHIVES_DIR/lock"
+          sudo chown -R "$(id -u):$(id -g)" "$ARCHIVES_DIR"
+        fi

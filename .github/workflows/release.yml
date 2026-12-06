@@ -184,6 +184,14 @@ jobs:
             echo "is_tag_push=${is_tag_push}"
           } >> "$GITHUB_OUTPUT"
 
+  ci-gate:
+    name: release CI gate
+    needs: verify
+    uses: ./.github/workflows/ci.yml
+    with:
+      ref: ${{ needs.verify.outputs.source_sha }}
+      full_gate: true
+
   package-standalone:
     name: standalone (${{ matrix.label }})
     needs: verify
@@ -230,6 +238,11 @@ jobs:
           ref: ${{ needs.verify.outputs.source_sha }}
           persist-credentials: false
           submodules: false
+
+      - name: Assert checked-out SHA
+        uses: ./.github/actions/assert-sha
+        with:
+          expected: ${{ needs.verify.outputs.source_sha }}
 
       - name: Setup Rust
         uses: dtolnay/rust-toolchain@02cb101ec7c40f2c49e1d9714d64511d8e1b74de # master
@@ -589,23 +602,16 @@ jobs:
           persist-credentials: false
           submodules: false
 
+      - name: Assert checked-out SHA
+        uses: ./.github/actions/assert-sha
+        with:
+          expected: ${{ needs.verify.outputs.source_sha }}
+
       - name: Install Linux desktop dependencies
         if: runner.os == 'Linux'
-        run: |
-          set -euo pipefail
-          sudo apt-get update
-          sudo apt-get install -y --no-install-recommends \
-            libwebkit2gtk-4.1-dev \
-            libayatana-appindicator3-dev \
-            librsvg2-dev \
-            libdbus-1-dev \
-            patchelf \
-            file \
-            xvfb \
-            openbox \
-            wmctrl \
-            xdotool \
-            dbus-x11
+        uses: ./.github/actions/apt-packages
+        with:
+          packages: libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev libdbus-1-dev patchelf file xvfb openbox wmctrl xdotool dbus-x11
 
       - name: Setup Rust
         uses: dtolnay/rust-toolchain@02cb101ec7c40f2c49e1d9714d64511d8e1b74de # master
@@ -1182,6 +1188,11 @@ jobs:
           persist-credentials: false
           submodules: false
 
+      - name: Assert checked-out SHA
+        uses: ./.github/actions/assert-sha
+        with:
+          expected: ${{ needs.verify.outputs.source_sha }}
+
       - name: Setup project Bun
         uses: ./.github/actions/setup-project-bun
         with:
@@ -1239,7 +1250,7 @@ jobs:
 
   publish-release:
     name: github release
-    needs: [verify, verify-release]
+    needs: [verify, ci-gate, verify-release]
     if: needs.verify.outputs.publish == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 15
@@ -1254,6 +1265,11 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
           submodules: false
+
+      - name: Assert checked-out SHA
+        uses: ./.github/actions/assert-sha
+        with:
+          expected: ${{ needs.verify.outputs.source_sha }}
 
       - name: Setup project Bun
         uses: ./.github/actions/setup-project-bun
@@ -1330,6 +1346,11 @@ jobs:
           persist-credentials: false
           submodules: false
 
+      - name: Assert checked-out SHA
+        uses: ./.github/actions/assert-sha
+        with:
+          expected: ${{ needs.verify.outputs.source_sha }}
+
       - name: Setup project Bun
         uses: ./.github/actions/setup-project-bun
         with:
@@ -1348,7 +1369,7 @@ jobs:
 
   release-timing:
     name: release timing summary
-    needs: [verify, package-standalone, package-desktop, verify-release, publish-release, post-release-check]
+    needs: [verify, ci-gate, package-standalone, package-desktop, verify-release, publish-release, post-release-check]
     if: always()
     runs-on: ubuntu-latest
     timeout-minutes: 10
