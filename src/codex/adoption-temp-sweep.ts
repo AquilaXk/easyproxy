@@ -10,7 +10,7 @@
  * minimum age, a foreign owner, a link count other than one, a non-regular file, or any error.
  */
 import { lstatSync, opendirSync, unlinkSync } from "node:fs";
-import { basename, dirname, join } from "node:path";
+import { basename, dirname, join, resolve } from "node:path";
 
 /** Live adoption holds its temp for milliseconds; ten minutes also covers a foreign pid namespace. */
 export const ADOPTION_TEMP_MIN_AGE_MS = 10 * 60_000;
@@ -55,7 +55,7 @@ export function resetAdoptionTempSweepCursorsForTests(): void {
 
 /** Test-only readback of the saved resume offset for a database path. */
 export function adoptionTempSweepCursorForTests(finalDatabasePath: string): number {
-  return sweepCursors.get(finalDatabasePath) ?? 0;
+  return sweepCursors.get(resolve(finalDatabasePath)) ?? 0;
 }
 
 function escapeRegExp(text: string): string {
@@ -132,31 +132,33 @@ export function sweepStaleAdoptionTemps(
   if (!Number.isSafeInteger(scanLimit) || scanLimit <= 0 || !Number.isSafeInteger(removeLimit) || removeLimit <= 0) {
     return 0;
   }
+  const cursorKey = resolve(finalDatabasePath);
   const parent = dirname(finalDatabasePath);
   const namePattern = new RegExp(
     `^\\.${escapeRegExp(basename(finalDatabasePath))}\\.adopt-(\\d+)-[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}\\.tmp$`,
   );
   const uid = process.platform === "win32" ? undefined : process.getuid?.();
-  const startSkip = sweepCursors.get(finalDatabasePath) ?? 0;
+  const startSkip = sweepCursors.get(cursorKey) ?? 0;
   try {
     const first = runSweepPass(parent, namePattern, uid, now, startSkip, scanLimit, removeLimit);
     if (!first.exhausted) {
-      setSweepCursor(finalDatabasePath, startSkip + Math.max(0, first.inspected - first.removed));
+      setSweepCursor(cursorKey, startSkip + Math.max(0, first.inspected - first.removed));
       return first.removed;
     }
-    sweepCursors.delete(finalDatabasePath);
+    sweepCursors.delete(cursorKey);
     if (startSkip > 0 && first.inspected === 0) {
       // Directory shrank below the saved offset; wrap immediately so this sweep still inspects entries.
       const wrapped = runSweepPass(parent, namePattern, uid, now, 0, scanLimit, removeLimit);
       if (!wrapped.exhausted) {
-        setSweepCursor(finalDatabasePath, Math.max(0, wrapped.inspected - wrapped.removed));
+        setSweepCursor(cursorKey, Math.max(0, wrapped.inspected - wrapped.removed));
       }
       return wrapped.removed;
     }
     return first.removed;
   } catch (error) {
-    if ((error as { code?: unknown } | null)?.code === "ENOENT") {
-      sweepCursors.delete(finalDatabasePath);
+    const code = (error as { code?: unknown } | null)?.code;
+    if (code === "ENOENT" || code === "ENOTDIR") {
+      sweepCursors.delete(cursorKey);
     }
     /* an unreadable lock directory must never block adoption */
     return 0;

@@ -85,7 +85,9 @@ if (marker !== nonce) {
   throw new Error("Windows runtime fixture requires a matching owner nonce");
 }
 mkdirSync(localAppData, { recursive: true });
-process.env[TEST_RUNTIME_TMP_ENV] = realpathSync.native(localAppData);
+if (process.platform === "win32") {
+  process.env[TEST_RUNTIME_TMP_ENV] = realpathSync.native(localAppData);
+}
 
 // The production known-folder API deliberately ignores HOME/LOCALAPPDATA. Give fixture
 // children one shared private namespace while retaining the real SID, locks and ACL work.

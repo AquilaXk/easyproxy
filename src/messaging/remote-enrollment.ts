@@ -210,11 +210,13 @@ export async function enrollRemoteHost(store: RemoteMessageStore, alias: string,
     try {
       if (readRemoteFile(hostsPath) !== null) removeRemoteFile(hostsPath);
     } catch (cleanupError) {
-      throw remoteError(
+      const thrown = remoteError(
         "remote_storage_unknown",
         "Enrollment scratch cleanup could not be confirmed. Inspect local state before recovery; the remote enrollment may have committed.",
         { cause: bodyFailure ? bodyFailure.error : cleanupError },
-      ); // NOSONAR: unconfirmed scratch cleanup must surface as remote_storage_unknown so recovery is not attempted blind; the body or cleanup failure rides along as cause
+      );
+      if (bodyFailure) runCleanup(() => { throw cleanupError; }, { error: thrown });
+      throw thrown; // NOSONAR: unconfirmed scratch cleanup must surface as remote_storage_unknown so recovery is not attempted blind; the body failure rides along as cause and cleanup failure as suppressed
     }
   }
 }

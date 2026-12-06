@@ -40,6 +40,7 @@
  *   bounded wait in `acquireConfigWriteLock`.
  */
 import { atomicWriteFileStreamed, type AtomicWriteHooks } from "../config/atomic-write";
+import { runCleanup } from "../lib/cleanup-failure.mjs";
 import { lstatSync, readFileSync, realpathSync, statSync, unlinkSync, writeFileSync } from "node:fs";
 import { createHash, randomUUID } from "node:crypto";
 import { basename, dirname, join, resolve } from "node:path";
@@ -330,10 +331,12 @@ export function runConfigWriteChild(
       finally {
         try { if (readyToSpawn) hooks.afterRename?.(canonical); }
         catch (cleanupError) {
-          throw new ConfigWriteDestinationChanged(
+          const thrown = new ConfigWriteDestinationChanged(
             undefined,
             { cause: bodyFailure ? bodyFailure.error : cleanupError },
-          ); // NOSONAR: a destination that changed after the child ran must fail the write even when the child itself failed; the original or observation failure rides along as cause
+          );
+          if (bodyFailure) runCleanup(() => { throw cleanupError; }, { error: thrown });
+          throw thrown; // NOSONAR: a destination that changed after the child ran must fail the write even when the child itself failed; the original failure rides along as cause and observation failure as suppressed
         }
       }
     });

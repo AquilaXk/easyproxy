@@ -2,6 +2,7 @@ import { expect, test } from "bun:test";
 import { existsSync, mkdirSync, readdirSync, rmdirSync, unlinkSync } from "node:fs";
 import { join } from "node:path";
 import { MessageBudget } from "../../src/messaging/budget";
+import { suppressedErrors } from "../../src/lib/cleanup-failure.mjs";
 import { RemoteCapacity } from "../../src/messaging/remote-contract";
 import { enrollRemoteHost, handleEnrollmentControl, type RemoteControlRunner } from "../../src/messaging/remote-enrollment";
 import { abandonRemoteEnrollment, parseEnrollmentJournal, pendingRemoteEnrollment } from "../../src/messaging/remote-enrollment-recovery";
@@ -152,6 +153,8 @@ test.skipIf(process.platform === "win32")("unconfirmed scratch removal attaches 
     const cause = (thrown as Error & { cause?: unknown }).cause as (Error & { code?: string; cause?: unknown }) | undefined;
     expect(cause).toMatchObject({ code: "enrollment_unknown" });
     expect(cause?.cause).toBe(runnerFailure);
+    expect(suppressedErrors(thrown)).toHaveLength(1);
+    expect(suppressedErrors(thrown)[0]).toBeInstanceOf(Error);
   } finally { budget.dispose(); await pair.close(); }
 });
 

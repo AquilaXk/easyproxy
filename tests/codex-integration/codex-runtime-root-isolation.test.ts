@@ -2,6 +2,7 @@ import { afterEach, beforeEach, expect, test } from "bun:test";
 import { chmodSync, mkdirSync, mkdtempSync, realpathSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { isAbsolute, join, relative, sep } from "node:path";
+import { pathToFileURL } from "node:url";
 
 import {
   CodexUserIdentityRefusal,
@@ -59,10 +60,11 @@ test("the preload keeps every Codex lock domain inside the per-run sandbox", () 
 
 test("a child that inherits the environment resolves the same sandboxed root", () => {
   const identity = resolveEffectiveUserIdentity();
+  const userIdentityUrl = pathToFileURL(join(import.meta.dir, "../../src/codex/user-identity.ts")).href;
   const child = Bun.spawnSync([
     process.execPath,
     "--eval",
-    `import { resolveEffectiveUserIdentity, resolveEffectiveUserRuntimeRoot } from ${JSON.stringify(join(import.meta.dir, "../../src/codex/user-identity.ts"))};
+    `import { resolveEffectiveUserIdentity, resolveEffectiveUserRuntimeRoot } from ${JSON.stringify(userIdentityUrl)};
      process.stdout.write(resolveEffectiveUserRuntimeRoot(resolveEffectiveUserIdentity()));`,
   ], { env: { ...process.env }, stdout: "pipe", stderr: "pipe" });
   expect(child.exitCode, child.stderr.toString()).toBe(0);
@@ -74,10 +76,11 @@ test.skipIf(posixOnly)("the override is ignored when the test guard is not armed
   // real runtime root. A child that honoured the override would find the planted directory
   // below instead and refuse it for the wrong owner.
   mkdirSync(join(scratch, `easyproxy-runtime-v1-${FAKE_UID}`), { mode: 0o700 });
+  const userIdentityUrl = pathToFileURL(join(import.meta.dir, "../../src/codex/user-identity.ts")).href;
   const child = Bun.spawnSync([
     process.execPath,
     "--eval",
-    `import { probeCodexCoordinatorNamespace } from ${JSON.stringify(join(import.meta.dir, "../../src/codex/user-identity.ts"))};
+    `import { probeCodexCoordinatorNamespace } from ${JSON.stringify(userIdentityUrl)};
      process.stdout.write(probeCodexCoordinatorNamespace({ platform: "posix", uid: ${FAKE_UID} }).status);`,
   ], {
     env: { ...process.env, EPX_TEST_HOME_GUARD: "0", [TEST_RUNTIME_TMP_ENV]: scratch },
@@ -142,14 +145,21 @@ test("Windows ignoreTestRuntimeOverride and scripts/test-run-lock bypass EPX_TES
   mkdirSync(target, { mode: 0o700 });
   process.env[TEST_RUNTIME_TMP_ENV] = target;
 
-  // With the override active, the worker root lands in the sandbox.
-  expect(resolveEffectiveUserRuntimeRoot(winIdentity)).toBe(join(target, "EasyProxy", "Runtime", "v1", FAKE_WINDOWS_SID));
+  // With the override active, the worker root lands in the sandbox and is observable via probe.
+  const sandboxRoot = join(target, "EasyProxy", "Runtime", "v1", FAKE_WINDOWS_SID);
+  expect(resolveEffectiveUserRuntimeRoot(winIdentity)).toBe(sandboxRoot);
+  expect(probeCodexCoordinatorNamespace(winIdentity)).toEqual({ status: "ok", root: sandboxRoot });
 
-  // When ignoreTestRuntimeOverride is set (and on non-Windows hosts where Windows LocalAppData is unavailable),
-  // it must NOT return the sandbox override; on Windows it returns the real LocalAppData root outside the sandbox.
+  // When ignoreTestRuntimeOverride is set, it must NOT resolve into the worker sandbox.
+  // On Windows use the read-only probe so we never create a fake SID directory inside real LocalAppData.
   if (process.platform === "win32") {
-    const shared = resolveEffectiveUserRuntimeRoot(winIdentity, { ignoreTestRuntimeOverride: true });
-    expect(shared).not.toStartWith(target);
+    expect(probeCodexCoordinatorNamespace(winIdentity, { ignoreTestRuntimeOverride: true })).toEqual({ status: "missing" });
+    const lockPath = resolveDefaultTestRunLockPath({
+      platform: "win32",
+      hostName: "test-host",
+      hardenWindowsDirectory: () => {},
+    });
+    expect(lockPath.toLowerCase().startsWith(target.toLowerCase())).toBe(false);
   } else {
     expect(() => resolveEffectiveUserRuntimeRoot(winIdentity, { ignoreTestRuntimeOverride: true })).toThrow(CodexUserIdentityRefusal);
     // resolveDefaultTestRunLockPath for Windows must also bypass EPX_TEST_RUNTIME_TMP rather than resolving into the worker sandbox.
@@ -161,12 +171,12 @@ test("Windows ignoreTestRuntimeOverride and scripts/test-run-lock bypass EPX_TES
     })).toThrow(/Windows effective-user runtime is unavailable/);
   }
 
-  // Disarming EPX_TEST_HOME_GUARD must also ignore EPX_TEST_RUNTIME_TMP on Windows.
+  // Disarming EPX_TEST_HOME_GUARD must also ignore EPX_TEST_RUNTIME_TMP on Windows (read-only probe).
   const previousGuard = process.env.EPX_TEST_HOME_GUARD;
   try {
     process.env.EPX_TEST_HOME_GUARD = "0";
     if (process.platform === "win32") {
-      expect(resolveEffectiveUserRuntimeRoot(winIdentity)).not.toStartWith(target);
+      expect(probeCodexCoordinatorNamespace(winIdentity)).toEqual({ status: "missing" });
     } else {
       expect(() => resolveEffectiveUserRuntimeRoot(winIdentity)).toThrow(CodexUserIdentityRefusal);
     }

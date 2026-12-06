@@ -17,11 +17,13 @@ interface WorkflowJob {
   if?: string;
   uses?: string;
   with?: Record<string, unknown>;
+  outputs?: Record<string, string>;
   steps?: WorkflowStep[];
 }
 
 interface ParsedWorkflow {
   on?: Record<string, unknown>;
+  concurrency?: { group?: string; "cancel-in-progress"?: string | boolean };
   jobs?: Record<string, WorkflowJob>;
 }
 
@@ -34,11 +36,19 @@ const needsOf = (job: WorkflowJob | undefined): string[] => {
 };
 
 describe("CI lane selection", () => {
-  test("push, workflow_call, full_gate, and missing base fail closed to full", () => {
+  test("push, workflow_call (including caller eventName with workflowCallRef), full_gate, and missing base fail closed to full", () => {
     expect(selectCiLanes({ eventName: "push", fullGateInput: false, changedFiles: ["README.md"] }))
       .toEqual({ full: true, crossPlatform: true, docs: true });
     expect(selectCiLanes({ eventName: "workflow_call", fullGateInput: false, changedFiles: ["README.md"] }))
       .toEqual({ full: true, crossPlatform: true, docs: true });
+    // In GitHub Actions, workflow_call exposes the caller's event name (e.g. workflow_dispatch or pull_request),
+    // so workflowCallRef (inputs.ref) must independently force full=true even when fullGateInput is false.
+    expect(selectCiLanes({
+      eventName: "workflow_dispatch",
+      fullGateInput: false,
+      workflowCallRef: "0123456789abcdef0123456789abcdef01234567",
+      changedFiles: ["README.md"],
+    })).toEqual({ full: true, crossPlatform: true, docs: true });
     expect(selectCiLanes({ eventName: "workflow_dispatch", fullGateInput: true, changedFiles: ["README.md"] }))
       .toEqual({ full: true, crossPlatform: true, docs: true });
     expect(selectCiLanes({ eventName: "pull_request", fullGateInput: false, changedFiles: null }))
@@ -49,11 +59,11 @@ describe("CI lane selection", () => {
     expect(selectCiLanes({
       eventName: "pull_request",
       fullGateInput: false,
-      changedFiles: ["docs-site/src/content/docs/index.mdx", "README.md"],
+      changedFiles: ["docs-site/src/content/docs/ko/한글.mdx", "README.md"],
     })).toEqual({ full: false, crossPlatform: false, docs: true });
   });
 
-  test("runtime/native/GUI pull requests select cross-platform and skip docs", () => {
+  test("runtime/native/GUI/test-harness pull requests select cross-platform and skip docs", () => {
     for (const file of [
       "src/router.ts",
       "gui/src/App.tsx",
@@ -62,6 +72,8 @@ describe("CI lane selection", () => {
       "app/Sources/MenuBarCore/State.swift",
       "package.json",
       "tests/windows/smoke.test.ts",
+      "tests/preload.ts",
+      "tests/helpers/fixture-windows-runtime-preload.ts",
       ".github/actions/apt-packages/action.yml",
     ]) {
       expect(
@@ -71,8 +83,12 @@ describe("CI lane selection", () => {
     }
   });
 
-  test("CI workflow edits and shared Bun setup action select both lanes", () => {
-    for (const file of [".github/workflows/ci.yml", ".github/actions/setup-project-bun/action.yml"]) {
+  test("CI workflow, lane selector, and shared Bun setup action edits select both lanes", () => {
+    for (const file of [
+      ".github/workflows/ci.yml",
+      "scripts/ci/select-ci-lanes.ts",
+      ".github/actions/setup-project-bun/action.yml",
+    ]) {
       expect(
         selectCiLanes({ eventName: "pull_request", fullGateInput: false, changedFiles: [file] }),
         file,
@@ -96,7 +112,17 @@ describe("CI and Release workflow wiring", () => {
 
   test("ci.yml supports workflow_call and its complete aggregator covers every other job", () => {
     expect(ci.on && "workflow_call" in ci.on).toBe(true);
+    expect(ci.concurrency?.group).toContain("inputs.ref != ''");
+    expect(ci.concurrency?.["cancel-in-progress"]).toBe("${{ inputs.ref == '' && github.event_name == 'pull_request' }}");
+
     const jobs = ci.jobs ?? {};
+    for (const output of ["full", "cross_platform", "docs"]) {
+      expect(jobs.changes?.outputs?.[output], output).toContain("inputs.ref != '' && 'true'");
+    }
+    const laneStep = jobs.changes?.steps?.find(s => s.run?.includes("select-ci-lanes.ts"));
+    expect(laneStep?.env?.WORKFLOW_CALL_REF).toBe("${{ inputs.ref }}");
+    expect(laneStep?.env?.GH_TOKEN).toBe("${{ github.token }}");
+
     const jobIds = Object.keys(jobs);
     const nonAggregator = jobIds.filter(id => id !== "complete").sort();
     expect(needsOf(jobs.complete).slice().sort()).toEqual(nonAggregator);
@@ -149,8 +175,10 @@ describe("CI and Release workflow wiring", () => {
 
     const ciRaw = readFileSync(repoPath(".github/workflows/ci.yml"), "utf8");
     const relRaw = readFileSync(repoPath(".github/workflows/release.yml"), "utf8");
+    const aptRaw = readFileSync(repoPath(".github/actions/apt-packages/action.yml"), "utf8");
     expect(ciRaw).not.toContain("sudo apt-get");
     expect(relRaw).not.toContain("sudo apt-get");
+    expect(aptRaw).toContain("read -r -d '' -a packages");
   });
 
   test("dependency-audit.yml audits every Bun lockfile tree before failing", () => {

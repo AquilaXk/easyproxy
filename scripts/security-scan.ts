@@ -53,10 +53,10 @@ export interface SarifLog {
  */
 export function dropSuppressedSarif(log: SarifLog): { log: SarifLog; dropped: number } {
   let dropped = 0;
-  const runs = (log.runs ?? []).map(run => {
-    if (!Array.isArray(run.results)) return run;
+  const runs = (Array.isArray(log.runs) ? log.runs : []).map(run => {
+    if (!run || !Array.isArray(run.results)) return run;
     const results = run.results.filter(result => {
-      const suppressed = Array.isArray(result.suppressions) && result.suppressions.length > 0;
+      const suppressed = result != null && Array.isArray(result.suppressions) && result.suppressions.length > 0;
       if (suppressed) dropped += 1;
       return !suppressed;
     });

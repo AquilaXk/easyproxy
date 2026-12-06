@@ -1250,10 +1250,14 @@ test("runConfigWriteChild attaches the original child failure as cause when post
     }
   });
   expect(thrown).toBeInstanceOf(ConfigWriteDestinationChanged);
-  // Outer recovery wraps the inner ConfigWriteDestinationChanged whose cause is the original child error.
+  // Outer recovery wraps the inner ConfigWriteDestinationChanged whose cause is the original child error
+  // and whose suppressed array carries the post-child observation failure.
+  const { suppressedErrors } = require("../../src/lib/cleanup-failure.mjs") as typeof import("../../src/lib/cleanup-failure.mjs");
   const outer = thrown as Error & { cause?: unknown };
   expect(outer.cause).toBeInstanceOf(ConfigWriteDestinationChanged);
   expect((outer.cause as Error & { cause?: unknown }).cause).toBe(childFailure);
+  expect(suppressedErrors(outer.cause)).toHaveLength(1);
+  expect(suppressedErrors(outer.cause)[0]).toBeInstanceOf(Error);
 });
 
 test("runConfigWriteChild attaches the observation failure as cause when destination changes after a clean child", () => {

@@ -28,8 +28,8 @@ permissions:
   contents: read
 
 concurrency:
-  group: ${{ github.event_name == 'pull_request' && format('ci-pr-{0}', github.event.pull_request.number) || github.event_name == 'push' && format('ci-{0}', github.ref) || format('ci-run-{0}', github.run_id) }}
-  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+  group: ${{ inputs.ref != '' && format('ci-run-{0}', github.run_id) || github.event_name == 'pull_request' && format('ci-pr-{0}', github.event.pull_request.number) || github.event_name == 'push' && format('ci-{0}', github.ref) || format('ci-run-{0}', github.run_id) }}
+  cancel-in-progress: ${{ inputs.ref == '' && github.event_name == 'pull_request' }}
 
 jobs:
   changes:
@@ -37,9 +37,10 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     outputs:
-      full: ${{ steps.lanes.outputs.full }}
-      cross_platform: ${{ steps.lanes.outputs.cross_platform }}
-      docs: ${{ steps.lanes.outputs.docs }}
+      # Reusable workflow calls (`inputs.ref != ''`) always force every lane even if the caller event is workflow_dispatch.
+      full: ${{ inputs.ref != '' && 'true' || steps.lanes.outputs.full }}
+      cross_platform: ${{ inputs.ref != '' && 'true' || steps.lanes.outputs.cross_platform }}
+      docs: ${{ inputs.ref != '' && 'true' || steps.lanes.outputs.docs }}
     steps:
       - name: Checkout
         uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7
@@ -64,8 +65,10 @@ jobs:
         id: lanes
         env:
           FULL_GATE: ${{ inputs.full_gate }}
+          WORKFLOW_CALL_REF: ${{ inputs.ref }}
           BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
           HEAD_SHA: ${{ inputs.ref || github.sha }}
+          GH_TOKEN: ${{ github.token }}
         run: bun scripts/ci/select-ci-lanes.ts
 
   gates:

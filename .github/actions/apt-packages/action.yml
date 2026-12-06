@@ -47,7 +47,11 @@ runs:
           done
           return 1
         }
-        read -ra packages <<< "$PACKAGES"
+        IFS=$' \t\r\n' read -r -d '' -a packages < <(printf '%s\0' "$PACKAGES") || true
+        if [ "${#packages[@]}" -eq 0 ]; then
+          echo "::error::packages input must list at least one apt package" >&2
+          exit 1
+        fi
         apt_retry 120 update -qq
         apt_retry 480 install -y --no-install-recommends "${packages[@]}"
         if [ -n "$ARCHIVES_DIR" ]; then

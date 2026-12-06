@@ -140,3 +140,25 @@ test("runtime-smoke teardown still removes root and preserves a non-extensible p
   expect((thrown as AggregateError).errors[0]).toBe(frozenPrimary);
   expect((thrown as AggregateError).errors).toHaveLength(3);
 });
+
+test("runtime-smoke teardown preserves all teardown failures when clean-body first error is non-extensible", async () => {
+  const frozenFirst = Object.freeze({ reason: "frozen-stop" });
+  let removed = false;
+  let thrown: unknown;
+  try {
+    await finalizeRuntimeSmokeTeardown({
+      stopChildren: async () => { throw frozenFirst; },
+      readStateHashes: () => ({ a: "changed" }),
+      readListenerIdentity: () => ({ present: true }),
+      removeRoot: () => { removed = true; },
+      hashesBefore: { a: "before" },
+      liveBefore: { present: false },
+    }, undefined);
+  } catch (error) {
+    thrown = error;
+  }
+  expect(removed).toBe(true);
+  expect(thrown).toBeInstanceOf(AggregateError);
+  expect((thrown as AggregateError).errors[0]).toBe(frozenFirst);
+  expect((thrown as AggregateError).errors).toHaveLength(3);
+});

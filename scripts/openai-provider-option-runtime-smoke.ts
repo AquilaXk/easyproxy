@@ -69,6 +69,9 @@ export async function finalizeRuntimeSmokeTeardown(
   }
 
   const [first, ...rest] = teardownErrors;
+  if (rest.length > 0 && (typeof first !== "object" || first === null || !Object.isExtensible(first))) {
+    throw new AggregateError(teardownErrors, "Cleanup failed.");
+  }
   const firstFailure = { error: first };
   for (const error of rest) {
     runCleanup(() => { throw error; }, firstFailure);
