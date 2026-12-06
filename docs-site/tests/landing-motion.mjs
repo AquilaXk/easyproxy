@@ -336,24 +336,36 @@ try {
     const macNote = await downloadPage.locator('.lp-dl-card[data-platform="macos"], .lp-dl-more .lp-dl-card[data-platform="macos"]').first().textContent();
     assert.ok(macNote.includes('xattr -dr com.apple.quarantine'), 'macOS card shows the quarantine command');
 
-    // Redesigned dusk cloud hero, connectivity topology map, bento grid, and closing cloud CTA.
-    const redesignMetrics = await downloadPage.evaluate(() => ({
-      hasHeroField: Boolean(document.querySelector('.lp-hero-field')),
-      hasCloudCanvasHost: document.querySelectorAll('[data-cloud="overlay"]').length,
-      hasCloudReady: document.querySelectorAll('[data-cloud="overlay"][data-cloud-ready]').length,
-      hasTopology: document.querySelectorAll('.lp-cmap .lp-cnode').length,
-      hasBentoCells: document.querySelectorAll('.lp-bento-grid .lp-cell').length,
-      hasClosingCta: Boolean(document.querySelector('.lp-cloud-cta')),
-      hasDefaultPort: document.body.textContent?.includes('10100') ?? false,
-      hasWrongPort: document.body.textContent?.includes('8317') ?? false,
-      firstLogBarColor: getComputedStyle(document.querySelector('.lp-art-log tbody tr:first-child .br')).backgroundColor,
-    }));
-    assert.equal(redesignMetrics.hasHeroField, true, 'dusk hero card renders');
-    assert.equal(redesignMetrics.hasCloudCanvasHost, 2, 'hero and closing CTA mount CloudCanvas overlays');
-    assert.equal(redesignMetrics.hasCloudReady, 2, 'both CloudCanvas overlays initialize WebGL2');
+    // Redesigned translucent sea hero, connectivity topology map, bento grid, and closing sea CTA.
+    const redesignMetrics = await downloadPage.evaluate(() => {
+      const heroSeaImg = document.querySelector('[data-sea="hero"] .lp-field-dark img');
+      const ctaSeaImg = document.querySelector('[data-sea="cta"] .lp-field-dark img');
+      return {
+        hasHeroField: Boolean(document.querySelector('.lp-hero-field')),
+        hasSeaPanels: document.querySelectorAll('[data-sea]').length,
+        hasLegacyCloud: document.querySelectorAll('[data-cloud], .lp-cloud-cta').length,
+        heroSeaLoaded: Boolean(heroSeaImg && heroSeaImg.complete && heroSeaImg.naturalWidth > 0),
+        heroSeaSrc: heroSeaImg?.currentSrc ?? '',
+        ctaSeaSrc: ctaSeaImg?.getAttribute('src') ?? '',
+        hasReducedPosterSources: document.querySelectorAll('[data-sea] source[media="(prefers-reduced-motion: reduce)"]').length,
+        hasTopology: document.querySelectorAll('.lp-cmap .lp-cnode').length,
+        hasBentoCells: document.querySelectorAll('.lp-bento-grid .lp-cell').length,
+        hasClosingCta: Boolean(document.querySelector('.lp-sea-cta')),
+        hasDefaultPort: document.body.textContent?.includes('10100') ?? false,
+        hasWrongPort: document.body.textContent?.includes('8317') ?? false,
+        firstLogBarColor: getComputedStyle(document.querySelector('.lp-art-log tbody tr:first-child .br')).backgroundColor,
+      };
+    });
+    assert.equal(redesignMetrics.hasHeroField, true, 'sea hero card renders');
+    assert.equal(redesignMetrics.hasSeaPanels, 2, 'hero and closing CTA mount animated sea backdrops');
+    assert.equal(redesignMetrics.hasLegacyCloud, 0, 'legacy sky/cloud backdrop elements are removed');
+    assert.equal(redesignMetrics.heroSeaLoaded, true, 'hero animated sea WebP loads cleanly');
+    assert.ok(redesignMetrics.heroSeaSrc.endsWith('hero-sea-dark.webp'), `hero sea loads animated dark WebP: ${redesignMetrics.heroSeaSrc}`);
+    assert.ok(redesignMetrics.ctaSeaSrc.endsWith('hero-sea-dark.webp'), `closing CTA mounts animated dark WebP: ${redesignMetrics.ctaSeaSrc}`);
+    assert.equal(redesignMetrics.hasReducedPosterSources, 4, 'hero and CTA provide light+dark static reduced-motion sea posters');
     assert.equal(redesignMetrics.hasTopology, 4, 'connectivity topology map renders hub + 3 target nodes');
     assert.ok(redesignMetrics.hasBentoCells >= 8, `feature bento grid renders illustrated cards: ${redesignMetrics.hasBentoCells}`);
-    assert.equal(redesignMetrics.hasClosingCta, true, 'closing cloud CTA renders');
+    assert.equal(redesignMetrics.hasClosingCta, true, 'closing sea CTA renders');
     assert.equal(redesignMetrics.hasDefaultPort, true, 'landing shows EasyProxy default port 10100');
     assert.equal(redesignMetrics.hasWrongPort, false, 'landing does not show wrong proxy port 8317');
     assert.equal(redesignMetrics.firstLogBarColor, 'rgb(255, 107, 26)', 'first request-log bento bar carries warm accent');
@@ -403,35 +415,35 @@ try {
   await open(resiliencePage);
   await resiliencePage.setViewportSize({ width: 1920, height: 900 });
   await pause(resiliencePage, 150);
-  const resilience = await resiliencePage.evaluate(async () => {
+  const resilience = await resiliencePage.evaluate(() => {
     const gutTrack = document.querySelector('.lp-gut-l .lp-roll-track');
-    const canvas = document.querySelector('[data-cloud="overlay"] canvas');
-    const gl = canvas?.getContext('webgl2');
-    const ext = gl?.getExtension('WEBGL_lose_context');
-    let lostFired = false;
-    let restoredFired = false;
-    if (canvas && ext) {
-      canvas.addEventListener('webglcontextlost', () => { lostFired = true; });
-      canvas.addEventListener('webglcontextrestored', () => { restoredFired = true; });
-      ext.loseContext();
-      await new Promise((r) => setTimeout(r, 40));
-      ext.restoreContext();
-      await new Promise((r) => setTimeout(r, 80));
-    }
     return {
       gutReady: gutTrack?.getAttribute('data-roll-ready'),
       gutHeight: gutTrack?.offsetHeight ?? 0,
-      lostFired,
-      restoredFired,
-      stillLost: gl?.isContextLost() ?? true,
     };
   });
   assert.equal(resilience.gutReady, '1', 'rolling gutter hydrates after resizing from 1440px to 1920px');
   assert.ok(resilience.gutHeight >= 900, `rolling gutter duplicates past viewport height: ${resilience.gutHeight}`);
-  assert.equal(resilience.lostFired, true, 'CloudCanvas handles webglcontextlost');
-  assert.equal(resilience.restoredFired, true, 'CloudCanvas handles webglcontextrestored');
-  assert.equal(resilience.stillLost, false, 'CloudCanvas WebGL2 context recovers cleanly');
-  assert.deepEqual(pageErrors, [], `no uncaught errors during resize/context recovery: ${JSON.stringify(pageErrors)}`);
+
+  // Reduced motion swaps animated sea WebPs to crisp static posters across dark and light themes.
+  await resiliencePage.emulateMedia({ reducedMotion: 'reduce' });
+  await resiliencePage.waitForFunction(() =>
+    document.querySelector('[data-sea="hero"] .lp-field-dark img')?.currentSrc?.endsWith('hero-sea-dark-poster.webp'),
+    null,
+    { timeout: 3000 },
+  );
+  await resiliencePage.evaluate(() => { document.documentElement.dataset.theme = 'light'; });
+  await resiliencePage.waitForFunction(() => {
+    const img = document.querySelector('[data-sea="hero"] .lp-field-light img');
+    return Boolean(img && img.complete && img.naturalWidth > 0 && img.currentSrc.endsWith('hero-sea-light-poster.webp'));
+  }, null, { timeout: 3000 });
+  await resiliencePage.emulateMedia({ reducedMotion: 'no-preference' });
+  await resiliencePage.waitForFunction(() => {
+    const img = document.querySelector('[data-sea="hero"] .lp-field-light img');
+    return Boolean(img && img.complete && img.naturalWidth > 0 && img.currentSrc.endsWith('hero-sea-light.webp'));
+  }, null, { timeout: 3000 });
+  await resiliencePage.evaluate(() => { document.documentElement.dataset.theme = 'dark'; });
+  assert.deepEqual(pageErrors, [], `no uncaught errors during resize/theme/motion transitions: ${JSON.stringify(pageErrors)}`);
 
   await resiliencePage.setViewportSize({ width: 1440, height: 900 });
   await resiliencePage.locator('.lp-art-img').scrollIntoViewIfNeeded();

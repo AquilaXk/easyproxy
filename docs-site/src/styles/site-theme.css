@@ -17,7 +17,7 @@
   --cl-accent-warm-hi: #ffa766;
   --cl-hair: rgba(255, 255, 255, 0.09);
   --cl-hair-strong: rgba(255, 255, 255, 0.14);
-  --cl-sky: #0e1219;
+  --cl-sea: #061826;
   --cl-card-shadow: 0 40px 80px -32px rgba(0, 0, 0, 0.72);
   --cl-panel-shadow: 0 16px 40px -16px rgba(0, 0, 0, 0.65);
   --cl-rail: calc(1200px + 6rem);
@@ -91,7 +91,7 @@
   --cl-accent-warm-hi: #c2410c;
   --cl-hair: rgba(0, 0, 0, 0.08);
   --cl-hair-strong: rgba(0, 0, 0, 0.13);
-  --cl-sky: #a7effe;
+  --cl-sea: #0a3b5c;
   --cl-card-shadow: 0 1px 2px rgba(16, 42, 67, 0.04), 0 12px 32px -12px rgba(16, 42, 67, 0.14),
     0 40px 80px -32px rgba(16, 42, 67, 0.18);
   --cl-panel-shadow: 0 12px 32px -16px rgba(16, 42, 67, 0.25);
@@ -272,7 +272,7 @@ header.header .nav-drop-head {
   padding: 1rem 1rem 0;
   background: transparent;
   border-bottom-color: transparent;
-  /* the bar reads light-on-dusk over the hero photo in both themes */
+  /* the bar reads light-on-sea over the hero ocean backdrop in both themes */
   color-scheme: dark;
   --cl-fg: #f7f5f2;
   --cl-bg: rgba(255, 255, 255, 0.1);
@@ -301,7 +301,7 @@ header.header .nav-drop-head {
     padding-inline: 0.375rem;
   }
 }
-/* over the dusk photo the bar always wears the white (dark-mode) mark */
+/* over the sea backdrop the bar always wears the white (dark-mode) mark */
 :root[data-nav-splash]:not([data-nav-docked]) header.header .site-title img.light\:sl-hidden { display: block; }
 :root[data-nav-splash]:not([data-nav-docked]) header.header .site-title img.dark\:sl-hidden { display: none; }
 :root[data-nav-splash]:not([data-nav-docked]) header.header button[data-open-modal] {

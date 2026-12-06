@@ -1,19 +1,16 @@
 ---
 // Shared landing page across all 9 localized home pages:
-// Dusk WebGL2 cloud hero with rolling product wordmark + framed dashboard stage,
+// Translucent animated sea hero with rolling product wordmark + framed dashboard stage,
 // rolling monospace routing gutters, framed interactive client demos with a
 // floating glass dock, gateway connectivity bus map, 6-column illustrated
 // feature bento with cursor glow, quickstart terminal + facts, OS-aware
-// download sheet, closing dusk cloud GitHub CTA, and curated docs map.
+// download sheet, closing translucent sea GitHub CTA, and curated docs map.
 // Layout/chrome grammar adapts patterns from tribgames/mixdog (Apache-2.0);
 // see THIRD_PARTY_NOTICES.md.
 import { Image } from 'astro:assets';
 import dashboardLight from '../assets/dashboard.png';
 import dashboardDark from '../assets/dashboard-dark.png';
-import heroRouteLight from '../assets/hero-route-light.webp';
-import heroRouteDark from '../assets/hero-route-dark.webp';
 import picker from '../assets/codex-app-picker.png';
-import CloudCanvas from './CloudCanvas.astro';
 import SiteJsonLd from './SiteJsonLd.astro';
 import '../styles/landing.css';
 import { GITHUB_URL, getStarCount, formatStarCount } from '../data/github-stars';
@@ -527,15 +524,18 @@ const docsMap = [
 </pre></div>
 	</div>
 
-	{/* Hero: dusk light-route sky + WebGL2 cloud overlay + rolling wordmark + framed dashboard */}
+	{/* Hero: crystal-clear animated sea backdrop + rolling wordmark + framed dashboard */}
 	<section class="lp-hero-field">
 		<div class="lp-field-bg" aria-hidden="true">
-			<div class="lp-field-photo" data-depth="1">
-				<Image src={heroRouteLight} alt="" class="lp-field-light" loading="eager" widths={[1024, 2048]} sizes="100vw" />
-				<Image src={heroRouteDark} alt="" class="lp-field-dark" loading="eager" widths={[1024, 2048]} sizes="100vw" />
-			</div>
-			<div class="lp-field-clouds" data-depth="-1.4">
-				<CloudCanvas variant="overlay" />
+			<div class="lp-field-photo" data-depth="1" data-sea="hero">
+				<picture class="lp-field-sea lp-field-light">
+					<source media="(prefers-reduced-motion: reduce)" srcset={`${base}hero-sea-light-poster.webp`} />
+					<img src={`${base}hero-sea-light.webp`} alt="" width="960" height="540" loading="eager" decoding="async" />
+				</picture>
+				<picture class="lp-field-sea lp-field-dark">
+					<source media="(prefers-reduced-motion: reduce)" srcset={`${base}hero-sea-dark-poster.webp`} />
+					<img src={`${base}hero-sea-dark.webp`} alt="" width="960" height="540" loading="eager" decoding="async" />
+				</picture>
 			</div>
 			<div class="lp-field-scrim"></div>
 		</div>
@@ -1011,12 +1011,17 @@ const docsMap = [
 		</p>
 	</section>
 
-	{/* Closing dusk cloud GitHub star CTA panel */}
+	{/* Closing translucent sea GitHub star CTA panel */}
 	<div class="lp-github-row">
-		<div class="lp-cloud-cta" aria-hidden="true">
-			<Image src={heroRouteLight} alt="" class="lp-field-light" loading="lazy" widths={[1024, 2048]} sizes="100vw" />
-			<Image src={heroRouteDark} alt="" class="lp-field-dark" loading="lazy" widths={[1024, 2048]} sizes="100vw" />
-			<CloudCanvas variant="overlay" />
+		<div class="lp-sea-cta" data-sea="cta" aria-hidden="true">
+			<picture class="lp-field-sea lp-field-light">
+				<source media="(prefers-reduced-motion: reduce)" srcset={`${base}hero-sea-light-poster.webp`} />
+				<img src={`${base}hero-sea-light.webp`} alt="" width="960" height="540" loading="lazy" decoding="async" />
+			</picture>
+			<picture class="lp-field-sea lp-field-dark">
+				<source media="(prefers-reduced-motion: reduce)" srcset={`${base}hero-sea-dark-poster.webp`} />
+				<img src={`${base}hero-sea-dark.webp`} alt="" width="960" height="540" loading="lazy" decoding="async" />
+			</picture>
 		</div>
 		<a class="lp-github-cta" href={GITHUB_URL} aria-label={githubAccessibleName}
 			data-gh-stars-label={starLabel} data-gh-stars-locale={starLocale}>
