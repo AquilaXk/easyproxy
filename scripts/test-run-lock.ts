@@ -256,7 +256,11 @@ export function resolveDefaultTestRunLockPath(
 
     let runtimeRoot: string;
     try {
-      runtimeRoot = (options.resolveRuntimeRoot ?? resolveEffectiveUserRuntimeRoot)(identity);
+      // WHY: The test-run lock must stay in the shared user runtime root even when a worker
+      // isolates Codex/service locks via EPX_TEST_RUNTIME_TMP, or concurrent runs would stop contending.
+      runtimeRoot = options.resolveRuntimeRoot
+        ? options.resolveRuntimeRoot(identity)
+        : resolveEffectiveUserRuntimeRoot(identity, { ignoreTestRuntimeOverride: true });
     } catch (cause) {
       throw new Error(
         "Cannot resolve a safe user-scoped Bun test lock: the Windows effective-user runtime is unavailable.",

@@ -354,6 +354,14 @@ function ensurePrivatePosixDirectory(path: string, uid: number): void {
   assertPrivatePosixDirectory(path, uid);
 }
 
+export interface ResolveRuntimeRootOptions {
+  /**
+   * Bypass `EPX_TEST_RUNTIME_TMP` so cross-run mutual exclusion locks
+   * (`scripts/test-run-lock.ts`) remain in the shared effective-user runtime root.
+   */
+  readonly ignoreTestRuntimeOverride?: boolean;
+}
+
 /**
  * Validates the test override exactly as strictly as the namespace root itself: an absolute,
  * canonical, real directory owned by the effective uid with mode 0700. It replaces the
@@ -372,8 +380,36 @@ function resolveTestRuntimeTmp(override: string): string {
   return real;
 }
 
-function resolveTrustedPosixTmp(): string {
-  const testOverride = process.env[TEST_RUNTIME_TMP_ENV]?.trim();
+/**
+ * Validates the Windows test runtime root override: an absolute, canonical, real directory
+ * (no symlinks, junctions, reparse points, or unnormalized segments). Replaces the
+ * known-folder LocalAppData parent only while the test home guard is armed.
+ */
+function resolveTestWindowsRuntimeTmp(override: string): string {
+  if (!isAbsolute(override)) refuse("The test runtime temporary directory must be an absolute path.");
+  let entry;
+  try {
+    entry = lstatSync(override);
+  } catch (cause) {
+    refuse("The test runtime temporary directory cannot be inspected.", cause);
+  }
+  if (entry.isSymbolicLink() || !entry.isDirectory()) {
+    refuse("The test runtime temporary directory is not a real directory.");
+  }
+  let real: string;
+  try {
+    real = realpathSync.native(override);
+  } catch (cause) {
+    refuse("The test runtime temporary directory cannot be resolved.", cause);
+  }
+  if (real.toLowerCase() !== override.toLowerCase()) {
+    refuse("The test runtime temporary directory must be a canonical path.");
+  }
+  return real;
+}
+
+function resolveTrustedPosixTmp(options?: ResolveRuntimeRootOptions): string {
+  const testOverride = options?.ignoreTestRuntimeOverride ? undefined : process.env[TEST_RUNTIME_TMP_ENV]?.trim();
   if (testOverride && isTestHomeGuardArmed()) return resolveTestRuntimeTmp(testOverride);
   let realTmp: string;
   try {
@@ -392,11 +428,19 @@ function resolveTrustedPosixTmp(): string {
   return realTmp;
 }
 
-function resolvePosixRuntimeRoot(uid: number): string {
-  const realTmp = resolveTrustedPosixTmp();
+function resolvePosixRuntimeRoot(uid: number, options?: ResolveRuntimeRootOptions): string {
+  const realTmp = resolveTrustedPosixTmp(options);
   const root = join(realTmp, `easyproxy-runtime-v1-${uid}`);
   ensurePrivatePosixDirectory(root, uid);
   return root;
+}
+
+function resolveWindowsRuntimeBase(options?: ResolveRuntimeRootOptions): string {
+  const testOverride = options?.ignoreTestRuntimeOverride ? undefined : process.env[TEST_RUNTIME_TMP_ENV]?.trim();
+  if (testOverride && isTestHomeGuardArmed()) return resolveTestWindowsRuntimeTmp(testOverride);
+  const localAppData = windowsLocalAppData();
+  if (!isAbsolute(localAppData)) refuse("Windows LocalAppData resolution returned a relative path.");
+  return localAppData;
 }
 
 export type CoordinatorNamespaceProbe =
@@ -412,9 +456,12 @@ export type CoordinatorNamespaceProbe =
  * machine does not read as a broken one; an existing but unsafe namespace is
  * refused exactly like the creating path would refuse it.
  */
-export function probeCodexCoordinatorNamespace(identity: UserIdentity): CoordinatorNamespaceProbe {
+export function probeCodexCoordinatorNamespace(
+  identity: UserIdentity,
+  options?: ResolveRuntimeRootOptions,
+): CoordinatorNamespaceProbe {
   if (identity.platform === "posix") {
-    const root = join(resolveTrustedPosixTmp(), `easyproxy-runtime-v1-${identity.uid}`);
+    const root = join(resolveTrustedPosixTmp(options), `easyproxy-runtime-v1-${identity.uid}`);
     let entry;
     try {
       entry = lstatSync(root);
@@ -435,9 +482,8 @@ export function probeCodexCoordinatorNamespace(identity: UserIdentity): Coordina
   }
 
   if (!SID_PATTERN.test(identity.sid)) refuse("The coordinator identity contains an invalid SID.");
-  const localAppData = windowsLocalAppData();
-  if (!isAbsolute(localAppData)) refuse("Windows LocalAppData resolution returned a relative path.");
-  const root = resolve(localAppData, "EasyProxy", "Runtime", "v1", identity.sid.toUpperCase());
+  const base = resolveWindowsRuntimeBase(options);
+  const root = resolve(base, "EasyProxy", "Runtime", "v1", identity.sid.toUpperCase());
   let entry;
   try {
     entry = lstatSync(root);
@@ -463,15 +509,17 @@ export function probeCodexCoordinatorNamespace(identity: UserIdentity): Coordina
   }
 }
 
-function resolveWindowsRuntimeRoot(identity: Extract<UserIdentity, { platform: "win32" }>): string {
+function resolveWindowsRuntimeRoot(
+  identity: Extract<UserIdentity, { platform: "win32" }>,
+  options?: ResolveRuntimeRootOptions,
+): string {
   if (!SID_PATTERN.test(identity.sid)) refuse("The coordinator identity contains an invalid SID.");
-  const localAppData = windowsLocalAppData();
-  if (!isAbsolute(localAppData)) refuse("Windows LocalAppData resolution returned a relative path.");
+  const base = resolveWindowsRuntimeBase(options);
 
   // The SID and known-folder values come from effective-token OS APIs,
   // never USERPROFILE or LOCALAPPDATA. WP11 adds descriptor/reparse/ACL checks at
   // the stable-database open boundary where those checks can cover SQLite too.
-  const root = resolve(localAppData, "EasyProxy", "Runtime", "v1", identity.sid.toUpperCase());
+  const root = resolve(base, "EasyProxy", "Runtime", "v1", identity.sid.toUpperCase());
   try {
     mkdirSync(root, { recursive: true });
   } catch (cause) {
@@ -505,10 +553,13 @@ function resolveWindowsRuntimeRoot(identity: Extract<UserIdentity, { platform: "
  * This is a directory, not a final lock or database path. Callers create their
  * own named child so independent exclusion domains cannot self-contend.
  */
-export function resolveEffectiveUserRuntimeRoot(identity: UserIdentity): string {
+export function resolveEffectiveUserRuntimeRoot(
+  identity: UserIdentity,
+  options?: ResolveRuntimeRootOptions,
+): string {
   return identity.platform === "posix"
-    ? resolvePosixRuntimeRoot(identity.uid)
-    : resolveWindowsRuntimeRoot(identity);
+    ? resolvePosixRuntimeRoot(identity.uid, options)
+    : resolveWindowsRuntimeRoot(identity, options);
 }
 
 /**

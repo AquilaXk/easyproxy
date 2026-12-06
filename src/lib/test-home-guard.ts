@@ -27,10 +27,12 @@ import { fileURLToPath } from "node:url";
 
 const GUARD_ENV = "EPX_TEST_HOME_GUARD";
 /**
- * Test-only replacement for the POSIX temp parent that holds `easyproxy-runtime-v1-<uid>`
- * (`src/codex/user-identity.ts`). Without it every test home hashes to a new lock file inside the
- * developer's real runtime root, which the installed EasyProxy shares. `tests/preload.ts` points it
- * at a directory inside the per-run sandbox; production code honours it only while the guard is armed.
+ * Test-only replacement for the per-user runtime root parent (`src/codex/user-identity.ts`:
+ * POSIX `/tmp` -> `easyproxy-runtime-v1-<uid>` and Windows `LocalAppData` -> `EasyProxy\Runtime\v1\<SID>`).
+ * Without it every test home hashes to a new lock file inside the developer's real runtime root,
+ * which the installed EasyProxy shares. `tests/preload.ts` points it at a directory inside the
+ * per-run sandbox; production code honours it only while the guard is armed, and cross-run test
+ * lock resolution (`scripts/test-run-lock.ts`) explicitly bypasses it to preserve mutual exclusion.
  */
 export const TEST_RUNTIME_TMP_ENV = "EPX_TEST_RUNTIME_TMP";
 /**

@@ -7,6 +7,7 @@ import {
   isTestHomeGuardArmed, protectedRemovalReason,
   protectedHomeForTests, protectedCodexHomeForTests,
   protectedClaudeConfigDirsForTests, protectedLaunchAgentsDirForTests,
+  TEST_RUNTIME_TMP_ENV,
 } from "../../src/lib/test-home-guard";
 import { FIXTURE_NAMESPACE_MARKER } from "./fixture-namespace-owner";
 
@@ -84,6 +85,7 @@ if (marker !== nonce) {
   throw new Error("Windows runtime fixture requires a matching owner nonce");
 }
 mkdirSync(localAppData, { recursive: true });
+process.env[TEST_RUNTIME_TMP_ENV] = realpathSync.native(localAppData);
 
 // The production known-folder API deliberately ignores HOME/LOCALAPPDATA. Give fixture
 // children one shared private namespace while retaining the real SID, locks and ACL work.
