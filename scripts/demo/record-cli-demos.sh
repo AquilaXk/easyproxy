@@ -1,9 +1,10 @@
 #!/usr/bin/env bash
 # Fail-closed CLI demo recorder and desktop clip encoder for easyproxy.
 #
-# - Never touches ~/.easyproxy or ~/.codex (always creates a private temp home).
-# - Never echoes, logs, or passes provider API keys on command-line argv.
+# - Never touches ~/.easyproxy, ~/.codex, or ~/.claude (always creates private temp dirs).
+# - Never echoes, logs, leaks into VHS child env, or passes provider API keys on argv.
 # - Refuses live recording when no provider API key is present in env or repo .env.
+# - Keeps assets/<gif>, docs-site/public/<gif>, and docs-site/public/<poster>.webp in sync on --apply.
 #
 # Usage:
 #   scripts/demo/record-cli-demos.sh --smoke
@@ -32,7 +33,7 @@ Usage:
 Options:
   --smoke        Validate all .tape files and verify vhs + gifski in /tmp (no provider key required; writes no tracked files).
   --encode-clip  Encode a QA-recorded desktop clip (.mp4/.mov) into a 2x gifski GIF.
-  --apply        Copy generated GIF(s) into both assets/ and docs-site/public/ with byte-for-byte parity.
+  --apply        Copy tracked landing GIF(s) into assets/ and docs-site/public/ (byte-identical) and refresh paired *-poster.webp.
   -h, --help     Show this help message.
 EOF
 }
@@ -85,10 +86,28 @@ require_cmd() {
   fi
 }
 
+poster_name_for_asset() {
+  case "$1" in
+    demo.gif) printf '%s' "codex-app-poster.webp" ;;
+    claude-code-models.gif) printf '%s' "claude-code-poster.webp" ;;
+    claude-desktop-subagent.gif) printf '%s' "claude-desktop-poster.webp" ;;
+    grok-build-subagent.gif) printf '%s' "grok-build-poster.webp" ;;
+    *) return 1 ;;
+  esac
+}
+
 require_cmd vhs
 require_cmd gifski
 require_cmd ffmpeg
 require_cmd bun
+if [ "$APPLY" -eq 1 ]; then
+  require_cmd cwebp
+fi
+
+if [ "$MODE" = "record" ] && [ "$TARGET" = "cli-quickstart" ] && [ "$APPLY" -eq 1 ]; then
+  echo "ERROR: cli-quickstart.gif is a standalone CLI preview not wired into assets/ or docs-site/public/; omit --apply." >&2
+  exit 2
+fi
 
 WORK_DIR=""
 PROXY_PID=""
@@ -115,7 +134,7 @@ trap cleanup EXIT
 
 make_isolated_env() {
   WORK_DIR="$(mktemp -d "${TMPDIR:-/tmp}/epx-demo-XXXXXX")"
-  mkdir -p "$WORK_DIR/home" "$WORK_DIR/codex-home" "$WORK_DIR/bin" "$WORK_DIR/frames"
+  mkdir -p "$WORK_DIR/home" "$WORK_DIR/codex-home" "$WORK_DIR/claude-config" "$WORK_DIR/xdg-config" "$WORK_DIR/bin" "$WORK_DIR/frames"
   cat > "$WORK_DIR/bin/epx" <<EOF
 #!/usr/bin/env bash
 exec bun run "$REPO_ROOT/src/cli/index.ts" "\$@"
@@ -123,6 +142,8 @@ EOF
   chmod 0755 "$WORK_DIR/bin/epx"
   export EASYPROXY_HOME="$WORK_DIR/home"
   export CODEX_HOME="$WORK_DIR/codex-home"
+  export CLAUDE_CONFIG_DIR="$WORK_DIR/claude-config"
+  export XDG_CONFIG_HOME="$WORK_DIR/xdg-config"
   export EPX_TELEMETRY=0
   export DO_NOT_TRACK=1
   export PATH="$WORK_DIR/bin:$PATH"
@@ -139,23 +160,75 @@ encode_mp4_to_gif() {
   ffmpeg -v error -y -i "$input_mp4" \
     -vf "fps=${fps},scale=${width}:-1:flags=lanczos" \
     "$frames_dir/frame-%04d.png"
-  gifski --quiet --fps "$fps" --quality 90 --width "$width" -o "$output_gif" "$frames_dir"/frame-*.png
+  local frames=()
+  local prev_nullglob=0
+  shopt -q nullglob && prev_nullglob=1
+  shopt -s nullglob
+  frames=("$frames_dir"/frame-*.png)
+  if [ "$prev_nullglob" -eq 0 ]; then
+    shopt -u nullglob
+  fi
+  if [ "${#frames[@]}" -eq 0 ]; then
+    echo "ERROR: ffmpeg extracted 0 frames from $input_mp4." >&2
+    exit 1
+  fi
+  gifski --quiet --fps "$fps" --quality 90 --width "$width" -o "$output_gif" "${frames[@]}"
+}
+
+encode_poster_webp() {
+  local input_mp4="$1"
+  local output_webp="$2"
+  local width="$3"
+  local poster_png
+  poster_png="$WORK_DIR/poster-$(basename "$output_webp" .webp).png"
+  if ! ffmpeg -v error -y -sseof -0.25 -i "$input_mp4" \
+    -vf "scale=${width}:-1:flags=lanczos" -frames:v 1 "$poster_png" 2>/dev/null || [ ! -s "$poster_png" ]; then
+    ffmpeg -v error -y -i "$input_mp4" \
+      -vf "scale=${width}:-1:flags=lanczos" -frames:v 1 "$poster_png"
+  fi
+  cwebp -quiet -q 88 "$poster_png" -o "$output_webp"
 }
 
 apply_asset_pair() {
   local src_gif="$1"
-  local asset_name="$2"
+  local src_video="$2"
+  local asset_name="$3"
+  local width="$4"
+  local poster_name
+  if ! poster_name="$(poster_name_for_asset "$asset_name")"; then
+    echo "SKIP APPLY: $asset_name is not one of the four tracked landing assets."
+    return 0
+  fi
   cp "$src_gif" "$REPO_ROOT/assets/$asset_name"
   cp "$src_gif" "$REPO_ROOT/docs-site/public/$asset_name"
   cmp -s "$REPO_ROOT/assets/$asset_name" "$REPO_ROOT/docs-site/public/$asset_name"
-  echo "APPLIED: assets/$asset_name and docs-site/public/$asset_name (byte-identical)"
+  encode_poster_webp "$src_video" "$REPO_ROOT/docs-site/public/$poster_name" "$width"
+  echo "APPLIED: assets/$asset_name, docs-site/public/$asset_name (byte-identical), and docs-site/public/$poster_name"
+}
+
+resolve_dotenv_path() {
+  if [ -r "$REPO_ROOT/.env" ]; then
+    printf '%s' "$REPO_ROOT/.env"
+    return 0
+  fi
+  local common_git_dir
+  common_git_dir="$(git -C "$REPO_ROOT" rev-parse --path-format=absolute --git-common-dir 2>/dev/null || true)"
+  if [ -n "$common_git_dir" ] && [ "$(basename "$common_git_dir")" = ".git" ]; then
+    local main_dotenv
+    main_dotenv="$(dirname "$common_git_dir")/.env"
+    if [ -r "$main_dotenv" ]; then
+      printf '%s' "$main_dotenv"
+      return 0
+    fi
+  fi
+  return 1
 }
 
 # Read a single key from repo .env without sourcing arbitrary shell code or echoing values.
 read_dotenv_value() {
   local key="$1"
-  local dotenv="$REPO_ROOT/.env"
-  [ -r "$dotenv" ] || return 1
+  local dotenv
+  dotenv="$(resolve_dotenv_path)" || return 1
   local line
   line="$(awk -v k="$key" '
     /^[[:space:]]*#/ || /^[[:space:]]*$/ { next }
@@ -168,8 +241,9 @@ read_dotenv_value() {
       if (name == k) {
         val = substr($0, idx + 1)
         gsub(/^[[:space:]]+|[[:space:]]+$/, "", val)
-        if ((substr(val, 1, 1) == "\"" && substr(val, length(val), 1) == "\"") ||
-            (substr(val, 1, 1) == "\x27" && substr(val, length(val), 1) == "\x27")) {
+        if (length(val) >= 2 &&
+            ((substr(val, 1, 1) == "\"" && substr(val, length(val), 1) == "\"") ||
+             (substr(val, 1, 1) == "\x27" && substr(val, length(val), 1) == "\x27"))) {
           val = substr(val, 2, length(val) - 2)
         }
         print val
@@ -217,6 +291,16 @@ resolve_provider_credentials() {
   return 1
 }
 
+scrub_secret_env() {
+  unset DEMO_API_KEY \
+    EPX_DEMO_API_KEY \
+    ANTHROPIC_API_KEY \
+    OPENAI_API_KEY \
+    GEMINI_API_KEY \
+    XAI_API_KEY \
+    OPENROUTER_API_KEY
+}
+
 if [ "$MODE" = "smoke" ]; then
   vhs validate "$SCRIPT_DIR/cli-quickstart.tape"
   vhs validate "$SCRIPT_DIR/claude-code-models.tape"
@@ -247,6 +331,11 @@ EOF
   encode_mp4_to_gif "$WORK_DIR/smoke.mp4" "$WORK_DIR/smoke.gif" 720 15
   test -s "$WORK_DIR/smoke.gif"
   file "$WORK_DIR/smoke.gif" | grep -q "GIF image data"
+  if command -v cwebp >/dev/null 2>&1; then
+    encode_poster_webp "$WORK_DIR/smoke.mp4" "$WORK_DIR/smoke-poster.webp" 720
+    test -s "$WORK_DIR/smoke-poster.webp"
+    file "$WORK_DIR/smoke-poster.webp" | grep -q "Web/P image"
+  fi
   echo "PASS: vhs + gifski smoke test succeeded ($(wc -c < "$WORK_DIR/smoke.gif" | tr -d ' ') bytes, cleaned on exit)"
   exit 0
 fi
@@ -260,12 +349,16 @@ if [ "$MODE" = "encode-clip" ]; then
     echo "ERROR: target name must match ^[a-z0-9][a-z0-9-]*\\.gif$ (got: $CLIP_TARGET)" >&2
     exit 2
   fi
+  if [ "$APPLY" -eq 1 ] && ! poster_name_for_asset "$CLIP_TARGET" >/dev/null; then
+    echo "ERROR: --apply only supports tracked landing assets (demo.gif, claude-code-models.gif, claude-desktop-subagent.gif, grok-build-subagent.gif); got: $CLIP_TARGET" >&2
+    exit 2
+  fi
   WORK_DIR="$(mktemp -d "${TMPDIR:-/tmp}/epx-clip-XXXXXX")"
   mkdir -p "$OUT_DIR"
   encode_mp4_to_gif "$CLIP_INPUT" "$OUT_DIR/$CLIP_TARGET" "$CLIP_WIDTH" 15
   echo "ENCODED: $OUT_DIR/$CLIP_TARGET ($(wc -c < "$OUT_DIR/$CLIP_TARGET" | tr -d ' ') bytes)"
   if [ "$APPLY" -eq 1 ]; then
-    apply_asset_pair "$OUT_DIR/$CLIP_TARGET" "$CLIP_TARGET"
+    apply_asset_pair "$OUT_DIR/$CLIP_TARGET" "$CLIP_INPUT" "$CLIP_TARGET" "$CLIP_WIDTH"
   fi
   exit 0
 fi
@@ -289,6 +382,19 @@ DEMO_PORT="$(bun -e 'const s = Bun.serve({ hostname: "127.0.0.1", port: 0, fetch
 
 epx provider add "$DEMO_PROVIDER" --auth-mode key --set-default --force >/dev/null
 
+# Configure Claude Code proxy authMode and routed model alias so `epx claude` routes through
+# the isolated provider instead of attempting native Anthropic passthrough or Keychain auth.
+DEMO_MODEL_ID="${EPX_DEMO_MODEL:-}"
+if [ -z "$DEMO_MODEL_ID" ]; then
+  DEMO_MODEL_ID="$(epx provider show "$DEMO_PROVIDER" --json | bun -e 'const d = JSON.parse(await Bun.stdin.text()); console.log(d.defaultModel ?? (Array.isArray(d.models) && d.models[0]) ?? "");')"
+fi
+DEMO_CLAUDE_ALIAS=""
+if [ -n "$DEMO_MODEL_ID" ]; then
+  DEMO_CLAUDE_ALIAS="$(bun -e 'const { claudeCodeAlias } = await import(process.argv[1]); console.log(claudeCodeAlias(process.argv[2], process.argv[3]));' "$REPO_ROOT/src/claude/alias.ts" "$DEMO_PROVIDER" "$DEMO_MODEL_ID")"
+fi
+DEMO_CLAUDE_JSON="$(bun -e 'const alias = process.argv[1]; console.log(JSON.stringify(alias ? { authMode: "proxy", model: alias } : { authMode: "proxy" }));' "$DEMO_CLAUDE_ALIAS")"
+epx config set claudeCode "$DEMO_CLAUDE_JSON" >/dev/null
+
 # Start isolated proxy in its own session group so EXIT cleanup reaps it safely.
 perl -MPOSIX -e 'POSIX::setsid(); exec @ARGV' \
   bun run "$REPO_ROOT/src/cli/index.ts" start --port "$DEMO_PORT" --socks5-off \
@@ -308,9 +414,11 @@ if [ "$ready" -ne 1 ]; then
   exit 1
 fi
 
-# Inject the provider key over piped stdin only (never argv, never terminal echo).
+# Inject the provider key over piped stdin only (never argv, never terminal echo),
+# then scrub all provider API key env vars before spawning VHS or claude.
 printf '%s\n' "$DEMO_API_KEY" | epx account add-key "$DEMO_PROVIDER" --label "demo-isolated" >/dev/null
-unset DEMO_API_KEY
+scrub_secret_env
+export EPX_DEMO_PROVIDER="$DEMO_PROVIDER"
 
 record_one() {
   local name="$1"
@@ -322,7 +430,7 @@ record_one() {
   encode_mp4_to_gif "$WORK_DIR/${name}.mp4" "$OUT_DIR/${asset_name}" "$width" 15
   echo "RECORDED: $OUT_DIR/${asset_name} ($(wc -c < "$OUT_DIR/${asset_name}" | tr -d ' ') bytes)"
   if [ "$APPLY" -eq 1 ]; then
-    apply_asset_pair "$OUT_DIR/${asset_name}" "$asset_name"
+    apply_asset_pair "$OUT_DIR/${asset_name}" "$WORK_DIR/${name}.mp4" "$asset_name" "$width"
   fi
 }
 
