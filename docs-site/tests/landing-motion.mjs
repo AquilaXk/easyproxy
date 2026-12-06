@@ -335,8 +335,127 @@ try {
     // The macOS card keeps the unsigned first-launch hint next to the download.
     const macNote = await downloadPage.locator('.lp-dl-card[data-platform="macos"], .lp-dl-more .lp-dl-card[data-platform="macos"]').first().textContent();
     assert.ok(macNote.includes('xattr -dr com.apple.quarantine'), 'macOS card shows the quarantine command');
+
+    // Redesigned dusk cloud hero, connectivity topology map, bento grid, and closing cloud CTA.
+    const redesignMetrics = await downloadPage.evaluate(() => ({
+      hasHeroField: Boolean(document.querySelector('.lp-hero-field')),
+      hasCloudCanvasHost: document.querySelectorAll('[data-cloud="overlay"]').length,
+      hasCloudReady: document.querySelectorAll('[data-cloud="overlay"][data-cloud-ready]').length,
+      hasTopology: document.querySelectorAll('.lp-cmap .lp-cnode').length,
+      hasBentoCells: document.querySelectorAll('.lp-bento-grid .lp-cell').length,
+      hasClosingCta: Boolean(document.querySelector('.lp-cloud-cta')),
+      hasDefaultPort: document.body.textContent?.includes('10100') ?? false,
+      hasWrongPort: document.body.textContent?.includes('8317') ?? false,
+      firstLogBarColor: getComputedStyle(document.querySelector('.lp-art-log tbody tr:first-child .br')).backgroundColor,
+    }));
+    assert.equal(redesignMetrics.hasHeroField, true, 'dusk hero card renders');
+    assert.equal(redesignMetrics.hasCloudCanvasHost, 2, 'hero and closing CTA mount CloudCanvas overlays');
+    assert.equal(redesignMetrics.hasCloudReady, 2, 'both CloudCanvas overlays initialize WebGL2');
+    assert.equal(redesignMetrics.hasTopology, 4, 'connectivity topology map renders hub + 3 target nodes');
+    assert.ok(redesignMetrics.hasBentoCells >= 8, `feature bento grid renders illustrated cards: ${redesignMetrics.hasBentoCells}`);
+    assert.equal(redesignMetrics.hasClosingCta, true, 'closing cloud CTA renders');
+    assert.equal(redesignMetrics.hasDefaultPort, true, 'landing shows EasyProxy default port 10100');
+    assert.equal(redesignMetrics.hasWrongPort, false, 'landing does not show wrong proxy port 8317');
+    assert.equal(redesignMetrics.firstLogBarColor, 'rgb(255, 107, 26)', 'first request-log bento bar carries warm accent');
     await downloadPage.close();
   }
+
+  // Regression guard: 320px narrow mobile across all 9 locales under no-preference motion
+  // (split headings active), mobile CLI pill unwrapped, 2x2 demo dock visible, gutter resize hydration,
+  // and WebGL2 context loss/recovery.
+  for (const locale of ['', 'es/', 'fr/', 'ko/', 'zh-cn/', 'zh-tw/', 'ru/', 'ja/', 'tr/']) {
+    const mobPage = await browser.newPage({ viewport: { width: 320, height: 844 }, reducedMotion: 'no-preference' });
+    await mobPage.route('https://api.github.com/**', route => route.abort());
+    await mobPage.goto(new URL(locale, url).href, { waitUntil: 'load' });
+    await mobPage.evaluate(() => document.fonts.ready);
+    const mobMetrics = await mobPage.evaluate(() => {
+      const dlCmd = document.querySelector('.lp-dl-cmd code');
+      const demoTabs = document.querySelector('.lp-demo-tabs');
+      return {
+        overflow: document.documentElement.scrollWidth - window.innerWidth,
+        dlClipped: dlCmd ? dlCmd.scrollWidth - dlCmd.clientWidth : 0,
+        demoTabsOverflow: demoTabs ? demoTabs.scrollWidth - demoTabs.clientWidth : 0,
+      };
+    });
+    assert.equal(mobMetrics.overflow, 0, `${locale || 'en/'} 320px no-preference has zero horizontal overflow: ${JSON.stringify(mobMetrics)}`);
+    assert.equal(mobMetrics.dlClipped, 0, `${locale || 'en/'} 320px hero install command is not clipped: ${JSON.stringify(mobMetrics)}`);
+    assert.equal(mobMetrics.demoTabsOverflow, 0, `${locale || 'en/'} 320px demo dock tabs stay visible without horizontal clip: ${JSON.stringify(mobMetrics)}`);
+    await mobPage.close();
+  }
+
+  const resiliencePage = await browser.newPage({ viewport: { width: 1440, height: 900 }, reducedMotion: 'no-preference' });
+  const pageErrors = [];
+  resiliencePage.on('pageerror', (err) => pageErrors.push(String(err)));
+  await resiliencePage.route('https://api.github.com/**', route => route.abort());
+  await open(resiliencePage);
+  await resiliencePage.setViewportSize({ width: 1920, height: 900 });
+  await pause(resiliencePage, 150);
+  const resilience = await resiliencePage.evaluate(async () => {
+    const gutTrack = document.querySelector('.lp-gut-l .lp-roll-track');
+    const canvas = document.querySelector('[data-cloud="overlay"] canvas');
+    const gl = canvas?.getContext('webgl2');
+    const ext = gl?.getExtension('WEBGL_lose_context');
+    let lostFired = false;
+    let restoredFired = false;
+    if (canvas && ext) {
+      canvas.addEventListener('webglcontextlost', () => { lostFired = true; });
+      canvas.addEventListener('webglcontextrestored', () => { restoredFired = true; });
+      ext.loseContext();
+      await new Promise((r) => setTimeout(r, 40));
+      ext.restoreContext();
+      await new Promise((r) => setTimeout(r, 80));
+    }
+    return {
+      gutReady: gutTrack?.getAttribute('data-roll-ready'),
+      gutHeight: gutTrack?.offsetHeight ?? 0,
+      lostFired,
+      restoredFired,
+      stillLost: gl?.isContextLost() ?? true,
+    };
+  });
+  assert.equal(resilience.gutReady, '1', 'rolling gutter hydrates after resizing from 1440px to 1920px');
+  assert.ok(resilience.gutHeight >= 900, `rolling gutter duplicates past viewport height: ${resilience.gutHeight}`);
+  assert.equal(resilience.lostFired, true, 'CloudCanvas handles webglcontextlost');
+  assert.equal(resilience.restoredFired, true, 'CloudCanvas handles webglcontextrestored');
+  assert.equal(resilience.stillLost, false, 'CloudCanvas WebGL2 context recovers cleanly');
+  assert.deepEqual(pageErrors, [], `no uncaught errors during resize/context recovery: ${JSON.stringify(pageErrors)}`);
+
+  await resiliencePage.setViewportSize({ width: 1440, height: 900 });
+  await resiliencePage.locator('.lp-art-img').scrollIntoViewIfNeeded();
+  await resiliencePage.waitForFunction(() => {
+    const img = document.querySelector('.lp-art-img img');
+    return Boolean(img && img.complete && img.naturalWidth > 0);
+  }, null, { timeout: 5000 });
+  await pause(resiliencePage, 80);
+  const bentoCheck = await resiliencePage.evaluate(() => {
+    const cells = Array.from(document.querySelectorAll('.lp-bento-grid .lp-cell'));
+    const card3Art = document.querySelector('.lp-art-img');
+    const card3Img = card3Art?.querySelector('img');
+    const card4Art = document.querySelector('.lp-art-bus');
+    const card3ArtRect = card3Art?.getBoundingClientRect();
+    const card3ImgRect = card3Img?.getBoundingClientRect();
+    const card4ArtRect = card4Art?.getBoundingClientRect();
+    const pills = (cell) => Array.from(cell?.querySelectorAll('.lp-art-tools .fl') ?? []).map((el) => el.textContent?.trim());
+    return {
+      cardCount: cells.length,
+      card3Fit: card3Img ? getComputedStyle(card3Img).objectFit : '',
+      card3FillRatio: card3ArtRect && card3ImgRect && card3ArtRect.width > 0 ? card3ImgRect.width / card3ArtRect.width : 0,
+      row2ArtHeightDiff: card3ArtRect && card4ArtRect ? Math.abs(card3ArtRect.height - card4ArtRect.height) : 999,
+      card8Title: cells[7]?.querySelector('h3')?.textContent?.trim(),
+      card8Pills: pills(cells[7]),
+      card9Title: cells[8]?.querySelector('h3')?.textContent?.trim(),
+      card9Pills: pills(cells[8]),
+    };
+  });
+  assert.equal(bentoCheck.cardCount, 9, `bento grid renders 9 cards: ${bentoCheck.cardCount}`);
+  assert.equal(bentoCheck.card3Fit, 'contain', 'bento card 3 picker screenshot stays unclipped');
+  assert.ok(bentoCheck.card3FillRatio >= 0.6, `bento card 3 picker fills >=60% of art stage width: ratio=${bentoCheck.card3FillRatio}`);
+  assert.ok(bentoCheck.row2ArtHeightDiff <= 1, `bento row 2 art panels stay horizontally aligned: diff=${bentoCheck.row2ArtHeightDiff}px`);
+  assert.equal(bentoCheck.card8Title, 'OAuth or API key', 'bento card 8 is OAuth or API key');
+  assert.deepEqual(bentoCheck.card8Pills, ['xAI · OAuth', 'Anthropic · OAuth', 'Kimi · OAuth', 'ChatGPT · API key'], 'bento card 8 pills match auth copy');
+  assert.equal(bentoCheck.card9Title, 'Other tools', 'bento card 9 is Other tools');
+  assert.deepEqual(bentoCheck.card9Pills, ['OpenCode', 'Cline · Kilo', 'Pi · Hermes', 'epx export'], 'bento card 9 pills match tool export copy');
+  await resiliencePage.close();
 
   // Regression guard: docs tables wrap cleanly (no dead void on narrow tables, keyboard focusable,
   // wide table horizontal scroll + sticky column) and mobile TOC has an opaque/frosted background.
@@ -473,6 +592,12 @@ try {
   });
   assert.equal(asideStyle.borderLeftWidth, '3px', 'Starlight aside keeps 3px accent stripe');
   assert.notEqual(asideStyle.borderLeftColor, asideStyle.borderTopColor, `Starlight aside keeps semantic accent border color: ${JSON.stringify(asideStyle)}`);
+  const innerDocsTheme = await navDismiss.evaluate(() => {
+    const htmlBg = getComputedStyle(document.documentElement).backgroundColor;
+    const sidebarBg = getComputedStyle(document.querySelector('#starlight__sidebar')).backgroundColor;
+    return { theme: document.documentElement.dataset.theme ?? 'dark', htmlBg, sidebarBg };
+  });
+  assert.equal(innerDocsTheme.sidebarBg, innerDocsTheme.htmlBg, `inner docs sidebar matches canvas background with zero seam: ${JSON.stringify(innerDocsTheme)}`);
 
   // Mobile 320px docs header keeps >= 4px clearance between GitHub pill and sidebar menu button.
   await navDismiss.setViewportSize({ width: 320, height: 568 });

@@ -7,17 +7,19 @@
 
 /* ---- tokens: dark ------------------------------------------------------- */
 :root {
-  --cl-bg: #0a0a0a;
-  --cl-fg: #fafafa;
-  --cl-muted: #171717;
-  --cl-muted-fg: #a3a3a3;
-  --cl-border: #262626;
+  --cl-bg: #070709;
+  --cl-fg: #f4f4f6;
+  --cl-muted: #141418;
+  --cl-muted-fg: #a3a3ab;
+  --cl-border: #232329;
   --cl-ring: #3b82f6;
-  --cl-hair: rgba(255, 255, 255, 0.1);
-  --cl-hair-strong: rgba(255, 255, 255, 0.12);
+  --cl-accent-warm: #ff6b1a;
+  --cl-accent-warm-hi: #ffa766;
+  --cl-hair: rgba(255, 255, 255, 0.09);
+  --cl-hair-strong: rgba(255, 255, 255, 0.14);
   --cl-sky: #0e1219;
-  --cl-card-shadow: 0 40px 80px -32px rgba(0, 0, 0, 0.6);
-  --cl-panel-shadow: 0 12px 32px -16px rgba(0, 0, 0, 0.6);
+  --cl-card-shadow: 0 40px 80px -32px rgba(0, 0, 0, 0.72);
+  --cl-panel-shadow: 0 16px 40px -16px rgba(0, 0, 0, 0.65);
   --cl-rail: calc(1200px + 6rem);
   /* Geist for Latin, Wanted Sans for Hangul (and as the display fallback) */
   --sl-font: "Geist Variable", "Wanted Sans Variable", -apple-system, BlinkMacSystemFont,
@@ -29,33 +31,33 @@
   --cl-display-weight: 600;
   --cl-display-tracking: -0.035em;
 
-  --sl-color-white: #fafafa;
-  --sl-color-gray-1: #e5e5e5;
-  --sl-color-gray-2: #d4d4d4;
-  --sl-color-gray-3: #a3a3a3;
-  --sl-color-gray-4: #737373;
-  --sl-color-gray-5: #262626;
-  --sl-color-gray-6: #171717;
-  --sl-color-black: #0a0a0a;
+  --sl-color-white: #f4f4f6;
+  --sl-color-gray-1: #e4e4ea;
+  --sl-color-gray-2: #c8c8d2;
+  --sl-color-gray-3: #a3a3ab;
+  --sl-color-gray-4: #767680;
+  --sl-color-gray-5: #232329;
+  --sl-color-gray-6: #141418;
+  --sl-color-black: #070709;
 
   --sl-color-accent-low: #0b1d3a;
   --sl-color-accent: #3b82f6;
   --sl-color-accent-high: #bfdbfe;
   --sl-color-text-accent: #60a5fa;
-  --sl-color-text-invert: #0a0a0a;
+  --sl-color-text-invert: #070709;
 
-  --sl-color-bg-inline-code: #171717;
-  --sl-color-hairline-light: #262626;
-  --sl-color-hairline: #1f1f1f;
-  --sl-color-backdrop-overlay: rgba(10, 10, 10, 0.6);
+  --sl-color-bg-inline-code: #141418;
+  --sl-color-hairline-light: #232329;
+  --sl-color-hairline: #1c1c22;
+  --sl-color-backdrop-overlay: rgba(7, 7, 9, 0.68);
 
-  --epx-glass-rail: rgba(10, 10, 10, 0.7);
-  --epx-glass-panel: rgba(10, 10, 10, 0.92);
+  --epx-glass-rail: rgba(7, 7, 9, 0.78);
+  --epx-glass-panel: rgba(15, 15, 19, 0.96);
   --epx-glass-blur: saturate(1.4) blur(24px);
-  --epx-surface: #0a0a0a;
-  --epx-raised: #121212;
+  --epx-surface: #0f0f13;
+  --epx-raised: #16161b;
   --epx-hover: rgba(255, 255, 255, 0.06);
-  --epx-shadow: 0 12px 40px -16px rgba(0, 0, 0, 0.6);
+  --epx-shadow: 0 16px 44px -16px rgba(0, 0, 0, 0.76);
   --epx-radius: 1rem;
   --epx-radius-sm: 0.75rem;
 
@@ -68,7 +70,8 @@
   --cl-tint-cyan: radial-gradient(140% 120% at 10% 0%, #0c2024 0%, #0f2f36 60%, #123c45 100%);
   --cl-tint-stone: radial-gradient(140% 120% at 10% 0%, #1b1b1a 0%, #262523 60%, #302e2b 100%);
   --cl-grain-opacity: 0.25;
-  --cl-surface: #141414;
+  --cl-surface: #0f0f13;
+  --cl-surface-2: #16161b;
   --cl-inv-bg: #fafafa;
   --cl-inv-fg: #0a0a0a;
   --cl-inv-muted: #525252;
@@ -80,12 +83,14 @@
 [data-theme='light'] ::backdrop {
   --cl-bg: #ffffff;
   --cl-fg: #0a0a0a;
-  --cl-muted: #f5f5f5;
-  --cl-muted-fg: #595959;
-  --cl-border: #e5e5e5;
+  --cl-muted: #f5f5f7;
+  --cl-muted-fg: #595962;
+  --cl-border: #e5e5ea;
   --cl-ring: #0066ff;
+  --cl-accent-warm: #d9530f;
+  --cl-accent-warm-hi: #c2410c;
   --cl-hair: rgba(0, 0, 0, 0.08);
-  --cl-hair-strong: rgba(0, 0, 0, 0.12);
+  --cl-hair-strong: rgba(0, 0, 0, 0.13);
   --cl-sky: #a7effe;
   --cl-card-shadow: 0 1px 2px rgba(16, 42, 67, 0.04), 0 12px 32px -12px rgba(16, 42, 67, 0.14),
     0 40px 80px -32px rgba(16, 42, 67, 0.18);
@@ -96,8 +101,8 @@
   --sl-color-gray-2: #262626;
   --sl-color-gray-3: #595959;
   --sl-color-gray-4: #737373;
-  --sl-color-gray-5: #e5e5e5;
-  --sl-color-gray-6: #f5f5f5;
+  --sl-color-gray-5: #e5e5ea;
+  --sl-color-gray-6: #f4f4f6;
   --sl-color-gray-7: #fafafa;
   --sl-color-black: #ffffff;
 
@@ -107,13 +112,13 @@
   --sl-color-text-accent: #0066ff;
   --sl-color-text-invert: #ffffff;
 
-  --sl-color-bg-inline-code: #f5f5f5;
-  --sl-color-hairline-light: #e5e5e5;
-  --sl-color-hairline: #f0f0f0;
-  --sl-color-backdrop-overlay: rgba(255, 255, 255, 0.6);
+  --sl-color-bg-inline-code: #f4f4f6;
+  --sl-color-hairline-light: #e5e5ea;
+  --sl-color-hairline: #ececf0;
+  --sl-color-backdrop-overlay: rgba(255, 255, 255, 0.64);
 
-  --epx-glass-rail: rgba(255, 255, 255, 0.7);
-  --epx-glass-panel: rgba(255, 255, 255, 0.95);
+  --epx-glass-rail: rgba(255, 255, 255, 0.78);
+  --epx-glass-panel: rgba(255, 255, 255, 0.96);
   --epx-surface: #ffffff;
   --epx-raised: #fafafa;
   --epx-hover: rgba(10, 10, 10, 0.04);
@@ -127,11 +132,12 @@
   --cl-tint-cyan: radial-gradient(140% 120% at 10% 0%, #ecfeff 0%, #c0f3f9 55%, #9ae6f1 100%);
   --cl-tint-stone: radial-gradient(140% 120% at 10% 0%, #f9f8f6 0%, #e9e6e1 55%, #d9d4cc 100%);
   --cl-grain-opacity: 0.35;
-  --cl-surface: #f4f4f5;
-  --cl-inv-bg: #0a0a0a;
+  --cl-surface: #f4f4f6;
+  --cl-surface-2: #ececf0;
+  --cl-inv-bg: #0a0a0b;
   --cl-inv-fg: #fafafa;
-  --cl-inv-muted: #a3a3a3;
-  --cl-inv-ring: #60a5fa;
+  --cl-inv-muted: #a3a3ab;
+  --cl-inv-ring: #93c5fd;
 }
 
 /* ---- page: flat neutral canvas (no ambient wash) ------------------------ */
@@ -245,8 +251,19 @@ header.header .preference-control,
 header.header .lp-menu-btn { border-radius: 0.75rem; }
 header.header .language-menu {
   border-radius: 0.75rem;
-  border-color: var(--cl-hair);
-  box-shadow: 0 12px 40px -16px rgba(16, 42, 67, 0.28);
+  border-color: var(--cl-hair-strong);
+  box-shadow: var(--epx-shadow);
+}
+header.header .nav-panel {
+  border-color: var(--cl-hair-strong);
+}
+:root:not([data-theme='light']) header.header .nav-panel {
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.08),
+    0 24px 52px -18px rgba(0, 0, 0, 0.85);
+}
+header.header .nav-drop-head {
+  font-family: var(--sl-font-mono);
 }
 
 :root[data-nav-splash]:not([data-nav-docked]) header.header {
@@ -321,9 +338,10 @@ header.header .language-menu {
   padding-block: 0.3rem;
 }
 .sidebar-content .top-level > li > details > summary .large {
-  font-size: 0.75rem;
+  font-family: var(--sl-font-mono);
+  font-size: 0.7rem;
   font-weight: 600;
-  letter-spacing: 0.04em;
+  letter-spacing: 0.08em;
   text-transform: uppercase;
   color: var(--cl-muted-fg);
 }
@@ -338,7 +356,7 @@ header.header .language-menu {
 .sidebar-content a[aria-current='page']:focus-visible {
   position: relative;
   padding-inline-start: 0.875rem;
-  background-color: color-mix(in oklab, var(--cl-fg) 7%, transparent);
+  background-color: color-mix(in oklab, var(--cl-fg) 6%, transparent);
   color: var(--cl-fg);
   font-weight: 600;
 }
@@ -349,12 +367,12 @@ header.header .language-menu {
   inset-inline-start: 0.25rem;
   width: 2.5px;
   border-radius: 999px;
-  background-color: var(--cl-fg);
+  background-color: var(--cl-accent-warm);
 }
 :root:not([data-theme='light']) .sidebar-content a[aria-current='page'],
 :root:not([data-theme='light']) .sidebar-content a[aria-current='page']:hover,
 :root:not([data-theme='light']) .sidebar-content a[aria-current='page']:focus-visible {
-  background-color: color-mix(in oklab, var(--cl-fg) 10%, transparent);
+  background-color: color-mix(in oklab, var(--cl-fg) 8%, var(--cl-surface));
 }
 .right-sidebar {
   border-inline-start: 1px dashed var(--cl-border);
@@ -362,9 +380,10 @@ header.header .language-menu {
   scrollbar-width: thin;
 }
 #starlight__on-this-page {
-  font-size: 0.75rem;
+  font-family: var(--sl-font-mono);
+  font-size: 0.7rem;
   font-weight: 600;
-  letter-spacing: 0.04em;
+  letter-spacing: 0.08em;
   text-transform: uppercase;
   color: var(--cl-muted-fg);
   margin-bottom: 0.625rem;
@@ -388,10 +407,10 @@ starlight-toc a:hover {
 }
 starlight-toc a[aria-current='true'],
 starlight-toc a[aria-current='true']:hover {
-  color: var(--cl-ring);
+  color: var(--sl-color-text-accent);
   font-weight: 600;
   border-inline-start-color: var(--cl-ring);
-  background-color: color-mix(in oklab, var(--cl-ring) 6%, transparent);
+  background-color: color-mix(in oklab, var(--cl-ring) 8%, transparent);
 }
 /* WHY: --sl-color-bg-nav is transparent for the floating pill header; give Starlight's
    fixed mobile TOC bar its own translucent surface so scrolled tables stay behind it. */
@@ -472,7 +491,7 @@ dialog[aria-label] { border-radius: 1rem; border-color: var(--cl-hair); }
   text-decoration-thickness: 2px;
 }
 .sl-markdown-content code:not(:where(.expressive-code *, .lp *, pre *)) {
-  border: 1px solid var(--cl-hair);
+  border: 1px solid var(--cl-border);
   border-radius: 0.375rem;
   padding: 0.125rem 0.375rem;
   font-size: 0.85em;
@@ -480,8 +499,22 @@ dialog[aria-label] { border-radius: 1rem; border-color: var(--cl-hair); }
   -webkit-box-decoration-break: clone;
 }
 .expressive-code .frame {
+  --ec-brdRad: 0.875rem;
+  --ec-brdCol: var(--cl-border);
   border: 1px solid var(--cl-border);
-  box-shadow: 0 1px 2px rgba(16, 42, 67, 0.04);
+  box-shadow: 0 1px 2px rgba(16, 42, 67, 0.04), 0 10px 26px -18px rgba(16, 42, 67, 0.16);
+}
+:root:not([data-theme='light']) .expressive-code .frame {
+  --ec-codeBg: #0c0c10;
+  --ec-frm-edBg: #0c0c10;
+  --ec-frm-trmBg: #0c0c10;
+  --ec-frm-trmTtbBg: #141419;
+  --ec-frm-edTabBarBg: #141419;
+  --ec-frm-trmTtbBrdBtmCol: var(--cl-border);
+  --ec-frm-edTabBarBrdBtmCol: var(--cl-border);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.05),
+    0 14px 32px -18px rgba(0, 0, 0, 0.72);
 }
 .starlight-aside {
   border: 1px solid color-mix(in oklab, var(--sl-color-asides-border) 24%, var(--cl-border));
@@ -502,11 +535,12 @@ dialog[aria-label] { border-radius: 1rem; border-color: var(--cl-hair); }
   background-color: var(--cl-surface);
   box-shadow: none;
   padding: 1rem 1.25rem;
-  transition: border-color 0.18s ease, background-color 0.18s ease, transform 0.18s cubic-bezier(0.22, 1, 0.36, 1);
+  transition: border-color 0.18s ease, background-color 0.18s ease, box-shadow 0.18s ease, transform 0.18s cubic-bezier(0.22, 1, 0.36, 1);
 }
 .pagination-links a:hover {
-  border-color: var(--cl-hair-strong);
+  border-color: color-mix(in oklab, var(--cl-accent-warm) 38%, var(--cl-border));
   background-color: color-mix(in oklab, var(--cl-fg) 3%, var(--cl-surface));
+  box-shadow: var(--cl-panel-shadow);
   transform: translateY(-2px);
 }
 .pagination-links .link-title {
