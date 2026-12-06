@@ -73,9 +73,12 @@ describe("CI lane selection", () => {
       "package.json",
       "tests/windows/smoke.test.ts",
       "tests/codex-integration/codex-runtime-root-isolation.test.ts",
+      "tests\\codex-integration\\codex-runtime-root-isolation.test.ts",
       "tests/preload.ts",
       "tests/helpers/fixture-windows-runtime-preload.ts",
       "tests/fixtures/parent-stop-runner.ts",
+      "tests/fixtures/agy-acp/stub.ts",
+      "tests\\fixtures\\parent-stop-runner.ts",
       ".github/actions/apt-packages/action.yml",
     ]) {
       expect(
@@ -105,7 +108,9 @@ describe("CI lane selection", () => {
       changedFiles: [
         "TODO.md",
         "tests/lib/example.test.ts",
+        "tests/fixtures-extra/parent-stop-runner.ts",
         "tests/codex-integration/other.test.ts",
+        "tests/codex-integration/codex-runtime-root-isolationXtest.ts",
         "tests/codex-integration/codex-runtime-root-isolation.test.ts.bak",
       ],
     })).toEqual({ full: false, crossPlatform: false, docs: false });
@@ -194,10 +199,18 @@ describe("CI and Release workflow wiring", () => {
     );
     expect(winStep?.name).toBe("Run Windows suite and desktop tests");
     const run = winStep?.run ?? "";
-    expect(run).toContain("bun scripts/test.ts ./tests/windows");
-    expect(run).toContain("bun scripts/test.ts ./tests/codex-integration/codex-runtime-root-isolation.test.ts");
+    const activeLines = run
+      .split(/\r?\n/)
+      .map(line => line.trim())
+      .filter(line => line.length > 0 && !line.startsWith("#"));
+    expect(activeLines).toContain("set -euo pipefail");
 
-    const targets = Array.from(run.matchAll(/bun scripts\/test\.ts\s+\.\/(tests\/[^\s]+)/g), m => m[1]!);
+    const testLines = activeLines.filter(line => /\bscripts\/test\.ts\b/.test(line));
+    const targets = testLines.map(line => {
+      const match = /^bun scripts\/test\.ts \.\/(tests\/[^\s]+)$/.exec(line);
+      expect(match, line).not.toBeNull();
+      return match![1]!;
+    });
     expect(targets).toEqual([
       "tests/windows",
       "tests/codex-integration/codex-runtime-root-isolation.test.ts",
@@ -210,6 +223,7 @@ describe("CI and Release workflow wiring", () => {
         sampleFile,
       ).toBe(true);
     }
+    expect(existsSync(repoPath("tests/fixtures/parent-stop-runner.ts"))).toBe(true);
   });
 
   test("dependency-audit.yml audits every Bun lockfile tree before failing", () => {
