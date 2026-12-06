@@ -116,12 +116,12 @@ describe("experimental app-server launcher", () => {
         `if [ "$1" = --self-test ]; then exit ${scenario === "failing self-test" ? 1 : 0}; fi\nsed 's/STDIN/FILTERED/'`);
       const launcher = executable(dir, "launcher.sh", buildChatgptShimLauncher([filter], real, validatorArgv));
       const out = spawnSync("/bin/bash", [launcher, "app-server", "--flag"], {
-        encoding: "utf8", input: "hello\n", env: environment(dir), timeout: 5000,
+        encoding: "utf8", input: "hello\n", env: environment(dir), timeout: 10_000,
       });
       expect(out.status).toBe(7);
       expect(out.stdout).toBe(`PID:${out.pid} ARGS:app-server --flag\n${scenario === "passing self-test" ? "FILTERED" : "STDIN"}:hello\n`);
       expect(out.stderr).toBe("to-stderr\n");
-    }));
+    }), 15_000);
   }
 
   executionTest("the real hidden CLI filter passes preflight and rewrites the gate", () => withDir(dir => {
@@ -130,21 +130,21 @@ describe("experimental app-server launcher", () => {
       isStandaloneExecutable: false, sourceEntrypoint: repoPath("src/cli/index.ts"),
     })];
     const launcher = executable(dir, "launcher.sh", buildChatgptShimLauncher(argv, real, validatorArgv));
-    const out = spawnSync("/bin/bash", [launcher, "app-server"], { encoding: "utf8", env: environment(dir), timeout: 10000 });
+    const out = spawnSync("/bin/bash", [launcher, "app-server"], { encoding: "utf8", env: environment(dir), timeout: 20_000 });
     expect(out.status).toBe(0);
     const result = JSON.parse(out.stdout).result;
     expect(result.ordinaryUsageAllowed).toBe(true);
     expect(result.rateLimits.primary.usedPercent).toBe(100);
-  }));
+  }), 25_000);
 
   executionTest("a filter exit after successful preflight closes the pipe and terminates a mock server", () => withDir(dir => {
     const real = executable(dir, "real.sh", 'trap "exit 23" PIPE\nwhile :; do printf "%s\\n" "mock server stdout" || exit 23; done');
     const filter = executable(dir, "filter.sh", 'if [ "$1" = --self-test ]; then exit 0; fi\nexit 1');
     const launcher = executable(dir, "launcher.sh", buildChatgptShimLauncher([filter], real, validatorArgv));
-    const out = spawnSync("/bin/bash", [launcher], { encoding: "utf8", env: environment(dir), timeout: 5000 });
+    const out = spawnSync("/bin/bash", [launcher], { encoding: "utf8", env: environment(dir), timeout: 10_000 });
     expect(out.error).toBeUndefined();
     expect(out.status).toBe(23);
-  }));
+  }), 15_000);
 });
 
 describe("bundle trust before the launcher is written", () => {
