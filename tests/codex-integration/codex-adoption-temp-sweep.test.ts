@@ -1,12 +1,14 @@
 import { afterEach, beforeEach, expect, test } from "bun:test";
 import { spawnSync } from "node:child_process";
-import { existsSync, linkSync, mkdtempSync, readdirSync, symlinkSync, utimesSync, writeFileSync } from "node:fs";
+import { existsSync, linkSync, mkdtempSync, readdirSync, symlinkSync, unlinkSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 import {
   ADOPTION_TEMP_MIN_AGE_MS,
   ADOPTION_TEMP_REMOVE_LIMIT,
+  adoptionTempSweepCursorForTests,
+  resetAdoptionTempSweepCursorsForTests,
   sweepStaleAdoptionTemps,
 } from "../../src/codex/adoption-temp-sweep";
 import { easyProxyCoordinatorTransaction } from "../../src/codex/transition-state";
@@ -38,7 +40,10 @@ beforeEach(() => {
   deadPid = child.pid;
 });
 
-afterEach(() => removeTreeWithRetry(dir));
+afterEach(() => {
+  resetAdoptionTempSweepCursorsForTests();
+  removeTreeWithRetry(dir);
+});
 
 test("removes an aged temp whose writer is gone, for this database only", () => {
   const stale = plant(tempName(deadPid));
@@ -123,4 +128,68 @@ test("adopting the same database after a crash removes the temp the crash left",
   }
   expect(readdirSync(dir).filter(name => name.includes(".adopt-"))).toEqual([]);
   expect(existsSync(coordinatorPath)).toBe(true);
+});
+
+test("resumes past the scan cap across consecutive sweeps and resets after reaching EOF", () => {
+  // Plant unrelated files and stale temps interleaved across the directory so a single
+  // scan-capped sweep cannot reach all of them without resuming past its prior window.
+  for (let i = 0; i < 15; i++) {
+    plant(`unrelated-${String(i).padStart(4, "0")}.sqlite`);
+  }
+  const staleNames: string[] = [];
+  for (let i = 0; i < 6; i++) {
+    const name = tempName(deadPid, DB, `${String(i + 1).padStart(8, "0")}-1111-2222-3333-444444444444`);
+    staleNames.push(name);
+    plant(name);
+  }
+  const target = join(dir, DB);
+  let totalRemoved = 0;
+  let sweeps = 0;
+  let sawNonZeroCursor = false;
+  while (sweeps < 20) {
+    sweeps += 1;
+    totalRemoved += sweepStaleAdoptionTemps(target, Date.now(), { scanLimit: 4 });
+    const cursor = adoptionTempSweepCursorForTests(target);
+    if (cursor > 0) sawNonZeroCursor = true;
+    if (cursor === 0 && totalRemoved === staleNames.length) break;
+  }
+  expect(sawNonZeroCursor).toBe(true);
+  expect(totalRemoved).toBe(staleNames.length);
+  expect(adoptionTempSweepCursorForTests(target)).toBe(0);
+  const remaining = readdirSync(dir);
+  for (const name of staleNames) expect(remaining).not.toContain(name);
+  expect(remaining).toHaveLength(15);
+});
+
+test("wraps immediately when the directory shrinks below the saved cursor", () => {
+  const fillers: string[] = [];
+  for (let i = 0; i < 10; i++) fillers.push(plant(`filler-${String(i).padStart(2, "0")}.sqlite`));
+  const target = join(dir, DB);
+
+  // Advance the cursor past the first two windows (4 + 4 = 8).
+  expect(sweepStaleAdoptionTemps(target, Date.now(), { scanLimit: 4 })).toBe(0);
+  expect(adoptionTempSweepCursorForTests(target)).toBe(4);
+  expect(sweepStaleAdoptionTemps(target, Date.now(), { scanLimit: 4 })).toBe(0);
+  expect(adoptionTempSweepCursorForTests(target)).toBe(8);
+
+  // Shrink the directory below offset 8 and plant a stale temp; the next sweep must wrap and remove it.
+  for (const file of fillers.slice(0, 8)) unlinkSync(file);
+  const stale = plant(tempName(deadPid, DB, "aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee"));
+  expect(sweepStaleAdoptionTemps(target, Date.now(), { scanLimit: 4 })).toBe(1);
+  expect(existsSync(stale)).toBe(false);
+  expect(adoptionTempSweepCursorForTests(target)).toBe(0);
+});
+
+test("maintains independent resume cursors per database path and ignores invalid limits", () => {
+  for (let i = 0; i < 8; i++) plant(`other-${i}.sqlite`);
+  const dbA = join(dir, DB);
+  const dbB = join(dir, "b".repeat(64) + ".sqlite");
+
+  expect(sweepStaleAdoptionTemps(dbA, Date.now(), { scanLimit: 3 })).toBe(0);
+  expect(adoptionTempSweepCursorForTests(dbA)).toBe(3);
+  expect(adoptionTempSweepCursorForTests(dbB)).toBe(0);
+
+  expect(sweepStaleAdoptionTemps(dbA, Date.now(), { scanLimit: 0 })).toBe(0);
+  expect(sweepStaleAdoptionTemps(dbA, Date.now(), { removeLimit: -1 })).toBe(0);
+  expect(adoptionTempSweepCursorForTests(dbA)).toBe(3);
 });
