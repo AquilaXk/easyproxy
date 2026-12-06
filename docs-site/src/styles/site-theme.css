@@ -647,7 +647,7 @@ article.card,
   font-variant-numeric: tabular-nums;
   background: transparent;
 }
-.sl-markdown-content th:not(:where(.td-root *, .tl-root *)) {
+.sl-markdown-content th:not(:where(.lp *, .td-root *, .tl-root *)) {
   background-color: var(--cl-muted);
   color: var(--cl-fg);
   font-size: 0.8125rem;
@@ -657,13 +657,13 @@ article.card,
   padding: 0.65rem 0.9rem;
   border-bottom: 1px solid var(--cl-border);
 }
-.sl-markdown-content td:not(:where(.td-root *, .tl-root *)) {
+.sl-markdown-content td:not(:where(.lp *, .td-root *, .tl-root *)) {
   padding: 0.65rem 0.9rem;
   vertical-align: top;
   border-bottom: 1px solid var(--sl-color-hairline);
 }
-.sl-markdown-content tbody tr:last-child td:not(:where(.td-root *, .tl-root *)) { border-bottom: 0; }
-.sl-markdown-content tbody tr:hover td:not(:where(.td-root *, .tl-root *)) { background-color: var(--epx-hover); }
+.sl-markdown-content tbody tr:last-child td:not(:where(.lp *, .td-root *, .tl-root *)) { border-bottom: 0; }
+.sl-markdown-content tbody tr:hover td:not(:where(.lp *, .td-root *, .tl-root *)) { background-color: var(--epx-hover); }
 .sl-markdown-content td.epx-col-nowrap { white-space: nowrap; }
 .sl-markdown-content td.epx-col-prose { min-width: 15rem; }
 @media (min-width: 48rem) {

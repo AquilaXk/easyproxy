@@ -1662,7 +1662,9 @@ html:lang(ko) .lp-download { word-break: keep-all; overflow-wrap: break-word; }
   .lp-mani { grid-template-columns: minmax(0, 1fr); }
   .lp-bento-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .lp-cell, .lp-cell.w3 { grid-column: auto; }
-  .lp-cell.w4, .lp-cell.w6 { grid-column: 1 / -1; }
+  .lp-cell.w4, .lp-cell.w6,
+  .lp-bento-grid > .lp-cell:last-child:nth-child(odd) { grid-column: 1 / -1; }
+  .lp-bento-grid > .lp-cell:last-child:nth-child(odd) .lp-art-tools { grid-template-columns: repeat(4, minmax(0, 1fr)); }
   .lp-next-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 
@@ -1716,8 +1718,9 @@ html:lang(ko) .lp-download { word-break: keep-all; overflow-wrap: break-word; }
   .lp-dl-grid,
   .lp-dl-more-grid,
   .lp-next-grid { grid-template-columns: minmax(0, 1fr); }
+  .lp-bento-grid > .lp-cell:last-child:nth-child(odd) .lp-art-tools { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .lp-art-img { height: auto; padding: 0.5rem; }
-  .lp-art-img img { width: 100%; height: auto; }
+  .lp-art-img img { width: min(100%, 420px); height: auto; }
   .lp-art-bus { height: 156px; padding: 0.95rem 1.1rem; }
   .lp-art-bus svg { height: 114px; }
   .lp-art-tools .fl { padding: 0 8px; font-size: 10px; }
@@ -1742,6 +1745,20 @@ html:lang(ko) .lp-download { word-break: keep-all; overflow-wrap: break-word; }
   .lp-note { display: block; white-space: normal; padding-left: 2ch; }
   .lp-terminal code + code { display: inline-block; margin-top: 0.5rem; }
   .lp-win-bar-meta { display: none; }
+}
+@media (max-width: 24rem) {
+  .lp-art { padding: 0.75rem; }
+  .lp-art-pool { gap: 0.65rem; }
+  .lp-art-pool .rg,
+  .lp-art-pool .rg svg { width: 52px; height: 52px; }
+  .lp-art-pool .rg b { font-size: 10px; }
+  .lp-art-pool ul { font-size: 9.5px; gap: 5px; }
+  .lp-art-pool li { gap: 5px; }
+  .lp-art-pool li::before { width: 6px; height: 6px; flex: none; }
+  .lp-art-tools { gap: 6px; }
+  .lp-art-tools .fl { height: 34px; padding: 0 6px; font-size: 9.5px; }
+  .lp-demo-tab { gap: 0.25rem; padding: 0.45rem 0.25rem; font-size: 0.72rem; }
+  .lp-demo-tab svg { width: 12px; height: 12px; }
 }
 @media (pointer: coarse) {
   .lp-copy-btn-inline { min-height: 44px; padding-inline: 0.75rem; }

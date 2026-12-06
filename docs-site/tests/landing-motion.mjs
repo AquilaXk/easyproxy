@@ -371,15 +371,28 @@ try {
     const mobMetrics = await mobPage.evaluate(() => {
       const dlCmd = document.querySelector('.lp-dl-cmd code');
       const demoTabs = document.querySelector('.lp-demo-tabs');
+      const poolArt = document.querySelector('.lp-art-pool');
+      const clippedTab = Array.from(document.querySelectorAll('.lp-demo-tab'))
+        .map((el) => ({ label: el.textContent?.trim(), overflow: Math.round(el.scrollWidth - el.clientWidth) }))
+        .filter((item) => item.overflow > 1);
+      const clippedPill = Array.from(document.querySelectorAll('.lp-art-tools .fl'))
+        .map((el) => ({ label: el.textContent?.trim(), overflow: Math.round(el.scrollWidth - el.clientWidth) }))
+        .filter((item) => item.overflow > 1);
       return {
         overflow: document.documentElement.scrollWidth - window.innerWidth,
         dlClipped: dlCmd ? dlCmd.scrollWidth - dlCmd.clientWidth : 0,
         demoTabsOverflow: demoTabs ? demoTabs.scrollWidth - demoTabs.clientWidth : 0,
+        poolOverflow: poolArt ? Math.round(poolArt.scrollWidth - poolArt.clientWidth) : 0,
+        clippedTab,
+        clippedPill,
       };
     });
     assert.equal(mobMetrics.overflow, 0, `${locale || 'en/'} 320px no-preference has zero horizontal overflow: ${JSON.stringify(mobMetrics)}`);
     assert.equal(mobMetrics.dlClipped, 0, `${locale || 'en/'} 320px hero install command is not clipped: ${JSON.stringify(mobMetrics)}`);
     assert.equal(mobMetrics.demoTabsOverflow, 0, `${locale || 'en/'} 320px demo dock tabs stay visible without horizontal clip: ${JSON.stringify(mobMetrics)}`);
+    assert.deepEqual(mobMetrics.clippedTab, [], `${locale || 'en/'} 320px demo dock tab labels do not clip: ${JSON.stringify(mobMetrics.clippedTab)}`);
+    assert.ok(mobMetrics.poolOverflow <= 1, `${locale || 'en/'} 320px account pool bento art does not clip: ${JSON.stringify(mobMetrics)}`);
+    assert.deepEqual(mobMetrics.clippedPill, [], `${locale || 'en/'} 320px bento tool/auth pills do not clip: ${JSON.stringify(mobMetrics.clippedPill)}`);
     await mobPage.close();
   }
 
@@ -455,6 +468,28 @@ try {
   assert.deepEqual(bentoCheck.card8Pills, ['xAI · OAuth', 'Anthropic · OAuth', 'Kimi · OAuth', 'ChatGPT · API key'], 'bento card 8 pills match auth copy');
   assert.equal(bentoCheck.card9Title, 'Other tools', 'bento card 9 is Other tools');
   assert.deepEqual(bentoCheck.card9Pills, ['OpenCode', 'Cline · Kilo', 'Pi · Hermes', 'epx export'], 'bento card 9 pills match tool export copy');
+
+  // Regression guard: site-theme docs table styles never leak into .lp-art-log in light or dark mode,
+  // and tablet 2-column bento spans the odd 9th card full-width without leaving an orphan gap.
+  for (const theme of ['light', 'dark']) {
+    await resiliencePage.evaluate((t) => { document.documentElement.dataset.theme = t; }, theme);
+    const logTh = await resiliencePage.evaluate(() => {
+      const th = document.querySelector('.lp-art-log th');
+      const s = th ? getComputedStyle(th) : null;
+      return s ? { bg: s.backgroundColor, padTop: s.paddingTop } : null;
+    });
+    assert.equal(logTh?.bg, 'rgba(0, 0, 0, 0)', `bento card 7 table header stays transparent in ${theme}: ${JSON.stringify(logTh)}`);
+    assert.equal(logTh?.padTop, '0px', `bento card 7 table header keeps compact padding in ${theme}: ${JSON.stringify(logTh)}`);
+  }
+  for (const width of [820, 1024]) {
+    await resiliencePage.setViewportSize({ width, height: 900 });
+    const tabletBento = await resiliencePage.evaluate(() => {
+      const gridW = document.querySelector('.lp-bento-grid')?.getBoundingClientRect().width ?? 0;
+      const card9W = document.querySelectorAll('.lp-bento-grid .lp-cell')[8]?.getBoundingClientRect().width ?? 0;
+      return { width: window.innerWidth, ratio: gridW > 0 ? card9W / gridW : 0 };
+    });
+    assert.ok(tabletBento.ratio >= 0.95, `tablet ${width}px spans odd card 9 full width (no orphan): ${JSON.stringify(tabletBento)}`);
+  }
   await resiliencePage.close();
 
   // Regression guard: docs tables wrap cleanly (no dead void on narrow tables, keyboard focusable,
@@ -598,6 +633,19 @@ try {
     return { theme: document.documentElement.dataset.theme ?? 'dark', htmlBg, sidebarBg };
   });
   assert.equal(innerDocsTheme.sidebarBg, innerDocsTheme.htmlBg, `inner docs sidebar matches canvas background with zero seam: ${JSON.stringify(innerDocsTheme)}`);
+
+  // Pagefind search index ignores duplicate drum words and decorative gutters on the landing page.
+  await navDismiss.locator('button[data-open-modal]').click();
+  await navDismiss.waitForSelector('dialog[open] input', { timeout: 3000 });
+  await navDismiss.locator('dialog[open] input').fill('codex');
+  await navDismiss.waitForSelector('.pagefind-ui__result', { timeout: 5000 });
+  const searchTitles = await navDismiss.evaluate(() =>
+    Array.from(document.querySelectorAll('.pagefind-ui__result')).map((r) => r.textContent?.replace(/\s+/g, ' ').trim() ?? '')
+  );
+  assert.ok(searchTitles.length > 0, 'Pagefind returns results for codex');
+  assert.ok(searchTitles.every((t) => !t.includes('CodexClaude')), `Pagefind index omits duplicate drum words: ${JSON.stringify(searchTitles.slice(0, 3))}`);
+  assert.ok(searchTitles.every((t) => !t.includes('Zero client patches Desktop beta')), `Pagefind index omits decorative gutters: ${JSON.stringify(searchTitles.slice(0, 3))}`);
+  await navDismiss.keyboard.press('Escape');
 
   // Mobile 320px docs header keeps >= 4px clearance between GitHub pill and sidebar menu button.
   await navDismiss.setViewportSize({ width: 320, height: 568 });

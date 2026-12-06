@@ -482,7 +482,7 @@ const docsMap = [
 
 <div class="lp not-content">
 	{/* Wide-viewport ambient monospace routing gutters (Mixdog-inspired marginalia) */}
-	<div class="lp-gut lp-gut-l" aria-hidden="true">
+	<div class="lp-gut lp-gut-l" aria-hidden="true" data-pagefind-ignore>
 		<div class="lp-tx"><pre class="lp-roll-track" style="--d:180s"><i># local gateway · :10100</i>
 <span class="p">$</span> epx start
 <b>● listen</b>  127.0.0.1:10100
@@ -504,7 +504,7 @@ const docsMap = [
 
 </pre></div>
 	</div>
-	<div class="lp-gut lp-gut-r" aria-hidden="true">
+	<div class="lp-gut lp-gut-r" aria-hidden="true" data-pagefind-ignore>
 		<div class="lp-tx"><pre class="lp-roll-track" style="--d:210s"><i># telemetry · loopback</i>
 <b>POST</b> /v1/messages
 <i>│</i> client  claude-code
@@ -547,7 +547,7 @@ const docsMap = [
 			</a>
 			<h1 id="_top">
 				{t('Run ', '', '让 ', 'Запускайте ', '', '讓 ', '')}<span class="lp-drum" aria-label={t('Codex and Claude', 'Codex 및 Claude', 'Codex 和 Claude', 'Codex и Claude', 'Codex と Claude', 'Codex 和 Claude', 'Codex ve Claude')}>
-					<span class="lp-drum-spin" aria-hidden="true">
+					<span class="lp-drum-spin" aria-hidden="true" data-pagefind-ignore>
 						<span class="lp-drum-face lp-drum-codex">Codex</span>
 						<span class="lp-drum-face lp-drum-claude">Claude</span>
 					</span>
@@ -614,7 +614,7 @@ const docsMap = [
 		</div>
 		<div class="lp-wall-frame">
 			<div class="lp-wall lp-demo-wall">
-				<div class="lp-stage-tx lp-stage-tx-l" aria-hidden="true"><pre class="lp-roll-track" style="--d:95s"><i># stream</i>
+				<div class="lp-stage-tx lp-stage-tx-l" aria-hidden="true" data-pagefind-ignore><pre class="lp-roll-track" style="--d:95s"><i># stream</i>
 <b>POST</b> /v1/responses
 <i>│</i> model  claude-opus
 <i>│</i> sse    delta x48
@@ -627,7 +627,7 @@ const docsMap = [
 <i>└</i> 200 OK · 0.6s
 
 </pre></div>
-				<div class="lp-stage-tx lp-stage-tx-r" aria-hidden="true"><pre class="lp-roll-track" style="--d:110s"><i># roster</i>
+				<div class="lp-stage-tx lp-stage-tx-r" aria-hidden="true" data-pagefind-ignore><pre class="lp-roll-track" style="--d:110s"><i># roster</i>
 <b>sub-agent</b> #1
 <i>│</i> gpt-5.6-sol
 <i>│</i> verify schema
@@ -678,7 +678,7 @@ const docsMap = [
 								<p class="lp-demo-caption">{demo.body}</p>
 							</div>
 						))}
-						<div class="lp-win-bar" aria-hidden="true">
+						<div class="lp-win-bar" aria-hidden="true" data-pagefind-ignore>
 							<span class="lp-win-bar-brand"><i></i>easyproxy</span>
 							<span class="lp-win-bar-meta">127.0.0.1:10100 <span class="lp-kbd">←</span><span class="lp-kbd">→</span></span>
 						</div>
@@ -721,11 +721,11 @@ const docsMap = [
 				<h3>easyproxy</h3>
 				<p>{t('One local gateway serving every coding client from a single port.', '포트 하나로 모든 AI 코딩 클라이언트를 처리하는 로컬 게이트웨이입니다.', '通过单一端口服务所有编程客户端的本地网关。', 'Единый локальный шлюз для всех клиентов на одном порту.', '1 つのポートで全クライアントをさばくローカルゲートウェイです。', '以單一連接埠服務所有開發用戶端的本機閘道。', 'Tüm kodlama istemcilerine tek porttan hizmet veren yerel ağ geçidi.')}</p>
 				<ul class="lp-cnode-tags"><li>epx init</li><li>epx start</li><li>epx claude</li></ul>
-				<div class="lp-cnode-prompt" aria-hidden="true"><span class="p">›</span> proxy listening<span class="lp-cur"></span></div>
+				<div class="lp-cnode-prompt" aria-hidden="true" data-pagefind-ignore><span class="p">›</span> proxy listening<span class="lp-cur"></span></div>
 			</div>
 			<ul class="lp-clinks">
 				<li>
-					<span class="lp-cwire" aria-hidden="true"><em>{t('Inbound', '수신', '入站', 'Вход', '受信', '入站', 'Gelen')}</em><i></i></span>
+					<span class="lp-cwire" aria-hidden="true" data-pagefind-ignore><em>{t('Inbound', '수신', '入站', 'Вход', '受信', '入站', 'Gelen')}</em><i></i></span>
 					<div class="lp-cnode">
 						<div class="lp-cnode-tag"><span>{t('Clients', '클라이언트', '客户端', 'Клиенты', 'クライアント', '用戶端', 'İstemciler')}</span></div>
 						<h3>{t('AI coding clients', 'AI 코딩 클라이언트', 'AI 编程客户端', 'ИИ-клиенты для кода', 'AI コーディングツール', 'AI 開發用戶端', 'Yapay zekâ istemcileri')}</h3>
@@ -734,7 +734,7 @@ const docsMap = [
 					</div>
 				</li>
 				<li>
-					<span class="lp-cwire" aria-hidden="true"><em>{t('Translate', '변환', '转换', 'Трансляция', '変換', '轉換', 'Çeviri')}</em><i style="--dl:1.7s"></i></span>
+					<span class="lp-cwire" aria-hidden="true" data-pagefind-ignore><em>{t('Translate', '변환', '转换', 'Трансляция', '変換', '轉換', 'Çeviri')}</em><i style="--dl:1.7s"></i></span>
 					<div class="lp-cnode">
 						<div class="lp-cnode-tag"><span>{t('Upstream', '업스트림', '上游', 'Провайдеры', 'アップストリーム', '上游', 'Sağlayıcılar')}</span></div>
 						<h3>{t('40+ model providers', '40개 이상의 모델 프로바이더', '40+ 模型提供商', '40+ провайдеров моделей', '40+ モデルプロバイダー', '40+ 模型供應商', '40+ model sağlayıcısı')}</h3>
@@ -743,7 +743,7 @@ const docsMap = [
 					</div>
 				</li>
 				<li>
-					<span class="lp-cwire" aria-hidden="true"><em>{t('Orchestrate', '오케스트레이션', '编排', 'Оркестрация', '制御', '編排', 'Orkestrasyon')}</em><i style="--dl:3.4s"></i></span>
+					<span class="lp-cwire" aria-hidden="true" data-pagefind-ignore><em>{t('Orchestrate', '오케스트레이션', '编排', 'Оркестрация', '制御', '編排', 'Orkestrasyon')}</em><i style="--dl:3.4s"></i></span>
 					<div class="lp-cnode">
 						<div class="lp-cnode-tag"><span>{t('Runtime', '런타임', '运行时', 'Рантайм', 'ランタイム', '執行階段', 'Çalışma zamanı')}</span></div>
 						<h3>{t('Routing & sidecars', '라우팅 및 사이드카', '路由与边车', 'Маршрутизация и сайдкары', 'ルーティングとサイドカー', '路由與邊車', 'Yönlendirme ve sidecar’lar')}</h3>
@@ -763,7 +763,7 @@ const docsMap = [
 		</div>
 		<div class="lp-bento-grid">
 			<article class="lp-cell w3">
-				<div class="lp-art lp-art-prov" aria-hidden="true">
+				<div data-pagefind-ignore class="lp-art lp-art-prov" aria-hidden="true">
 					<div class="pc">
 						<span class="lp-art-chip on">Anthropic</span>
 						<span class="lp-art-chip">Gemini</span>
@@ -786,7 +786,7 @@ const docsMap = [
 			</article>
 
 			<article class="lp-cell w3">
-				<div class="lp-art lp-art-pool" aria-hidden="true">
+				<div data-pagefind-ignore class="lp-art lp-art-pool" aria-hidden="true">
 					<div class="rg">
 						<svg viewBox="0 0 64 64"><circle class="bg" cx="32" cy="32" r="25"/><circle class="v" cx="32" cy="32" r="25" pathLength="100"/></svg>
 						<b>3/3</b>
@@ -805,7 +805,7 @@ const docsMap = [
 			</article>
 
 			<article class="lp-cell w3">
-				<div class="lp-art lp-art-img" aria-hidden="true">
+				<div data-pagefind-ignore class="lp-art lp-art-img" aria-hidden="true">
 					<Image src={picker} alt={t('Codex App model picker with reasoning effort levels', '추론 강도 옵션이 표시된 Codex App 모델 선택기', '带推理强度等级的 Codex App 模型选择器', 'Селектор моделей Codex App с уровнями рассуждений', '推論 effort レベル付きの Codex App モデルピッカー', '帶推理強度等級的 Codex App 模型選擇器', 'Akıl yürütme seviyelerine sahip Codex App model seçicisi')} loading="lazy" />
 				</div>
 				<div class="lp-cell-body">
@@ -816,7 +816,7 @@ const docsMap = [
 			</article>
 
 			<article class="lp-cell w3">
-				<div class="lp-art lp-art-bus" aria-hidden="true">
+				<div data-pagefind-ignore class="lp-art lp-art-bus" aria-hidden="true">
 					<svg viewBox="0 0 340 112" preserveAspectRatio="xMidYMid meet">
 						<line x1="16" y1="26" x2="324" y2="26"/>
 						<circle cx="16" cy="26" r="3.5"/>
@@ -836,7 +836,7 @@ const docsMap = [
 			</article>
 
 			<article class="lp-cell">
-				<div class="lp-art lp-art-combo" aria-hidden="true">
+				<div data-pagefind-ignore class="lp-art lp-art-combo" aria-hidden="true">
 					<div><b>combo</b>  virtual/pro</div>
 					<div class="tl"><i style="left:12%"></i><i style="left:50%"></i><i class="on" style="left:88%"></i></div>
 					<div class="tlx"><span>primary</span><span>429 retry</span><span>backup</span></div>
@@ -850,7 +850,7 @@ const docsMap = [
 			</article>
 
 			<article class="lp-cell">
-				<div class="lp-art lp-art-sidecar" aria-hidden="true">
+				<div data-pagefind-ignore class="lp-art lp-art-sidecar" aria-hidden="true">
 					<div class="bar"><b>sidecar</b> · gpt-5.6-luna</div>
 					<div class="fld"><span>web_search</span><em>active</em></div>
 					<div class="fld"><span>vision_bridge</span><em>active</em></div>
@@ -863,7 +863,7 @@ const docsMap = [
 			</article>
 
 			<article class="lp-cell">
-				<div class="lp-art lp-art-log" aria-hidden="true">
+				<div data-pagefind-ignore class="lp-art lp-art-log" aria-hidden="true">
 					<table>
 						<thead><tr><th>model</th><th>tok</th><th>ms</th><th></th></tr></thead>
 						<tbody>
@@ -881,7 +881,7 @@ const docsMap = [
 			</article>
 
 			<article class="lp-cell w3">
-				<div class="lp-art lp-art-tools" aria-hidden="true">
+				<div data-pagefind-ignore class="lp-art lp-art-tools" aria-hidden="true">
 					<span class="fl on">xAI · OAuth</span>
 					<span class="fl">Anthropic · OAuth</span>
 					<span class="fl">Kimi · OAuth</span>
@@ -895,7 +895,7 @@ const docsMap = [
 			</article>
 
 			<article class="lp-cell w3">
-				<div class="lp-art lp-art-tools" aria-hidden="true">
+				<div data-pagefind-ignore class="lp-art lp-art-tools" aria-hidden="true">
 					<span class="fl on">OpenCode</span>
 					<span class="fl">Cline · Kilo</span>
 					<span class="fl">Pi · Hermes</span>
@@ -943,7 +943,7 @@ const docsMap = [
 						</span>
 					</div>
 					<pre>{quickstart.map((line) => (<code><span class="lp-prompt">$ </span>{line.cmd}<span class="lp-note">  # {line.note}</span>{'\n'}</code>))}</pre>
-					<div class="lp-win-bar" aria-hidden="true">
+					<div class="lp-win-bar" aria-hidden="true" data-pagefind-ignore>
 						<span class="lp-win-bar-brand"><i></i>epx init · epx start</span>
 						<span class="lp-win-bar-meta">Bun 1.4+ · MIT</span>
 					</div>
