@@ -1,6 +1,6 @@
 {
   "name": "easyproxy",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Universal local LLM provider proxy and desktop gateway for AI coding tools",
   "type": "module",
   "main": "./bin/package-main.mjs",

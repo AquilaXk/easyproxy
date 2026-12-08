@@ -1,6 +1,6 @@
 [package]
 name = "easyproxy-desktop"
-version = "0.1.0"
+version = "0.1.1"
 description = "EasyProxy desktop shell"
 authors = ["AquilaXk"]
 license = "MIT"
