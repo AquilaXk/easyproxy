@@ -117,10 +117,6 @@ mod dbus_session {
     const DBUS_PATH: &str = "/org/freedesktop/DBus";
     const DBUS_PROPERTIES_IFACE: &str = "org.freedesktop.DBus.Properties";
 
-    const MSG_METHOD_CALL: u8 = 1;
-    const MSG_METHOD_RETURN: u8 = 2;
-    const MSG_ERROR: u8 = 3;
-
     const FIELD_PATH: u8 = 1;
     const FIELD_INTERFACE: u8 = 2;
     const FIELD_MEMBER: u8 = 3;
@@ -128,10 +124,37 @@ mod dbus_session {
     const FIELD_DESTINATION: u8 = 6;
     const FIELD_SIGNATURE: u8 = 8;
 
+    #[repr(u8)]
+    #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+    enum MessageType {
+        MethodCall = 1,
+        MethodReturn = 2,
+        Error = 3,
+        Signal = 4,
+    }
+
+    impl MessageType {
+        fn from_byte(b: u8) -> Option<Self> {
+            match b {
+                1 => Some(Self::MethodCall),
+                2 => Some(Self::MethodReturn),
+                3 => Some(Self::Error),
+                4 => Some(Self::Signal),
+                _ => None,
+            }
+        }
+    }
+
     #[derive(Debug, Clone, PartialEq, Eq)]
     pub(super) enum BusAddress {
         UnixPath(Vec<u8>),
         UnixAbstract(Vec<u8>),
+    }
+
+    enum UnixTarget {
+        Path(Vec<u8>),
+        Abstract(Vec<u8>),
+        Runtime,
     }
 
     #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -158,9 +181,15 @@ mod dbus_session {
         }
     }
 
+    struct HeaderFields {
+        reply_serial: Option<u32>,
+        signature: Option<Vec<u8>>,
+    }
+
     struct ReplyFrame {
-        msg_type: u8,
+        msg_type: MessageType,
         endian: Endian,
+        signature: Option<Vec<u8>>,
         body: Vec<u8>,
     }
 
@@ -211,10 +240,10 @@ mod dbus_session {
             );
             conn.write_all_bounded(&hello_msg)?;
             let reply = conn.wait_for_reply(hello_serial)?;
-            if reply.msg_type != MSG_METHOD_RETURN {
-                return None;
+            match reply.msg_type {
+                MessageType::MethodReturn => Some(conn),
+                MessageType::MethodCall | MessageType::Error | MessageType::Signal => None,
             }
-            Some(conn)
         }
 
         pub(super) fn get_bool_property(
@@ -239,7 +268,11 @@ mod dbus_session {
             );
             self.write_all_bounded(&msg)?;
             let reply = self.wait_for_reply(serial)?;
-            if reply.msg_type == MSG_ERROR || reply.msg_type != MSG_METHOD_RETURN {
+            match reply.msg_type {
+                MessageType::MethodReturn => {}
+                MessageType::MethodCall | MessageType::Error | MessageType::Signal => return None,
+            }
+            if reply.signature.as_deref() != Some(b"v".as_slice()) {
                 return None;
             }
             decode_variant_bool(reply.endian, &reply.body)
@@ -327,7 +360,7 @@ mod dbus_session {
                 let mut fixed = [0u8; 16];
                 self.read_exact_bounded(&mut fixed)?;
                 let endian = Endian::from_byte(fixed[0])?;
-                let msg_type = fixed[1];
+                let msg_type = MessageType::from_byte(fixed[1])?;
                 let version = fixed[3];
                 if version != 1 {
                     return None;
@@ -346,12 +379,13 @@ mod dbus_session {
                 let mut rest = vec![0u8; remaining_len];
                 self.read_exact_bounded(&mut rest)?;
                 let fields_bytes = &rest[..fields_len];
-                let reply_serial = parse_header_reply_serial(endian, fields_bytes)?;
-                if reply_serial == Some(expected_serial) {
+                let header = parse_header_fields(endian, fields_bytes)?;
+                if header.reply_serial == Some(expected_serial) {
                     let body = rest[fields_len + header_pad..].to_vec();
                     return Some(ReplyFrame {
                         msg_type,
                         endian,
+                        signature: header.signature,
                         body,
                     });
                 }
@@ -360,27 +394,29 @@ mod dbus_session {
         }
     }
 
+    fn runtime_bus_address(xdg_runtime_dir: Option<&str>) -> Option<BusAddress> {
+        let runtime_dir = xdg_runtime_dir?;
+        if !runtime_dir.starts_with('/') || runtime_dir.as_bytes().contains(&0) {
+            return None;
+        }
+        let mut path = PathBuf::from(runtime_dir);
+        path.push("bus");
+        Some(BusAddress::UnixPath(path.into_os_string().into_vec()))
+    }
+
     pub(super) fn resolve_session_addresses(
         env_addr: Option<&str>,
         xdg_runtime_dir: Option<&str>,
     ) -> Vec<BusAddress> {
         if let Some(raw) = env_addr {
             if !raw.is_empty() {
-                return parse_address_list(raw);
+                return parse_address_list(raw, xdg_runtime_dir);
             }
         }
-        let Some(runtime_dir) = xdg_runtime_dir else {
-            return Vec::new();
-        };
-        if runtime_dir.is_empty() {
-            return Vec::new();
-        }
-        let mut path = PathBuf::from(runtime_dir);
-        path.push("bus");
-        vec![BusAddress::UnixPath(path.into_os_string().into_vec())]
+        runtime_bus_address(xdg_runtime_dir).into_iter().collect()
     }
 
-    pub(super) fn parse_address_list(raw: &str) -> Vec<BusAddress> {
+    pub(super) fn parse_address_list(raw: &str, xdg_runtime_dir: Option<&str>) -> Vec<BusAddress> {
         let mut out = Vec::new();
         for entry in raw.split(';') {
             let entry = entry.trim();
@@ -393,8 +429,7 @@ mod dbus_session {
             if transport != "unix" {
                 continue;
             }
-            let mut path_val: Option<Vec<u8>> = None;
-            let mut abstract_val: Option<Vec<u8>> = None;
+            let mut target: Option<UnixTarget> = None;
             let mut valid = true;
             for pair in params.split(',') {
                 if pair.is_empty() {
@@ -405,30 +440,66 @@ mod dbus_session {
                     break;
                 };
                 match k {
-                    "path" => match unescape_dbus_value(v) {
-                        Some(decoded) if !decoded.is_empty() => path_val = Some(decoded),
-                        _ => {
+                    "path" => {
+                        if target.is_some() {
                             valid = false;
                             break;
                         }
-                    },
-                    "abstract" => match unescape_dbus_value(v) {
-                        Some(decoded) if !decoded.is_empty() => abstract_val = Some(decoded),
-                        _ => {
+                        match unescape_dbus_value(v) {
+                            Some(decoded) if !decoded.is_empty() && !decoded.contains(&0) => {
+                                target = Some(UnixTarget::Path(decoded));
+                            }
+                            _ => {
+                                valid = false;
+                                break;
+                            }
+                        }
+                    }
+                    "abstract" => {
+                        if target.is_some() {
                             valid = false;
                             break;
                         }
-                    },
+                        match unescape_dbus_value(v) {
+                            Some(decoded) if !decoded.is_empty() => {
+                                target = Some(UnixTarget::Abstract(decoded));
+                            }
+                            _ => {
+                                valid = false;
+                                break;
+                            }
+                        }
+                    }
+                    "runtime" => {
+                        if target.is_some() {
+                            valid = false;
+                            break;
+                        }
+                        match unescape_dbus_value(v) {
+                            Some(decoded) if decoded.as_slice() == b"yes" => {
+                                target = Some(UnixTarget::Runtime);
+                            }
+                            _ => {
+                                valid = false;
+                                break;
+                            }
+                        }
+                    }
                     _ => {}
                 }
             }
             if !valid {
                 continue;
             }
-            if let Some(p) = path_val {
-                out.push(BusAddress::UnixPath(p));
-            } else if let Some(a) = abstract_val {
-                out.push(BusAddress::UnixAbstract(a));
+            match target {
+                Some(UnixTarget::Path(p)) => out.push(BusAddress::UnixPath(p)),
+                Some(UnixTarget::Abstract(a)) => out.push(BusAddress::UnixAbstract(a)),
+                Some(UnixTarget::Runtime) => {
+                    if let Some(addr) = runtime_bus_address(xdg_runtime_dir) {
+                        out.push(addr);
+                    }
+                }
+                None => {}
             }
         }
         out
@@ -581,7 +652,7 @@ mod dbus_session {
 
         let mut msg = Vec::with_capacity(16 + fields.len() + 8 + body.len());
         msg.push(b'l');
-        msg.push(MSG_METHOD_CALL);
+        msg.push(MessageType::MethodCall as u8);
         msg.push(0); // flags
         msg.push(1); // protocol version
         msg.extend_from_slice(&(body.len() as u32).to_le_bytes());
@@ -593,9 +664,10 @@ mod dbus_session {
         msg
     }
 
-    fn parse_header_reply_serial(endian: Endian, fields: &[u8]) -> Option<Option<u32>> {
+    fn parse_header_fields(endian: Endian, fields: &[u8]) -> Option<HeaderFields> {
         let mut off = 0usize;
         let mut reply_serial = None;
+        let mut signature = None;
         while off < fields.len() {
             off = align_up(off, 8);
             if off >= fields.len() {
@@ -617,10 +689,18 @@ mod dbus_session {
                     let val = endian.read_u32(fields.get(off..off.checked_add(4)?)?)?;
                     off += 4;
                     if code == FIELD_REPLY_SERIAL {
+                        if reply_serial.is_some() {
+                            return None;
+                        }
                         reply_serial = Some(val);
+                    } else if code == FIELD_SIGNATURE {
+                        return None;
                     }
                 }
                 b"s" | b"o" => {
+                    if code == FIELD_REPLY_SERIAL || code == FIELD_SIGNATURE {
+                        return None;
+                    }
                     off = align_up(off, 4);
                     let len = endian.read_u32(fields.get(off..off.checked_add(4)?)?)? as usize;
                     off += 4;
@@ -631,26 +711,42 @@ mod dbus_session {
                     off = end + 1;
                 }
                 b"g" => {
+                    if code == FIELD_REPLY_SERIAL {
+                        return None;
+                    }
                     let len = *fields.get(off)? as usize;
                     off += 1;
                     let end = off.checked_add(len)?;
+                    let sig_bytes = fields.get(off..end)?;
                     if *fields.get(end)? != 0 {
                         return None;
+                    }
+                    if code == FIELD_SIGNATURE {
+                        if signature.is_some() {
+                            return None;
+                        }
+                        signature = Some(sig_bytes.to_vec());
                     }
                     off = end + 1;
                 }
                 b"y" => {
+                    if code == FIELD_REPLY_SERIAL || code == FIELD_SIGNATURE {
+                        return None;
+                    }
                     let _ = *fields.get(off)?;
                     off += 1;
                 }
                 _ => return None,
             }
         }
-        Some(reply_serial)
+        Some(HeaderFields {
+            reply_serial,
+            signature,
+        })
     }
 
     fn decode_variant_bool(endian: Endian, body: &[u8]) -> Option<bool> {
-        if body.len() != 8 || body[0] != 1 || body[1] != b'b' || body[2] != 0 {
+        if body.len() != 8 || body[0] != 1 || body[1] != b'b' || body[2] != 0 || body[3] != 0 {
             return None;
         }
         match endian.read_u32(&body[4..8])? {
@@ -701,8 +797,22 @@ mod tests {
         use super::super::{HOST_REGISTERED, WATCHER_NAME, WATCHER_PATH};
         use std::io::{Read, Write};
         use std::os::unix::net::UnixListener;
+        use std::sync::atomic::{AtomicU64, Ordering};
         use std::thread;
         use std::time::{Duration, Instant};
+
+        static NEXT_TEST_DIR_ID: AtomicU64 = AtomicU64::new(0);
+
+        enum MockPropReply {
+            VariantBool {
+                sig: Option<&'static str>,
+                pad_byte: u8,
+                raw_bool: u32,
+            },
+            DuplicateSignature,
+            Error,
+            Eof,
+        }
 
         fn build_reply_frame(
             big_endian: bool,
@@ -723,7 +833,7 @@ mod tests {
             let mut fields = vec![5, 1, b'u', 0];
             write_u32(&mut fields, reply_serial);
             if let Some(s) = sig {
-                while fields.len() % 8 != 0 {
+                while !fields.len().is_multiple_of(8) {
                     fields.push(0);
                 }
                 fields.push(8);
@@ -743,7 +853,7 @@ mod tests {
             write_u32(&mut frame, serial);
             write_u32(&mut frame, fields.len() as u32);
             frame.extend_from_slice(&fields);
-            while frame.len() % 8 != 0 {
+            while !frame.len().is_multiple_of(8) {
                 frame.push(0);
             }
             frame.extend_from_slice(body);
@@ -779,14 +889,12 @@ mod tests {
         fn run_mock_session_bus(
             big_endian: bool,
             require_data_step: bool,
-            prop_reply: Option<Result<u32, ()>>,
+            prop_reply: MockPropReply,
             emit_interleaved_signal: bool,
         ) -> Option<bool> {
-            let dir = std::env::temp_dir().join(format!(
-                "epx-dbus-test-{}-{}",
-                std::process::id(),
-                Instant::now().elapsed().as_nanos()
-            ));
+            let seq = NEXT_TEST_DIR_ID.fetch_add(1, Ordering::Relaxed);
+            let dir =
+                std::env::temp_dir().join(format!("epx-dbus-test-{}-{seq}", std::process::id()));
             let _ = std::fs::remove_dir_all(&dir);
             std::fs::create_dir_all(&dir).unwrap();
             let sock_path = dir.join("bus");
@@ -831,21 +939,47 @@ mod tests {
                     stream.write_all(&sig_frame).unwrap();
                 }
                 match prop_reply {
-                    Some(Ok(raw_bool)) => {
-                        let mut body = vec![1, b'b', 0, 0];
+                    MockPropReply::VariantBool {
+                        sig,
+                        pad_byte,
+                        raw_bool,
+                    } => {
+                        let mut body = vec![1, b'b', 0, pad_byte];
                         if big_endian {
                             body.extend_from_slice(&raw_bool.to_be_bytes());
                         } else {
                             body.extend_from_slice(&raw_bool.to_le_bytes());
                         }
-                        let reply = build_reply_frame(big_endian, 2, 2, 12, Some("v"), &body);
+                        let reply = build_reply_frame(big_endian, 2, 2, 12, sig, &body);
                         stream.write_all(&reply).unwrap();
                     }
-                    Some(Err(())) => {
+                    MockPropReply::DuplicateSignature => {
+                        let mut body = vec![1, b'b', 0, 0];
+                        body.extend_from_slice(&1u32.to_le_bytes());
+                        let mut fields = vec![5, 1, b'u', 0];
+                        fields.extend_from_slice(&2u32.to_le_bytes());
+                        for sig in *b"sv" {
+                            while !fields.len().is_multiple_of(8) {
+                                fields.push(0);
+                            }
+                            fields.extend_from_slice(&[8, 1, b'g', 0, 1, sig, 0]);
+                        }
+                        let mut frame = vec![b'l', 2, 0, 1];
+                        frame.extend_from_slice(&(body.len() as u32).to_le_bytes());
+                        frame.extend_from_slice(&12u32.to_le_bytes());
+                        frame.extend_from_slice(&(fields.len() as u32).to_le_bytes());
+                        frame.extend_from_slice(&fields);
+                        while !frame.len().is_multiple_of(8) {
+                            frame.push(0);
+                        }
+                        frame.extend_from_slice(&body);
+                        stream.write_all(&frame).unwrap();
+                    }
+                    MockPropReply::Error => {
                         let err = build_reply_frame(big_endian, 3, 2, 12, None, &[]);
                         stream.write_all(&err).unwrap();
                     }
-                    None => {
+                    MockPropReply::Eof => {
                         // Drop socket without replying to test EOF fail-closed.
                     }
                 }
@@ -867,22 +1001,49 @@ mod tests {
         }
 
         #[test]
-        fn parses_multi_address_abstract_and_percent_escaped_paths() {
+        fn parses_multi_address_abstract_runtime_and_rejects_malformed_entries() {
             let addrs = parse_address_list(
-                "tcp:host=127.0.0.1,port=1;unix:abstract=/tmp/dbus-abc%201,guid=deadbeef;unix:path=/run/user/1000/bus%2Fmain",
+                "tcp:host=127.0.0.1,port=1;unix:abstract=/tmp/dbus-abc%201,guid=deadbeef;unix:runtime=yes;unix:path=/run/user/1000/bus%2Fmain",
+                Some("/run/user/1000"),
             );
             assert_eq!(
                 addrs,
                 vec![
                     BusAddress::UnixAbstract(b"/tmp/dbus-abc 1".to_vec()),
+                    BusAddress::UnixPath(b"/run/user/1000/bus".to_vec()),
                     BusAddress::UnixPath(b"/run/user/1000/bus/main".to_vec()),
                 ]
+            );
+            // `unix:runtime=yes` without XDG_RUNTIME_DIR is skipped so subsequent fallbacks work.
+            assert_eq!(
+                parse_address_list("unix:runtime=yes;unix:path=/tmp/fallback", None),
+                vec![BusAddress::UnixPath(b"/tmp/fallback".to_vec())]
+            );
+            // Mutually exclusive keys, duplicate target keys, invalid runtime value, and NUL in path must be rejected.
+            assert_eq!(
+                parse_address_list(
+                    "unix:path=/a,abstract=/b;unix:path=/a,runtime=yes;unix:abstract=/b,runtime=yes;unix:path=/a,path=/b;unix:runtime=no;unix:path=/tmp/bad%00path",
+                    Some("/run/user/1000"),
+                ),
+                Vec::new()
             );
             assert_eq!(unescape_dbus_value("bad%2"), None);
             assert_eq!(unescape_dbus_value("bad%ZZ"), None);
             assert_eq!(
+                resolve_session_addresses(Some("unix:runtime=yes"), Some("/run/user/1000")),
+                vec![BusAddress::UnixPath(b"/run/user/1000/bus".to_vec())]
+            );
+            assert_eq!(
                 resolve_session_addresses(None, Some("/run/user/1000")),
                 vec![BusAddress::UnixPath(b"/run/user/1000/bus".to_vec())]
+            );
+            assert_eq!(
+                resolve_session_addresses(None, Some("/bad\0dir")),
+                Vec::new()
+            );
+            assert_eq!(
+                resolve_session_addresses(None, Some("relative/runtime")),
+                Vec::new()
             );
             assert_eq!(
                 parse_euid_from_proc_status("Name:\tepx\nUid:\t1000\t1001\t1001\t1001\n"),
@@ -893,22 +1054,101 @@ mod tests {
         #[test]
         fn probes_status_notifier_host_over_little_and_big_endian_dbus() {
             assert_eq!(
-                run_mock_session_bus(false, false, Some(Ok(1)), true),
+                run_mock_session_bus(
+                    false,
+                    false,
+                    MockPropReply::VariantBool {
+                        sig: Some("v"),
+                        pad_byte: 0,
+                        raw_bool: 1,
+                    },
+                    true,
+                ),
                 Some(true)
             );
             assert_eq!(
-                run_mock_session_bus(true, true, Some(Ok(0)), true),
+                run_mock_session_bus(
+                    true,
+                    true,
+                    MockPropReply::VariantBool {
+                        sig: Some("v"),
+                        pad_byte: 0,
+                        raw_bool: 0,
+                    },
+                    true,
+                ),
                 Some(false)
             );
             // Malformed boolean value (2) must fail closed as None.
-            assert_eq!(run_mock_session_bus(false, false, Some(Ok(2)), false), None);
+            assert_eq!(
+                run_mock_session_bus(
+                    false,
+                    false,
+                    MockPropReply::VariantBool {
+                        sig: Some("v"),
+                        pad_byte: 0,
+                        raw_bool: 2,
+                    },
+                    false,
+                ),
+                None
+            );
+            // Non-zero variant alignment padding byte must fail closed as None.
+            assert_eq!(
+                run_mock_session_bus(
+                    false,
+                    false,
+                    MockPropReply::VariantBool {
+                        sig: Some("v"),
+                        pad_byte: 1,
+                        raw_bool: 1,
+                    },
+                    false,
+                ),
+                None
+            );
+            // Missing or non-"v" FIELD_SIGNATURE must fail closed as None.
+            assert_eq!(
+                run_mock_session_bus(
+                    false,
+                    false,
+                    MockPropReply::VariantBool {
+                        sig: None,
+                        pad_byte: 0,
+                        raw_bool: 1,
+                    },
+                    false,
+                ),
+                None
+            );
+            assert_eq!(
+                run_mock_session_bus(
+                    false,
+                    false,
+                    MockPropReply::VariantBool {
+                        sig: Some("b"),
+                        pad_byte: 0,
+                        raw_bool: 1,
+                    },
+                    false,
+                ),
+                None
+            );
+            // Duplicate FIELD_SIGNATURE must fail closed as None.
+            assert_eq!(
+                run_mock_session_bus(false, false, MockPropReply::DuplicateSignature, false),
+                None
+            );
             // D-Bus ERROR reply (e.g. ServiceUnknown) must fail closed as None.
             assert_eq!(
-                run_mock_session_bus(false, false, Some(Err(())), false),
+                run_mock_session_bus(false, false, MockPropReply::Error, false),
                 None
             );
             // Unexpected EOF must fail closed as None.
-            assert_eq!(run_mock_session_bus(false, false, None, false), None);
+            assert_eq!(
+                run_mock_session_bus(false, false, MockPropReply::Eof, false),
+                None
+            );
         }
     }
 }

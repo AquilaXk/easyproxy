@@ -103,15 +103,8 @@ struct Parser<'a> {
     section_seq: usize,
     section_id: usize,
     root: TableNode,
-    /// Navigation path from `root` to the active table section.
-    /// Stores either a key lookup or stepping into the last element of an array of tables.
-    current_path: Vec<CurrentPathElem>,
-}
-
-#[derive(Debug, Clone)]
-enum CurrentPathElem {
-    Key(String),
-    LastArrayElem,
+    /// Navigation key path from `root` to the active table section.
+    current_path: Vec<String>,
 }
 
 impl<'a> Parser<'a> {
@@ -270,7 +263,7 @@ impl<'a> Parser<'a> {
         let is_array_table = self.starts_with(b"[[");
         self.pos += if is_array_table { 2 } else { 1 };
         self.skip_ws();
-        let keys = self.parse_dotted_key()?;
+        let keys = self.parse_dotted_key(0)?;
         self.skip_ws();
         if is_array_table {
             if !self.starts_with(b"]]") {
@@ -285,11 +278,9 @@ impl<'a> Parser<'a> {
         }
 
         self.section_id = self.next_section_id();
-        let mut new_path = Vec::with_capacity(keys.len() * 2);
         let mut node = &mut self.root;
         let (parents, last) = keys.split_at(keys.len() - 1);
         for key in parents {
-            new_path.push(CurrentPathElem::Key(key.clone()));
             let entry = node
                 .entries
                 .entry(key.clone())
@@ -302,7 +293,6 @@ impl<'a> Parser<'a> {
                     node = sub;
                 }
                 Entry::ArrayOfTables(arr) => {
-                    new_path.push(CurrentPathElem::LastArrayElem);
                     node = arr.last_mut().ok_or(())?;
                 }
                 Entry::Value(_) => return Err(()),
@@ -310,7 +300,6 @@ impl<'a> Parser<'a> {
         }
 
         let final_key = &last[0];
-        new_path.push(CurrentPathElem::Key(final_key.clone()));
         if is_array_table {
             match node.entries.get_mut(final_key) {
                 None => {
@@ -324,7 +313,6 @@ impl<'a> Parser<'a> {
                 }
                 Some(Entry::Table(_) | Entry::Value(_)) => return Err(()),
             }
-            new_path.push(CurrentPathElem::LastArrayElem);
         } else {
             match node.entries.get_mut(final_key) {
                 None => {
@@ -344,24 +332,19 @@ impl<'a> Parser<'a> {
                 Some(Entry::ArrayOfTables(_) | Entry::Value(_)) => return Err(()),
             }
         }
-        self.current_path = new_path;
+        self.current_path = keys;
         Ok(())
     }
 
     fn current_table_mut(&mut self) -> Result<&mut TableNode, ()> {
         let mut node = &mut self.root;
-        for step in &self.current_path {
-            match step {
-                CurrentPathElem::Key(k) => match node.entries.get_mut(k) {
-                    Some(Entry::Table(sub)) => node = sub,
-                    Some(Entry::ArrayOfTables(arr)) => {
-                        node = arr.last_mut().ok_or(())?;
-                    }
-                    Some(Entry::Value(_)) | None => return Err(()),
-                },
-                CurrentPathElem::LastArrayElem => {
-                    // Already navigated to last array element on the preceding Key step.
+        for key in &self.current_path {
+            match node.entries.get_mut(key) {
+                Some(Entry::Table(sub)) => node = sub,
+                Some(Entry::ArrayOfTables(arr)) => {
+                    node = arr.last_mut().ok_or(())?;
                 }
+                Some(Entry::Value(_)) | None => return Err(()),
             }
         }
         Ok(node)
@@ -369,20 +352,33 @@ impl<'a> Parser<'a> {
 
     fn parse_keyval_in_current_table(&mut self) -> Result<(), ()> {
         self.count_item()?;
-        let keys = self.parse_dotted_key()?;
+        let base_depth = self.current_path.len();
+        let keys = self.parse_dotted_key(base_depth)?;
         self.skip_ws();
         if self.peek() != Some(b'=') {
             return Err(());
         }
         self.pos += 1;
         self.skip_ws();
-        let val_entry = self.parse_value()?;
+        let added_depth = base_depth + (keys.len() - 1);
+        let saved_depth = self.depth;
+        self.depth = self.depth.checked_add(added_depth).ok_or(())?;
+        let val_res = if self.depth > MAX_NESTING_DEPTH {
+            Err(())
+        } else {
+            self.parse_value()
+        };
+        self.depth = saved_depth;
+        let val_entry = val_res?;
         let owner_section = self.section_id;
         let table = self.current_table_mut()?;
         insert_dotted_entry(table, &keys, val_entry, owner_section)
     }
 
-    fn parse_dotted_key(&mut self) -> Result<Vec<String>, ()> {
+    fn parse_dotted_key(&mut self, base_depth: usize) -> Result<Vec<String>, ()> {
+        if base_depth > MAX_NESTING_DEPTH {
+            return Err(());
+        }
         let mut parts = vec![self.parse_simple_key()?];
         loop {
             self.skip_ws();
@@ -391,7 +387,14 @@ impl<'a> Parser<'a> {
             }
             self.pos += 1;
             self.skip_ws();
+            self.count_item()?;
             parts.push(self.parse_simple_key()?);
+            let Some(total_depth) = base_depth.checked_add(parts.len() - 1) else {
+                return Err(());
+            };
+            if parts.len() > MAX_NESTING_DEPTH || total_depth > MAX_NESTING_DEPTH {
+                return Err(());
+            }
         }
         Ok(parts)
     }
@@ -734,14 +737,23 @@ impl<'a> Parser<'a> {
                     break;
                 }
                 self.count_item()?;
-                let keys = self.parse_dotted_key()?;
+                let keys = self.parse_dotted_key(self.depth)?;
                 self.skip_ws();
                 if self.peek() != Some(b'=') {
                     return Err(());
                 }
                 self.pos += 1;
                 self.skip_ws();
-                let entry = self.parse_value()?;
+                let added_depth = keys.len() - 1;
+                let saved_depth = self.depth;
+                self.depth = self.depth.checked_add(added_depth).ok_or(())?;
+                let entry_res = if self.depth > MAX_NESTING_DEPTH {
+                    Err(())
+                } else {
+                    self.parse_value()
+                };
+                self.depth = saved_depth;
+                let entry = entry_res?;
                 insert_dotted_entry(&mut table, &keys, entry, inline_section)?;
                 self.skip_ws_and_newlines()?;
                 match self.peek() {
@@ -822,12 +834,18 @@ fn insert_dotted_entry(
             .entry(key.clone())
             .or_insert_with(|| Entry::Table(TableNode::new(TableState::Dotted { owner_section })));
         match next {
-            Entry::Table(sub) => {
-                if sub.state != (TableState::Dotted { owner_section }) {
+            Entry::Table(sub) => match sub.state {
+                TableState::Implicit => {
+                    sub.state = TableState::Dotted { owner_section };
+                    table = sub;
+                }
+                TableState::Dotted { owner_section: s } if s == owner_section => {
+                    table = sub;
+                }
+                TableState::Explicit | TableState::Dotted { .. } | TableState::Sealed => {
                     return Err(());
                 }
-                table = sub;
-            }
+            },
             Entry::ArrayOfTables(_) | Entry::Value(_) => return Err(()),
         }
     }
@@ -1220,11 +1238,148 @@ ok = true
     }
 
     #[test]
+    fn allows_extending_implicit_super_table_via_dotted_key() {
+        for valid in [
+            "[a.b.c]\nx = 1\n[a]\nb.d = 2\nb.e = 3\n",
+            "[a.b.c]\nx = 1\n[a]\nb.d = 2\n[a.b.f]\ng = 3\n",
+            "[a.b.c]\nx = 1\n[other]\nz = 0\n[a]\nb.d = 2\n",
+        ] {
+            assert!(
+                parse_document(valid).is_ok(),
+                "expected valid TOML with implicit super-table dotted extension: {valid:?}"
+            );
+        }
+
+        for invalid in [
+            "[a.b.c]\nx = 1\n[a]\nb.d = 2\n[a.b]\ne = 3\n",
+            "[a.b.c]\nx = 1\n[a]\nb.c.y = 2\n",
+            "[a.b.c]\nx = 1\n[a]\nb = { d = 2 }\n",
+            "[a.b]\nx = 1\n[a]\nb.y = 2\n",
+            "[[a.b]]\nx = 1\n[a]\nb.y = 2\n",
+        ] {
+            assert!(
+                parse_document(invalid).is_err(),
+                "expected invalid TOML super-table conflict to be rejected: {invalid:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn differential_toml_1_1_corpus_semantics() {
+        for valid in [
+            "\"\" = \"empty-key\"\n",
+            "a.\"b.c\".'d' = 1\n",
+            "x = { a.b = 1, a.c = 2, }\n",
+            "ml = \"\"\"hello \\\n   world\"\"\"\n",
+            "quotes = \"\"\"\"\"five\"\"\"\"\"\n",
+            "dt = 2024-02-29 12:34+09:00\n",
+            "[[a]]\nb.c = 1\n[[a]]\nb.c = 2\n",
+            "[[a.b]]\nx = 1\n[a]\ny = 2\n",
+            "a.b.c = 1\n[a.b.d]\nx = 2\n",
+            "i_min = -9223372036854775808\ni_max = 9223372036854775807\n",
+        ] {
+            assert!(
+                parse_document(valid).is_ok(),
+                "expected valid TOML 1.1.0 corpus entry: {valid:?}"
+            );
+        }
+
+        for invalid in [
+            "x = { a = 1 }\nx.b = 2\n",
+            "x = { a.b = 1 }\n[x.a]\nc = 2\n",
+            "x = { a.b = 1 }\n[x.a.c]\nd = 2\n",
+            "a.b.c = 1\n[a]\nd = 2\n",
+            "i = +0x1\n",
+            "i = 9223372036854775808\n",
+            "f = 1.\n",
+            "f = .1\n",
+            "d = 2100-02-29\n",
+            "t = 12:60\n",
+            "t = 12:00:61\n",
+            "s = \"\\xZZ\"\n",
+            "k = [1 2]\n",
+            "[a.]\nx = 1\n",
+            "[.a]\nx = 1\n",
+        ] {
+            assert!(
+                parse_document(invalid).is_err(),
+                "expected invalid TOML 1.1.0 corpus entry to be rejected: {invalid:?}"
+            );
+        }
+    }
+
+    fn repeat_dotted(seg: &str, count: usize) -> String {
+        let mut out = String::with_capacity((seg.len() + 1) * count);
+        for i in 0..count {
+            if i > 0 {
+                out.push('.');
+            }
+            out.push_str(seg);
+        }
+        out
+    }
+
+    #[test]
     fn enforces_bounds_fail_closed() {
-        let deep_open = "[".repeat(MAX_NESTING_DEPTH + 2);
-        let deep_close = "]".repeat(MAX_NESTING_DEPTH + 2);
+        let ok_arrays = format!(
+            "a = {}{}\n",
+            "[".repeat(MAX_NESTING_DEPTH),
+            "]".repeat(MAX_NESTING_DEPTH)
+        );
+        assert!(parse_document(&ok_arrays).is_ok());
+
+        let deep_open = "[".repeat(MAX_NESTING_DEPTH + 1);
+        let deep_close = "]".repeat(MAX_NESTING_DEPTH + 1);
         let deep = format!("a = {deep_open}{deep_close}\n");
         assert!(parse_document(&deep).is_err());
+
+        // Dotted-key nesting limit prevents recursive Drop / seal stack overflow DoS.
+        let ok_dotted = format!("{} = 1\n", repeat_dotted("k", MAX_NESTING_DEPTH));
+        assert!(parse_document(&ok_dotted).is_ok());
+
+        let deep_dotted_keyval = format!("{} = 1\n", repeat_dotted("k", MAX_NESTING_DEPTH + 1));
+        assert!(parse_document(&deep_dotted_keyval).is_err());
+
+        let dos_dotted_keyval = format!("{} = 1\n", repeat_dotted("a", 10_000));
+        assert!(parse_document(&dos_dotted_keyval).is_err());
+
+        let dos_dotted_header = format!("[{}]\nx = 1\n", repeat_dotted("a", 10_000));
+        assert!(parse_document(&dos_dotted_header).is_err());
+
+        let dos_dotted_inline = format!("x = {{ {} = 1 }}\n", repeat_dotted("a", 10_000));
+        assert!(parse_document(&dos_dotted_inline).is_err());
+
+        // Exact MAX_NESTING_DEPTH header permits scalar values but rejects extra nesting.
+        let max_header = repeat_dotted("h", MAX_NESTING_DEPTH);
+        assert!(parse_document(&format!("[{max_header}]\nk = 1\n")).is_ok());
+        assert!(parse_document(&format!("[{max_header}]\nk.x = 1\n")).is_err());
+        assert!(parse_document(&format!("[{max_header}]\nk = {{ x = 1 }}\n")).is_err());
+
+        // Combined table header + dotted key + inline table nesting must respect MAX_NESTING_DEPTH.
+        let half = MAX_NESTING_DEPTH / 2;
+        let header_path = (0..half)
+            .map(|i| format!("t{i}"))
+            .collect::<Vec<_>>()
+            .join(".");
+        let key_path = (0..=half)
+            .map(|i| format!("k{i}"))
+            .collect::<Vec<_>>()
+            .join(".");
+        let combined_overflow = format!("[{header_path}]\n{key_path} = {{ a.b = 1 }}\n");
+        assert!(parse_document(&combined_overflow).is_err());
+
+        // Dotted-key segments must count against MAX_ITEMS.
+        let segs_per_line = 32;
+        let lines_needed = (MAX_ITEMS / segs_per_line) + 2;
+        let mut many_dotted = String::new();
+        for i in 0..lines_needed {
+            many_dotted.push_str(&format!("k{i}"));
+            for j in 1..segs_per_line {
+                many_dotted.push_str(&format!(".s{j}"));
+            }
+            many_dotted.push_str(" = 1\n");
+        }
+        assert!(parse_document(&many_dotted).is_err());
 
         let too_large = " ".repeat(MAX_TOML_BYTES + 1);
         assert!(parse_document(&too_large).is_err());
