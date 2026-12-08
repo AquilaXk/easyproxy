@@ -1015,7 +1015,8 @@ fn is_valid_float(tok: &str) -> bool {
             return false;
         }
     }
-    true
+    let cleaned: String = tok.chars().filter(|&c| c != '_').collect();
+    cleaned.parse::<f64>().is_ok_and(f64::is_finite)
 }
 
 fn parse_fixed_u32(bytes: &[u8]) -> Option<u32> {
@@ -1277,6 +1278,8 @@ ok = true
             "[[a.b]]\nx = 1\n[a]\ny = 2\n",
             "a.b.c = 1\n[a.b.d]\nx = 2\n",
             "i_min = -9223372036854775808\ni_max = 9223372036854775807\n",
+            "f_max = 1.7976931348623157e308\nf_under = 1e-9999\nf_zero = 0e9999\n",
+            "\"\\x61\" = 1\n",
         ] {
             assert!(
                 parse_document(valid).is_ok(),
@@ -1291,6 +1294,9 @@ ok = true
             "a.b.c = 1\n[a]\nd = 2\n",
             "i = +0x1\n",
             "i = 9223372036854775808\n",
+            "f = 1.8e308\n",
+            "f = -1.8e308\n",
+            "f = 1e9999\n",
             "f = 1.\n",
             "f = .1\n",
             "d = 2100-02-29\n",

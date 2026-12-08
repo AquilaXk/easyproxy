@@ -860,17 +860,64 @@ mod tests {
             frame
         }
 
-        fn read_one_dbus_message(stream: &mut std::os::unix::net::UnixStream) -> u32 {
+        fn build_name_acquired_signal(big_endian: bool, serial: u32, unique_name: &str) -> Vec<u8> {
+            let write_u32 = |buf: &mut Vec<u8>, v: u32| {
+                if big_endian {
+                    buf.extend_from_slice(&v.to_be_bytes());
+                } else {
+                    buf.extend_from_slice(&v.to_le_bytes());
+                }
+            };
+            let push_str_field = |fields: &mut Vec<u8>, code: u8, sig_char: u8, val: &str| {
+                while !fields.len().is_multiple_of(8) {
+                    fields.push(0);
+                }
+                fields.extend_from_slice(&[code, 1, sig_char, 0]);
+                write_u32(fields, val.len() as u32);
+                fields.extend_from_slice(val.as_bytes());
+                fields.push(0);
+            };
+            let mut fields = Vec::new();
+            push_str_field(&mut fields, 1, b'o', "/org/freedesktop/DBus");
+            push_str_field(&mut fields, 2, b's', "org.freedesktop.DBus");
+            push_str_field(&mut fields, 3, b's', "NameAcquired");
+            push_str_field(&mut fields, 6, b's', unique_name);
+            push_str_field(&mut fields, 7, b's', "org.freedesktop.DBus");
+            while !fields.len().is_multiple_of(8) {
+                fields.push(0);
+            }
+            fields.extend_from_slice(&[8, 1, b'g', 0, 1, b's', 0]);
+
+            let mut body = Vec::new();
+            write_u32(&mut body, unique_name.len() as u32);
+            body.extend_from_slice(unique_name.as_bytes());
+            body.push(0);
+
+            let mut frame = vec![if big_endian { b'B' } else { b'l' }, 4, 0, 1];
+            write_u32(&mut frame, body.len() as u32);
+            write_u32(&mut frame, serial);
+            write_u32(&mut frame, fields.len() as u32);
+            frame.extend_from_slice(&fields);
+            while !frame.len().is_multiple_of(8) {
+                frame.push(0);
+            }
+            frame.extend_from_slice(&body);
+            frame
+        }
+
+        fn read_one_dbus_message(stream: &mut std::os::unix::net::UnixStream) -> (u32, Vec<u8>) {
             let mut fixed = [0u8; 16];
             stream.read_exact(&mut fixed).unwrap();
             let body_len = u32::from_le_bytes(fixed[4..8].try_into().unwrap()) as usize;
             let serial = u32::from_le_bytes(fixed[8..12].try_into().unwrap());
             let fields_len = u32::from_le_bytes(fixed[12..16].try_into().unwrap()) as usize;
             let padded = ((16 + fields_len) + 7) & !7;
-            let rem = (padded - 16) + body_len;
+            let header_pad = padded - (16 + fields_len);
+            let rem = fields_len + header_pad + body_len;
             let mut rest = vec![0u8; rem];
             stream.read_exact(&mut rest).unwrap();
-            serial
+            let body = rest[fields_len + header_pad..].to_vec();
+            (serial, body)
         }
 
         fn read_line_crlf(stream: &mut std::os::unix::net::UnixStream) -> String {
@@ -917,8 +964,9 @@ mod tests {
                     .unwrap();
                 assert_eq!(read_line_crlf(&mut stream), "BEGIN");
 
-                let hello_serial = read_one_dbus_message(&mut stream);
+                let (hello_serial, hello_req_body) = read_one_dbus_message(&mut stream);
                 assert_eq!(hello_serial, 1);
+                assert!(hello_req_body.is_empty());
                 let mut hello_body = Vec::new();
                 let name = ":1.42";
                 if big_endian {
@@ -931,11 +979,22 @@ mod tests {
                 let hello_reply = build_reply_frame(big_endian, 2, 1, 10, Some("s"), &hello_body);
                 stream.write_all(&hello_reply).unwrap();
 
-                let prop_serial = read_one_dbus_message(&mut stream);
+                let (prop_serial, prop_req_body) = read_one_dbus_message(&mut stream);
                 assert_eq!(prop_serial, 2);
+                let mut expected_prop_body = Vec::new();
+                expected_prop_body.extend_from_slice(&(WATCHER_NAME.len() as u32).to_le_bytes());
+                expected_prop_body.extend_from_slice(WATCHER_NAME.as_bytes());
+                expected_prop_body.push(0);
+                while !expected_prop_body.len().is_multiple_of(4) {
+                    expected_prop_body.push(0);
+                }
+                expected_prop_body.extend_from_slice(&(HOST_REGISTERED.len() as u32).to_le_bytes());
+                expected_prop_body.extend_from_slice(HOST_REGISTERED.as_bytes());
+                expected_prop_body.push(0);
+                assert_eq!(prop_req_body, expected_prop_body);
                 if emit_interleaved_signal {
-                    // Signal (type 4, no reply_serial matching 2) arrives before method reply.
-                    let sig_frame = build_reply_frame(big_endian, 4, 999, 11, None, &[]);
+                    // Realistic dbus-daemon NameAcquired signal (no REPLY_SERIAL, 6 standard headers, non-empty body).
+                    let sig_frame = build_name_acquired_signal(big_endian, 11, name);
                     stream.write_all(&sig_frame).unwrap();
                 }
                 match prop_reply {
