@@ -742,7 +742,6 @@ version = "0.1.0"
 name = "easyproxy-desktop"
 version = "0.1.0"
 dependencies = [
- "dbus",
  "easyproxy-crypto-lite",
  "easyproxy-fs-lock",
  "serde",

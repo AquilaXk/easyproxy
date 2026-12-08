@@ -353,12 +353,12 @@ try {
         heroSeaSrc: heroSeaImg?.currentSrc ?? '',
         ctaSeaSrc: ctaSeaImg?.getAttribute('src') ?? '',
         hasReducedPosterSources: document.querySelectorAll('[data-sea] source[media="(prefers-reduced-motion: reduce)"]').length,
-        hasTopology: document.querySelectorAll('.lp-cmap .lp-cnode').length,
-        hasBentoCells: document.querySelectorAll('.lp-bento-grid .lp-cell').length,
+        hasTopology: document.querySelectorAll('.epx-topo-grid .epx-topo-card').length,
+        hasBentoCells: document.querySelectorAll('.epx-grid .epx-card').length,
         hasClosingCta: Boolean(document.querySelector('.lp-sea-cta')),
         hasDefaultPort: document.body.textContent?.includes('10100') ?? false,
         hasWrongPort: document.body.textContent?.includes('8317') ?? false,
-        firstLogBarColor: getComputedStyle(document.querySelector('.lp-art-log tbody tr:first-child .br')).backgroundColor,
+        firstLogBarColor: getComputedStyle(document.querySelector('.epx-vis-telemetry tbody tr:first-child .epx-latency-bar')).backgroundColor,
       };
     });
     assert.equal(redesignMetrics.hasHeroField, true, 'sea hero card renders');
@@ -389,11 +389,11 @@ try {
     const mobMetrics = await mobPage.evaluate(() => {
       const dlCmd = document.querySelector('.lp-dl-cmd code');
       const demoTabs = document.querySelector('.lp-demo-tabs');
-      const poolArt = document.querySelector('.lp-art-pool');
+      const poolArt = document.querySelector('.epx-vis-quota');
       const clippedTab = Array.from(document.querySelectorAll('.lp-demo-tab'))
         .map((el) => ({ label: el.textContent?.trim(), overflow: Math.round(el.scrollWidth - el.clientWidth) }))
         .filter((item) => item.overflow > 1);
-      const clippedPill = Array.from(document.querySelectorAll('.lp-art-tools .fl'))
+      const clippedPill = Array.from(document.querySelectorAll('.epx-vis-matrix .epx-matrix-tile'))
         .map((el) => ({ label: el.textContent?.trim(), overflow: Math.round(el.scrollWidth - el.clientWidth) }))
         .filter((item) => item.overflow > 1);
       return {
@@ -456,7 +456,7 @@ try {
   await resiliencePage.setViewportSize({ width: 1920, height: 900 });
   await pause(resiliencePage, 150);
   const resilience = await resiliencePage.evaluate(() => {
-    const gutTrack = document.querySelector('.lp-gut-l .lp-roll-track');
+    const gutTrack = document.querySelector('.epx-rail-stream--left .epx-stream-loop');
     return {
       gutReady: gutTrack?.getAttribute('data-roll-ready'),
       gutHeight: gutTrack?.offsetHeight ?? 0,
@@ -493,21 +493,21 @@ try {
   assert.deepEqual(pageErrors, [], `no uncaught errors during resize/theme/motion transitions: ${JSON.stringify(pageErrors)}`);
 
   await resiliencePage.setViewportSize({ width: 1440, height: 900 });
-  await resiliencePage.locator('.lp-art-img').scrollIntoViewIfNeeded();
+  await resiliencePage.locator('.epx-vis-preview').scrollIntoViewIfNeeded();
   await resiliencePage.waitForFunction(() => {
-    const img = document.querySelector('.lp-art-img img');
+    const img = document.querySelector('.epx-vis-preview img');
     return Boolean(img && img.complete && img.naturalWidth > 0);
   }, null, { timeout: 5000 });
   await pause(resiliencePage, 80);
   const bentoCheck = await resiliencePage.evaluate(() => {
-    const cells = Array.from(document.querySelectorAll('.lp-bento-grid .lp-cell'));
-    const card3Art = document.querySelector('.lp-art-img');
+    const cells = Array.from(document.querySelectorAll('.epx-grid .epx-card'));
+    const card3Art = document.querySelector('.epx-vis-preview');
     const card3Img = card3Art?.querySelector('img');
-    const card4Art = document.querySelector('.lp-art-bus');
+    const card4Art = document.querySelector('.epx-vis-roster');
     const card3ArtRect = card3Art?.getBoundingClientRect();
     const card3ImgRect = card3Img?.getBoundingClientRect();
     const card4ArtRect = card4Art?.getBoundingClientRect();
-    const pills = (cell) => Array.from(cell?.querySelectorAll('.lp-art-tools .fl') ?? []).map((el) => el.textContent?.trim());
+    const pills = (cell) => Array.from(cell?.querySelectorAll('.epx-vis-matrix .epx-matrix-tile') ?? []).map((el) => el.textContent?.trim());
     return {
       cardCount: cells.length,
       card3Fit: card3Img ? getComputedStyle(card3Img).objectFit : '',
@@ -528,12 +528,12 @@ try {
   assert.equal(bentoCheck.card9Title, 'Other tools', 'bento card 9 is Other tools');
   assert.deepEqual(bentoCheck.card9Pills, ['OpenCode', 'Cline · Kilo', 'Pi · Hermes', 'epx export'], 'bento card 9 pills match tool export copy');
 
-  // Regression guard: site-theme docs table styles never leak into .lp-art-log in light or dark mode,
+  // Regression guard: site-theme docs table styles never leak into .epx-vis-telemetry in light or dark mode,
   // and tablet 2-column bento spans the odd 9th card full-width without leaving an orphan gap.
   for (const theme of ['light', 'dark']) {
     await resiliencePage.evaluate((t) => { document.documentElement.dataset.theme = t; }, theme);
     const logTh = await resiliencePage.evaluate(() => {
-      const th = document.querySelector('.lp-art-log th');
+      const th = document.querySelector('.epx-vis-telemetry th');
       const s = th ? getComputedStyle(th) : null;
       return s ? { bg: s.backgroundColor, padTop: s.paddingTop } : null;
     });
@@ -543,8 +543,8 @@ try {
   for (const width of [820, 1024]) {
     await resiliencePage.setViewportSize({ width, height: 900 });
     const tabletBento = await resiliencePage.evaluate(() => {
-      const gridW = document.querySelector('.lp-bento-grid')?.getBoundingClientRect().width ?? 0;
-      const card9W = document.querySelectorAll('.lp-bento-grid .lp-cell')[8]?.getBoundingClientRect().width ?? 0;
+      const gridW = document.querySelector('.epx-grid')?.getBoundingClientRect().width ?? 0;
+      const card9W = document.querySelectorAll('.epx-grid .epx-card')[8]?.getBoundingClientRect().width ?? 0;
       return { width: window.innerWidth, ratio: gridW > 0 ? card9W / gridW : 0 };
     });
     assert.ok(tabletBento.ratio >= 0.95, `tablet ${width}px spans odd card 9 full width (no orphan): ${JSON.stringify(tabletBento)}`);

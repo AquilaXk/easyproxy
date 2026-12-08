@@ -1,5 +1,5 @@
 // @ts-check
-import { defineConfig } from "astro/config";
+import { defineConfig, passthroughImageService } from "astro/config";
 import starlight from "@astrojs/starlight";
 import internalLinks from "./src/integrations/internal-links.mjs";
 import rehypeBasePath from "./src/integrations/rehype-base-path.mjs";
@@ -23,6 +23,9 @@ export default defineConfig({
   site: SITE_ORIGIN,
   base: BASE_PATH,
   trailingSlash: "ignore",
+  image: {
+    service: passthroughImageService(),
+  },
   markdown: {
     rehypePlugins: [[rehypeBasePath, BASE_PATH], rehypeTableWrap],
   },
@@ -42,8 +45,7 @@ export default defineConfig({
       },
       favicon: "/favicon.ico",
       customCss: [
-        "@fontsource-variable/geist",
-        "@fontsource-variable/geist-mono",
+        "./src/styles/geist.css",
         "wanted-sans/fonts/webfonts/variable/split/WantedSansVariable.css",
         "./src/styles/custom.css",
         "./src/styles/site-theme.css",

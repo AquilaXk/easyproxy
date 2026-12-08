@@ -2,10 +2,10 @@ use std::ops::Range;
 use std::path::{Component, Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
-use toml_edit::Document;
 
 use crate::codex_settings::HomeCodexSettings;
 use crate::state::CATALOG_FILENAME;
+use crate::toml_parser::{ParsedDocument, parse_document};
 
 pub const EPX_SECTION_MARKER: &str = "# Auto-injected by easyproxy";
 pub const EPX_ROUTING_MARKER_LINE: &str = "# Auto-injected by easyproxy (undo: epx restore)";
@@ -715,9 +715,9 @@ fn owns_catalog_binding(binding: &str, target: &Path) -> bool {
             })
 }
 
-fn parse_config(content: &str) -> Result<Document<&str>, String> {
-    // The parser's detailed error can include source lines from a private config.
-    Document::parse(content).map_err(|_| "config.toml contains invalid TOML".to_owned())
+fn parse_config(content: &str) -> Result<ParsedDocument, String> {
+    // The parser never echoes source lines from a private config in its error.
+    parse_document(content)
 }
 
 pub(crate) fn config_catalog_reference(

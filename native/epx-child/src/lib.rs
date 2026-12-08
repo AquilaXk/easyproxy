@@ -16,6 +16,7 @@ pub mod relay_auth;
 pub mod routes;
 pub mod state;
 pub mod test_hooks;
+pub(crate) mod toml_parser;
 pub mod toml_surgeon;
 
 /// EasyProxy wire/CLI protocol version reported by `epx-child --version` and peer headers.

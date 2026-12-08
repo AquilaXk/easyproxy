@@ -43,7 +43,7 @@ Obsidian-Slate 배경(`#f8fafc` 라이트 / `#0b0e14` 다크) 위에서 Cobalt �
 - `--font-ui`: `"Geist Variable"`, `"Wanted Sans Variable"`, 시스템 UI 글꼴 순으로 선언한다. 영문·숫자는 `Geist Variable`이 먼저 처리하고 한글은 `Wanted Sans Variable`이 이어받으며, 중문·일문은 `:root:lang(...)` 규칙으로 해당 언어의 시스템 글꼴을 우선한다.
 - `--font-code`: `"Geist Mono Variable"`, `"Wanted Sans Variable"`, `ui-monospace` 순으로 선언하며 모델 ID, URL, 버전, 토큰 수, 로그, 코드에 사용한다. 숫자는 tabular 형태로 정렬한다.
 
-모든 제품 서체(`@fontsource-variable/geist`, `@fontsource-variable/geist-mono`, `wanted-sans`)는 번들에 내장하며 외부 CDN 폰트를 사용하지 않는다. 프록시 관리 화면은 오프라인에서도 열려야 하고 폰트 다운로드 실패가 레이아웃 이동이나 한글 누락으로 이어지면 안 되기 때문이다.
+모든 제품 서체(직접 호스팅하는 `Geist Variable`·`Geist Mono Variable` WOFF2와 `wanted-sans`)는 번들에 내장하며 외부 CDN 폰트를 사용하지 않는다. 프록시 관리 화면은 오프라인에서도 열려야 하고 폰트 다운로드 실패가 레이아웃 이동이나 한글 누락으로 이어지면 안 되기 때문이다.
 
 ### Type scale
 

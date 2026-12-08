@@ -41,8 +41,7 @@
 @import "./pages/startup.css" layer(bridge);
 @import "./pages/proxy.css" layer(bridge);
 
-@import "@fontsource-variable/geist";
-@import "@fontsource-variable/geist-mono";
+@import "./geist.css";
 @import "wanted-sans/fonts/webfonts/variable/split/WantedSansVariable.css";
 
 @source "../";
