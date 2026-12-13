@@ -299,6 +299,7 @@ async function readAndHygienizeInboundBody(
   concreteSelection: boolean,
 ): Promise<{ body: unknown; inboundHygieneDone: boolean; inboundSelector: ReturnType<typeof clientFacingModelLabel> } | Response> {
   const { options, config, req, logCtx } = requestContext;
+  const inboundWire = options.inboundWire ?? "responses";
   const translatorBudget = options.translatorBudget;
   let body: unknown;
   try {

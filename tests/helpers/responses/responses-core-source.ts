@@ -41,6 +41,8 @@ export const RESPONSES_CORE_MODULES = [
   "core-normalize.ts",
   "core-combo.ts",
   "core-combo-execution.ts",
+  "core-combo-hedge.ts",
+  "core-combo-pool-account.ts",
   // Reached from core.ts: the keepalive head a slow streaming combo selection commits (#8326).
   "combo-selection-keepalive.ts",
   "deferred-send-reporter.ts",

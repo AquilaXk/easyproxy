@@ -345,7 +345,7 @@ describe("sidecar on429 wiring", () => {
     expect(coreSource.match(/hasEligibleGenericOAuthFailoverTarget\(/g)).toHaveLength(4);
     // The check must GATE the log, not merely run beside it: every call site wraps
     // noteAttemptRecoveryWithheld in the eligibility condition.
-    expect(coreSource.match(/hasEligibleGenericOAuthFailoverTarget\([\s\S]*?\)\s*\)\s*noteAttemptRecoveryWithheld/g)).toHaveLength(4);
+    expect(coreSource.match(/hasEligibleGenericOAuthFailoverTarget\([\s\S]*?\)\s*\)\s*(?:\{\s*)?noteAttemptRecoveryWithheld/g)).toHaveLength(4);
   });
 
   test("both sidecar loops receive the SAME hook, so neither can drift key-pool-only", () => {
@@ -432,7 +432,8 @@ describe("sidecar on429 wiring", () => {
     // rotation site that skipped the pairing rules.
     const bearerWrites = coreSource.match(/apiKey: snapshot\.accessToken/g) ?? [];
     expect(bearerWrites.length).toBe(1);
-    const helperStart = coreSource.indexOf("const applyFailoverSnapshot =");
+    const helperStart = coreSource.indexOf("async function applyFailoverSnapshotOnRuntime(");
+    expect(helperStart).toBeGreaterThan(-1);
     expect(coreSource.indexOf("apiKey: snapshot.accessToken")).toBeGreaterThan(helperStart);
   });
 
@@ -456,9 +457,10 @@ describe("sidecar on429 wiring", () => {
   });
 
   test("Kiro refusal rotation rebinds continuation ownership before replay", () => {
-    const refusalStart = coreSource.indexOf("// Generic OAuth account failover (#2568)");
-    const armStart = coreSource.indexOf('if (route.providerName === "kiro")', refusalStart);
-    const armEnd = coreSource.indexOf("} else {", armStart);
+    const armStart = coreSource.indexOf("async function tryKiroOAuthRefusalFailover(");
+    const armEnd = coreSource.indexOf("async function tryGenericOAuthRefusalFailover(", armStart);
+    expect(armStart).toBeGreaterThan(-1);
+    expect(armEnd).toBeGreaterThan(armStart);
     const arm = coreSource.slice(armStart, armEnd);
     const applied = arm.indexOf("applyFailoverSnapshot(snapshot)");
     const rebound = arm.indexOf("bindRouteReasoningReplayScope({", applied);
@@ -475,15 +477,13 @@ describe("sidecar on429 wiring", () => {
   test("generic OAuth 429 rotation rebinds continuation ownership before replay", () => {
     // The non-Kiro arm rotates through the same applyFailoverSnapshot; without a rebind the
     // replay would carry the 429'd account's continuation and encrypted reasoning.
-    const refusalStart = coreSource.indexOf("// Generic OAuth account failover (#2568)");
-    const kiroArm = coreSource.indexOf('if (route.providerName === "kiro")', refusalStart);
-    const armStart = coreSource.indexOf("} else {", kiroArm);
-    const armEnd = coreSource.indexOf('rebuildAndRefetch("oauth-account-429"', armStart);
+    const armStart = coreSource.indexOf("async function tryGenericOAuthRefusalFailover(");
+    const armEnd = coreSource.indexOf("rebuildAndRefetch(recoveryKind,", armStart);
     const arm = coreSource.slice(armStart, armEnd);
     const applied = arm.indexOf("applyFailoverSnapshot(snapshot)");
     const rebound = arm.indexOf("bindRouteReasoningReplayScope({", applied);
 
-    expect(armStart).toBeGreaterThan(kiroArm);
+    expect(armStart).toBeGreaterThan(-1);
     expect(armEnd).toBeGreaterThan(armStart);
     expect(applied).toBeGreaterThan(-1);
     expect(rebound).toBeGreaterThan(applied);
@@ -583,9 +583,9 @@ describe("sidecar on429 wiring", () => {
   });
 
   test("the helper fails closed rather than pairing a new bearer with an old identity", () => {
-    const start = coreSource.indexOf("const applyFailoverSnapshot =");
+    const start = coreSource.indexOf("async function applyFailoverSnapshotOnRuntime(");
     expect(start).toBeGreaterThan(-1);
-    const body = coreSource.slice(start, coreSource.indexOf("\n  };", start));
+    const body = coreSource.slice(start, coreSource.indexOf("\n}\n", start));
 
     // Copilot: the bearer is pinned to an account-scoped regional origin, so transport is
     // re-resolved with the rotated account's own apiBaseUrl.

@@ -15,6 +15,57 @@ const GENERIC_AFFINITY_FILENAME = "generic-session-affinity.json";
 const MAX_GENERIC_AFFINITY_BYTES = 256 * 1024;
 const bindings = new Map<string, { accountId: string; lastUsedAt: number; selection: OAuthAccountSelection }>();
 let hydratedConfigDir: string | null = null;
+let pendingPersistDir: string | null = null;
+let persistScheduled = false;
+
+function flushGenericAffinityNow(dir: string): void {
+  const dirTag = `[${JSON.stringify(dir)},`;
+  const scopedEntries: Array<[string, { accountId: string; lastUsedAt: number; selection: OAuthAccountSelection }]> = [];
+  for (const [id, entry] of bindings) {
+    if (id.startsWith(dirTag)) {
+      scopedEntries.push([id, entry]);
+      if (scopedEntries.length >= MAX_ENTRIES) break;
+    }
+  }
+  // Keep the most recent tail within MAX_GENERIC_AFFINITY_BYTES so high-cardinality maps
+  // still persist bounded state instead of failing the whole write.
+  let start = 0;
+  let bytes = 24;
+  const serializedLengths = scopedEntries.map(row => Buffer.byteLength(JSON.stringify(row), "utf8") + 1);
+  let total = bytes;
+  for (const len of serializedLengths) total += len;
+  while (start < scopedEntries.length && total > MAX_GENERIC_AFFINITY_BYTES) {
+    total -= serializedLengths[start]!;
+    start += 1;
+  }
+  const toSave = start > 0 ? scopedEntries.slice(start) : scopedEntries;
+  saveBoundedAffinityJson(GENERIC_AFFINITY_FILENAME, { v: 1, entries: toSave }, MAX_GENERIC_AFFINITY_BYTES, dir);
+}
+
+function schedulePersistGenericAffinity(immediate = false): void {
+  const dir = getConfigDir();
+  if (immediate) {
+    if (pendingPersistDir && pendingPersistDir !== dir) {
+      flushGenericAffinityNow(pendingPersistDir);
+    }
+    pendingPersistDir = null;
+    persistScheduled = false;
+    flushGenericAffinityNow(dir);
+    return;
+  }
+  if (pendingPersistDir && pendingPersistDir !== dir) {
+    flushGenericAffinityNow(pendingPersistDir);
+  }
+  pendingPersistDir = dir;
+  if (persistScheduled) return;
+  persistScheduled = true;
+  queueMicrotask(() => {
+    const targetDir = pendingPersistDir;
+    pendingPersistDir = null;
+    persistScheduled = false;
+    if (targetDir) flushGenericAffinityNow(targetDir);
+  });
+}
 
 function ensureGenericAffinityHydrated(): void {
   const dir = getConfigDir();
@@ -50,17 +101,8 @@ function ensureGenericAffinityHydrated(): void {
   }
 }
 
-function persistGenericAffinity(): void {
-  const dir = getConfigDir();
-  const dirTag = `[${JSON.stringify(dir)},`;
-  const scopedEntries: Array<[string, { accountId: string; lastUsedAt: number; selection: OAuthAccountSelection }]> = [];
-  for (const [id, entry] of bindings) {
-    if (id.startsWith(dirTag)) {
-      scopedEntries.push([id, entry]);
-      if (scopedEntries.length >= MAX_ENTRIES) break;
-    }
-  }
-  saveBoundedAffinityJson(GENERIC_AFFINITY_FILENAME, { v: 1, entries: scopedEntries }, MAX_GENERIC_AFFINITY_BYTES, dir);
+function persistGenericAffinity(immediate = false): void {
+  schedulePersistGenericAffinity(immediate);
 }
 const prefix = (provider: string) => `${JSON.stringify([getConfigDir(), provider])}\u0000`;
 const key = (provider: string, session: string) =>
@@ -72,7 +114,7 @@ export function clearGenericSessionAffinity(provider?: string): void {
   if (!provider) {
     bindings.clear();
     hydratedConfigDir = null;
-    persistGenericAffinity();
+    persistGenericAffinity(true);
     return;
   }
   ensureGenericAffinityHydrated();
@@ -84,7 +126,7 @@ export function clearGenericSessionAffinity(provider?: string): void {
       removed = true;
     }
   }
-  if (removed) persistGenericAffinity();
+  if (removed) persistGenericAffinity(true);
 }
 
 export function clearGenericSessionAffinityForAccount(provider: string, accountId: string): void {
@@ -97,7 +139,7 @@ export function clearGenericSessionAffinityForAccount(provider: string, accountI
       removed = true;
     }
   }
-  if (removed) persistGenericAffinity();
+  if (removed) persistGenericAffinity(true);
 }
 subscribeAccountSelections(event => { if (event.kind === "oauth") clearGenericSessionAffinity(event.provider); });
 

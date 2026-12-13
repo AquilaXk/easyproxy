@@ -1033,7 +1033,7 @@ async function handleFailedComboChildAndAdvance(
   params: {
     pick: ComboPick;
     winningLeg: "primary" | "secondary";
-    winningTarget: { readonly provider: string; readonly model: string };
+    winningTarget: ComboPick["target"];
     targetRoute: ReturnType<typeof routeConcreteModel>;
     winningLog: RequestLogContext;
     attempt: ReturnType<typeof beginRequestAttempt>;
