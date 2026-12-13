@@ -746,7 +746,7 @@ export async function handleAuxiliaryEndpointRequest<
         comboConfig,
         candidate.comboTarget,
         route.combo.writerGeneration,
-        { latencyMs: Math.max(1, Date.now() - startedMs) },
+        { latencyMs: Math.max(1, Date.now() - startedMs), circuitProbeLease: route.combo.circuitProbeLease },
       );
       if (targetKey(candidate.comboTarget) === targetKey(route.combo.target)) {
         settleComboReprobeSuccess(route.combo);

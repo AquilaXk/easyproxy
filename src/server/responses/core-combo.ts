@@ -1433,7 +1433,7 @@ export async function executeComboResponses(
       if (comboSuccessSettled) return;
       comboSuccessSettled = true;
       const observedLatencyMs = Math.max(1, childLog.firstOutputMs ?? (Date.now() - segmentStartedAt()));
-      noteComboSuccess(comboId, combo, servingPick.target, writerGeneration, { latencyMs: observedLatencyMs });
+      noteComboSuccess(comboId, combo, servingPick.target, writerGeneration, { latencyMs: observedLatencyMs, circuitProbeLease: servingPick.circuitProbeLease });
       settleComboReprobeSuccess(servingPick);
     };
     let hostedWebSearchStream = false;

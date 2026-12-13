@@ -8,7 +8,7 @@ import {
 import { isCodexReasoningEffort, isDeclaredReasoningEffort } from "../reasoning-effort";
 import { SUPPORTED_NATIVE_OPENAI_SLUGS } from "../codex/catalog/native-models";
 import { ewmaLatencyConfigIssues, normalizeEwmaLatencyConfig } from "./ewma";
-import type { EpxComboCapabilityPolicy, EpxComboConfig, EpxComboCooldownWaitPolicy, EpxComboDefaultEffort, EpxComboDefaultEffortMode, EpxComboEwmaLatencyConfig, EpxComboJevEffortMode, EpxComboJevSelectionPolicy, EpxComboOnUnservable, EpxComboReasoningEffortMode, EpxComboStrategy, EpxComboTarget, EpxProviderConfig } from "../types";
+import type { EpxComboCapabilityPolicy, EpxComboCircuitBreakerConfig, EpxComboConfig, EpxComboCooldownWaitPolicy, EpxComboDefaultEffort, EpxComboDefaultEffortMode, EpxComboEwmaLatencyConfig, EpxComboHedgeConfig, EpxComboJevEffortMode, EpxComboJevSelectionPolicy, EpxComboOnUnservable, EpxComboReasoningEffortMode, EpxComboStrategy, EpxComboTarget, EpxProviderConfig } from "../types";
 import { COMBO_NAMESPACE, isValidComboId, resolveComboId, targetKey } from "./identifiers";
 import {
   CANONICAL_JEV_DECISION_PROVIDER,
@@ -60,6 +60,9 @@ export interface NormalizedComboConfig {
   allowMeteredTargets?: boolean;
   strategy: EpxComboStrategy;
   ewmaLatency?: EpxComboEwmaLatencyConfig;
+  circuitBreaker?: EpxComboCircuitBreakerConfig;
+  hedge?: EpxComboHedgeConfig;
+  hedgeAfterMs?: number;
   stickyLimit: number;
   cooldownMs?: number;
   waitForCooldownMs: number;
@@ -608,6 +611,9 @@ export function normalizeComboConfig(raw: EpxComboConfig): NormalizedComboConfig
   return {
     strategy: raw.strategy ?? "failover",
     ...(raw.strategy === "ewma-latency" && raw.ewmaLatency ? { ewmaLatency: normalizeEwmaLatencyConfig(raw.ewmaLatency) } : {}),
+    ...(raw.circuitBreaker ? { circuitBreaker: { ...raw.circuitBreaker } } : {}),
+    ...(raw.hedge ? { hedge: { ...raw.hedge } } : {}),
+    ...(typeof raw.hedgeAfterMs === "number" && Number.isFinite(raw.hedgeAfterMs) && raw.hedgeAfterMs > 0 ? { hedgeAfterMs: Math.trunc(raw.hedgeAfterMs) } : {}),
     ...(raw.allowMeteredTargets === true ? { allowMeteredTargets: true } : {}),
     stickyLimit: raw.stickyLimit ?? 1,
     cooldownMs: raw.cooldownMs,

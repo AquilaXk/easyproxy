@@ -619,7 +619,7 @@ export async function handleEmbeddings(
         comboConfig,
         candidate.comboTarget,
         route.combo.writerGeneration,
-        { latencyMs: Math.max(1, Date.now() - attemptStartMs) },
+        { latencyMs: Math.max(1, Date.now() - attemptStartMs), circuitProbeLease: route.combo.circuitProbeLease },
       );
       if (targetKey(candidate.comboTarget) === targetKey(route.combo.target)) {
         settleComboReprobeSuccess(route.combo);

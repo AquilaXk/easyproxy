@@ -118,3 +118,15 @@ export {
   type JevSelectionChoice,
   type JevSelectionPolicyDelta,
 } from "./jev-risk-policy";
+export {
+  COMBO_HEDGE_MAX_LEGS,
+  COMBO_HEDGE_MAX_MS,
+  COMBO_HEDGE_MIN_MS,
+  evaluateComboHedgeEligibility,
+  executeHedgedComboAttempt,
+  resolveComboHedgeConfig,
+  type HedgeEligibilityDecision,
+  type HedgeEligibilityInput,
+  type HedgedLegOutcome,
+  type ResolvedComboHedgeConfig,
+} from "./hedge";

@@ -25,6 +25,13 @@ import { getCombo, resolveComboId, targetKey } from "./types";
 import type { NormalizedComboConfig, NormalizedComboTarget } from "./types";
 import { estimateRequestCost } from "../usage/cost";
 import {
+  evaluateCircuitAdmission,
+  recordCircuitOutcome,
+  releaseCircuitProbeLease,
+  resolveCircuitBreakerPolicy,
+} from "../routing/circuit-breaker";
+import type { TransientProbeLease } from "../routing/probe-lease";
+import {
   captureConfigGeneration,
   type GenerationContext,
 } from "../lib/state-store-sweeper";
@@ -37,6 +44,8 @@ export interface ComboPick {
   writerGeneration: number;
   /** Cooled targets this request alone may probe, each bound to the cooldown write it reserved. */
   cooldownReprobeTargets?: Record<string, number>;
+  /** Single-probe lease held when a target's 3-state circuit breaker was in HALF_OPEN. */
+  circuitProbeLease?: TransientProbeLease;
 }
 
 interface SelectionState {
@@ -476,9 +485,11 @@ export function pickComboTarget(
     const revision = cooldownReprobeTargets.get(targetKey(target));
     return revision !== undefined && revision === comboTargetCooldownRevision(comboId, target, now);
   };
+  const cbPolicy = resolveCircuitBreakerPolicy(combo.circuitBreaker);
   const eligible = (target: NormalizedComboTarget): boolean =>
     targetProviderIsUsable(config, target, now)
     && (reprobeBypass(target) || !isComboTargetInCooldown(comboId, target, now))
+    && (!cbPolicy.enabled || evaluateCircuitAdmission(comboTargetOwnerKey(comboId, targetKey(target)), cbPolicy, { now, preview: true }).admitted)
     && !excluded.has(targetKey(target))
     && (options.eligible?.(target) ?? true);
 
@@ -605,6 +616,20 @@ export function pickComboTarget(
     return null;
   }
   const target = combo.targets[targetIndex]!;
+  let circuitProbeLease: TransientProbeLease | undefined;
+  if (cbPolicy.enabled && !options.preview) {
+    const admission = evaluateCircuitAdmission(comboTargetOwnerKey(comboId, targetKey(target)), cbPolicy, { now, preview: false });
+    if (!admission.admitted) {
+      // Another concurrent caller took the single HALF_OPEN probe lease; re-pick excluding this target.
+      return pickComboTarget(config, comboId, {
+        ...options,
+        exclude: [...excluded, targetKey(target)],
+      });
+    }
+    if (admission.state === "HALF_OPEN") {
+      circuitProbeLease = admission.probeLease;
+    }
+  }
   return {
     comboId,
     target,
@@ -612,6 +637,7 @@ export function pickComboTarget(
     attempted: [...excluded, targetKey(target)],
     writerGeneration,
     ...(cooldownReprobeTargets.size > 0 ? { cooldownReprobeTargets: Object.fromEntries(cooldownReprobeTargets) } : {}),
+    ...(circuitProbeLease ? { circuitProbeLease } : {}),
   };
 }
 
@@ -620,10 +646,22 @@ export function noteComboSuccess(
   combo: NormalizedComboConfig,
   target: NormalizedComboTarget,
   writerGeneration = captureConfigGeneration(),
-  options: { latencyMs?: number; now?: number } = {},
+  options: { latencyMs?: number; now?: number; circuitProbeLease?: TransientProbeLease } = {},
 ): void {
   const key = targetKey(target);
-  if (!mayCommitComboState(comboId, key, writerGeneration)) return;
+  if (!mayCommitComboState(comboId, key, writerGeneration)) {
+    releaseCircuitProbeLease(options.circuitProbeLease);
+    return;
+  }
+  const cbPolicy = resolveCircuitBreakerPolicy(combo.circuitBreaker);
+  if (cbPolicy.enabled) {
+    recordCircuitOutcome(comboTargetOwnerKey(comboId, key), "success", cbPolicy, {
+      probeLease: options.circuitProbeLease,
+      now: options.now,
+    });
+  } else {
+    releaseCircuitProbeLease(options.circuitProbeLease);
+  }
   if (combo.strategy === "ewma-latency") {
     if (options.latencyMs !== undefined) {
       recordComboEwmaSuccess(comboId, key, combo.ewmaLatency, options.latencyMs, options.now);
@@ -664,9 +702,29 @@ export function noteComboFailure(
   comboId: string,
   target: EpxComboTarget,
   writerGeneration = captureConfigGeneration(),
-  options: { ewmaLatency?: NormalizedComboConfig["ewmaLatency"]; recordEwma?: boolean; now?: number } = {},
+  options: {
+    ewmaLatency?: NormalizedComboConfig["ewmaLatency"];
+    recordEwma?: boolean;
+    now?: number;
+    status?: number;
+    circuitBreaker?: NormalizedComboConfig["circuitBreaker"];
+    circuitProbeLease?: TransientProbeLease;
+  } = {},
 ): void {
-  if (!mayCommitComboState(comboId, targetKey(target), writerGeneration)) return;
+  if (!mayCommitComboState(comboId, targetKey(target), writerGeneration)) {
+    releaseCircuitProbeLease(options.circuitProbeLease);
+    return;
+  }
+  const cbPolicy = resolveCircuitBreakerPolicy(options.circuitBreaker);
+  const is5xx = typeof options.status === "number" && options.status >= 500 && options.status <= 599;
+  if (cbPolicy.enabled && is5xx) {
+    recordCircuitOutcome(comboTargetOwnerKey(comboId, targetKey(target)), "server_error", cbPolicy, {
+      probeLease: options.circuitProbeLease,
+      now: options.now,
+    });
+  } else {
+    releaseCircuitProbeLease(options.circuitProbeLease);
+  }
   if (options.recordEwma) {
     recordComboEwmaFailure(comboId, targetKey(target), options.ewmaLatency, options.now);
   }
@@ -703,7 +761,12 @@ export function advanceComboAfterFailure(
       recordEwma: combo?.strategy === "ewma-latency",
       ewmaLatency: combo?.ewmaLatency,
       now: options.now,
+      status: options.status,
+      circuitBreaker: combo?.circuitBreaker,
+      circuitProbeLease: pick.circuitProbeLease,
     });
+  } else {
+    releaseCircuitProbeLease(pick.circuitProbeLease);
   }
   // A 429 from a pooled provider names the ACCOUNT that is spent, not the target. The pool
   // records that account's own cooldown and rotates past it, so cooling the target here blacks
