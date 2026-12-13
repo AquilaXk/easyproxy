@@ -1,11 +1,16 @@
 import type { ManagementContext } from "./context";
 import { jsonResponse } from "../auth-cors";
-import { deleteConfigTopLevelKey, mutatePersistedConfig, validateConfigCandidate } from "../../config";
+import { deleteConfigTopLevelKey, getConfigDir, mutatePersistedConfig, validateConfigCandidate } from "../../config";
 import {
+  mcpGatewaySchema,
+  notificationsSchema,
   outboundSecretGuardSchema,
+  piiMaskingSchema,
   promptCacheInjectionSchema,
+  responseCacheSchema,
   toolOutputCompressionSchema,
 } from "../../config/schema/leaf-validators";
+import { loadSyncedPricingCache } from "../../usage/pricing-sync";
 import {
   applyAnthropicNativeCacheTtlDefault,
   collectAnthropicCacheTtls,
@@ -29,7 +34,15 @@ import { getOutboundHygieneStats } from "../outbound-payload-hygiene";
 import { readBoundedJsonRequestBody } from "../request-decompress";
 import { managementBodyTooLargeResponse, readManagementJsonBody } from "./body";
 
-const ALLOWED_KEYS = new Set(["outboundSecretGuard", "toolOutputCompression", "promptCacheInjection"]);
+const ALLOWED_KEYS = new Set([
+  "outboundSecretGuard",
+  "toolOutputCompression",
+  "promptCacheInjection",
+  "piiMasking",
+  "responseCache",
+  "mcpGateway",
+  "notifications",
+]);
 const DRY_RUN_ALLOWED_KEYS = new Set([
   "text",
   "duplicatePass",
@@ -83,9 +96,25 @@ function resolveDryRunBreakevenRates(model: string | null): PromptCacheBreakeven
   return undefined;
 }
 
+function redactedWebhookHost(rawUrl?: string): string | undefined {
+  if (!rawUrl) return undefined;
+  try {
+    const parsed = new URL(rawUrl);
+    return `${parsed.protocol}//${parsed.host}${parsed.pathname}`;
+  } catch {
+    return undefined;
+  }
+}
+
 function guardrailsView(ctx: ManagementContext): Response {
   const { req, config } = ctx;
   const rawComp = config.toolOutputCompression;
+  const rawPii = config.piiMasking;
+  const rawCache = config.responseCache;
+  const rawMcp = config.mcpGateway;
+  const rawNotif = config.notifications;
+  const syncedPricing = loadSyncedPricingCache(getConfigDir());
+  const mcpServerNames = rawMcp?.servers ? Object.keys(rawMcp.servers).sort() : [];
   const response = jsonResponse({
     outboundSecretGuard: {
       mode: config.outboundSecretGuard?.mode ?? "off",
@@ -106,6 +135,48 @@ function guardrailsView(ctx: ManagementContext): Response {
       ttl: config.promptCacheInjection?.ttl ?? "auto",
       stripVolatileSystemTimestamps: config.promptCacheInjection?.stripVolatileSystemTimestamps === true,
     },
+    piiMasking: {
+      enabled: rawPii?.enabled === true,
+      entities: rawPii?.entities ? [...rawPii.entities] : ["email", "phone", "card"],
+    },
+    responseCache: {
+      enabled: rawCache?.enabled === true,
+      ttlSec: rawCache?.ttlSec ?? 300,
+      maxEntries: rawCache?.maxEntries ?? 1024,
+      semantic: {
+        enabled: rawCache?.semantic?.enabled === true,
+        threshold: rawCache?.semantic?.threshold ?? 0.96,
+        maxCandidates: rawCache?.semantic?.maxCandidates ?? 4096,
+        ...(rawCache?.semantic?.embeddingModel ? { embeddingModel: rawCache.semantic.embeddingModel } : {}),
+      },
+    },
+    mcpGateway: {
+      enabled: rawMcp?.enabled === true,
+      maxConcurrentCalls: rawMcp?.maxConcurrentCalls ?? 16,
+      serverCount: mcpServerNames.length,
+      serverNames: mcpServerNames,
+    },
+    notifications: {
+      enabled: rawNotif?.enabled === true,
+      events: rawNotif?.events ? [...rawNotif.events] : [],
+      webhookConfigured: Boolean(rawNotif?.webhookUrl),
+      ...(rawNotif?.webhookUrl ? { webhookPreview: redactedWebhookHost(rawNotif.webhookUrl) } : {}),
+      allowPrivateNetwork: rawNotif?.allowPrivateNetwork === true,
+      cooldownMs: rawNotif?.cooldownMs ?? 60_000,
+    },
+    pricingSync: syncedPricing
+      ? {
+        synced: true,
+        source: syncedPricing.source,
+        syncedAt: syncedPricing.syncedAt,
+        modelCount: syncedPricing.modelCount,
+      }
+      : {
+        synced: false,
+        source: null,
+        syncedAt: null,
+        modelCount: 0,
+      },
     stats: getOutboundHygieneStats(),
   }, 200, req, config);
   response.headers.set("cache-control", "no-store");
@@ -315,7 +386,7 @@ async function updateGuardrails(ctx: ManagementContext): Promise<Response> {
   const keys = Object.keys(body);
   if (keys.length === 0 || keys.some(k => !ALLOWED_KEYS.has(k))) {
     return jsonResponse({
-      error: "only outboundSecretGuard, toolOutputCompression, and promptCacheInjection are supported",
+      error: "only outboundSecretGuard, toolOutputCompression, promptCacheInjection, piiMasking, responseCache, mcpGateway, and notifications are supported",
       code: "invalid_request",
     }, 400, req, config);
   }
@@ -360,6 +431,71 @@ async function updateGuardrails(ctx: ManagementContext): Promise<Response> {
       candidate.promptCacheInjection = { ...(config.promptCacheInjection ?? {}), ...parsedCache.data };
     }
   }
+  if (body.piiMasking !== undefined) {
+    if (body.piiMasking === null) {
+      delete candidate.piiMasking;
+    } else if (!isPlainRecord(body.piiMasking)) {
+      return jsonResponse({ error: "piiMasking must be an object", code: "invalid_request" }, 400, req, config);
+    } else {
+      const parsedPii = piiMaskingSchema.safeParse(body.piiMasking);
+      if (!parsedPii.success) {
+        return jsonResponse({ error: "invalid piiMasking options", code: "invalid_request" }, 400, req, config);
+      }
+      candidate.piiMasking = { ...(config.piiMasking ?? {}), ...parsedPii.data };
+    }
+  }
+  if (body.responseCache !== undefined) {
+    if (body.responseCache === null) {
+      delete candidate.responseCache;
+    } else if (!isPlainRecord(body.responseCache)) {
+      return jsonResponse({ error: "responseCache must be an object", code: "invalid_request" }, 400, req, config);
+    } else {
+      const parsedRespCache = responseCacheSchema.safeParse(body.responseCache);
+      if (!parsedRespCache.success) {
+        return jsonResponse({ error: "invalid responseCache options", code: "invalid_request" }, 400, req, config);
+      }
+      candidate.responseCache = {
+        ...(config.responseCache ?? {}),
+        ...parsedRespCache.data,
+        ...(parsedRespCache.data.semantic !== undefined
+          ? { semantic: { ...(config.responseCache?.semantic ?? {}), ...parsedRespCache.data.semantic } }
+          : {}),
+      };
+    }
+  }
+  if (body.mcpGateway !== undefined) {
+    if (body.mcpGateway === null) {
+      delete candidate.mcpGateway;
+    } else if (!isPlainRecord(body.mcpGateway)) {
+      return jsonResponse({ error: "mcpGateway must be an object", code: "invalid_request" }, 400, req, config);
+    } else {
+      const parsedMcp = mcpGatewaySchema.safeParse(body.mcpGateway);
+      if (!parsedMcp.success) {
+        return jsonResponse({ error: "invalid mcpGateway options", code: "invalid_request" }, 400, req, config);
+      }
+      candidate.mcpGateway = { ...(config.mcpGateway ?? {}), ...parsedMcp.data };
+    }
+  }
+  if (body.notifications !== undefined) {
+    if (body.notifications === null) {
+      delete candidate.notifications;
+    } else if (!isPlainRecord(body.notifications)) {
+      return jsonResponse({ error: "notifications must be an object", code: "invalid_request" }, 400, req, config);
+    } else {
+      const mergedNotif = {
+        ...(config.notifications ?? { enabled: false }),
+        ...body.notifications,
+      };
+      if (body.notifications.webhookUrl === null || body.notifications.webhookUrl === "") {
+        delete (mergedNotif as Record<string, unknown>).webhookUrl;
+      }
+      const parsedNotif = notificationsSchema.safeParse(mergedNotif);
+      if (!parsedNotif.success) {
+        return jsonResponse({ error: "invalid notifications options", code: "invalid_request" }, 400, req, config);
+      }
+      candidate.notifications = parsedNotif.data;
+    }
+  }
 
   const validation = validateConfigCandidate(candidate);
   if (!validation.ok) {
@@ -374,6 +510,18 @@ async function updateGuardrails(ctx: ManagementContext): Promise<Response> {
     : undefined;
   const validatedCacheInjection = validation.config.promptCacheInjection
     ? structuredClone(validation.config.promptCacheInjection)
+    : undefined;
+  const validatedPii = validation.config.piiMasking
+    ? structuredClone(validation.config.piiMasking)
+    : undefined;
+  const validatedRespCache = validation.config.responseCache
+    ? structuredClone(validation.config.responseCache)
+    : undefined;
+  const validatedMcp = validation.config.mcpGateway
+    ? structuredClone(validation.config.mcpGateway)
+    : undefined;
+  const validatedNotif = validation.config.notifications
+    ? structuredClone(validation.config.notifications)
     : undefined;
 
   const outcome = mutatePersistedConfig(persisted => {
@@ -392,6 +540,26 @@ async function updateGuardrails(ctx: ManagementContext): Promise<Response> {
       changed = true;
       if (validatedCacheInjection === undefined) deleteConfigTopLevelKey(persisted, "promptCacheInjection");
       else persisted.promptCacheInjection = structuredClone(validatedCacheInjection);
+    }
+    if (body.piiMasking !== undefined) {
+      changed = true;
+      if (validatedPii === undefined) deleteConfigTopLevelKey(persisted, "piiMasking");
+      else persisted.piiMasking = structuredClone(validatedPii);
+    }
+    if (body.responseCache !== undefined) {
+      changed = true;
+      if (validatedRespCache === undefined) deleteConfigTopLevelKey(persisted, "responseCache");
+      else persisted.responseCache = structuredClone(validatedRespCache);
+    }
+    if (body.mcpGateway !== undefined) {
+      changed = true;
+      if (validatedMcp === undefined) deleteConfigTopLevelKey(persisted, "mcpGateway");
+      else persisted.mcpGateway = structuredClone(validatedMcp);
+    }
+    if (body.notifications !== undefined) {
+      changed = true;
+      if (validatedNotif === undefined) deleteConfigTopLevelKey(persisted, "notifications");
+      else persisted.notifications = structuredClone(validatedNotif);
     }
     return { changed, value: true };
   });
@@ -416,6 +584,22 @@ async function updateGuardrails(ctx: ManagementContext): Promise<Response> {
   if (body.promptCacheInjection !== undefined) {
     if (validatedCacheInjection === undefined) deleteConfigTopLevelKey(config, "promptCacheInjection");
     else config.promptCacheInjection = validatedCacheInjection;
+  }
+  if (body.piiMasking !== undefined) {
+    if (validatedPii === undefined) deleteConfigTopLevelKey(config, "piiMasking");
+    else config.piiMasking = validatedPii;
+  }
+  if (body.responseCache !== undefined) {
+    if (validatedRespCache === undefined) deleteConfigTopLevelKey(config, "responseCache");
+    else config.responseCache = validatedRespCache;
+  }
+  if (body.mcpGateway !== undefined) {
+    if (validatedMcp === undefined) deleteConfigTopLevelKey(config, "mcpGateway");
+    else config.mcpGateway = validatedMcp;
+  }
+  if (body.notifications !== undefined) {
+    if (validatedNotif === undefined) deleteConfigTopLevelKey(config, "notifications");
+    else config.notifications = validatedNotif;
   }
 
   return guardrailsView(ctx);

@@ -179,7 +179,7 @@ function validateKeyName(
 }
 
 function applyApiKeyScopePatch(
-  entry: Pick<EpxApiKeyEntry, "allowedProviders" | "allowedModels">,
+  entry: Pick<EpxApiKeyEntry, "allowedProviders" | "allowedModels" | "allowedMcpTools">,
   body: Record<string, unknown>,
 ): { ok: true; touched: boolean } | { ok: false; error: string } {
   let touched = false;
@@ -201,10 +201,25 @@ function applyApiKeyScopePatch(
     if (normalized.length === 0) delete entry[field];
     else entry[field] = normalized;
   }
+  if (body.allowedMcpTools !== undefined) {
+    touched = true;
+    const value = body.allowedMcpTools;
+    if (value === null) {
+      delete entry.allowedMcpTools;
+    } else if (
+      !Array.isArray(value)
+      || value.length > 128
+      || value.some(item => typeof item !== "string" || !item.trim() || item.length > 128)
+    ) {
+      return { ok: false, error: "allowedMcpTools must be a list of up to 128 non-empty tool selectors" };
+    } else {
+      entry.allowedMcpTools = [...new Set((value as string[]).map(item => item.trim()))];
+    }
+  }
   return { ok: true, touched };
 }
 
-export type IssuedApiKey = Pick<EpxApiKeyEntry, "id" | "name" | "key" | "createdAt" | "loopbackOnly" | "allowedProviders" | "allowedModels">;
+export type IssuedApiKey = Pick<EpxApiKeyEntry, "id" | "name" | "key" | "createdAt" | "loopbackOnly" | "allowedProviders" | "allowedModels" | "allowedMcpTools">;
 
 /** Shared one-time data-key issuance used by the dashboard and link transactions. */
 export function issueApiKeyInProcess(
@@ -1364,6 +1379,7 @@ async function handleGetKeys(ctx: ManagementContext): Promise<Response | null> {
       ...(k.loopbackOnly ? { loopbackOnly: true } : {}),
       ...(k.allowedProviders ? { allowedProviders: [...k.allowedProviders] } : {}),
       ...(k.allowedModels ? { allowedModels: [...k.allowedModels] } : {}),
+      ...(k.allowedMcpTools ? { allowedMcpTools: [...k.allowedMcpTools] } : {}),
       ...(k.pendingRotation ? { pendingRotation: {
         id: k.pendingRotation.id,
         createdAt: k.pendingRotation.createdAt,
@@ -1479,6 +1495,7 @@ async function handlePostKeys(ctx: ManagementContext): Promise<Response | null> 
     createdAt: entry.createdAt,
     ...(entry.allowedProviders ? { allowedProviders: [...entry.allowedProviders] } : {}),
     ...(entry.allowedModels ? { allowedModels: [...entry.allowedModels] } : {}),
+    ...(entry.allowedMcpTools ? { allowedMcpTools: [...entry.allowedMcpTools] } : {}),
     ...(budgetCheck.touched ? projectApiKeyBudgetDto(entry) : {}),
   }, 201, req, config);
 }
@@ -1496,12 +1513,13 @@ async function handlePatchKeys(ctx: ManagementContext): Promise<Response | null>
   const renaming = body.name !== undefined;
   const scopingProviders = body.allowedProviders !== undefined;
   const scopingModels = body.allowedModels !== undefined;
+  const scopingMcp = body.allowedMcpTools !== undefined;
   const budgetPatch = applyApiKeyBudgetPatch(entry, body);
   if (!budgetPatch.ok) {
     return jsonResponse({ error: budgetPatch.error }, 400, req, config);
   }
-  if (!renaming && !scopingProviders && !scopingModels && !budgetPatch.touched) {
-    return jsonResponse({ error: "name, allowedProviders, allowedModels or budget limits required" }, 400, req, config);
+  if (!renaming && !scopingProviders && !scopingModels && !scopingMcp && !budgetPatch.touched) {
+    return jsonResponse({ error: "name, allowedProviders, allowedModels, allowedMcpTools or budget limits required" }, 400, req, config);
   }
   if (renaming) {
     const nameField = validateKeyName(body.name, { required: true });
@@ -1523,6 +1541,7 @@ async function handlePatchKeys(ctx: ManagementContext): Promise<Response | null>
     createdAt: entry.createdAt,
     ...(entry.allowedProviders ? { allowedProviders: [...entry.allowedProviders] } : {}),
     ...(entry.allowedModels ? { allowedModels: [...entry.allowedModels] } : {}),
+    ...(entry.allowedMcpTools ? { allowedMcpTools: [...entry.allowedMcpTools] } : {}),
     ...projectApiKeyBudgetDto(entry),
   }, 200, req, config);
 }

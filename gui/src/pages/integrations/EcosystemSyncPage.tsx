@@ -1,19 +1,35 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { readJsonOrThrow } from "../../fetch-json";
 import { useI18n } from "../../i18n/shared";
+import { uxT } from "../../i18n/ux-overhaul-copy";
 import { Notice, Select } from "../../ui";
 import "../../styles/ecosystem-sync.css";
 
-type CliId = "claude" | "codex" | "gemini" | "opencode";
-type SyncKind = "mcp" | "skills";
+type CliId = "claude" | "codex" | "gemini" | "opencode" | "cursor" | "windsurf" | "cline" | "zed" | "kilo";
+type SyncKind = "mcp" | "skills" | "prompts";
 
-const ALL_CLIS: readonly CliId[] = ["claude", "codex", "gemini", "opencode"];
+const ALL_CLIS: readonly CliId[] = [
+  "claude",
+  "codex",
+  "gemini",
+  "opencode",
+  "cursor",
+  "windsurf",
+  "cline",
+  "zed",
+  "kilo",
+];
 
 const CLI_LABELS: Record<CliId, string> = {
   claude: "Claude Code",
   codex: "Codex CLI",
   gemini: "Gemini CLI",
   opencode: "OpenCode",
+  cursor: "Cursor",
+  windsurf: "Windsurf",
+  cline: "Cline",
+  zed: "Zed",
+  kilo: "Kilo",
 };
 
 interface RedactedMcpItem {
@@ -30,11 +46,17 @@ interface RedactedSkillItem {
   digest: string;
 }
 
+interface RedactedPromptItem {
+  bytes: number;
+  digest: string;
+}
+
 interface CliStatusDto {
   cli: CliId;
   installed: boolean;
   mcpCount: number;
   skillCount: number;
+  prompt?: RedactedPromptItem;
   mcp: RedactedMcpItem[];
   skills: RedactedSkillItem[];
   unsupportedMcp: Array<{ name: string; reason: string }>;
@@ -50,7 +72,7 @@ interface BatchSummaryDto {
 }
 
 interface EcosystemStatusResponseDto {
-  clis: Record<CliId, CliStatusDto>;
+  clis: Partial<Record<CliId, CliStatusDto>>;
   batches: BatchSummaryDto[];
 }
 
@@ -58,6 +80,7 @@ interface TargetPlanDto {
   target: CliId;
   mcp: Array<{ name: string; action: string }>;
   skills: Array<{ slug: string; action: string }>;
+  prompt?: { action: string; bytes?: number };
 }
 
 interface PreviewResponseDto {
@@ -80,6 +103,8 @@ export default function EcosystemSyncPage({ apiBase, active }: { apiBase: string
   const [source, setSource] = useState<CliId>("claude");
   const [targets, setTargets] = useState<CliId[]>(["codex", "gemini", "opencode"]);
   const [kinds, setKinds] = useState<SyncKind[]>(["mcp", "skills"]);
+  const [wslHome, setWslHome] = useState("");
+  const [appliedWslHome, setAppliedWslHome] = useState("");
   const [overwrite, setOverwrite] = useState(false);
   const [forceRestore, setForceRestore] = useState(false);
   const [preview, setPreview] = useState<PreviewResponseDto | null>(null);
@@ -112,7 +137,10 @@ export default function EcosystemSyncPage({ apiBase, active }: { apiBase: string
   const loadStatus = useCallback(async (signal?: AbortSignal) => {
     const seq = epochRef.current;
     try {
-      const res = await fetch(`${apiBase}/api/ecosystem/sync`, { signal });
+      const qs = appliedWslHome.trim()
+        ? `?wslHome=${encodeURIComponent(appliedWslHome.trim())}`
+        : "";
+      const res = await fetch(`${apiBase}/api/ecosystem/sync${qs}`, { signal });
       const data = await readJsonOrThrow<EcosystemStatusResponseDto>(res, t("ecoSync.loadError"));
       if (data && mountedRef.current && !signal?.aborted && epochRef.current === seq) {
         setStatus(data);
@@ -125,7 +153,7 @@ export default function EcosystemSyncPage({ apiBase, active }: { apiBase: string
     } finally {
       if (mountedRef.current && !signal?.aborted && epochRef.current === seq) setLoading(false);
     }
-  }, [apiBase, t]);
+  }, [apiBase, appliedWslHome, t]);
 
   useEffect(() => {
     if (!active) return;
@@ -169,10 +197,17 @@ export default function EcosystemSyncPage({ apiBase, active }: { apiBase: string
     setError(null);
     setNotice(null);
     try {
+      const trimmedWslHome = wslHome.trim();
       const res = await fetch(`${apiBase}/api/ecosystem/sync/preview`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ source, targets, kinds, overwrite }),
+        body: JSON.stringify({
+          source,
+          targets,
+          kinds,
+          overwrite,
+          ...(trimmedWslHome ? { wslHome: trimmedWslHome } : {}),
+        }),
         signal: controller.signal,
       });
       if (!alive()) return;
@@ -198,10 +233,17 @@ export default function EcosystemSyncPage({ apiBase, active }: { apiBase: string
     setError(null);
     setNotice(null);
     try {
+      const trimmedWslHome = wslHome.trim();
       const res = await fetch(`${apiBase}/api/ecosystem/sync/apply`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ source, targets, kinds, overwrite }),
+        body: JSON.stringify({
+          source,
+          targets,
+          kinds,
+          overwrite,
+          ...(trimmedWslHome ? { wslHome: trimmedWslHome } : {}),
+        }),
         signal: controller.signal,
       });
       if (!alive()) return;
@@ -209,6 +251,7 @@ export default function EcosystemSyncPage({ apiBase, active }: { apiBase: string
         batchId: string;
         appliedMcpCount: number;
         appliedSkillCount: number;
+        appliedPromptCount?: number;
       }>(res);
       if (data && alive()) {
         setNotice(t("ecoSync.appliedSuccess", {
@@ -274,6 +317,7 @@ export default function EcosystemSyncPage({ apiBase, active }: { apiBase: string
         <div className="eco-sync-grid">
           {ALL_CLIS.map(id => {
             const entry = status.clis[id];
+            if (!entry) return null;
             return (
               <article key={id} className="eco-sync-card">
                 <div className="eco-sync-card__head">
@@ -284,6 +328,7 @@ export default function EcosystemSyncPage({ apiBase, active }: { apiBase: string
                 </div>
                 <div className="muted text-xs">
                   {t("ecoSync.mcpCount", { count: entry.mcpCount })} · {t("ecoSync.skillCount", { count: entry.skillCount })}
+                  {entry.prompt && entry.prompt.bytes > 0 ? ` · ${uxT(locale, "ecoSync.promptPresent", { bytes: entry.prompt.bytes })}` : ""}
                 </div>
                 {entry.unsupportedMcp.length > 0 && (
                   <div className="muted text-xs">
@@ -361,12 +406,49 @@ export default function EcosystemSyncPage({ apiBase, active }: { apiBase: string
           <label className="eco-sync-check">
             <input
               type="checkbox"
+              checked={kinds.includes("prompts")}
+              disabled={busy}
+              onChange={() => toggleKind("prompts")}
+            />
+            <span>{uxT(locale, "ecoSync.kindPrompts")}</span>
+          </label>
+          <label className="eco-sync-check">
+            <input
+              type="checkbox"
               checked={overwrite}
               disabled={busy}
               onChange={e => { setOverwrite(e.target.checked); setPreview(null); }}
             />
             <span>{t("ecoSync.overwrite")}</span>
           </label>
+        </div>
+
+        <div className="eco-sync-row">
+          <label className="text-sm font-medium" htmlFor="eco-sync-wsl-home">
+            {uxT(locale, "ecoSync.wslHomeLabel")}
+          </label>
+          <input
+            id="eco-sync-wsl-home"
+            type="text"
+            maxLength={512}
+            className="input font-mono text-xs flex-1 min-w-56"
+            placeholder={uxT(locale, "ecoSync.wslHomePlaceholder")}
+            value={wslHome}
+            disabled={busy}
+            onChange={e => { setWslHome(e.target.value); setPreview(null); }}
+            onBlur={() => {
+              if (wslHome.trim() !== appliedWslHome.trim()) {
+                setAppliedWslHome(wslHome.trim());
+              }
+            }}
+            onKeyDown={e => {
+              if (e.key === "Enter") {
+                e.preventDefault();
+                setAppliedWslHome(wslHome.trim());
+                setReloadSeq(n => n + 1);
+              }
+            }}
+          />
         </div>
 
         <div className="eco-sync-row">
@@ -407,6 +489,11 @@ export default function EcosystemSyncPage({ apiBase, active }: { apiBase: string
                         <code>/{item.slug}</code> ({item.action})
                       </li>
                     ))}
+                    {plan.prompt && (
+                      <li key="p-prompt">
+                        <code>prompt</code> ({plan.prompt.action})
+                      </li>
+                    )}
                   </ul>
                 </div>
               );

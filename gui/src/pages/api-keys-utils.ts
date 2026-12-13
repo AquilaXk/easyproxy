@@ -14,6 +14,9 @@ export interface ApiKeyBudgetUsage {
   dailyRequestsUsed: number;
   dailyTokensUsed: number;
   dailyCostUsdUsed?: number;
+  monthlyCostUsdUsed?: number;
+  lifetimeCostUsdUsed?: number;
+  inFlightRequests?: number;
 }
 
 export interface ApiKeyEntry {
@@ -26,8 +29,12 @@ export interface ApiKeyEntry {
   maxDailyRequests?: number;
   dailyTokenLimit?: number;
   dailyCostLimitUsd?: number;
+  monthlyCostLimitUsd?: number;
+  lifetimeCostLimitUsd?: number;
+  maxConcurrentRequests?: number;
   allowedProviders?: string[];
   allowedModels?: string[];
+  allowedMcpTools?: string[];
   budgetUsage?: ApiKeyBudgetUsage;
   pendingRotation?: { id: string; createdAt: string; expiresAt: string };
   /** Always present from the server; zeroes are a real answer. Whether anything
@@ -39,12 +46,16 @@ function validOptionalLimit(v: unknown): boolean {
   return v === undefined || (typeof v === "number" && Number.isSafeInteger(v) && v >= 1);
 }
 
-function validOptionalCostLimit(v: unknown): boolean {
-  return v === undefined || (typeof v === "number" && Number.isFinite(v) && v > 0 && v <= 1_000_000);
+function validOptionalCostLimit(v: unknown, max = 1_000_000): boolean {
+  return v === undefined || (typeof v === "number" && Number.isFinite(v) && v > 0 && v <= max);
 }
 
 function validOptionalStringArray(v: unknown): boolean {
   return v === undefined || (Array.isArray(v) && v.every(item => typeof item === "string"));
+}
+
+function validOptionalFinite(v: unknown): boolean {
+  return v === undefined || (typeof v === "number" && Number.isFinite(v));
 }
 
 export function isApiKeyBudgetFields(entry: Record<string, unknown>): boolean {
@@ -52,21 +63,26 @@ export function isApiKeyBudgetFields(entry: Record<string, unknown>): boolean {
     !validOptionalLimit(entry.rpmLimit)
     || !validOptionalLimit(entry.maxDailyRequests)
     || !validOptionalLimit(entry.dailyTokenLimit)
+    || !validOptionalLimit(entry.maxConcurrentRequests)
     || !validOptionalCostLimit(entry.dailyCostLimitUsd)
+    || !validOptionalCostLimit(entry.monthlyCostLimitUsd)
+    || !validOptionalCostLimit(entry.lifetimeCostLimitUsd, 10_000_000)
     || !validOptionalStringArray(entry.allowedProviders)
     || !validOptionalStringArray(entry.allowedModels)
+    || !validOptionalStringArray(entry.allowedMcpTools)
   ) {
     return false;
   }
   if (entry.budgetUsage === undefined) return true;
   if (!entry.budgetUsage || typeof entry.budgetUsage !== "object" || Array.isArray(entry.budgetUsage)) return false;
   const u = entry.budgetUsage as Record<string, unknown>;
-  const validCostUsed = u.dailyCostUsdUsed === undefined
-    || (typeof u.dailyCostUsdUsed === "number" && Number.isFinite(u.dailyCostUsdUsed));
   return typeof u.rpmCurrent === "number" && Number.isFinite(u.rpmCurrent)
     && typeof u.dailyRequestsUsed === "number" && Number.isFinite(u.dailyRequestsUsed)
     && typeof u.dailyTokensUsed === "number" && Number.isFinite(u.dailyTokensUsed)
-    && validCostUsed;
+    && validOptionalFinite(u.dailyCostUsdUsed)
+    && validOptionalFinite(u.monthlyCostUsdUsed)
+    && validOptionalFinite(u.lifetimeCostUsdUsed)
+    && validOptionalFinite(u.inFlightRequests);
 }
 
 /**

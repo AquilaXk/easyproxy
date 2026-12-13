@@ -20,7 +20,7 @@ import {
 
 export { SUPPORTED_NATIVE_OPENAI_SLUGS };
 
-export type ComboStrategy = "failover" | "round-robin" | "random" | "least-used" | "reset-window" | "jev";
+export type ComboStrategy = "failover" | "round-robin" | "random" | "least-used" | "reset-window" | "lowest-cost" | "jev";
 export type ComboEffort = "low" | "medium" | "high" | "xhigh" | "max" | "ultra";
 
 export const COMBO_EFFORTS: ComboEffort[] = ["low", "medium", "high", "xhigh", "max", "ultra"];
@@ -31,6 +31,7 @@ export const COMBO_STRATEGIES: readonly ComboStrategy[] = [
   "random",
   "least-used",
   "reset-window",
+  "lowest-cost",
   "jev",
 ] as const;
 
@@ -40,6 +41,7 @@ export const COMBO_STRATEGY_LABEL_KEYS: Record<ComboStrategy, TKey> = {
   random: "cws.strategy.random",
   "least-used": "cws.strategy.leastUsed",
   "reset-window": "cws.strategy.resetWindow",
+  "lowest-cost": "ux.cws.strategy.lowestCost",
   jev: "cws.strategy.jev",
 };
 
@@ -49,6 +51,7 @@ export const COMBO_STRATEGY_HINT_KEYS: Record<ComboStrategy, TKey> = {
   random: "cws.strategy.randomHint",
   "least-used": "cws.strategy.leastUsedHint",
   "reset-window": "cws.strategy.resetWindowHint",
+  "lowest-cost": "ux.cws.strategy.lowestCostHint",
   jev: "cws.strategy.jevHint",
 };
 
@@ -58,6 +61,7 @@ export const COMBO_TARGETS_HINT_KEYS: Record<ComboStrategy, TKey> = {
   random: "cws.targets.randomHint",
   "least-used": "cws.targets.leastUsedHint",
   "reset-window": "cws.targets.resetWindowHint",
+  "lowest-cost": "ux.cws.targets.lowestCostHint",
   jev: "cws.targets.jevHint",
 };
 
@@ -176,6 +180,8 @@ export interface ComboItem {
   decisionTimeoutMs?: number | null;
   /** `jev` only: undefined preserves an omitted setting; null explicitly turns the pin off. */
   sessionPin?: JevSessionPinConfig | null;
+  /** Optional opt-in speculative hedging delay in ms (50..60000); null clears an existing delay. */
+  hedgeAfterMs?: number | null;
   allowMeteredTargets?: boolean;
   targets: ComboTarget[];
 }
@@ -231,6 +237,10 @@ function normalizeDecisionProvider(raw: unknown): string | null {
 
 function normalizeDecisionTimeoutMs(raw: unknown): number | null {
   return typeof raw === "number" && Number.isInteger(raw) ? raw : null;
+}
+
+function normalizeHedgeAfterMs(raw: unknown): number | undefined {
+  return typeof raw === "number" && Number.isInteger(raw) && raw >= 50 && raw <= 60_000 ? raw : undefined;
 }
 
 function normalizeAlias(raw: unknown): string | null {
@@ -308,6 +318,7 @@ export function parseComboList(payload: unknown): ComboItem[] {
     const decisionModel = normalizeAlias(r.decisionModel);
     const decisionTimeoutMs = normalizeDecisionTimeoutMs(r.decisionTimeoutMs);
     const sessionPin = r.sessionPin === null ? null : normalizeJevSessionPin(r.sessionPin);
+    const hedgeAfterMs = normalizeHedgeAfterMs(r.hedgeAfterMs);
     out.push({
       id,
       model: typeof r.model === "string" && r.model.trim()
@@ -327,6 +338,7 @@ export function parseComboList(payload: unknown): ComboItem[] {
       ...(decisionModel !== null ? { decisionModel } : {}),
       ...(decisionTimeoutMs !== null ? { decisionTimeoutMs } : {}),
       ...(sessionPin !== undefined ? { sessionPin } : {}),
+      ...(hedgeAfterMs !== undefined ? { hedgeAfterMs } : {}),
       targets,
     });
   }
@@ -496,6 +508,7 @@ export function draftEquals(a: ComboItem, b: ComboItem): boolean {
     || a.defaultEffort !== b.defaultEffort
     || (a.imageInput ?? "auto") !== (b.imageInput ?? "auto")
     || (a.reasoningEffortMode ?? "strict") !== (b.reasoningEffortMode ?? "strict")
+    || (a.hedgeAfterMs ?? null) !== (b.hedgeAfterMs ?? null)
     // Only JEV sends these; another strategy keeps them in the draft for a switch back.
     || (a.strategy === "jev" && (
       (a.decisionProvider ?? null) !== (b.decisionProvider ?? null)
@@ -538,6 +551,7 @@ export function toPutBody(
     decisionModel?: string | null;
     decisionTimeoutMs?: number | null;
     sessionPin?: JevSessionPinConfig | null;
+    hedgeAfterMs?: number | null;
   };
 } {
   const weighted = item.strategy === "round-robin" || item.strategy === "random";
@@ -568,6 +582,7 @@ export function toPutBody(
       ...(item.alias && item.alias.trim() ? { alias: item.alias.trim() } : {}),
       ...(item.nativeAlias ? { nativeAlias: true } : {}),
       ...(item.displayName && item.displayName.trim() ? { displayName: item.displayName.trim() } : {}),
+      ...(item.hedgeAfterMs !== undefined ? { hedgeAfterMs: item.hedgeAfterMs } : {}),
       // JEV only: explicit null selects the default, since the server keeps an omitted field.
       // Other strategies omit both; the server drops stored values and rejects sent ones.
       // One normalized model value drives both selectors, so a blank model input cannot send

@@ -11,8 +11,12 @@ export interface ApiKeyBudgetPatch {
   maxDailyRequests?: number | null;
   dailyTokenLimit?: number | null;
   dailyCostLimitUsd?: number | null;
+  monthlyCostLimitUsd?: number | null;
+  lifetimeCostLimitUsd?: number | null;
+  maxConcurrentRequests?: number | null;
   allowedProviders?: string[] | null;
   allowedModels?: string[] | null;
+  allowedMcpTools?: string[] | null;
 }
 
 function toDraft(value: number | undefined): string {
@@ -28,15 +32,15 @@ function parseDraftLimit(raw: string, max: number): { ok: true; value: number | 
   return { ok: true, value: n };
 }
 
-function parseDraftCost(raw: string): { ok: true; value: number | null } | { ok: false } {
+function parseDraftCost(raw: string, max = 1_000_000): { ok: true; value: number | null } | { ok: false } {
   const trimmed = raw.trim();
   if (!trimmed) return { ok: true, value: null };
   const n = Number(trimmed);
-  if (!Number.isFinite(n) || n <= 0 || n > 1_000_000) return { ok: false };
+  if (!Number.isFinite(n) || n <= 0 || n > max) return { ok: false };
   return { ok: true, value: n };
 }
 
-function parseScopeList(raw: string): string[] {
+function parseScopeList(raw: string, maxItems = 256): string[] {
   const seen = new Set<string>();
   const out: string[] = [];
   for (const part of raw.split(/[,\n]+/)) {
@@ -44,7 +48,7 @@ function parseScopeList(raw: string): string[] {
     if (!trimmed || seen.has(trimmed)) continue;
     seen.add(trimmed);
     out.push(trimmed);
-    if (out.length >= 256) break;
+    if (out.length >= maxItems) break;
   }
   return out;
 }
@@ -86,22 +90,32 @@ export function ApiKeyBudgetCard({
   const [dailyReqEdit, setDailyReqEdit] = useState<string | null>(null);
   const [dailyTokEdit, setDailyTokEdit] = useState<string | null>(null);
   const [dailyCostEdit, setDailyCostEdit] = useState<string | null>(null);
+  const [monthlyCostEdit, setMonthlyCostEdit] = useState<string | null>(null);
+  const [lifetimeCostEdit, setLifetimeCostEdit] = useState<string | null>(null);
+  const [maxConcurrentEdit, setMaxConcurrentEdit] = useState<string | null>(null);
   const [providersEdit, setProvidersEdit] = useState<string[] | null>(null);
   const [modelsTextEdit, setModelsTextEdit] = useState<string | null>(null);
+  const [mcpToolsTextEdit, setMcpToolsTextEdit] = useState<string | null>(null);
   const [modelQuickPick, setModelQuickPick] = useState("");
   const [saving, setSaving] = useState(false);
   const [feedback, setFeedback] = useState<{ ok: boolean; text: string } | null>(null);
 
   const savedProviders = useMemo(() => entry.allowedProviders ?? [], [entry.allowedProviders]);
   const savedModels = useMemo(() => entry.allowedModels ?? [], [entry.allowedModels]);
+  const savedMcpTools = useMemo(() => entry.allowedMcpTools ?? [], [entry.allowedMcpTools]);
 
   const rpmDraft = rpmEdit ?? toDraft(entry.rpmLimit);
   const dailyReqDraft = dailyReqEdit ?? toDraft(entry.maxDailyRequests);
   const dailyTokDraft = dailyTokEdit ?? toDraft(entry.dailyTokenLimit);
   const dailyCostDraft = dailyCostEdit ?? toDraft(entry.dailyCostLimitUsd);
+  const monthlyCostDraft = monthlyCostEdit ?? toDraft(entry.monthlyCostLimitUsd);
+  const lifetimeCostDraft = lifetimeCostEdit ?? toDraft(entry.lifetimeCostLimitUsd);
+  const maxConcurrentDraft = maxConcurrentEdit ?? toDraft(entry.maxConcurrentRequests);
   const providersDraft = providersEdit ?? savedProviders;
   const modelsTextDraft = modelsTextEdit ?? savedModels.join(", ");
+  const mcpToolsTextDraft = mcpToolsTextEdit ?? savedMcpTools.join(", ");
   const parsedModelsDraft = useMemo(() => parseScopeList(modelsTextDraft), [modelsTextDraft]);
+  const parsedMcpToolsDraft = useMemo(() => parseScopeList(mcpToolsTextDraft, 128), [mcpToolsTextDraft]);
 
   const providerChoices = useMemo(() => {
     const set = new Set<string>(availableProviders);
@@ -116,8 +130,14 @@ export function ApiKeyBudgetCard({
     dailyRequestsUsed: 0,
     dailyTokensUsed: 0,
     dailyCostUsdUsed: 0,
+    monthlyCostUsdUsed: 0,
+    lifetimeCostUsdUsed: 0,
+    inFlightRequests: 0,
   };
   const dailyCostUsed = usage.dailyCostUsdUsed ?? 0;
+  const monthlyCostUsed = usage.monthlyCostUsdUsed ?? 0;
+  const lifetimeCostUsed = usage.lifetimeCostUsdUsed ?? 0;
+  const inFlightUsed = usage.inFlightRequests ?? 0;
 
   const submitPatch = async (patch: ApiKeyBudgetPatch) => {
     setSaving(true);
@@ -129,8 +149,12 @@ export function ApiKeyBudgetCard({
         setDailyReqEdit(null);
         setDailyTokEdit(null);
         setDailyCostEdit(null);
+        setMonthlyCostEdit(null);
+        setLifetimeCostEdit(null);
+        setMaxConcurrentEdit(null);
         setProvidersEdit(null);
         setModelsTextEdit(null);
+        setMcpToolsTextEdit(null);
         setFeedback({ ok: true, text: uxT(locale, "budget.saved") });
       } else {
         setFeedback({ ok: false, text: uxT(locale, "budget.saveFailed") });
@@ -144,25 +168,34 @@ export function ApiKeyBudgetCard({
     const rpm = parseDraftLimit(rpmDraft, 1_000_000);
     const req = parseDraftLimit(dailyReqDraft, 100_000_000);
     const tok = parseDraftLimit(dailyTokDraft, 10_000_000_000);
-    if (!rpm.ok || !req.ok || !tok.ok) {
+    const conc = parseDraftLimit(maxConcurrentDraft, 10_000);
+    if (!rpm.ok || !req.ok || !tok.ok || !conc.ok) {
       setFeedback({ ok: false, text: uxT(locale, "budget.invalidNumber") });
       return;
     }
     const cost = parseDraftCost(dailyCostDraft);
-    if (!cost.ok) {
+    const monthlyCost = parseDraftCost(monthlyCostDraft);
+    const lifetimeCost = parseDraftCost(lifetimeCostDraft, 10_000_000);
+    if (!cost.ok || !monthlyCost.ok || !lifetimeCost.ok) {
       setFeedback({ ok: false, text: uxT(locale, "budget.invalidCost") });
       return;
     }
     const nextProviders = Array.from(new Set(providersDraft.map(p => p.trim()).filter(Boolean)));
     const nextModels = parseScopeList(modelsTextDraft);
-    void submitPatch({
+    const nextMcpTools = parseScopeList(mcpToolsTextDraft, 128);
+    const patch: ApiKeyBudgetPatch = {
       rpmLimit: rpm.value,
       maxDailyRequests: req.value,
       dailyTokenLimit: tok.value,
       dailyCostLimitUsd: cost.value,
       allowedProviders: nextProviders.length > 0 ? nextProviders : null,
       allowedModels: nextModels.length > 0 ? nextModels : null,
-    });
+      ...(monthlyCostEdit !== null || entry.monthlyCostLimitUsd !== undefined ? { monthlyCostLimitUsd: monthlyCost.value } : {}),
+      ...(lifetimeCostEdit !== null || entry.lifetimeCostLimitUsd !== undefined ? { lifetimeCostLimitUsd: lifetimeCost.value } : {}),
+      ...(maxConcurrentEdit !== null || entry.maxConcurrentRequests !== undefined ? { maxConcurrentRequests: conc.value } : {}),
+      ...(mcpToolsTextEdit !== null || savedMcpTools.length > 0 ? { allowedMcpTools: nextMcpTools.length > 0 ? nextMcpTools : null } : {}),
+    };
+    void submitPatch(patch);
   };
 
   const handleClear = () => {
@@ -173,6 +206,10 @@ export function ApiKeyBudgetCard({
       dailyCostLimitUsd: null,
       allowedProviders: null,
       allowedModels: null,
+      ...(entry.monthlyCostLimitUsd !== undefined ? { monthlyCostLimitUsd: null } : {}),
+      ...(entry.lifetimeCostLimitUsd !== undefined ? { lifetimeCostLimitUsd: null } : {}),
+      ...(entry.maxConcurrentRequests !== undefined ? { maxConcurrentRequests: null } : {}),
+      ...(savedMcpTools.length > 0 ? { allowedMcpTools: null } : {}),
     });
   };
 
@@ -182,8 +219,12 @@ export function ApiKeyBudgetCard({
     || dailyReqDraft !== toDraft(entry.maxDailyRequests)
     || dailyTokDraft !== toDraft(entry.dailyTokenLimit)
     || dailyCostDraft !== toDraft(entry.dailyCostLimitUsd)
+    || monthlyCostDraft !== toDraft(entry.monthlyCostLimitUsd)
+    || lifetimeCostDraft !== toDraft(entry.lifetimeCostLimitUsd)
+    || maxConcurrentDraft !== toDraft(entry.maxConcurrentRequests)
     || !sameStringList(providersDraft, savedProviders)
-    || !sameStringList(parsedModelsDraft, savedModels);
+    || !sameStringList(parsedModelsDraft, savedModels)
+    || !sameStringList(parsedMcpToolsDraft, savedMcpTools);
 
   const toggleProvider = (provider: string) => {
     const nextSet = new Set(providersDraft);
@@ -237,16 +278,57 @@ export function ApiKeyBudgetCard({
       used: usage.dailyTokensUsed,
       limit: entry.dailyTokenLimit,
     },
+    {
+      id: "awi-budget-max-concurrent",
+      label: uxT(locale, "budget.maxConcurrentLabel"),
+      value: maxConcurrentDraft,
+      onChange: (value: string) => setMaxConcurrentEdit(value),
+      used: inFlightUsed,
+      limit: entry.maxConcurrentRequests,
+    },
   ] as const;
 
-  const costPct = pct(dailyCostUsed, entry.dailyCostLimitUsd);
+  const costRows = [
+    {
+      id: "awi-budget-daily-cost",
+      label: uxT(locale, "budget.dailyCostLabel"),
+      max: 1_000_000,
+      value: dailyCostDraft,
+      onChange: (value: string) => setDailyCostEdit(value),
+      used: dailyCostUsed,
+      limit: entry.dailyCostLimitUsd,
+    },
+    {
+      id: "awi-budget-monthly-cost",
+      label: uxT(locale, "budget.monthlyCostLabel"),
+      max: 1_000_000,
+      value: monthlyCostDraft,
+      onChange: (value: string) => setMonthlyCostEdit(value),
+      used: monthlyCostUsed,
+      limit: entry.monthlyCostLimitUsd,
+    },
+    {
+      id: "awi-budget-lifetime-cost",
+      label: uxT(locale, "budget.lifetimeCostLabel"),
+      max: 10_000_000,
+      value: lifetimeCostDraft,
+      onChange: (value: string) => setLifetimeCostEdit(value),
+      used: lifetimeCostUsed,
+      limit: entry.lifetimeCostLimitUsd,
+    },
+  ] as const;
+
   const hasAnySavedLimit =
     entry.rpmLimit !== undefined
     || entry.maxDailyRequests !== undefined
     || entry.dailyTokenLimit !== undefined
+    || entry.maxConcurrentRequests !== undefined
     || entry.dailyCostLimitUsd !== undefined
+    || entry.monthlyCostLimitUsd !== undefined
+    || entry.lifetimeCostLimitUsd !== undefined
     || savedProviders.length > 0
-    || savedModels.length > 0;
+    || savedModels.length > 0
+    || savedMcpTools.length > 0;
 
   return (
     <div className="awi-section">
@@ -292,40 +374,45 @@ export function ApiKeyBudgetCard({
             </div>
           );
         })}
-        <div className="flex flex-col gap-1.5 rounded-card border border-solid border-line bg-inset p-3">
-          <label htmlFor="awi-budget-daily-cost" className="text-xs font-medium text-fg-muted">
-            {uxT(locale, "budget.dailyCostLabel")}
-          </label>
-          <input
-            id="awi-budget-daily-cost"
-            type="number"
-            min={0.000001}
-            max={1_000_000}
-            step="0.01"
-            className="input"
-            placeholder={uxT(locale, "budget.unlimited")}
-            value={dailyCostDraft}
-            disabled={busy}
-            onChange={e => setDailyCostEdit(e.target.value)}
-          />
-          <div className="flex items-center justify-between text-xs text-fg-muted tabular-nums">
-            <span>
-              {uxT(locale, "budget.usageSummary", {
-                used: formatUsd(dailyCostUsed),
-                limit: entry.dailyCostLimitUsd !== undefined ? formatUsd(entry.dailyCostLimitUsd) : uxT(locale, "budget.unlimited"),
-              })}
-            </span>
-            {entry.dailyCostLimitUsd !== undefined && <span>{costPct}%</span>}
-          </div>
-          {entry.dailyCostLimitUsd !== undefined && (
-            <div className="h-1.5 overflow-hidden rounded-full bg-surface-2" aria-hidden>
-              <div
-                className={costPct >= 90 ? "h-full rounded-full bg-danger" : "h-full rounded-full bg-accent"}
-                style={{ width: `${costPct}%` }}
+        {costRows.map(row => {
+          const percent = pct(row.used, row.limit);
+          return (
+            <div key={row.id} className="flex flex-col gap-1.5 rounded-card border border-solid border-line bg-inset p-3">
+              <label htmlFor={row.id} className="text-xs font-medium text-fg-muted">
+                {row.label}
+              </label>
+              <input
+                id={row.id}
+                type="number"
+                min={0.000001}
+                max={row.max}
+                step="0.01"
+                className="input"
+                placeholder={uxT(locale, "budget.unlimited")}
+                value={row.value}
+                disabled={busy}
+                onChange={e => row.onChange(e.target.value)}
               />
+              <div className="flex items-center justify-between text-xs text-fg-muted tabular-nums">
+                <span>
+                  {uxT(locale, "budget.usageSummary", {
+                    used: formatUsd(row.used),
+                    limit: row.limit !== undefined ? formatUsd(row.limit) : uxT(locale, "budget.unlimited"),
+                  })}
+                </span>
+                {row.limit !== undefined && <span>{percent}%</span>}
+              </div>
+              {row.limit !== undefined && (
+                <div className="h-1.5 overflow-hidden rounded-full bg-surface-2" aria-hidden>
+                  <div
+                    className={percent >= 90 ? "h-full rounded-full bg-danger" : "h-full rounded-full bg-accent"}
+                    style={{ width: `${percent}%` }}
+                  />
+                </div>
+              )}
             </div>
-          )}
-        </div>
+          );
+        })}
       </div>
 
       <div className="mt-3 grid gap-3 lg:grid-cols-2">
@@ -423,6 +510,22 @@ export function ApiKeyBudgetCard({
           )}
           <span className="text-xs text-fg-subtle">{uxT(locale, "budget.allowedModelsHint")}</span>
         </div>
+      </div>
+
+      <div className="mt-3 flex flex-col gap-2 rounded-card border border-solid border-line bg-inset p-3">
+        <label htmlFor="awi-budget-allowed-mcp-tools" className="text-xs font-medium text-fg-muted">
+          {uxT(locale, "budget.allowedMcpToolsLabel")}
+        </label>
+        <input
+          id="awi-budget-allowed-mcp-tools"
+          type="text"
+          className="input font-mono text-xs"
+          placeholder={uxT(locale, "budget.allowedMcpToolsPlaceholder")}
+          value={mcpToolsTextDraft}
+          disabled={busy}
+          onChange={e => setMcpToolsTextEdit(e.target.value)}
+        />
+        <span className="text-xs text-fg-subtle">{uxT(locale, "budget.allowedMcpToolsHint")}</span>
       </div>
 
       <div className="mt-3 flex flex-wrap items-center gap-2">

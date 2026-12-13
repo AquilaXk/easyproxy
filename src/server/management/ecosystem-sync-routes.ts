@@ -19,6 +19,7 @@ const PlanBodySchema = z.object({
   targets: z.array(z.enum(ECOSYSTEM_CLI_IDS)).min(1),
   kinds: z.array(z.enum(ECOSYSTEM_SYNC_KINDS)).optional(),
   overwrite: z.boolean().optional(),
+  wslHome: z.string().trim().min(1).max(512).optional(),
 }).strict();
 
 const RestoreBodySchema = z.object({
@@ -45,7 +46,9 @@ export async function handleEcosystemSyncRoutes(ctx: ManagementContext): Promise
 
   if (url.pathname === "/api/ecosystem/sync" && req.method === "GET") {
     try {
-      return jsonResponse(getEcosystemSyncStatus(), 200, req, config);
+      const rawWslHome = url.searchParams.get("wslHome")?.trim();
+      const opts = rawWslHome && rawWslHome.length <= 512 ? { wslHome: rawWslHome } : undefined;
+      return jsonResponse(getEcosystemSyncStatus(opts), 200, req, config);
     } catch (error) {
       return ecosystemErrorResponse(error, ctx);
     }
@@ -64,7 +67,8 @@ export async function handleEcosystemSyncRoutes(ctx: ManagementContext): Promise
       return jsonResponse({ error: "Invalid ecosystem sync preview request", code: "invalid_request" }, 400, req, config);
     }
     try {
-      return jsonResponse(previewEcosystemSync(parsed.data), 200, req, config);
+      const { wslHome, ...planInput } = parsed.data;
+      return jsonResponse(previewEcosystemSync(planInput, wslHome ? { wslHome } : undefined), 200, req, config);
     } catch (error) {
       return ecosystemErrorResponse(error, ctx);
     }
@@ -83,7 +87,8 @@ export async function handleEcosystemSyncRoutes(ctx: ManagementContext): Promise
       return jsonResponse({ error: "Invalid ecosystem sync apply request", code: "invalid_request" }, 400, req, config);
     }
     try {
-      return jsonResponse(await applyEcosystemSync(parsed.data), 200, req, config);
+      const { wslHome, ...planInput } = parsed.data;
+      return jsonResponse(await applyEcosystemSync(planInput, wslHome ? { wslHome } : undefined), 200, req, config);
     } catch (error) {
       return ecosystemErrorResponse(error, ctx);
     }

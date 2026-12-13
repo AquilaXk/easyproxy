@@ -346,7 +346,18 @@ export async function handleComboRoutes(ctx: ManagementContext): Promise<Respons
         && (requestedCombo.strategy === "ewma-latency" || (!Object.hasOwn(requestedCombo, "strategy") && previous?.strategy === "ewma-latency"))
         ? { ewmaLatency: previous.ewmaLatency }
         : {}),
+      ...(requestedCombo.hedgeAfterMs === null
+        ? { hedgeAfterMs: undefined }
+        : (!Object.hasOwn(requestedCombo, "hedgeAfterMs") && previous?.hedgeAfterMs !== undefined
+          ? { hedgeAfterMs: previous.hedgeAfterMs }
+          : {})),
+      ...(!Object.hasOwn(requestedCombo, "hedge") && previous?.hedge !== undefined
+        ? { hedge: previous.hedge }
+        : {}),
     };
+    if ((effectiveCombo as Record<string, unknown>).hedgeAfterMs === undefined) {
+      delete (effectiveCombo as Record<string, unknown>).hedgeAfterMs;
+    }
     const nextCombos = { ...(config.combos ?? {}) };
     if (renameFrom) delete nextCombos[renameFrom];
     nextCombos[id] = effectiveCombo as unknown as EpxComboConfig;

@@ -11,11 +11,17 @@ import {
 } from "../dry-run-fixtures";
 import type { PromptCacheBreakevenDiagnostics } from "../../../src/lib/context-inspector";
 import { ContextInspectorPanel } from "./ContextInspectorPanel";
+import {
+  GatewayWaveControls,
+  type GuardrailsWavePayload,
+  type NotificationEventKind,
+  type PiiEntityKind,
+} from "./GatewayWaveControls";
 
 export type SecretGuardMode = "off" | "redact" | "block";
 export type PromptCacheTtlChoice = "auto" | "5m" | "1h";
 
-export interface GuardrailsPayload {
+export interface GuardrailsPayload extends GuardrailsWavePayload {
   outboundSecretGuard: { mode: SecretGuardMode };
   toolOutputCompression: {
     enabled: boolean;
@@ -162,6 +168,14 @@ function parseBoundedInt(raw: string, min: number, max: number): number | null {
   return parsed;
 }
 
+function parseBoundedFloat(raw: string, min: number, max: number): number | null {
+  const trimmed = raw.trim();
+  if (!trimmed) return null;
+  const parsed = Number(trimmed);
+  if (!Number.isFinite(parsed) || parsed < min || parsed > max) return null;
+  return parsed;
+}
+
 function parseDryRunResult(raw: unknown): GuardrailsDryRunResult | null {
   if (!raw || typeof raw !== "object" || Array.isArray(raw)) return null;
   const r = raw as Record<string, unknown>;
@@ -241,6 +255,21 @@ export default function GatewayGuardrailsPanel({
   const [cacheTtlOverride, setCacheTtlOverride] = useState<PromptCacheTtlChoice | null>(null);
   const [stripTimestampsOverride, setStripTimestampsOverride] = useState<boolean | null>(null);
 
+  const [respCacheEnabledOverride, setRespCacheEnabledOverride] = useState<boolean | null>(null);
+  const [respCacheTtlOverride, setRespCacheTtlOverride] = useState<string | null>(null);
+  const [respCacheMaxOverride, setRespCacheMaxOverride] = useState<string | null>(null);
+  const [semanticEnabledOverride, setSemanticEnabledOverride] = useState<boolean | null>(null);
+  const [semanticThresholdOverride, setSemanticThresholdOverride] = useState<string | null>(null);
+  const [semanticModelOverride, setSemanticModelOverride] = useState<string | null>(null);
+  const [piiEnabledOverride, setPiiEnabledOverride] = useState<boolean | null>(null);
+  const [piiEntitiesOverride, setPiiEntitiesOverride] = useState<PiiEntityKind[] | null>(null);
+  const [mcpEnabledOverride, setMcpEnabledOverride] = useState<boolean | null>(null);
+  const [mcpConcurrencyOverride, setMcpConcurrencyOverride] = useState<string | null>(null);
+  const [notifEnabledOverride, setNotifEnabledOverride] = useState<boolean | null>(null);
+  const [notifWebhookOverride, setNotifWebhookOverride] = useState<string | null>(null);
+  const [notifPrivateNetOverride, setNotifPrivateNetOverride] = useState<boolean | null>(null);
+  const [notifEventsOverride, setNotifEventsOverride] = useState<NotificationEventKind[] | null>(null);
+
   const [dryRunText, setDryRunText] = useState("");
   const [dryRunDuplicatePass, setDryRunDuplicatePass] = useState(false);
   const [dryRunBusy, setDryRunBusy] = useState(false);
@@ -271,6 +300,21 @@ export default function GatewayGuardrailsPanel({
   const cacheTtl = cacheTtlOverride ?? data?.promptCacheInjection?.ttl ?? "auto";
   const stripVolatileTimestamps = stripTimestampsOverride ?? (data?.promptCacheInjection?.stripVolatileSystemTimestamps === true);
 
+  const responseCacheEnabled = respCacheEnabledOverride ?? (data?.responseCache?.enabled === true);
+  const responseCacheTtlSec = respCacheTtlOverride ?? String(data?.responseCache?.ttlSec ?? 300);
+  const responseCacheMaxEntries = respCacheMaxOverride ?? String(data?.responseCache?.maxEntries ?? 1024);
+  const semanticEnabled = semanticEnabledOverride ?? (data?.responseCache?.semantic?.enabled === true);
+  const semanticThreshold = semanticThresholdOverride ?? String(data?.responseCache?.semantic?.threshold ?? 0.96);
+  const semanticModel = semanticModelOverride ?? (data?.responseCache?.semantic?.embeddingModel ?? "");
+  const piiEnabled = piiEnabledOverride ?? (data?.piiMasking?.enabled === true);
+  const piiEntities: PiiEntityKind[] = piiEntitiesOverride ?? data?.piiMasking?.entities ?? ["email", "phone", "card"];
+  const mcpEnabled = mcpEnabledOverride ?? (data?.mcpGateway?.enabled === true);
+  const mcpMaxConcurrent = mcpConcurrencyOverride ?? String(data?.mcpGateway?.maxConcurrentCalls ?? 16);
+  const notificationsEnabled = notifEnabledOverride ?? (data?.notifications?.enabled === true);
+  const notificationsWebhookUrl = notifWebhookOverride ?? "";
+  const notificationsPrivateNet = notifPrivateNetOverride ?? (data?.notifications?.allowPrivateNetwork === true);
+  const notificationsEvents: NotificationEventKind[] = notifEventsOverride ?? data?.notifications?.events ?? [];
+
   const hydrate = useCallback((payload: GuardrailsPayload) => {
     setData(payload);
     setModeOverride(null);
@@ -286,6 +330,20 @@ export default function GatewayGuardrailsPanel({
     setCacheInjectOverride(null);
     setCacheTtlOverride(null);
     setStripTimestampsOverride(null);
+    setRespCacheEnabledOverride(null);
+    setRespCacheTtlOverride(null);
+    setRespCacheMaxOverride(null);
+    setSemanticEnabledOverride(null);
+    setSemanticThresholdOverride(null);
+    setSemanticModelOverride(null);
+    setPiiEnabledOverride(null);
+    setPiiEntitiesOverride(null);
+    setMcpEnabledOverride(null);
+    setMcpConcurrencyOverride(null);
+    setNotifEnabledOverride(null);
+    setNotifWebhookOverride(null);
+    setNotifPrivateNetOverride(null);
+    setNotifEventsOverride(null);
   }, []);
 
   useEffect(() => {
@@ -315,6 +373,22 @@ export default function GatewayGuardrailsPanel({
   const supportsExtendedCompression = data !== null
     && ("compactJson" in data.toolOutputCompression || "deduplicateIdentical" in data.toolOutputCompression || "promptCacheInjection" in data);
   const supportsPromptCacheInjection = data !== null && "promptCacheInjection" in data;
+  const respCacheTouched = respCacheEnabledOverride !== null
+    || respCacheTtlOverride !== null
+    || respCacheMaxOverride !== null
+    || semanticEnabledOverride !== null
+    || semanticThresholdOverride !== null
+    || semanticModelOverride !== null;
+  const piiTouched = piiEnabledOverride !== null || piiEntitiesOverride !== null;
+  const mcpTouched = mcpEnabledOverride !== null || mcpConcurrencyOverride !== null;
+  const notifTouched = notifEnabledOverride !== null
+    || notifWebhookOverride !== null
+    || notifPrivateNetOverride !== null
+    || notifEventsOverride !== null;
+  const supportsRespCache = data !== null && "responseCache" in data;
+  const supportsPii = data !== null && "piiMasking" in data;
+  const supportsMcp = data !== null && "mcpGateway" in data;
+  const supportsNotif = data !== null && "notifications" in data;
 
   const handleSave = async () => {
     if (readOnly || saving) return;
@@ -323,6 +397,17 @@ export default function GatewayGuardrailsPanel({
     const parsedTail = parseBoundedInt(tailChars, 0, 100_000);
     const parsedDedupMin = parseBoundedInt(dedupMinChars, 128, 500_000);
     if (compressionEnabled && (parsedMin === null || parsedHead === null || parsedTail === null || (deduplicateIdentical && parsedDedupMin === null))) {
+      setStatus({ ok: false, text: uxT(locale, "guardrails.saveFailed") });
+      return;
+    }
+    const parsedCacheTtl = parseBoundedInt(responseCacheTtlSec, 1, 86_400);
+    const parsedCacheMax = parseBoundedInt(responseCacheMaxEntries, 16, 16_384);
+    const parsedSemanticThreshold = parseBoundedFloat(semanticThreshold, 0.5, 1);
+    const parsedMcpConcurrency = parseBoundedInt(mcpMaxConcurrent, 1, 128);
+    if (
+      ((supportsRespCache || respCacheTouched) && responseCacheEnabled && (parsedCacheTtl === null || parsedCacheMax === null || (semanticEnabled && parsedSemanticThreshold === null)))
+      || ((supportsMcp || mcpTouched) && mcpEnabled && parsedMcpConcurrency === null)
+    ) {
       setStatus({ ok: false, text: uxT(locale, "guardrails.saveFailed") });
       return;
     }
@@ -353,6 +438,40 @@ export default function GatewayGuardrailsPanel({
           enabled: cacheInjectEnabled,
           ttl: cacheTtl,
           stripVolatileSystemTimestamps: stripVolatileTimestamps,
+        };
+      }
+      if (supportsRespCache || respCacheTouched) {
+        const trimmedModel = semanticModel.trim();
+        payloadBody.responseCache = {
+          enabled: responseCacheEnabled,
+          ttlSec: parsedCacheTtl ?? (data?.responseCache?.ttlSec ?? 300),
+          maxEntries: parsedCacheMax ?? (data?.responseCache?.maxEntries ?? 1024),
+          semantic: {
+            enabled: semanticEnabled,
+            threshold: parsedSemanticThreshold ?? (data?.responseCache?.semantic?.threshold ?? 0.96),
+            ...(trimmedModel ? { embeddingModel: trimmedModel } : {}),
+          },
+        };
+      }
+      if (supportsPii || piiTouched) {
+        payloadBody.piiMasking = {
+          enabled: piiEnabled,
+          entities: piiEntities,
+        };
+      }
+      if (supportsMcp || mcpTouched) {
+        payloadBody.mcpGateway = {
+          enabled: mcpEnabled,
+          maxConcurrentCalls: parsedMcpConcurrency ?? (data?.mcpGateway?.maxConcurrentCalls ?? 16),
+        };
+      }
+      if (supportsNotif || notifTouched) {
+        const trimmedWebhook = notificationsWebhookUrl.trim();
+        payloadBody.notifications = {
+          enabled: notificationsEnabled,
+          events: notificationsEvents,
+          allowPrivateNetwork: notificationsPrivateNet,
+          ...(trimmedWebhook ? { webhookUrl: trimmedWebhook } : {}),
         };
       }
       const res = await fetch(`${apiBase}/api/gateway-guardrails`, {
@@ -674,6 +793,57 @@ export default function GatewayGuardrailsPanel({
           </div>
         </div>
       </div>
+
+      <GatewayWaveControls
+        locale={locale}
+        disabled={readOnly || saving}
+        draft={{
+          responseCacheEnabled,
+          responseCacheTtlSec,
+          responseCacheMaxEntries,
+          semanticEnabled,
+          semanticThreshold,
+          semanticModel,
+          piiEnabled,
+          piiEntities,
+          mcpEnabled,
+          mcpMaxConcurrent,
+          mcpServerCount: data?.mcpGateway?.serverCount ?? 0,
+          mcpServerNames: data?.mcpGateway?.serverNames ?? [],
+          notificationsEnabled,
+          notificationsWebhookUrl,
+          notificationsWebhookPreview: data?.notifications?.webhookPreview,
+          notificationsPrivateNet,
+          notificationsEvents,
+          pricingSync: data?.pricingSync,
+        }}
+        handlers={{
+          onResponseCacheEnabled: setRespCacheEnabledOverride,
+          onResponseCacheTtlSec: setRespCacheTtlOverride,
+          onResponseCacheMaxEntries: setRespCacheMaxOverride,
+          onSemanticEnabled: setSemanticEnabledOverride,
+          onSemanticThreshold: setSemanticThresholdOverride,
+          onSemanticModel: setSemanticModelOverride,
+          onPiiEnabled: setPiiEnabledOverride,
+          onTogglePiiEntity: (entity) => {
+            const next = piiEntities.includes(entity)
+              ? piiEntities.filter(e => e !== entity)
+              : [...piiEntities, entity];
+            setPiiEntitiesOverride(next);
+          },
+          onMcpEnabled: setMcpEnabledOverride,
+          onMcpMaxConcurrent: setMcpConcurrencyOverride,
+          onNotificationsEnabled: setNotifEnabledOverride,
+          onNotificationsWebhookUrl: setNotifWebhookOverride,
+          onNotificationsPrivateNet: setNotifPrivateNetOverride,
+          onToggleNotificationEvent: (ev) => {
+            const next = notificationsEvents.includes(ev)
+              ? notificationsEvents.filter(e => e !== ev)
+              : [...notificationsEvents, ev];
+            setNotifEventsOverride(next);
+          },
+        }}
+      />
 
       <div className="flex flex-wrap items-center gap-3">
         <button
