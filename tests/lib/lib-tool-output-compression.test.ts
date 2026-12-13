@@ -1,7 +1,10 @@
 import { describe, expect, test } from "bun:test";
 import {
   compactJsonToolText,
+  compressGitDiffLossless,
+  compressLsLongListing,
   compressResponsesToolOutputsInPlace,
+  compressTestRunnerPassingRuns,
   compressToolOutputText,
   foldRepetitiveLogLines,
   groupGrepLikeFilePrefixes,
@@ -598,5 +601,76 @@ describe("tool-output-compression", () => {
     );
     expect(enabled.compression.compressedItems).toBe(1);
     expect(enabled.compression.savedChars).toBeGreaterThan(64);
+  });
+
+  test("losslessly compresses git diff metadata, ls -l listings, and TAP/Node passing runs across Chat/Messages/Responses/Gemini", async () => {
+    const gitDiff = [
+      "diff --git a/src/server/router-handler.ts b/src/server/router-handler.ts",
+      "index 1234567890abcdef..fedcba0987654321 100644",
+      "--- a/src/server/router-handler.ts",
+      "+++ b/src/server/router-handler.ts",
+      "@@ -10,3 +10,3 @@",
+      " const a = 1;",
+      "-const b = 2;",
+      "+const b = 3;",
+      "diff --git a/src/server/metrics-collector.ts b/src/server/metrics-collector.ts",
+      "index aaaaaaaa11111111..bbbbbbbb22222222 100644",
+      "--- a/src/server/metrics-collector.ts",
+      "+++ b/src/server/metrics-collector.ts",
+      "@@ -20,2 +20,2 @@",
+      "-export const X = 1;",
+      "+export const X = 2;",
+    ].join("\n");
+    const diffOut = compressGitDiffLossless(gitDiff);
+    expect(diffOut.compressed).toBe(true);
+    expect(diffOut.text).toContain("diff --git a/src/server/router-handler.ts b/src/server/router-handler.ts");
+    expect(diffOut.text).toContain("-const b = 2;");
+    expect(diffOut.text).toContain("+const b = 3;");
+    expect(diffOut.text).not.toContain("index 1234567890abcdef");
+
+    const lsOut = [
+      "total 128",
+      ...Array.from({ length: 8 }, (_, idx) =>
+        `-rw-r--r--  1 developer_user  engineering_group  ${1024 + idx} Dec 13 10:0${idx} module_${idx}.ts`,
+      ),
+    ].join("\n");
+    const lsCompressed = compressLsLongListing(lsOut);
+    expect(lsCompressed.compressed).toBe(true);
+    expect(lsCompressed.text).toContain("[ls owner=developer_user group=engineering_group]");
+    for (let idx = 0; idx < 8; idx++) {
+      expect(lsCompressed.text).toContain(`module_${idx}.ts`);
+    }
+
+    const tapLog = [
+      "TAP version 13",
+      ...Array.from({ length: 10 }, (_, idx) => `ok ${idx + 1} - suite test case number ${idx + 1} completed`),
+      "not ok 11 - critical regression check failed",
+      "1..11",
+    ].join("\n");
+    const tapCompressed = compressTestRunnerPassingRuns(tapLog);
+    expect(tapCompressed.compressed).toBe(true);
+    expect(tapCompressed.text).toContain("ok 1 - suite test case number 1 completed");
+    expect(tapCompressed.text).toContain("8 passing test lines folded");
+    expect(tapCompressed.text).toContain("not ok 11 - critical regression check failed");
+
+    const { evaluateOutboundPayloadHygiene } = await import("../../src/server/outbound-payload-hygiene");
+    const protocols = [
+      { messages: [{ role: "tool", tool_call_id: "tc1", content: lsOut }] },
+      { messages: [{ role: "user", content: [{ type: "tool_result", tool_use_id: "tu1", content: gitDiff }] }] },
+      { input: [{ type: "function_call_output", call_id: "rc1", output: tapLog }] },
+      { contents: [{ role: "user", parts: [{ functionResponse: { name: "run_cmd", id: "gc1", response: { output: lsOut } } }] }] },
+    ];
+    for (const payload of protocols) {
+      const compressed = evaluateOutboundPayloadHygiene(structuredClone(payload), {
+        toolOutputCompression: { enabled: true, minChars: 50_000 },
+      });
+      expect(compressed.compression.compressedItems).toBe(1);
+      expect(compressed.compression.savedChars).toBeGreaterThan(32);
+
+      const bypassed = evaluateOutboundPayloadHygiene(structuredClone(payload), {
+        toolOutputCompression: { enabled: true, minChars: 50_000 },
+      }, { requestHeaders: new Headers({ "X-EasyProxy-Token-Saver": "off" }) });
+      expect(bypassed.compression.compressedItems).toBe(0);
+    }
   });
 });

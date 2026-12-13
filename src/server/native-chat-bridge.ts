@@ -20,7 +20,7 @@ import { linkRequestSessionLane } from "./request-log-conversation";
 
 // Session and workflow identity only: lineage, session lanes and the workflow root's spend
 // ceiling read these from the request Chat sees. Never authorization, cookies or admission keys.
-const IDENTITY_HEADERS = ["session_id", "session-id", "thread-id", "x-session-id", "x-codex-parent-thread-id"] as const;
+const IDENTITY_HEADERS = ["session_id", "session-id", "thread-id", "x-session-id", "x-codex-parent-thread-id", "x-easyproxy-token-saver", "x-epx-cache"] as const;
 
 /** Dispatch translated Chat while keeping the original turn label in process-local policy state. */
 export function handleNativeChat(

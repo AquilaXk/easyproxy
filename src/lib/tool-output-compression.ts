@@ -8,6 +8,8 @@
  */
 import { createHash } from "node:crypto";
 import { CopyOnWriteMutator, type CopyOnWriteSegment } from "./mutable-json-copy";
+import { compressStructuredCliOutput } from "./tool-output-structured";
+export { compressGitDiffLossless, compressLsLongListing, compressTestRunnerPassingRuns, compressStructuredCliOutput } from "./tool-output-structured";
 
 export interface ToolOutputCompressionConfig {
   enabled?: boolean;
@@ -1377,6 +1379,11 @@ function canonicalizeOutputText(
     compactedJson = res.compacted;
   }
   if (!compactedJson && foldLines && !skipFolding) {
+    const structured = compressStructuredCliOutput(canonical);
+    if (structured.compressed) {
+      canonical = structured.text;
+      foldedLog = true;
+    }
     const grouped = groupGrepLikeFilePrefixes(canonical);
     if (grouped.grouped) {
       canonical = grouped.text;
