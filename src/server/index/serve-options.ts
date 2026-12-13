@@ -359,6 +359,7 @@ export function createServeOptions(ctx: ServeOptionsContext) {
         || url.pathname.startsWith("/v1/")
         || isOllamaNativePath(url.pathname)
         || isGeminiNativePath(url.pathname)
+        || url.pathname === "/mcp"
       )) {
         const message = "EasyProxy package files changed while this proxy was running; it restarts on its own, or run 'epx restart' ('epx service restart' for a background service).";
         const fencedPort = ctx.boundPort ?? requestServer.port ?? listenPort;
@@ -663,6 +664,10 @@ export function createServeOptions(ctx: ServeOptionsContext) {
       if (isGeminiNativePath(url.pathname)) {
         const native = await dispatchGeminiRoute(req, url, { config, policy, requestServer, requestMetricsLogContext, drainingResponse, runAdmittedHttpTurn });
         if (native) return native;
+      }
+      if (url.pathname === "/mcp") {
+        const { handleMcpGatewayRoute } = await import("../mcp-gateway");
+        return handleMcpGatewayRoute(req, config, policy, requestMetricsLogContext);
       }
 
       if (url.pathname.startsWith("/api/")) {

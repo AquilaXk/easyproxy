@@ -56,6 +56,7 @@ import {
   promptCacheInjectionSchema,
   outboundSecretGuardSchema,
   piiMaskingSchema,
+  mcpGatewaySchema,
   responseCacheSchema,
   notificationsSchema,
 } from "./leaf-validators";
@@ -221,6 +222,7 @@ export const configSchema = z.object({
   outboundSecretGuard: outboundSecretGuardSchema.optional().catch({ mode: "block" as const }),
   piiMasking: piiMaskingSchema.optional().catch(undefined),
   responseCache: responseCacheSchema.optional().catch(undefined),
+  mcpGateway: mcpGatewaySchema.optional().catch(undefined),
   notifications: notificationsSchema.optional().catch(undefined),
   otlp: otlpConfigSchema.optional().catch(undefined),
   appOwnedMemoryBudgetMb: z.number().int()

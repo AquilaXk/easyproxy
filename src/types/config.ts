@@ -4,6 +4,8 @@ import type { CodexLowQuotaProtectionConfig, EpxAdvisorConfig, EpxCatalogAutoRef
 export type { EpxClaudeCodeConfig, EpxClaudeDesktopAssignment, EpxClaudeDesktopFamily, EpxClaudeDesktopModelVisibility, EpxClaudeDesktopProfile } from "./claude-code";
 export type { EpxComboCircuitBreakerConfig, EpxComboConfig, EpxComboCooldownWaitPolicy, EpxComboDefaultEffort, EpxComboDefaultEffortMode, EpxComboHedgeConfig, EpxComboJevSelectionPolicy, EpxComboReasoningEffortMode, EpxComboStrategy, EpxComboTarget } from "./combo";
 export type { CodexLowQuotaProtectionConfig, EpxAdvisorConfig, EpxCatalogAutoRefreshConfig, EpxCodexPoolConfig, EpxImagesConfig, EpxQuotaResetNotifyConfig, EpxSearchConfig, EpxSpendConfig, EpxSpendScopeConfig, EpxTokenGuardianConfig, EpxVisionSidecarConfig, EpxWebSearchSidecarConfig } from "./config-features";
+import type { EpxMcpGatewayConfig, EpxMcpUpstreamServerConfig } from "./mcp-gateway";
+export type { EpxMcpGatewayConfig, EpxMcpUpstreamServerConfig } from "./mcp-gateway";
 import type { EpxProviderConfig } from "./provider";
 import type { CodexAccount, CodexAccountLoginConfig } from "./accounts";
 import type { AnthropicAccountPoolConfig, EpxAccountPoolRotationStrategy } from "./anthropic-account-pool";
@@ -152,6 +154,11 @@ export interface EpxApiKeyEntry {
    * that is the only point at which the model about to be billed is known.
    */
   allowedModels?: string[];
+  /**
+   * Optional MCP tool whitelist for `/mcp` gateway calls (exact `<server>__<tool>` or `<server>__*` prefix).
+   * Empty array denies all MCP tools; omitted permits non-consent-restricted MCP tools.
+   */
+  allowedMcpTools?: string[];
   /**
    * Lets this key reach combo targets marked `metered`. Absent means no: an issued key stops
    * at the last unmetered target. The environment token never qualifies. A loopback bind
@@ -1223,6 +1230,8 @@ export interface EpxConfig extends EpxLinkHomeConfig, CodexAccountLoginConfig {
   outboundSecretGuard?: OutboundSecretGuardConfig;
   piiMasking?: EpxPiiMaskingConfig;
   responseCache?: EpxResponseCacheConfig;
+  /** Opt-in built-in local MCP gateway (`/mcp`, Streamable HTTP/SSE). Default off. */
+  mcpGateway?: EpxMcpGatewayConfig;
   notifications?: NotificationSinkConfig;
   otlp?: EpxOtlpConfig;
   /**

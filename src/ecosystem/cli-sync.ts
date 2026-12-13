@@ -46,15 +46,25 @@ import {
   type DiscoveredSkill,
   type RedactedSkillSummary,
 } from "./cli-sync-skills";
+import {
+  MAX_ECOSYSTEM_PROMPT_BYTES,
+  readCliPromptFile,
+  redactPromptSummary,
+  type DiscoveredPromptFile,
+  type RedactedPromptSummary,
+} from "./cli-sync-prompts";
+import { resolveWslBridgedHomeDir, windowsPathToWslPath, wslPathToWindowsPath } from "./cli-sync-wsl";
 
-export { EcosystemSyncError, ECOSYSTEM_CLI_IDS, ECOSYSTEM_SYNC_KINDS };
-export type { EcosystemCliId, EcosystemSyncKind, RedactedMcpServer, RedactedSkillSummary, EcosystemBatchSummary };
+export { EcosystemSyncError, ECOSYSTEM_CLI_IDS, ECOSYSTEM_SYNC_KINDS, resolveWslBridgedHomeDir, windowsPathToWslPath, wslPathToWindowsPath };
+export type { EcosystemCliId, EcosystemSyncKind, RedactedMcpServer, RedactedSkillSummary, RedactedPromptSummary, EcosystemBatchSummary };
 
 const REAL_HOME_AT_LOAD = resolve(process.env.EPX_REAL_HOME?.trim() || homedir());
 
 export interface EcosystemSyncPathOptions {
   env?: NodeJS.ProcessEnv;
   home?: string;
+  /** Optional Windows (e.g. `C:\Users\alice`) or WSL2 home path bridged via `cli-sync-wsl.ts`. */
+  wslHome?: string;
   codexHome?: string;
   configDir?: string;
 }
@@ -78,6 +88,7 @@ export interface ResolvedCliPaths {
   configDir: string;
   mcpPath: string;
   skillsDir: string;
+  promptPath: string;
 }
 
 export interface ResolvedEcosystemPaths {
@@ -107,6 +118,11 @@ function assertNotUnisolatedRealHomeTarget(path: string, label: string): void {
     join(REAL_HOME_AT_LOAD, ".codex"),
     join(REAL_HOME_AT_LOAD, ".gemini"),
     join(REAL_HOME_AT_LOAD, ".config", "opencode"),
+    join(REAL_HOME_AT_LOAD, ".cursor"),
+    join(REAL_HOME_AT_LOAD, ".codeium", "windsurf"),
+    join(REAL_HOME_AT_LOAD, ".cline"),
+    join(REAL_HOME_AT_LOAD, ".config", "zed"),
+    join(REAL_HOME_AT_LOAD, ".kilo"),
   ];
   for (const root of protectedRoots) {
     if (sameOrInsidePath(root, path)) {
@@ -135,6 +151,7 @@ export function assertSafeEcosystemWriteTargets(paths: ResolvedEcosystemPaths): 
     assertNotUnisolatedRealHomeTarget(cli.configDir, `${cliId} dir`);
     assertNotUnisolatedRealHomeTarget(cli.mcpPath, `${cliId} MCP config`);
     assertNotUnisolatedRealHomeTarget(cli.skillsDir, `${cliId} skills dir`);
+    assertNotUnisolatedRealHomeTarget(cli.promptPath, `${cliId} prompt file`);
   }
 }
 
@@ -147,7 +164,11 @@ function expandPathWithEnv(rawPath: string, env: NodeJS.ProcessEnv): string {
 
 export function resolveEcosystemPaths(options?: EcosystemSyncPathOptions): ResolvedEcosystemPaths {
   const env = options?.env ?? syncTestHooks?.env ?? process.env;
-  const explicitHomeOverride = options?.home ?? syncTestHooks?.homeDir;
+  const bridgedWslHome = options?.wslHome ? resolveWslBridgedHomeDir(options.wslHome) : null;
+  if (options?.wslHome && !bridgedWslHome) {
+    throw new EcosystemSyncError(`Invalid WSL home path: ${options.wslHome}`, 400, "invalid_wsl_home");
+  }
+  const explicitHomeOverride = bridgedWslHome ?? options?.home ?? syncTestHooks?.homeDir;
   const envSyncHome = env.EPX_CLI_SYNC_HOME?.trim();
   const useSyncHomeDirectly = Boolean(explicitHomeOverride || envSyncHome);
 
@@ -182,6 +203,14 @@ export function resolveEcosystemPaths(options?: EcosystemSyncPathOptions): Resol
     ? join(resolve(expandPathWithEnv(env.XDG_CONFIG_HOME.trim(), env)), "opencode")
     : join(syncHome, ".config", "opencode");
 
+  const cursorDir = join(syncHome, ".cursor");
+  const windsurfDir = join(syncHome, ".codeium", "windsurf");
+  const clineDir = join(syncHome, ".cline");
+  const zedDir = !useSyncHomeDirectly && env.XDG_CONFIG_HOME?.trim()
+    ? join(resolve(expandPathWithEnv(env.XDG_CONFIG_HOME.trim(), env)), "zed")
+    : join(syncHome, ".config", "zed");
+  const kiloDir = join(syncHome, ".kilo");
+
   return {
     syncHome,
     easyproxyConfigDir,
@@ -191,24 +220,63 @@ export function resolveEcosystemPaths(options?: EcosystemSyncPathOptions): Resol
         configDir: claudeDir,
         mcpPath: join(syncHome, ".claude.json"),
         skillsDir: join(claudeDir, "skills"),
+        promptPath: join(claudeDir, "CLAUDE.md"),
       },
       codex: {
         cli: "codex",
         configDir: codexDir,
         mcpPath: join(codexDir, "config.toml"),
         skillsDir: join(codexDir, "skills"),
+        promptPath: join(codexDir, "AGENTS.md"),
       },
       gemini: {
         cli: "gemini",
         configDir: geminiDir,
         mcpPath: join(geminiDir, "settings.json"),
         skillsDir: join(geminiDir, "skills"),
+        promptPath: join(geminiDir, "GEMINI.md"),
       },
       opencode: {
         cli: "opencode",
         configDir: opencodeDir,
         mcpPath: join(opencodeDir, "opencode.json"),
         skillsDir: join(opencodeDir, "skills"),
+        promptPath: join(opencodeDir, "AGENTS.md"),
+      },
+      cursor: {
+        cli: "cursor",
+        configDir: cursorDir,
+        mcpPath: join(cursorDir, "mcp.json"),
+        skillsDir: join(cursorDir, "skills"),
+        promptPath: join(cursorDir, "rules", "easyproxy-prompts.md"),
+      },
+      windsurf: {
+        cli: "windsurf",
+        configDir: windsurfDir,
+        mcpPath: join(windsurfDir, "mcp_config.json"),
+        skillsDir: join(windsurfDir, "skills"),
+        promptPath: join(windsurfDir, "memories", "global_rules.md"),
+      },
+      cline: {
+        cli: "cline",
+        configDir: clineDir,
+        mcpPath: join(clineDir, "cline_mcp_settings.json"),
+        skillsDir: join(clineDir, "skills"),
+        promptPath: join(clineDir, "rules", "easyproxy-prompts.md"),
+      },
+      zed: {
+        cli: "zed",
+        configDir: zedDir,
+        mcpPath: join(zedDir, "settings.json"),
+        skillsDir: join(zedDir, "skills"),
+        promptPath: join(zedDir, "prompts", "easyproxy-prompts.md"),
+      },
+      kilo: {
+        cli: "kilo",
+        configDir: kiloDir,
+        mcpPath: join(kiloDir, "mcp.json"),
+        skillsDir: join(kiloDir, "skills"),
+        promptPath: join(kiloDir, "AGENTS.md"),
       },
     },
   };
@@ -219,8 +287,10 @@ export interface CliEcosystemStatus {
   installed: boolean;
   mcpPath: string;
   skillsDir: string;
+  promptPath: string;
   mcpCount: number;
   skillCount: number;
+  prompt?: RedactedPromptSummary;
   mcp: RedactedMcpServer[];
   skills: RedactedSkillSummary[];
   unsupportedMcp: UnsupportedMcpEntry[];
@@ -262,11 +332,19 @@ export interface PlannedSkillChange {
   targetDigest?: string;
 }
 
+export interface PlannedPromptChange {
+  action: SyncItemAction;
+  digest: string;
+  bytes: number;
+  targetDigest?: string;
+}
+
 export interface TargetSyncPlan {
   target: EcosystemCliId;
   installed: boolean;
   mcp: PlannedMcpChange[];
   skills: PlannedSkillChange[];
+  prompt?: PlannedPromptChange;
   unsupportedSourceMcp: UnsupportedMcpEntry[];
   warnings: string[];
 }
@@ -293,6 +371,7 @@ export interface EcosystemSyncApplyResponse {
   overwrite: boolean;
   appliedMcpCount: number;
   appliedSkillCount: number;
+  appliedPromptCount?: number;
   conflictCount: number;
   skippedCount: number;
   filesWritten: string[];
@@ -337,11 +416,12 @@ function validatePlanInput(request: EcosystemSyncPlanRequest): {
       targets.push(target);
     }
   }
-  const requestedKinds = request.kinds && request.kinds.length > 0 ? request.kinds : [...ECOSYSTEM_SYNC_KINDS];
+  // Default to ["mcp", "skills"] when omitted so existing callers keep prior behavior unless "prompts" is requested.
+  const requestedKinds = request.kinds && request.kinds.length > 0 ? request.kinds : (["mcp", "skills"] as const);
   const seenKinds = new Set<EcosystemSyncKind>();
   const kinds: EcosystemSyncKind[] = [];
   for (const kind of requestedKinds) {
-    if (kind !== "mcp" && kind !== "skills") {
+    if (kind !== "mcp" && kind !== "skills" && kind !== "prompts") {
       throw new EcosystemSyncError(`Invalid sync kind: ${String(kind)}`, 400, "invalid_ecosystem_kinds");
     }
     if (!seenKinds.has(kind)) {
@@ -397,13 +477,25 @@ export function getEcosystemSyncStatus(pathOptions?: EcosystemSyncPathOptions): 
       warnings.push((error as Error).message);
     }
 
+    let promptSummary: RedactedPromptSummary | undefined;
+    try {
+      promptSummary = redactPromptSummary(readCliPromptFile(cliPaths.promptPath, cli, { includeContent: false }));
+    } catch (error) {
+      if (error instanceof EcosystemSyncError && error.code === "ecosystem_limit_exceeded") {
+        throw error;
+      }
+      warnings.push((error as Error).message);
+    }
+
     clis[cli] = {
       cli,
       installed: cliInstalled(cliPaths),
       mcpPath: cliPaths.mcpPath,
       skillsDir: cliPaths.skillsDir,
+      promptPath: cliPaths.promptPath,
       mcpCount: mcpList.length,
       skillCount: skillList.length,
+      ...(promptSummary ? { prompt: promptSummary } : {}),
       mcp: mcpList,
       skills: skillList,
       unsupportedMcp,
@@ -433,11 +525,13 @@ interface ComputedPlanState {
   overwrite: boolean;
   sourceMcp: ReturnType<typeof readCliMcpConfig>;
   sourceSkills: Map<string, DiscoveredSkill>;
+  sourcePrompt: DiscoveredPromptFile | null;
   targetStates: Map<EcosystemCliId, {
     plan: TargetSyncPlan;
     targetMcp: ReturnType<typeof readCliMcpConfig>;
     mcpUpdates: NormalizedMcpServer[];
     skillUpdates: DiscoveredSkill[];
+    promptUpdate: DiscoveredPromptFile | null;
   }>;
   preview: EcosystemSyncPreviewResponse;
 }
@@ -449,6 +543,7 @@ function buildPlan(request: EcosystemSyncPlanRequest, pathOptions?: EcosystemSyn
 
   const syncMcp = kinds.includes("mcp");
   const syncSkills = kinds.includes("skills");
+  const syncPrompts = kinds.includes("prompts");
 
   const sourceMcp = syncMcp
     ? readCliMcpConfig(source, srcPaths.mcpPath, { strict: true })
@@ -458,11 +553,16 @@ function buildPlan(request: EcosystemSyncPlanRequest, pathOptions?: EcosystemSyn
     ? readCliSkills(srcPaths.skillsDir, { strict: true, includeContent: includeSkillContent }).skills
     : new Map<string, DiscoveredSkill>();
 
+  const sourcePrompt = syncPrompts
+    ? readCliPromptFile(srcPaths.promptPath, source, { includeContent: includeSkillContent })
+    : null;
+
   const targetStates = new Map<EcosystemCliId, {
     plan: TargetSyncPlan;
     targetMcp: ReturnType<typeof readCliMcpConfig>;
     mcpUpdates: NormalizedMcpServer[];
     skillUpdates: DiscoveredSkill[];
+    promptUpdate: DiscoveredPromptFile | null;
   }>();
   const plans: Partial<Record<EcosystemCliId, TargetSyncPlan>> = {};
 
@@ -513,16 +613,34 @@ function buildPlan(request: EcosystemSyncPlanRequest, pathOptions?: EcosystemSyn
       }
     }
 
+    let plannedPrompt: PlannedPromptChange | undefined;
+    let promptUpdate: DiscoveredPromptFile | null = null;
+    if (syncPrompts && sourcePrompt && sourcePrompt.exists && sourcePrompt.digest) {
+      const targetPrompt = readCliPromptFile(tgtPaths.promptPath, target, { includeContent: false });
+      if (!targetPrompt.exists) {
+        plannedPrompt = { action: "create", digest: sourcePrompt.digest, bytes: sourcePrompt.bytes };
+        promptUpdate = sourcePrompt;
+      } else if (targetPrompt.digest === sourcePrompt.digest) {
+        plannedPrompt = { action: "unchanged", digest: sourcePrompt.digest, bytes: sourcePrompt.bytes, targetDigest: targetPrompt.digest };
+      } else if (overwrite) {
+        plannedPrompt = { action: "update", digest: sourcePrompt.digest, bytes: sourcePrompt.bytes, targetDigest: targetPrompt.digest ?? undefined };
+        promptUpdate = sourcePrompt;
+      } else {
+        plannedPrompt = { action: "conflict", digest: sourcePrompt.digest, bytes: sourcePrompt.bytes, targetDigest: targetPrompt.digest ?? undefined };
+      }
+    }
+
     const plan: TargetSyncPlan = {
       target,
       installed: cliInstalled(tgtPaths),
       mcp: plannedMcp,
       skills: plannedSkills,
+      ...(plannedPrompt ? { prompt: plannedPrompt } : {}),
       unsupportedSourceMcp: [...sourceMcp.unsupported],
       warnings: [...targetMcp.warnings],
     };
     plans[target] = plan;
-    targetStates.set(target, { plan, targetMcp, mcpUpdates, skillUpdates });
+    targetStates.set(target, { plan, targetMcp, mcpUpdates, skillUpdates, promptUpdate });
   }
 
   return {
@@ -533,6 +651,7 @@ function buildPlan(request: EcosystemSyncPlanRequest, pathOptions?: EcosystemSyn
     overwrite,
     sourceMcp,
     sourceSkills,
+    sourcePrompt,
     targetStates,
     preview: {
       schemaVersion: 1,
@@ -655,6 +774,7 @@ export async function applyEcosystemSync(
     let pendingCreatedDirs: string[] = [];
     let appliedMcpCount = 0;
     let appliedSkillCount = 0;
+    let appliedPromptCount = 0;
     let conflictCount = 0;
     let skippedCount = 0;
 
@@ -681,6 +801,16 @@ export async function applyEcosystemSync(
             skippedCount++;
           } else {
             appliedSkillCount++;
+          }
+        }
+        if (state.plan.prompt) {
+          if (state.plan.prompt.action === "conflict") {
+            conflictCount++;
+            skippedCount++;
+          } else if (state.plan.prompt.action === "unchanged") {
+            skippedCount++;
+          } else {
+            appliedPromptCount++;
           }
         }
 
@@ -738,6 +868,32 @@ export async function applyEcosystemSync(
           pendingCreatedDirs = [];
           filesWritten.push(targetSkillMd);
         }
+
+        if (state.promptUpdate?.content) {
+          const preBytes = readBoundedNonSymlinkFile(tgtPaths.promptPath, MAX_ECOSYSTEM_PROMPT_BYTES, `${target} prompt file`);
+          pendingCreatedDirs = ensureDirectoriesTrackingCreated(dirname(tgtPaths.promptPath));
+          const promptText = state.promptUpdate.content.toString("utf8");
+          syncTestHooks?.onBeforeWriteTarget?.(target, "prompts", tgtPaths.promptPath);
+          let snapshotFile: string | undefined;
+          await withConfigDirHardeningSettled(computed.paths.easyproxyConfigDir, () => {
+            if (preBytes !== null) {
+              snapshotFile = writeEcosystemSnapshotFile(computed.paths.easyproxyConfigDir, batchId, snapIndex++, preBytes);
+            }
+            atomicWriteFileNoFollowUnclaimed(tgtPaths.promptPath, promptText);
+          });
+          files.push({
+            targetCli: target,
+            kind: "prompts",
+            targetPath: tgtPaths.promptPath,
+            existed: preBytes !== null,
+            ...(snapshotFile ? { snapshotFile } : {}),
+            preDigest: preBytes ? sha256Hex(preBytes) : null,
+            postDigest: sha256Hex(Buffer.from(promptText, "utf8")),
+            createdDirs: pendingCreatedDirs,
+          });
+          pendingCreatedDirs = [];
+          filesWritten.push(tgtPaths.promptPath);
+        }
       }
 
       if (files.length > 0) {
@@ -785,6 +941,7 @@ export async function applyEcosystemSync(
       overwrite: computed.overwrite,
       appliedMcpCount,
       appliedSkillCount,
+      ...(appliedPromptCount > 0 ? { appliedPromptCount } : {}),
       conflictCount,
       skippedCount,
       filesWritten,

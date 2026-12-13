@@ -918,6 +918,7 @@ export const apiKeyEntrySchema = z.object({
   // rather than promoting it.
   allowedProviders: z.array(z.string().trim().min(1).max(256)).optional(),
   allowedModels: z.array(z.string().trim().min(1).max(256)).optional(),
+  allowedMcpTools: z.array(z.string().trim().min(1).max(256)).max(512).optional(),
   // Not `.catch`ed for the same reason: a damaged value must not grant metered spend.
   allowMeteredComboTargets: z.boolean().optional(),
   rpmLimit: z.number().int().min(1).max(1_000_000).optional(),
@@ -961,6 +962,26 @@ export const outboundSecretGuardSchema = z.object({
 export const piiMaskingSchema = z.object({
   enabled: z.boolean().optional(),
   entities: z.array(z.enum(["email", "phone", "card"])).max(3).optional(),
+}).strict();
+
+export const mcpGatewaySchema = z.object({
+  enabled: z.boolean().optional(),
+  maxConcurrentCalls: z.number().int().min(1).max(128).optional(),
+  servers: z.record(
+    z.string().regex(/^[A-Za-z0-9_-]{1,64}$/),
+    z.object({
+      transport: z.enum(["stdio", "http"]),
+      command: z.string().trim().min(1).max(1024).optional(),
+      args: z.array(z.string().max(4096)).max(128).optional(),
+      env: z.record(z.string().min(1).max(256), z.string().max(8192)).optional(),
+      url: z.string().trim().min(1).max(2048).optional(),
+      headers: z.record(z.string().min(1).max(256), z.string().max(8192)).optional(),
+      allowPrivateNetwork: z.boolean().optional(),
+      timeoutMs: z.number().int().min(1000).max(120_000).optional(),
+      disabled: z.boolean().optional(),
+      requiresUserConsent: z.boolean().optional(),
+    }).strict(),
+  ).optional(),
 }).strict();
 
 export const responseCacheSchema = z.object({

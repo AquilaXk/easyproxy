@@ -344,7 +344,10 @@ export type OtlpRequestProtocol =
   | "images"
   | "search"
   | "live"
-  | "context";
+  | "context"
+  | "mcp"
+  | "files"
+  | "batches";
 
 function genAiOperationName(protocol: OtlpRequestProtocol): string {
   switch (protocol) {
@@ -356,6 +359,9 @@ function genAiOperationName(protocol: OtlpRequestProtocol): string {
     case "search": return "search";
     case "live": return "realtime";
     case "context": return "context";
+    case "mcp": return "execute_tool";
+    case "files": return "files";
+    case "batches": return "batches";
     case "chat":
     case "messages":
     case "responses":

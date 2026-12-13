@@ -5,10 +5,20 @@ import { serializeDocument, type ConfigFormat } from "../integrations/serialize"
 import { readBoundedRegularFileSync } from "../lib/bounded-file-read";
 import { compareCodeUnits } from "../lib/code-unit-order.mjs";
 
-export const ECOSYSTEM_CLI_IDS = ["claude", "codex", "gemini", "opencode"] as const;
+export const ECOSYSTEM_CLI_IDS = [
+  "claude",
+  "codex",
+  "gemini",
+  "opencode",
+  "cursor",
+  "windsurf",
+  "cline",
+  "zed",
+  "kilo",
+] as const;
 export type EcosystemCliId = (typeof ECOSYSTEM_CLI_IDS)[number];
 
-export const ECOSYSTEM_SYNC_KINDS = ["mcp", "skills"] as const;
+export const ECOSYSTEM_SYNC_KINDS = ["mcp", "skills", "prompts"] as const;
 export type EcosystemSyncKind = (typeof ECOSYSTEM_SYNC_KINDS)[number];
 
 export const MAX_ECOSYSTEM_CONFIG_BYTES = 4 * 1024 * 1024;
@@ -182,6 +192,7 @@ function formatForCli(cli: EcosystemCliId): ConfigFormat {
 function mcpMapKeyForCli(cli: EcosystemCliId): string {
   if (cli === "codex") return "mcp_servers";
   if (cli === "opencode") return "mcp";
+  if (cli === "zed") return "context_servers";
   return "mcpServers";
 }
 
@@ -237,6 +248,31 @@ function normalizeServerEntry(
       return { server: { ...base, digest: computeServerDigest(base) } };
     }
     return { reason: "unsupported OpenCode MCP shape" };
+  }
+
+  if (cli === "zed") {
+    const cmdObj = isPlainRecord(entry.command) ? entry.command : undefined;
+    const cmdPath = cmdObj && typeof cmdObj.path === "string" && cmdObj.path.trim()
+      ? cmdObj.path
+      : (typeof entry.command === "string" && entry.command.trim() ? entry.command : undefined);
+    if (cmdPath) {
+      const args = toStringArray(cmdObj ? cmdObj.args : entry.args);
+      if (!args) return { reason: "args must be a string array" };
+      const env = toStringRecord(cmdObj ? cmdObj.env : entry.env);
+      if (!env) return { reason: "env must be a string record" };
+      const envKeys = Object.keys(env);
+      const base: Omit<NormalizedMcpServer, "digest"> = {
+        name,
+        transport: "stdio",
+        command: cmdPath,
+        ...(args.length > 0 ? { args } : {}),
+        envKeys,
+        ...(envKeys.length > 0 ? { env } : {}),
+        headerKeys: [],
+        ...(entry.enabled === false || entry.disabled === true ? { disabled: true } : {}),
+      };
+      return { server: { ...base, digest: computeServerDigest(base) } };
+    }
   }
 
   const disabled = cli === "codex"
@@ -341,7 +377,25 @@ export function serializeServerForCli(cli: EcosystemCliId, server: NormalizedMcp
     };
   }
 
-  // claude
+  if (cli === "zed") {
+    if (server.transport === "stdio") {
+      return {
+        command: {
+          path: server.command!,
+          ...(server.args && server.args.length > 0 ? { args: [...server.args] } : {}),
+          ...(server.env && Object.keys(server.env).length > 0 ? { env: { ...server.env } } : {}),
+        },
+        ...(server.disabled ? { enabled: false } : {}),
+      };
+    }
+    return {
+      url: server.url!,
+      ...(server.headers && Object.keys(server.headers).length > 0 ? { headers: { ...server.headers } } : {}),
+      ...(server.disabled ? { enabled: false } : {}),
+    };
+  }
+
+  // claude / cursor / windsurf / cline / kilo
   if (server.transport === "stdio") {
     return {
       command: server.command!,
