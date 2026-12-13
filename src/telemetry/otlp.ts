@@ -5,6 +5,7 @@ import { signalWithTimeout } from "../lib/abort";
 import { assessUrlDestination, resolvePublicAddresses } from "../lib/destination-policy";
 import { registerAsyncOptionalShutdownHook } from "../lib/optional-shutdown-hooks";
 import type { RequestLogEntry } from "../server/request-log-types";
+import { computeEntryCost } from "../usage/summary";
 
 const W3C_TRACEPARENT_RE = /^00-([0-9a-f]{32})-([0-9a-f]{16})-([0-9a-f]{2})$/;
 const ZERO_TRACE_ID = "00000000000000000000000000000000";
@@ -17,6 +18,10 @@ const DEFAULT_MAX_QUEUE_SIZE = 512;
 const DEFAULT_BATCH_SIZE = 64;
 const FLUSH_DEBOUNCE_MS = 250;
 const MAX_EXPORT_ATTR_STR_LEN = 256;
+// WHY: bound OTLP export retries to 2 transient attempts with short backoff so collector blips recover without blocking shutdown.
+const MAX_EXPORT_RETRIES = 2;
+const EXPORT_RETRY_BASE_MS = 50;
+const MAX_SPAN_ATTEMPT_EVENTS = 16;
 
 export interface ParsedW3cTraceparent {
   traceId: string;
@@ -26,7 +31,13 @@ export interface ParsedW3cTraceparent {
 
 export interface OtlpAttribute {
   key: string;
-  value: { stringValue: string } | { intValue: string } | { boolValue: boolean };
+  value: { stringValue: string } | { intValue: string } | { doubleValue: number } | { boolValue: boolean };
+}
+
+export interface OtlpSpanEvent {
+  timeUnixNano: string;
+  name: string;
+  attributes: OtlpAttribute[];
 }
 
 export interface OtlpSpanPayload {
@@ -38,6 +49,7 @@ export interface OtlpSpanPayload {
   startTimeUnixNano: string;
   endTimeUnixNano: string;
   attributes: OtlpAttribute[];
+  events?: OtlpSpanEvent[];
   status: { code: number; message?: string };
 }
 
@@ -50,7 +62,7 @@ export interface OtlpRequestSpanHandle {
     status: number;
     finalEntry?: Partial<Pick<
       RequestLogEntry,
-      "model" | "requestedModel" | "provider" | "inboundProtocol" | "firstOutputMs" | "usage" | "errorCode" | "apiKeyId"
+      "model" | "requestedModel" | "provider" | "inboundProtocol" | "firstOutputMs" | "usage" | "errorCode" | "apiKeyId" | "attempts"
     >>;
     errorCode?: string;
   }): void;
@@ -221,32 +233,41 @@ async function exportBatch(items: QueuedOtlpSpan[]): Promise<void> {
     }
   }
   const fetchImpl = fetchOverride ?? globalThis.fetch;
-  const deadline = signalWithTimeout(head.timeoutMs);
-  try {
-    const response = await fetchImpl(head.endpoint, {
-      method: "POST",
-      headers: {
-        ...head.headers,
-        "content-type": "application/json",
-      },
-      body: buildOtlpExportBody(head.serviceName, items.map((entry) => entry.span)),
-      redirect: "error",
-      signal: deadline.signal,
-    });
-    if (!response.ok) {
-      stats.exportFailures += 1;
-    } else {
-      stats.exportedSpans += items.length;
-    }
+  const body = buildOtlpExportBody(head.serviceName, items.map((entry) => entry.span));
+  for (let attempt = 0; attempt <= MAX_EXPORT_RETRIES; attempt += 1) {
+    const deadline = signalWithTimeout(head.timeoutMs);
+    let retryable = false;
     try {
-      await response.body?.cancel();
+      const response = await fetchImpl(head.endpoint, {
+        method: "POST",
+        headers: {
+          ...head.headers,
+          "content-type": "application/json",
+        },
+        body,
+        redirect: "error",
+        signal: deadline.signal,
+      });
+      try {
+        await response.body?.cancel();
+      } catch {
+        // Ignore collector response drain failures.
+      }
+      if (response.ok) {
+        stats.exportedSpans += items.length;
+        return;
+      }
+      retryable = response.status === 429 || response.status >= 500;
     } catch {
-      // Ignore collector response drain failures.
+      retryable = true;
+    } finally {
+      deadline.cleanup();
     }
-  } catch {
-    stats.exportFailures += 1;
-  } finally {
-    deadline.cleanup();
+    if (!retryable || attempt === MAX_EXPORT_RETRIES) {
+      stats.exportFailures += 1;
+      return;
+    }
+    await new Promise<void>(resolve => setTimeout(resolve, EXPORT_RETRY_BASE_MS * (2 ** attempt)));
   }
 }
 
@@ -308,13 +329,45 @@ function enqueueSpan(item: QueuedOtlpSpan): void {
   }
 }
 
+export type OtlpRequestProtocol =
+  | "responses"
+  | "chat"
+  | "messages"
+  | "embeddings"
+  | "rerank"
+  | "audio"
+  | "gemini"
+  | "ollama"
+  | "images"
+  | "search"
+  | "live"
+  | "context";
+
+function genAiOperationName(protocol: OtlpRequestProtocol): string {
+  switch (protocol) {
+    case "embeddings": return "embeddings";
+    case "gemini": return "generate_content";
+    case "images": return "generate_image";
+    case "audio": return "audio_transcription";
+    case "rerank": return "rerank";
+    case "search": return "search";
+    case "live": return "realtime";
+    case "context": return "context";
+    case "chat":
+    case "messages":
+    case "responses":
+    case "ollama":
+      return "chat";
+  }
+}
+
 export function startOtlpRequestSpan(
   req: Request,
   config: Pick<EpxConfig, "otlp"> | null | undefined,
   context: {
     method: string;
     pathname: string;
-    protocol: "responses" | "chat" | "messages" | "embeddings" | "rerank" | "audio";
+    protocol: OtlpRequestProtocol;
   },
 ): OtlpRequestSpanHandle | undefined {
   if (!isOtlpTracingEnabled(config)) return undefined;
@@ -359,9 +412,12 @@ export function startOtlpRequestSpan(
         { key: "url.path", value: { stringValue: safePath } },
         { key: "http.response.status_code", value: { intValue: String(Math.trunc(outcome.status)) } },
         { key: "epx.protocol", value: { stringValue: entry?.inboundProtocol ?? context.protocol } },
+        { key: "gen_ai.operation.name", value: { stringValue: genAiOperationName(context.protocol) } },
       ];
       if (entry?.provider && entry.provider !== "unknown") {
-        attrs.push({ key: "epx.provider", value: { stringValue: sanitizeAttrValue(entry.provider) } });
+        const providerValue = sanitizeAttrValue(entry.provider);
+        attrs.push({ key: "epx.provider", value: { stringValue: providerValue } });
+        attrs.push({ key: "gen_ai.provider.name", value: { stringValue: providerValue } });
       }
       if (entry?.requestedModel && entry.requestedModel !== "unknown") {
         attrs.push({ key: "gen_ai.request.model", value: { stringValue: sanitizeAttrValue(entry.requestedModel) } });
@@ -377,6 +433,31 @@ export function startOtlpRequestSpan(
       if (typeof entry?.usage?.outputTokens === "number" && Number.isFinite(entry.usage.outputTokens)) {
         attrs.push({ key: "gen_ai.usage.output_tokens", value: { intValue: String(Math.trunc(entry.usage.outputTokens)) } });
       }
+      const cacheReadTokens = entry?.usage?.cacheReadInputTokens ?? entry?.usage?.cachedInputTokens;
+      if (typeof cacheReadTokens === "number" && Number.isFinite(cacheReadTokens) && cacheReadTokens > 0) {
+        attrs.push({ key: "gen_ai.usage.cache_read.input_tokens", value: { intValue: String(Math.trunc(cacheReadTokens)) } });
+      }
+      if (typeof entry?.usage?.cacheCreationInputTokens === "number" && Number.isFinite(entry.usage.cacheCreationInputTokens) && entry.usage.cacheCreationInputTokens > 0) {
+        attrs.push({ key: "gen_ai.usage.cache_creation.input_tokens", value: { intValue: String(Math.trunc(entry.usage.cacheCreationInputTokens)) } });
+      }
+      if (typeof entry?.usage?.reasoningOutputTokens === "number" && Number.isFinite(entry.usage.reasoningOutputTokens) && entry.usage.reasoningOutputTokens > 0) {
+        attrs.push({ key: "gen_ai.usage.reasoning_tokens", value: { intValue: String(Math.trunc(entry.usage.reasoningOutputTokens)) } });
+      }
+      if (entry?.model && entry.provider && entry.usage) {
+        const estimated = computeEntryCost({
+          requestId: "",
+          timestamp: Date.now(),
+          model: entry.model,
+          provider: entry.provider,
+          status: outcome.status,
+          durationMs: 0,
+          usageStatus: "reported",
+          usage: entry.usage,
+        });
+        if (estimated.costTotal > 0 && Number.isFinite(estimated.costTotal)) {
+          attrs.push({ key: "gen_ai.usage.estimated_cost_usd", value: { doubleValue: estimated.costTotal } });
+        }
+      }
       if (typeof entry?.firstOutputMs === "number" && Number.isFinite(entry.firstOutputMs) && entry.firstOutputMs >= 0) {
         attrs.push({ key: "epx.ttft_ms", value: { intValue: String(Math.trunc(entry.firstOutputMs)) } });
       }
@@ -387,6 +468,20 @@ export function startOtlpRequestSpan(
       if (errCode) {
         attrs.push({ key: "epx.error_code", value: { stringValue: sanitizeAttrValue(errCode) } });
       }
+
+      const events: OtlpSpanEvent[] | undefined = Array.isArray(entry?.attempts) && entry.attempts.length > 0
+        ? entry.attempts.slice(0, MAX_SPAN_ATTEMPT_EVENTS).map((attempt, index) => ({
+          timeUnixNano: endEpochNs.toString(),
+          name: "epx.upstream_attempt",
+          attributes: [
+            { key: "epx.attempt.index", value: { intValue: String(index) } },
+            { key: "epx.attempt.provider", value: { stringValue: sanitizeAttrValue(attempt.provider) } },
+            { key: "epx.attempt.model", value: { stringValue: sanitizeAttrValue(attempt.model) } },
+            { key: "epx.attempt.status", value: { intValue: String(Math.trunc(attempt.status)) } },
+            { key: "epx.attempt.send_count", value: { intValue: String(Math.trunc(attempt.sendCount)) } },
+          ],
+        }))
+        : undefined;
 
       const headers: Record<string, string> = {};
       if (otlp.headers) {
@@ -411,6 +506,7 @@ export function startOtlpRequestSpan(
           startTimeUnixNano: startEpochNs.toString(),
           endTimeUnixNano: endEpochNs.toString(),
           attributes: attrs,
+          ...(events ? { events } : {}),
           status: { code: outcome.status >= 500 ? 2 : 1 },
         },
       });

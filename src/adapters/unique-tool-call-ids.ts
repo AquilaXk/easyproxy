@@ -32,13 +32,19 @@ export function withUniqueToolCallIds(adapter: ProviderAdapter): ProviderAdapter
   // collide with.
   let remintToolCallId: (rawId: string) => string = id => id;
 
+  const remintEvent = (event: AdapterEvent): AdapterEvent => {
+    if (event.type !== "tool_call_start") return event;
+    const nextId = remintToolCallId(event.id);
+    return nextId === event.id ? event : { ...event, id: nextId };
+  };
+
   const remintEvents = (events: AdapterEvent[]): AdapterEvent[] =>
-    events.map(event => event.type === "tool_call_start" ? { ...event, id: remintToolCallId(event.id) } : event);
+    events.map(remintEvent);
 
   return {
     ...adapter,
 
-    async buildRequest(parsed, incoming) {
+    buildRequest(parsed, incoming) {
       const history: EpxMessage[] | undefined = parsed.context?.messages;
       remintToolCallId = createToolCallIdReminter(
         Array.isArray(history) ? reservedToolCallIdsFromHistory(history) : [],
@@ -48,7 +54,7 @@ export function withUniqueToolCallIds(adapter: ProviderAdapter): ProviderAdapter
 
     async *parseStream(response, budget, tierMetadata, streamContext): AsyncGenerator<AdapterEvent> {
       for await (const event of adapter.parseStream(response, budget, tierMetadata, streamContext)) {
-        yield event.type === "tool_call_start" ? { ...event, id: remintToolCallId(event.id) } : event;
+        yield remintEvent(event);
       }
     },
 

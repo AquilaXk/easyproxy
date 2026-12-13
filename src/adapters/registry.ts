@@ -83,11 +83,11 @@ type AdapterDefinition = DirectAdapterDefinition | InheritedAdapterDefinition;
 export const ADAPTER_REGISTRY = {
   "m365-copilot": {
     contractParent: "openai-chat",
-    create: (provider: EpxProviderConfig) => withUniqueToolCallIds(createM365CopilotAdapter(provider)),
+    create: (provider: EpxProviderConfig) => createM365CopilotAdapter(provider),
   },
   "workbuddy-ai": {
     contractParent: "openai-chat",
-    create: (provider: EpxProviderConfig) => withUniqueToolCallIds(createWorkBuddyAdapter(provider)),
+    create: (provider: EpxProviderConfig) => createWorkBuddyAdapter(provider),
   },
   codebuddy: {
     wire: "codebuddy",
@@ -103,7 +103,7 @@ export const ADAPTER_REGISTRY = {
     wire: "openai-chat",
     mutation: "codex-owned",
     create: (provider: EpxProviderConfig, _context: AdapterFactoryContext) =>
-      withUniqueToolCallIds(withClinePassDeepSeekV4ToolReplayCompatibility(createOpenAIChatAdapter(provider))),
+      withClinePassDeepSeekV4ToolReplayCompatibility(createOpenAIChatAdapter(provider)),
   },
   "ollama-native": {
     wire: "ollama-native",
@@ -232,7 +232,7 @@ export function createRegisteredAdapter(
 ): ProviderAdapter {
   const definition = getAdapterDefinition(provider.adapter);
   if (!definition) throw new Error(`Unknown adapter: ${provider.adapter}`);
-  const adapter = definition.create(provider, context);
+  const adapter = withUniqueToolCallIds(definition.create(provider, context));
   const wire = effectiveAdapterContract(provider.adapter).wire;
   if (wire !== "openai-responses") {
     withInputMediaGuard(adapter, wire);

@@ -2,7 +2,7 @@ import {
   CODEX_EXHAUSTED_USAGE_PERCENT,
   CODEX_UNKNOWN_USAGE_SCORE,
 } from "../quota";
-import { parseStrictTimestampMs } from "../../lib/strict-timestamp";
+import { parseRetryAfterHeaderMs } from "../../lib/retry-after";
 import { isThirtyDayOnlyCodexPlan } from "../plan";
 import { hasElapsedShortWindow, hasSpendableCodexCredits, isTerminalShortWindow, type CodexSpendableCredits } from "../quota-types";
 import type { CodexQuotaScope } from "./health-store";
@@ -183,16 +183,10 @@ function clampCooldownMs(ms: number): number {
 }
 
 export function parseRetryAfterMs(value: string | null | undefined, now = Date.now()): number | undefined {
-  const text = value?.trim();
-  if (!text) return undefined;
-  if (/^\d+(?:\.\d+)?$/.test(text)) {
-    const seconds = Number(text);
-    if (Number.isFinite(seconds) && seconds > 0) return clampCooldownMs(Math.ceil(seconds * 1000));
-  }
-  const timestamp = parseStrictTimestampMs(text, { now, legacyHttpDate: true });
-  if (!Number.isFinite(timestamp)) return undefined;
-  const delay = timestamp - now;
-  return delay > 0 ? clampCooldownMs(delay) : undefined;
+  return parseRetryAfterHeaderMs(value, now, {
+    maxMs: CODEX_MAX_QUOTA_COOLDOWN_MS,
+    dateMode: "strict-timestamp",
+  });
 }
 
 function resetTimestampMs(value: unknown): number | undefined {

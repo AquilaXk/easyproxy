@@ -21,6 +21,7 @@ import { disableResponsesRequestTimeout } from "../responses";
 import type { AdmittedHttpTurnOptions } from "../admitted-http-turn";
 import type { WorkflowRefusalLog } from "../workflow-refusal";
 import { withRequestLogId } from "./startup-warnings";
+import { isOtlpTracingEnabled, startOtlpRequestSpan } from "../../telemetry/otlp";
 
 export interface OllamaRouteDeps {
   config: EpxConfig;
@@ -71,6 +72,7 @@ export async function dispatchOllamaRoute(req: Request, url: URL, deps: OllamaRo
     ...deps.requestMetricsLogContext,
     client: classifyUsageClient(req.headers),
     ...admissionFields(admission),
+    ...(isOtlpTracingEnabled(config) ? { otlpSpan: startOtlpRequestSpan(req, config, { method: req.method, pathname: url.pathname, protocol: "ollama" }) } : {}),
   };
   const sessionReq = withCallerSessionIdentity(req, admission);
   // Expose an id only when the handler or a logged refusal owns the history row.

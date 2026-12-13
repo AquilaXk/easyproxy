@@ -1,5 +1,5 @@
 import { signalWithTimeout } from "../lib/abort";
-import { parseStrictTimestampMs } from "../lib/strict-timestamp";
+import { parseRetryAfterHeaderMs } from "../lib/retry-after";
 import { validateTelemetryPayloadV1, type TelemetryPayloadV1 } from "./contract";
 
 export const TELEMETRY_COLLECTOR_ENDPOINT = "https://telemetry.easyproxy.me/v1/events";
@@ -27,17 +27,12 @@ export interface TelemetrySendResult {
  * Parse an HTTP `Retry-After` header value (delta-seconds or HTTP-date) into milliseconds.
  */
 export function parseRetryAfterMs(headerValue: string | null | undefined, now = Date.now()): number | null {
-  if (typeof headerValue !== "string") return null;
-  const trimmed = headerValue.trim();
-  if (!trimmed || trimmed.length > 128) return null;
-  if (/^\d+$/.test(trimmed)) {
-    const seconds = Number(trimmed);
-    if (!Number.isFinite(seconds) || seconds <= 0) return null;
-    return Math.min(seconds * 1000, MAX_RETRY_AFTER_MS);
-  }
-  const targetMs = parseStrictTimestampMs(trimmed, { now, legacyHttpDate: true });
-  if (!Number.isFinite(targetMs) || targetMs <= now) return null;
-  return Math.min(targetMs - now, MAX_RETRY_AFTER_MS);
+  return parseRetryAfterHeaderMs(headerValue, now, {
+    maxMs: MAX_RETRY_AFTER_MS,
+    integerSecondsOnly: true,
+    maxLength: 128,
+    dateMode: "strict-timestamp",
+  }) ?? null;
 }
 
 let testOverrides: TelemetrySendOptions | null = null;

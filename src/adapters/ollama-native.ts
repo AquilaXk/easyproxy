@@ -32,6 +32,7 @@ import {
 import { redactSecretString, SENSITIVE_KEY_PATTERN } from "../lib/redact";
 import { parseDataUrl } from "./image";
 import { jsonStringPartsUtf8Bytes, jsonUtf8Bytes } from "../lib/json-byte-size";
+import { injectOtlpTraceparent } from "../lib/trace-context";
 import {
   ollamaNativeChatUrl,
   ollamaNativeEndpointKind,
@@ -1218,6 +1219,7 @@ export function createOllamaNativeAdapter(provider: EpxProviderConfig): Provider
       const url = ollamaNativeChatUrl(provider.baseUrl);
       const endpointKind = ollamaNativeEndpointKind(provider.baseUrl);
       const { headers, hasCredential } = buildHeaders(provider, endpointKind);
+      injectOtlpTraceparent(headers, incoming?.otlpTraceparent);
       const messages = buildNativeMessages(parsed, issuedToolCallIds);
       const tools = buildNativeTools(parsed);
       const format = nativeFormat(parsed, endpointKind);

@@ -94,6 +94,8 @@ import {
 import { sessionLaneIdFromRequest } from "../request-log-conversation";
 import { mintConnectionReplayScope, releaseConnectionReplayScope } from "../../responses/state/connection-scope";
 import { responseWithDeferredRequestLog } from "../relay";
+import { getOutboundHygieneStats } from "../outbound-payload-hygiene";
+import { getActiveTurnCount } from "../lifecycle";
 import { createRequestMetricsOwner } from "../request-metrics";
 import { cachedKiroQuotaMetricRows } from "../../providers/kiro-quota-metrics";
 import {
@@ -266,7 +268,11 @@ export function createServeOptions(ctx: ServeOptionsContext) {
   } = ctx;
   void port;
   const requestMetrics = metricsExportEnabled(config)
-    ? createRequestMetricsOwner(Date.now() / 1000, cachedKiroQuotaMetricRows) : undefined;
+    ? createRequestMetricsOwner(Date.now() / 1000, cachedKiroQuotaMetricRows, {
+      inflightTurns: getActiveTurnCount,
+      hygieneSavedTokens: () => getOutboundHygieneStats().estimatedSavedTokens,
+      hygieneSecretBlocks: () => getOutboundHygieneStats().secretBlocks,
+    }) : undefined;
   const requestMetricsLogContext = requestMetrics ? { requestMetricsRecorder: requestMetrics } : {};
   const requestManagementApiDeps: ManagementApiDeps = {
     ...managementApiDeps,
@@ -1327,6 +1333,7 @@ export function createServeOptions(ctx: ServeOptionsContext) {
           provider: "unknown",
           ...requestMetricsLogContext, client: classifyUsageClient(req.headers),
           ...admissionFields(admission),
+          ...(isOtlpTracingEnabled(config) ? { otlpSpan: startOtlpRequestSpan(req, config, { method: req.method, pathname: url.pathname, protocol: "images" }) } : {}),
         };
         const endpoint = url.pathname.endsWith("/edits") ? "edits" as const : "generations" as const;
         return runAdmittedHttpTurn(req, policy, async turnAdmissionLease => {
@@ -1390,6 +1397,7 @@ export function createServeOptions(ctx: ServeOptionsContext) {
           provider: "unknown",
           ...requestMetricsLogContext, client: classifyUsageClient(req.headers),
           ...admissionFields(admission),
+          ...(isOtlpTracingEnabled(config) ? { otlpSpan: startOtlpRequestSpan(req, config, { method: req.method, pathname: url.pathname, protocol: "context" }) } : {}),
         };
         return runAdmittedHttpTurn(req, policy, async turnAdmissionLease => {
           const response = await handleContextHistory(req, config, logCtx, contextEndpoint(url.pathname)!,
@@ -1417,6 +1425,7 @@ export function createServeOptions(ctx: ServeOptionsContext) {
           provider: "unknown",
           ...requestMetricsLogContext, client: classifyUsageClient(req.headers),
           ...admissionFields(admission),
+          ...(isOtlpTracingEnabled(config) ? { otlpSpan: startOtlpRequestSpan(req, config, { method: req.method, pathname: url.pathname, protocol: "search" }) } : {}),
         };
         return runAdmittedHttpTurn(req, policy, async turnAdmissionLease => {
           const response = await handleSearch(req, config, logCtx, turnAdmissionLease, admission);
@@ -1642,6 +1651,7 @@ export function createServeOptions(ctx: ServeOptionsContext) {
           provider: "unknown",
           ...requestMetricsLogContext, client: classifyUsageClient(req.headers),
           ...admissionFields(admission),
+          ...(isOtlpTracingEnabled(config) ? { otlpSpan: startOtlpRequestSpan(req, config, { method: req.method, pathname: url.pathname, protocol: "audio" }) } : {}),
         };
         return runAdmittedHttpTurn(req, policy, async lease => {
           const response = await handleAudioTranscriptions(req, config, logCtx, admission, lease);
@@ -1675,6 +1685,7 @@ export function createServeOptions(ctx: ServeOptionsContext) {
           provider: "unknown",
           ...requestMetricsLogContext, client: classifyUsageClient(req.headers),
           ...admissionFields(admission),
+          ...(isOtlpTracingEnabled(config) ? { otlpSpan: startOtlpRequestSpan(req, config, { method: req.method, pathname: url.pathname, protocol: "live" }) } : {}),
         };
         return runAdmittedHttpTurn(req, policy, async turnAdmissionLease => {
           const response = audioClient
@@ -1723,6 +1734,7 @@ export function createServeOptions(ctx: ServeOptionsContext) {
           provider: "unknown",
           ...requestMetricsLogContext, client: classifyUsageClient(req.headers),
           ...admissionFields(admission),
+          ...(isOtlpTracingEnabled(config) ? { otlpSpan: startOtlpRequestSpan(req, config, { method: req.method, pathname: url.pathname, protocol: "live" }) } : {}),
         };
         let liveRequestFinalized = false;
         const finalizeLiveRequest = (

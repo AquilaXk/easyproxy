@@ -27,6 +27,11 @@ import { getConfigDir } from "../config/paths";
 import { registerOptionalShutdownHook } from "../lib/optional-shutdown-hooks";
 import { registerUpstreamRewriter, type UpstreamRewriter } from "./upstream-hooks";
 import { compareCodeUnits } from "../lib/code-unit-order.mjs";
+import {
+  verifyWindowsEntriesAcl,
+  WINDOWS_OWNER_ACL_TIMEOUT_MS,
+  type WindowsAclEntry,
+} from "../lib/windows-owner-acl";
 
 export type { UpstreamRewriter, UpstreamTarget, UpstreamTransport } from "./upstream-hooks";
 
@@ -191,7 +196,13 @@ function trustError(path: string, kind: "file" | "directory"): string | null {
   }
   if (stats.isSymbolicLink()) return "is a symbolic link";
   if (kind === "file" ? !stats.isFile() : !stats.isDirectory()) return `not a regular ${kind}`;
-  if (process.platform === "win32") return null;
+  if (process.platform === "win32") {
+    const trusted = verifyWindowsEntriesAcl(
+      [{ path, directory: kind === "directory", policy: "write-private" }],
+      WINDOWS_OWNER_ACL_TIMEOUT_MS,
+    );
+    return trusted ? null : "Windows ACL verification failed";
+  }
   const uid = process.getuid?.();
   if (uid !== undefined && stats.uid !== uid) return "owned by another user";
   // A POSIX ACL write mask may also set group-write mode bits. Inspect the ACL first so
@@ -223,7 +234,19 @@ export function pluginDirectoryTrustError(dir: string): string | null {
  * (OpenSSH StrictModes applies the same rule). POSIX only.
  */
 export function pluginAncestorsTrustError(realDir: string): string | null {
-  if (process.platform === "win32") return null;
+  if (process.platform === "win32") {
+    const entries: WindowsAclEntry[] = [];
+    let current = dirname(realDir);
+    for (;;) {
+      entries.push({ path: current, directory: true, policy: "trusted-ancestry" });
+      const parent = dirname(current);
+      if (parent === current) break;
+      current = parent;
+    }
+    return verifyWindowsEntriesAcl(entries, WINDOWS_OWNER_ACL_TIMEOUT_MS)
+      ? null
+      : "Windows ancestor ACL verification failed";
+  }
   const uid = process.getuid?.();
   let current = dirname(realDir);
   for (;;) {
@@ -273,9 +296,6 @@ export async function loadOcxPlugins(
   options: LoadOcxPluginsOptions = {},
 ): Promise<PluginLoadResult[]> {
   if (process.env["EPX_PLUGINS"] === "0") return [];
-  if (process.platform === "win32") {
-    return [{ file: dir, name: "plugins directory", loaded: false, error: "windows_auto_load_disabled" }];
-  }
   let files: string[];
   try {
     files = listPluginFiles(dir);

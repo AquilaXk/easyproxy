@@ -51,6 +51,7 @@ import { assertJsonNestingDepth, JsonNestingDepthExceededError } from "../lib/js
 import { buildNonOpenAIToolCatalogNudgeForTools } from "./tool-catalog-nudge";
 import { geminiProgressLead, trimsGeminiProgressHistory } from "./google-progress-history";
 import { configuredReasoningEfforts, mapReasoningEffort } from "../reasoning-effort";
+import { injectOtlpTraceparent } from "../lib/trace-context";
 
 // Google-family models (Gemini/Vertex) tend to emit long running commentary between
 // tool calls. This steers them to keep the BETWEEN-STEP text to one line and reason internally
@@ -1003,11 +1004,23 @@ export function createGoogleAdapter(provider: EpxProviderConfig): ProviderAdapte
         }
       }
       if (Object.keys(generationConfig).length > 0) body.generationConfig = generationConfig;
+      const rawBodyRecord = parsed._rawBody && typeof parsed._rawBody === "object"
+        ? parsed._rawBody as Record<string, unknown>
+        : undefined;
+      const rawCachedContent = typeof rawBodyRecord?.cachedContent === "string"
+        ? rawBodyRecord.cachedContent.trim()
+        : typeof rawBodyRecord?.cached_content === "string"
+          ? rawBodyRecord.cached_content.trim()
+          : "";
+      if (rawCachedContent && rawCachedContent.length <= 512) {
+        body.cachedContent = rawCachedContent;
+      }
 
       const method = parsed.stream ? "streamGenerateContent" : "generateContent";
       const streamParam = parsed.stream ? "?alt=sse" : "";
       const headers: Record<string, string> = { "Content-Type": "application/json" };
       if (provider.headers) Object.assign(headers, provider.headers);
+      injectOtlpTraceparent(headers, incoming?.otlpTraceparent);
 
       if (isProviderApiKeyPaused(provider)) throw new ProviderApiKeyPausedError();
 

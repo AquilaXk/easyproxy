@@ -23,6 +23,7 @@ import type { ProviderApiKeySelection } from "../types/provider";
 import { routedProviderConfig } from "./routed-config";
 import { getProviderRegistryEntry } from "./registry";
 import { isCanonicalCommandCodeBaseUrl, normalizedBaseUrl } from "./quota/vendor-probes-key";
+import { parseRetryAfterHeaderMs } from "../lib/retry-after";
 import type { EpxConfig, EpxProviderConfig, RateLimitRetryPolicy, ResetReplayPolicy, TransientRetryPolicy } from "../types";
 import { OPENCODE_GO_SESSION_HEADER } from "./opencode-go-transport";
 import { resolveProviderTransport, XAI_CONV_ID_HEADER, type EpxProviderTransport } from "./xai-transport";
@@ -329,20 +330,11 @@ const DEFAULT_RESET_REPLAY = {
  * malformed. An HTTP-date already in the past yields an immediate (1 ms) retry.
  */
 function parseRetryAfterMs(value: string | null | undefined, now = Date.now()): number | undefined {
-  const text = value?.trim();
-  if (!text) return undefined;
-  if (/^\d+(?:\.\d+)?$/.test(text)) {
-    const seconds = Number(text);
-    if (Number.isFinite(seconds) && seconds >= 0) {
-      return Math.min(Math.max(Math.ceil(seconds * 1000), 1), MAX_COOLDOWN_MS);
-    }
-  }
-  const timestamp = parseStrictTimestampMs(text, { now, legacyHttpDate: true });
-  if (!Number.isFinite(timestamp)) return undefined;
-  const delay = timestamp - now;
-  // A valid HTTP-date whose retry time has already passed is an immediate retry, exactly like
-  // numeric `Retry-After: 0` — never a malformed-header fallback to the fixed interval.
-  return Math.min(Math.max(delay, 1), MAX_COOLDOWN_MS);
+  return parseRetryAfterHeaderMs(value, now, {
+    maxMs: MAX_COOLDOWN_MS,
+    preserveImmediate: true,
+    dateMode: "strict-timestamp",
+  });
 }
 
 /**

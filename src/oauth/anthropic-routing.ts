@@ -1,4 +1,5 @@
 import { parseStrictTimestampMs } from "../lib/strict-timestamp";
+import { parseRetryAfterHeaderMs } from "../lib/retry-after";
 import { clearAllAnthropicFamilyQuota, anthropicModelQuotaFor, anthropicModelPercents, anthropicModelRankPercent, anthropicModelWeeklyPercent } from "./anthropic-model-quota";
 import { resetNearWeightOf } from "../routing/machine-weighted-routing";
 import { getAnthropicResetNearQuota } from "../providers/quota/account-cache";
@@ -136,14 +137,11 @@ function delayUntil(timestamp: number, now: number): number | undefined {
 }
 
 function parseRetryAfterMs(value: string | null | undefined, now: number): number | undefined {
-  const text = value?.trim();
-  if (!text) return undefined;
-  if (/^\d+(?:\.\d+)?$/.test(text)) {
-    const seconds = Number(text);
-    if (!Number.isFinite(seconds) || seconds <= 0) return undefined;
-    return delayUntil(now + Math.max(Math.ceil(seconds * 1000), 1), now);
-  }
-  return delayUntil(parseStrictTimestampMs(text, { now, legacyHttpDate: true }), now);
+  const delay = parseRetryAfterHeaderMs(value, now, {
+    maxMs: Number.MAX_SAFE_INTEGER,
+    dateMode: "strict-timestamp",
+  });
+  return delay === undefined ? undefined : delayUntil(now + delay, now);
 }
 
 /** Windows whose unified status a refusal reported as rejected, independent of any reset header. */

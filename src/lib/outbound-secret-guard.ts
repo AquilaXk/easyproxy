@@ -7,9 +7,20 @@ import {
 
 export type OutboundSecretGuardMode = "off" | "redact" | "block";
 
+export interface OutboundSecretCustomRule {
+  kind: string;
+  pattern: string;
+}
+
 export interface OutboundSecretGuardConfig {
   mode?: OutboundSecretGuardMode;
+  customRules?: OutboundSecretCustomRule[];
+  allowlist?: string[];
 }
+
+export const MAX_CUSTOM_SECRET_RULES = 32;
+export const MAX_CUSTOM_SECRET_PATTERN_CHARS = 256;
+export const MAX_SECRET_ALLOWLIST = 64;
 
 export interface OutboundSecretGuardResult {
   mode: OutboundSecretGuardMode;
@@ -32,25 +43,148 @@ interface SecretRule {
   pattern: RegExp;
 }
 
-const RULE_PEM       = 1 << 0;
-const RULE_OPENAI    = 1 << 1;
-const RULE_ANTHROPIC = 1 << 2;
-const RULE_GITHUB    = 1 << 3;
-const RULE_AWS       = 1 << 4;
-const RULE_GOOGLE    = 1 << 5;
-const RULE_EPX       = 1 << 6;
-const RULE_SLACK     = 1 << 7;
+const RULE_PEM            = 1 << 0;
+const RULE_OPENAI         = 1 << 1;
+const RULE_ANTHROPIC      = 1 << 2;
+const RULE_GITHUB         = 1 << 3;
+const RULE_AWS            = 1 << 4;
+const RULE_GOOGLE         = 1 << 5;
+const RULE_EPX            = 1 << 6;
+const RULE_SLACK          = 1 << 7;
+const RULE_STRIPE         = 1 << 8;
+const RULE_GITLAB         = 1 << 9;
+const RULE_HUGGINGFACE    = 1 << 10;
+const RULE_NPM            = 1 << 11;
+const RULE_PYPI           = 1 << 12;
+const RULE_JWT            = 1 << 13;
+const RULE_DB_URI         = 1 << 14;
+const RULE_SENDGRID       = 1 << 15;
+const RULE_STRIPE_WEBHOOK = 1 << 16;
 
 // High-confidence token prefixes with strictly non-backtracking character classes.
 const SECRET_RULES: readonly SecretRule[] = [
   { kind: "openai_key", mask: RULE_OPENAI, pattern: /\bsk-(?:proj|live|svcacct)-[A-Za-z0-9_-]{20,}/g },
   { kind: "anthropic_key", mask: RULE_ANTHROPIC, pattern: /\bsk-ant-(?:api03|oat\d*|ort\d*|admin\d*)-[A-Za-z0-9_-]{20,}/g },
   { kind: "github_token", mask: RULE_GITHUB, pattern: /\b(?:gh[pousr]_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,})/g },
-  { kind: "aws_access_key", mask: RULE_AWS, pattern: /\bAKIA[0-9A-Z]{16}\b/g },
+  { kind: "aws_access_key", mask: RULE_AWS, pattern: /\b(?:AKIA|ASIA)[0-9A-Z]{16}\b/g },
   { kind: "google_api_key", mask: RULE_GOOGLE, pattern: /\bAIza[0-9A-Za-z_-]{35}\b/g },
   { kind: "easyproxy_token", mask: RULE_EPX, pattern: /\bepx_(?:data|admin|session|pair)_[A-Za-z0-9_-]{16,}/g },
   { kind: "slack_token", mask: RULE_SLACK, pattern: /\bxox[baprs]-[A-Za-z0-9-]{10,}/g },
+  { kind: "stripe_key", mask: RULE_STRIPE, pattern: /\b(?:sk|rk)_live_[A-Za-z0-9]{16,}/g },
+  { kind: "gitlab_token", mask: RULE_GITLAB, pattern: /\bglpat-[A-Za-z0-9_-]{20,}/g },
+  { kind: "huggingface_token", mask: RULE_HUGGINGFACE, pattern: /\bhf_[A-Za-z0-9]{20,}/g },
+  { kind: "npm_token", mask: RULE_NPM, pattern: /\bnpm_[A-Za-z0-9]{20,}/g },
+  { kind: "pypi_token", mask: RULE_PYPI, pattern: /\bpypi-[A-Za-z0-9_-]{32,}/g },
+  { kind: "jwt_token", mask: RULE_JWT, pattern: /\beyJ[A-Za-z0-9_-]{10,}\.eyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\b/g },
+  { kind: "database_uri", mask: RULE_DB_URI, pattern: /\b(?:postgres(?:ql)?|mongodb(?:\+srv)?|rediss?):\/\/[^\s:@"'`]{1,64}:[^\s@"'`]{4,128}@[^\s"'`]{3,256}/g },
+  { kind: "sendgrid_key", mask: RULE_SENDGRID, pattern: /\bSG\.[A-Za-z0-9_-]{16,}\.[A-Za-z0-9_-]{20,}/g },
+  { kind: "stripe_webhook_secret", mask: RULE_STRIPE_WEBHOOK, pattern: /\bwhsec_[A-Za-z0-9]{24,}/g },
 ];
+
+interface CompiledCustomRule {
+  kind: string;
+  pattern: RegExp;
+}
+
+const CUSTOM_RULE_KIND_RE = /^[a-z0-9][a-z0-9_-]{0,47}$/;
+
+/**
+ * Fail-closed static check rejecting regex constructs prone to catastrophic backtracking (ReDoS):
+ * backreferences, lookarounds, and nested quantifiers inside repeating groups.
+ */
+export function isSafeLinearSecretPattern(pattern: string): boolean {
+  if (pattern.length === 0 || pattern.length > MAX_CUSTOM_SECRET_PATTERN_CHARS) return false;
+  if (/\\[1-9]/.test(pattern)) return false;
+  if (/\(\?[=!<]/.test(pattern)) return false;
+  let inClass = false;
+  let escaped = false;
+  const groupHasQuantifier: boolean[] = [];
+  for (let i = 0; i < pattern.length; i += 1) {
+    const ch = pattern[i]!;
+    if (escaped) {
+      escaped = false;
+      continue;
+    }
+    if (ch === "\\") {
+      escaped = true;
+      continue;
+    }
+    if (inClass) {
+      if (ch === "]") inClass = false;
+      continue;
+    }
+    if (ch === "[") {
+      inClass = true;
+      continue;
+    }
+    if (ch === "(") {
+      groupHasQuantifier.push(false);
+      continue;
+    }
+    if (ch === ")") {
+      const innerQuant = groupHasQuantifier.pop() ?? false;
+      const next = pattern[i + 1];
+      const outerQuant = next === "+" || next === "*" || next === "{";
+      if (innerQuant && outerQuant) return false;
+      if (innerQuant && groupHasQuantifier.length > 0) {
+        groupHasQuantifier[groupHasQuantifier.length - 1] = true;
+      }
+      continue;
+    }
+    if (ch === "+" || ch === "*" || ch === "{") {
+      const prev = i > 0 ? pattern[i - 1] : "";
+      if (prev === "+" || prev === "*" || prev === "?" || prev === "}") return false;
+      if (groupHasQuantifier.length > 0) {
+        groupHasQuantifier[groupHasQuantifier.length - 1] = true;
+      }
+    }
+  }
+  return !inClass && !escaped && groupHasQuantifier.length === 0;
+}
+
+function compileCustomSecretRules(rawRules: readonly OutboundSecretCustomRule[] | undefined): CompiledCustomRule[] {
+  if (!Array.isArray(rawRules) || rawRules.length === 0) return [];
+  const compiled: CompiledCustomRule[] = [];
+  const limit = Math.min(rawRules.length, MAX_CUSTOM_SECRET_RULES);
+  for (let i = 0; i < limit; i += 1) {
+    const entry = rawRules[i];
+    if (!entry || typeof entry.kind !== "string" || typeof entry.pattern !== "string") continue;
+    const kind = entry.kind.trim().toLowerCase();
+    if (!CUSTOM_RULE_KIND_RE.test(kind)) continue;
+    if (!isSafeLinearSecretPattern(entry.pattern)) continue;
+    try {
+      const pattern = new RegExp(entry.pattern, "g");
+      // Reject patterns that can match the empty string (infinite loop / false-positive hazard).
+      if (pattern.test("")) continue;
+      pattern.lastIndex = 0;
+      compiled.push({ kind: `custom:${kind}`, pattern });
+    } catch {
+      // Malformed regex is ignored fail-closed at compile time.
+    }
+  }
+  return compiled;
+}
+
+function normalizeSecretAllowlist(rawList: readonly string[] | undefined): readonly string[] {
+  if (!Array.isArray(rawList) || rawList.length === 0) return [];
+  const out: string[] = [];
+  const limit = Math.min(rawList.length, MAX_SECRET_ALLOWLIST);
+  for (let i = 0; i < limit; i += 1) {
+    const entry = rawList[i];
+    if (typeof entry !== "string") continue;
+    const trimmed = entry.trim();
+    if (trimmed.length >= 4 && trimmed.length <= 256) out.push(trimmed);
+  }
+  return out;
+}
+
+function isAllowlistedMatch(matched: string, allowlist: readonly string[]): boolean {
+  for (let i = 0; i < allowlist.length; i += 1) {
+    const entry = allowlist[i]!;
+    if (matched === entry || matched.startsWith(entry)) return true;
+  }
+  return false;
+}
 
 const PEM_BEGIN_RE = /-----BEGIN [A-Z0-9 ]{0,24}PRIVATE KEY-----/;
 const BINARY_MEDIA_DATA_URL_RE = /^data:(?:(?:image|audio|video)\/[a-z0-9!#$&^_.+-]{1,64}|application\/(?:pdf|octet-stream))(?:;[^,\r\n]{0,128})?;base64,/i;
@@ -154,21 +288,33 @@ function isVerifiedBinaryBase64Media(
 const MIN_SECRET_CANDIDATE_CHARS = 14;
 
 /**
- * 16 KiB L1-resident ASCII 2-char prefix dispatch table.
+ * 64 KiB L1/L2-resident ASCII 2-char prefix dispatch table.
  * Stores rule hint bits for candidate 2-byte prefixes so common words ("git", "--flag", "skill")
  * get rejected immediately by 4-byte inline verification with zero RegExp execution.
  */
 const SECRET_PAIR_DISPATCH = (() => {
-  const table = new Uint8Array(16_384);
+  const table = new Uint32Array(16_384);
   const entries: ReadonlyArray<readonly [string, number]> = [
     ["--", RULE_PEM],
-    ["sk", RULE_OPENAI | RULE_ANTHROPIC],
+    ["sk", RULE_OPENAI | RULE_ANTHROPIC | RULE_STRIPE],
+    ["rk", RULE_STRIPE],
     ["gh", RULE_GITHUB],
     ["gi", RULE_GITHUB],
     ["AK", RULE_AWS],
+    ["AS", RULE_AWS],
     ["AI", RULE_GOOGLE],
     ["ep", RULE_EPX],
     ["xo", RULE_SLACK],
+    ["gl", RULE_GITLAB],
+    ["hf", RULE_HUGGINGFACE],
+    ["np", RULE_NPM],
+    ["py", RULE_PYPI],
+    ["ey", RULE_JWT],
+    ["po", RULE_DB_URI],
+    ["mo", RULE_DB_URI],
+    ["re", RULE_DB_URI],
+    ["SG", RULE_SENDGRID],
+    ["wh", RULE_STRIPE_WEBHOOK],
   ];
   for (const [pair, mask] of entries) {
     const idx = ((pair.charCodeAt(0) & 0x7f) << 7) | (pair.charCodeAt(1) & 0x7f);
@@ -186,7 +332,8 @@ function verifySecretPrefixMask(value: string, len: number, secondIndex: number,
   if ((hint & RULE_PEM) !== 0 && c0 === 0x2d && c1 === 0x2d) {
     return c2 === 0x2d && c3 === 0x2d ? RULE_PEM : 0;
   }
-  if ((hint & (RULE_OPENAI | RULE_ANTHROPIC)) !== 0 && c0 === 0x73 && c1 === 0x6b) {
+  if ((hint & (RULE_OPENAI | RULE_ANTHROPIC | RULE_STRIPE)) !== 0 && c0 === 0x73 && c1 === 0x6b) {
+    if (c2 === 0x5f && c3 === 0x6c) return RULE_STRIPE;
     if (c2 !== 0x2d) return 0;
     if (c3 === 0x70 || c3 === 0x6c) return RULE_OPENAI;
     if (c3 === 0x73) {
@@ -194,6 +341,9 @@ function verifySecretPrefixMask(value: string, len: number, secondIndex: number,
     }
     if (c3 === 0x61) return RULE_ANTHROPIC;
     return 0;
+  }
+  if ((hint & RULE_STRIPE) !== 0 && c0 === 0x72 && c1 === 0x6b) {
+    return c2 === 0x5f && c3 === 0x6c ? RULE_STRIPE : 0;
   }
   if ((hint & RULE_GITHUB) !== 0) {
     if (c0 === 0x67 && c1 === 0x68) {
@@ -207,7 +357,7 @@ function verifySecretPrefixMask(value: string, len: number, secondIndex: number,
         : 0;
     }
   }
-  if ((hint & RULE_AWS) !== 0 && c0 === 0x41 && c1 === 0x4b) {
+  if ((hint & RULE_AWS) !== 0 && c0 === 0x41 && (c1 === 0x4b || c1 === 0x53)) {
     return c2 === 0x49 && c3 === 0x41 ? RULE_AWS : 0;
   }
   if ((hint & RULE_GOOGLE) !== 0 && c0 === 0x41 && c1 === 0x49) {
@@ -220,6 +370,34 @@ function verifySecretPrefixMask(value: string, len: number, secondIndex: number,
     return c2 === 0x78 && (c3 === 0x62 || c3 === 0x61 || c3 === 0x70 || c3 === 0x72 || c3 === 0x73)
       ? RULE_SLACK
       : 0;
+  }
+  if ((hint & RULE_GITLAB) !== 0 && c0 === 0x67 && c1 === 0x6c) {
+    return c2 === 0x70 && c3 === 0x61 ? RULE_GITLAB : 0;
+  }
+  if ((hint & RULE_HUGGINGFACE) !== 0 && c0 === 0x68 && c1 === 0x66) {
+    return c2 === 0x5f && ((c3 >= 0x30 && c3 <= 0x39) || (c3 >= 0x41 && c3 <= 0x5a) || (c3 >= 0x61 && c3 <= 0x7a))
+      ? RULE_HUGGINGFACE
+      : 0;
+  }
+  if ((hint & RULE_NPM) !== 0 && c0 === 0x6e && c1 === 0x70) {
+    return c2 === 0x6d && c3 === 0x5f ? RULE_NPM : 0;
+  }
+  if ((hint & RULE_PYPI) !== 0 && c0 === 0x70 && c1 === 0x79) {
+    return c2 === 0x70 && c3 === 0x69 ? RULE_PYPI : 0;
+  }
+  if ((hint & RULE_JWT) !== 0 && c0 === 0x65 && c1 === 0x79) {
+    return c2 === 0x4a ? RULE_JWT : 0;
+  }
+  if ((hint & RULE_DB_URI) !== 0) {
+    if (c0 === 0x70 && c1 === 0x6f && c2 === 0x73 && c3 === 0x74) return RULE_DB_URI;
+    if (c0 === 0x6d && c1 === 0x6f && c2 === 0x6e && c3 === 0x67) return RULE_DB_URI;
+    if (c0 === 0x72 && c1 === 0x65 && c2 === 0x64 && c3 === 0x69) return RULE_DB_URI;
+  }
+  if ((hint & RULE_SENDGRID) !== 0 && c0 === 0x53 && c1 === 0x47) {
+    return c2 === 0x2e ? RULE_SENDGRID : 0;
+  }
+  if ((hint & RULE_STRIPE_WEBHOOK) !== 0 && c0 === 0x77 && c1 === 0x68) {
+    return c2 === 0x73 && c3 === 0x65 ? RULE_STRIPE_WEBHOOK : 0;
   }
   return 0;
 }
@@ -260,6 +438,8 @@ function scanAndTransformString(
   redact: boolean,
   findings: Set<string>,
   ruleMask: number,
+  customRules: readonly CompiledCustomRule[] = [],
+  allowlist: readonly string[] = [],
 ): { next: string; matches: number; redactions: number } {
   let current = input;
   let matches = 0;
@@ -286,24 +466,39 @@ function scanAndTransformString(
     }
   }
 
-  for (const rule of SECRET_RULES) {
-    if ((ruleMask & rule.mask) === 0) continue;
-    rule.pattern.lastIndex = 0;
-    if (!rule.pattern.test(current)) continue;
-    findings.add(rule.kind);
+  const applyRegexRule = (kind: string, pattern: RegExp): void => {
+    pattern.lastIndex = 0;
+    if (!pattern.test(current)) return;
     if (redact) {
-      rule.pattern.lastIndex = 0;
-      current = current.replace(rule.pattern, () => {
+      pattern.lastIndex = 0;
+      let ruleMatched = false;
+      current = current.replace(pattern, (matched) => {
+        if (allowlist.length > 0 && isAllowlistedMatch(matched, allowlist)) return matched;
+        ruleMatched = true;
         matches += 1;
         redactions += 1;
-        return `[REDACTED:${rule.kind}]`;
+        return `[REDACTED:${kind}]`;
       });
+      if (ruleMatched) findings.add(kind);
     } else {
-      rule.pattern.lastIndex = 0;
-      while (rule.pattern.exec(current) !== null) {
+      pattern.lastIndex = 0;
+      let ruleMatched = false;
+      let m: RegExpExecArray | null;
+      while ((m = pattern.exec(current)) !== null) {
+        if (allowlist.length > 0 && isAllowlistedMatch(m[0], allowlist)) continue;
+        ruleMatched = true;
         matches += 1;
       }
+      if (ruleMatched) findings.add(kind);
     }
+  };
+
+  for (const rule of SECRET_RULES) {
+    if ((ruleMask & rule.mask) === 0) continue;
+    applyRegexRule(rule.kind, rule.pattern);
+  }
+  for (const custom of customRules) {
+    applyRegexRule(custom.kind, custom.pattern);
   }
 
   return { next: current, matches, redactions };
@@ -376,6 +571,8 @@ export function inspectAndApplyOutboundSecretGuard(
   }
 
   const redact = mode === "redact";
+  const customRules = compileCustomSecretRules(config?.customRules);
+  const allowlist = normalizeSecretAllowlist(config?.allowlist);
   const originalBody: unknown = body;
   const mutator = redact ? new CopyOnWriteMutator(body) : undefined;
   const findings = new Set<string>();
@@ -445,8 +642,8 @@ export function inspectAndApplyOutboundSecretGuard(
         };
       }
     }
-    if (pre.ruleMask === 0) return undefined;
-    const result = scanAndTransformString(value, redact, findings, pre.ruleMask);
+    if (pre.ruleMask === 0 && customRules.length === 0) return undefined;
+    const result = scanAndTransformString(value, redact, findings, pre.ruleMask, customRules, allowlist);
     matches += result.matches;
     redactions += result.redactions;
     if (redact && result.next !== value) {

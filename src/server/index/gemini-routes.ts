@@ -20,6 +20,7 @@ import { runAdmittedBodyWork } from "../inbound-body-admission";
 import { disableResponsesRequestTimeout } from "../responses";
 import { withRequestLogId } from "./startup-warnings";
 import type { OllamaRouteDeps } from "./ollama-routes";
+import { isOtlpTracingEnabled, startOtlpRequestSpan } from "../../telemetry/otlp";
 
 export type GeminiRouteDeps = OllamaRouteDeps;
 
@@ -107,6 +108,7 @@ async function handleGeminiRoute(route: GeminiNativeRoute, original: Request, ur
     ...deps.requestMetricsLogContext,
     client: classifyUsageClient(req.headers),
     ...admissionFields(admission),
+    ...(isOtlpTracingEnabled(config) ? { otlpSpan: startOtlpRequestSpan(req, config, { method: req.method, pathname: url.pathname, protocol: "gemini" }) } : {}),
   };
   const sessionReq = withCallerSessionIdentity(req, admission);
   // Discovery-style clients spell the parameter `$alt`.

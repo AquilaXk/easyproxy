@@ -26,6 +26,7 @@ import {
   webSocketFrameBytes,
 } from "./live-sideband";
 import { markActivity } from "../../lib/sidecar-tracker";
+import { isOtlpTracingEnabled, startOtlpRequestSpan } from "../../telemetry/otlp";
 import { isReplayRefusalResponse } from "../../lib/upstream-retry";
 import {
   buildWarmupCompletionFrames,
@@ -534,6 +535,13 @@ export function createWebsocketHandler(
             method: "POST",
             headers: fwd,
           });
+          if (isOtlpTracingEnabled(config)) {
+            logCtx.otlpSpan = startOtlpRequestSpan(req, config, {
+              method: "WS",
+              pathname: "/v1/responses",
+              protocol: "responses",
+            });
+          }
           attachParsedRequestBody(req, linkSocket ? turnBody : structuredClone(turnBody), rawBytes);
           logCtx.requestBodyHolder = requestBodyFactsHolder(req);
           try {

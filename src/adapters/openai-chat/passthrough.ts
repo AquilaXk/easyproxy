@@ -25,6 +25,7 @@ import type { EpxReasoningReplayScopeRef } from "../../types";
 import { jsonUtf8Bytes } from "../../lib/json-byte-size";
 import { isTranslatorBudgetExceededError, TRANSLATOR_MAX_TURN_BYTES, TranslatorBudgetExceededError,
   type TranslatorBudget } from "../../lib/translator-budget";
+import { shardOutboundPromptCacheKey } from "../openai-responses/prompt-cache";
 
 const CHAT_PASSTHROUGH_FIELDS = [
   "audio",
@@ -182,7 +183,11 @@ export function buildOpenAIChatPassthroughRequest(
     body.service_tier = rawBody.service_tier;
   }
   if (provider.promptCacheKey && rawBody.prompt_cache_key !== undefined) {
-    body.prompt_cache_key = rawBody.prompt_cache_key;
+    const sharded = shardOutboundPromptCacheKey(rawBody.prompt_cache_key, {
+      provider,
+      url: `${provider.baseUrl}/chat/completions`,
+    });
+    body.prompt_cache_key = sharded ?? rawBody.prompt_cache_key;
   }
   const wireModelId = typeof body.model === "string" ? body.model : modelId;
   if (

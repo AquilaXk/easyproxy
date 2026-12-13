@@ -947,6 +947,11 @@ export const promptCacheInjectionSchema = z.object({
 
 export const outboundSecretGuardSchema = z.object({
   mode: z.enum(["off", "redact", "block"]).optional(),
+  customRules: z.array(z.object({
+    kind: z.string().regex(/^[a-z0-9][a-z0-9_-]{0,47}$/),
+    pattern: z.string().min(1).max(256),
+  }).strict()).max(32).optional(),
+  allowlist: z.array(z.string().min(4).max(256)).max(64).optional(),
 }).strict();
 
 /**

@@ -5,6 +5,7 @@ import { delimiter, dirname, join } from "node:path";
 import { execFileSync, spawnSync } from "node:child_process";
 import { resetOptionalShutdownHooksForTests, runOptionalShutdownHooks } from "../../src/lib/optional-shutdown-hooks";
 import { loadOcxPlugins, macAclListingTrustError, macAclProbeTrustError, pluginDirectoryTrustError, pluginFileTrustError, setPluginAclInspectorForTests } from "../../src/plugins/loader";
+import { setWindowsOwnerAclRunnerForTests } from "../../src/lib/windows-owner-acl";
 import {
   hasUpstreamRewriters,
   resetUpstreamRewritersForTests,
@@ -87,15 +88,43 @@ test("EPX_PLUGINS=0 skips loading", async () => {
   expect(hasUpstreamRewriters()).toBe(false);
 });
 
-test("Windows does not auto-load plugins without an ACL trust check", async () => {
+test("Windows enforces ACL trust checks fail-closed and loads plugins when ACL verifies", async () => {
   writePlugin("redirect.ts", REDIRECT_PLUGIN);
   const platform = process.platform;
   try {
     Object.defineProperty(process, "platform", { value: "win32", configurable: true });
-    const results = await loadOcxPlugins(dir);
-    expect(results).toEqual([{ file: dir, name: "plugins directory", loaded: false, error: "windows_auto_load_disabled" }]);
+    // Without a passing Windows ACL probe, auto-loading fails closed as directory_untrusted.
+    setWindowsOwnerAclRunnerForTests(() => ({ success: false, timedOut: false, stdout: "" }));
+    const denied = await loadOcxPlugins(dir);
+    expect(denied).toEqual([{ file: dir, name: "plugins directory", loaded: false, error: "directory_untrusted" }]);
     expect(hasUpstreamRewriters()).toBe(false);
+
+    // When owner+DACL checks verify write-private and trusted-ancestry, plugins load cleanly.
+    const seenPolicies: string[] = [];
+    setWindowsOwnerAclRunnerForTests((entries) => {
+      const userSid = "S-1-5-21-1000-2000-3000-1001";
+      const lines = [`U|${userSid}|${userSid}|False`];
+      entries.forEach((entry, index) => {
+        const policy = (entry as { policy?: string }).policy ?? "private";
+        seenPolicies.push(policy);
+        lines.push(`E|${index}|${userSid}|4100|1`);
+        lines.push(`A|${index}|0|0|2032127|${userSid}|False`);
+      });
+      lines.push("END");
+      return {
+        success: true,
+        timedOut: false,
+        stdout: `${lines.join("\n")}\n`,
+      };
+    });
+    const allowed = await loadOcxPlugins(dir);
+    expect(allowed).toHaveLength(1);
+    expect(allowed[0]?.loaded).toBe(true);
+    expect(seenPolicies).toContain("write-private");
+    expect(seenPolicies).toContain("trusted-ancestry");
+    expect(hasUpstreamRewriters()).toBe(true);
   } finally {
+    setWindowsOwnerAclRunnerForTests(null);
     Object.defineProperty(process, "platform", { value: platform, configurable: true });
   }
 });

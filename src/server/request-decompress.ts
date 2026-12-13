@@ -1,5 +1,15 @@
 import { Buffer } from "node:buffer";
-import { gunzipSync, inflateRawSync, inflateSync, zstdDecompressSync } from "node:zlib";
+import { promisify } from "node:util";
+import {
+  gunzip,
+  gunzipSync,
+  inflate,
+  inflateRaw,
+  inflateRawSync,
+  inflateSync,
+  zstdDecompress,
+  zstdDecompressSync,
+} from "node:zlib";
 import type { TranslatorBudget } from "../lib/translator-budget";
 import { assertJsonNestingDepth, JsonNestingDepthExceededError } from "../lib/json-depth-guard";
 import { updateInboundBodyReservation } from "./inbound-body-budget";
@@ -325,6 +335,55 @@ export function decodeRequestBody(
   return assertBodySizeWithinLimit(decoded, maxBytes);
 }
 
+// WHY: compressed bodies above 512 KiB decompress off the main thread so concurrent SSE streams avoid jitter.
+export const ASYNC_DECOMPRESS_THRESHOLD_BYTES = 512 * 1024;
+
+const gunzipAsync = promisify(gunzip);
+const inflateAsync = promisify(inflate);
+const inflateRawAsync = promisify(inflateRaw);
+const zstdDecompressAsync = promisify(zstdDecompress);
+
+async function inflateDeflateBodyAsync(
+  compressed: Uint8Array<ArrayBuffer>,
+  opts: { maxOutputLength: number },
+): Promise<Uint8Array> {
+  try {
+    return await inflateAsync(compressed, opts);
+  } catch (err) {
+    if ((err as NodeJS.ErrnoException | null)?.code === "ERR_BUFFER_TOO_LARGE") throw err;
+    return await inflateRawAsync(compressed, opts);
+  }
+}
+
+export async function decodeRequestBodyAsync(
+  raw: Uint8Array,
+  contentEncoding: string | null,
+  maxBytes: number = MAX_DECOMPRESSED_BODY_BYTES,
+): Promise<Uint8Array> {
+  const encoding = (contentEncoding ?? "").trim().toLowerCase();
+  if (encoding === "" || encoding === "identity") return assertBodySizeWithinLimit(raw, maxBytes);
+  if (raw.byteLength <= ASYNC_DECOMPRESS_THRESHOLD_BYTES) {
+    return decodeRequestBody(raw, contentEncoding, maxBytes);
+  }
+  const compressed = raw as Uint8Array<ArrayBuffer>;
+  const decodeLimit = compressedBodyDecodeLimit(raw.byteLength, maxBytes);
+  const opts = { maxOutputLength: decodeLimit };
+  let decoded: Uint8Array;
+  try {
+    if (encoding === "zstd") decoded = await zstdDecompressAsync(compressed, opts);
+    else if (encoding === "gzip" || encoding === "x-gzip") decoded = await gunzipAsync(compressed, opts);
+    else if (encoding === "deflate") decoded = await inflateDeflateBodyAsync(compressed, opts);
+    else throw new UnsupportedContentEncodingError(encoding);
+  } catch (err) {
+    if ((err as NodeJS.ErrnoException | null)?.code === "ERR_BUFFER_TOO_LARGE") {
+      if (decodeLimit < maxBytes) throw new CompressionRatioExceededError(raw.byteLength, decodeLimit, maxBytes);
+      throw new DecompressedBodyTooLargeError(maxBytes + 1, maxBytes, "decoded_lower_bound");
+    }
+    throw err;
+  }
+  return assertBodySizeWithinLimit(decoded, maxBytes);
+}
+
 function countNonWhitespaceAsciiBytes(bytes: Uint8Array): number {
   let count = 0;
   for (let i = 0; i < bytes.length; i++) {
@@ -379,7 +438,7 @@ export async function readBoundedJsonRequestBody(
   let releaseDecoded: (() => void) | undefined;
   let releaseText: (() => void) | undefined;
   try {
-    const decoded = decodeRequestBody(raw, encoding, maxBytes);
+    const decoded = await decodeRequestBodyAsync(raw, encoding, maxBytes);
     recordRequestBodyFacts(req, raw.byteLength, encoding, decoded.byteLength, countNonWhitespaceAsciiBytes(decoded));
     releaseDecoded = decoded === raw ? undefined : budget?.observeAcceptedRequestCopy(decoded.byteLength);
     assertJsonNestingDepth(decoded);

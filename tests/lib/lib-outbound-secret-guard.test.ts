@@ -6,6 +6,7 @@ import { getDefaultConfig, loadConfig } from "../../src/config";
 import { validateConfigCandidate } from "../../src/config/diagnostics";
 import {
   inspectAndApplyOutboundSecretGuard,
+  isSafeLinearSecretPattern,
   MAX_SECRET_SCAN_BYTES,
   MAX_SECRET_SCAN_DEPTH,
 } from "../../src/lib/outbound-secret-guard";
@@ -844,5 +845,55 @@ describe("outbound-secret-guard", () => {
     const largeSecretRedactedUrl = ((largeSecretRedact.body as { input: Array<{ image_url: string }> }).input[0]!).image_url;
     expect(largeSecretRedactedUrl).toContain("[REDACTED:aws_access_key]");
     expect(largeSecretRedactedUrl).not.toContain(awsKey);
+  });
+
+  test("detects expanded secret catalog, respects allowlist, and rejects ReDoS custom rules fail-closed", () => {
+    const samples: Array<[string, string]> = [
+      ["stripe_key", ["sk", "live", "AbCdEfGh123456789012"].join("_")],
+      ["stripe_key", ["rk", "live", "AbCdEfGh123456789012"].join("_")],
+      ["gitlab_token", ["glpat", "AbCdEfGh12345678901234"].join("-")],
+      ["huggingface_token", ["hf", "AbCdEfGh12345678901234"].join("_")],
+      ["npm_token", ["npm", "AbCdEfGh12345678901234"].join("_")],
+      ["pypi_token", ["pypi", "AbCdEfGh12345678901234567890123456"].join("-")],
+      ["jwt_token", [["eyJ", "hbGciOiJIUzI1NiJ9"].join(""), ["eyJ", "zdWIiOiIxMjM0NTY3ODkwIn0"].join(""), "SflKxwRJSMeKKF2QT4fwpMeJf36POk6yJV_adQssw5c"].join(".")],
+      ["database_uri", ["postgres", "://", "admin", ":", "s3cr3tP4ss", "@db.example.test:5432/app"].join("")],
+      ["aws_access_key", ["ASIA", "IOSFODNN7EXAMPLE"].join("")],
+      ["sendgrid_key", ["SG", "abcdefghijklmnop12", "1234567890123456789012"].join(".")],
+      ["stripe_webhook_secret", ["whsec", "AbCdEfGh123456789012345678"].join("_")],
+    ];
+    for (const [kind, token] of samples) {
+      const res = inspectAndApplyOutboundSecretGuard({ text: `val=${token}` }, { mode: "redact" });
+      expect(res.findings).toContain(kind);
+      expect((res.body as { text: string }).text).toBe(`val=[REDACTED:${kind}]`);
+    }
+
+    // Allowlist exempts specific matching prefix/token while still blocking other secrets.
+    const allowedStripe = ["sk", "live", "TestFixtureAllowlisted001"].join("_");
+    const allowRes = inspectAndApplyOutboundSecretGuard(
+      { text: allowedStripe },
+      { mode: "block", allowlist: [allowedStripe] },
+    );
+    expect(allowRes.blocked).toBe(false);
+    expect(allowRes.matches).toBe(0);
+
+    // ReDoS-prone custom patterns are rejected fail-closed; valid linear custom rules work.
+    expect(isSafeLinearSecretPattern("(a+)+$")).toBe(false);
+    expect(isSafeLinearSecretPattern("([a-z]+)*b")).toBe(false);
+    expect(isSafeLinearSecretPattern("(?=foo)bar")).toBe(false);
+    expect(isSafeLinearSecretPattern("(foo)\\1")).toBe(false);
+    expect(isSafeLinearSecretPattern("\\bMYCO_[A-Z0-9]{12}\\b")).toBe(true);
+
+    const customRes = inspectAndApplyOutboundSecretGuard(
+      { text: "token=MYCO_ABCDEF123456" },
+      {
+        mode: "redact",
+        customRules: [
+          { kind: "bad_redos", pattern: "(a+)+$" },
+          { kind: "corp_token", pattern: "\\bMYCO_[A-Z0-9]{12}\\b" },
+        ],
+      },
+    );
+    expect(customRes.findings).toEqual(["custom:corp_token"]);
+    expect((customRes.body as { text: string }).text).toBe("token=[REDACTED:custom:corp_token]");
   });
 });

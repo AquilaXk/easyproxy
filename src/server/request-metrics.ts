@@ -58,9 +58,34 @@ export const REQUEST_TTFT_BUCKETS_SECONDS = Object.freeze([0.05, 0.1, 0.25, 0.5,
  */
 export const REQUEST_METRICS_FAILURE_CAUSES = REQUEST_FAILURE_CAUSES;
 
+export const REQUEST_METRICS_TOKEN_KINDS = Object.freeze([
+  "input",
+  "output",
+  "cache_read",
+  "cache_creation",
+  "reasoning",
+] as const);
+
+export const REQUEST_METRICS_BUDGET_DENIAL_REASONS = Object.freeze([
+  "rpm_limit_exceeded",
+  "daily_request_limit_exceeded",
+  "daily_token_limit_exceeded",
+  "daily_cost_limit_exceeded",
+  "tpm_limit_exceeded",
+  "in_flight_cost_limit_exceeded",
+] as const);
+
 export type RequestMetricsProtocol = typeof REQUEST_METRICS_PROTOCOLS[number];
 export type RequestMetricsResult = RequestOutcomeClass;
 export type RequestMetricsRecoveryClass = typeof REQUEST_METRICS_RECOVERY_CLASSES[number];
+export type RequestMetricsTokenKind = typeof REQUEST_METRICS_TOKEN_KINDS[number];
+export type RequestMetricsBudgetDenialReason = typeof REQUEST_METRICS_BUDGET_DENIAL_REASONS[number];
+
+export interface RequestMetricsRuntimeGauges {
+  inflightTurns?: () => number;
+  hygieneSavedTokens?: () => number;
+  hygieneSecretBlocks?: () => number;
+}
 
 export interface RequestMetricFinalFact {
   protocol?: "responses" | "chat" | "messages";
@@ -79,6 +104,15 @@ export interface RequestMetricFinalFact {
    * why the counter below cannot be reconstructed by subtracting completions from totals.
    */
   failureCause?: RequestFailureCause;
+  tokens?: {
+    input?: number;
+    output?: number;
+    cacheRead?: number;
+    cacheCreation?: number;
+    reasoning?: number;
+  };
+  estimatedCostUsd?: number;
+  budgetDenialReason?: RequestMetricsBudgetDenialReason;
 }
 
 export interface RequestMetricsRecorder {
@@ -103,6 +137,8 @@ const protocolCell = (value: RequestMetricsProtocol): number => REQUEST_METRICS_
 const resultCell = (value: RequestMetricsResult): number => REQUEST_METRICS_RESULTS.indexOf(value);
 const recoveryCell = (value: RequestMetricsRecoveryClass): number => REQUEST_METRICS_RECOVERY_CLASSES.indexOf(value);
 const failureCauseCell = (value: RequestFailureCause): number => REQUEST_METRICS_FAILURE_CAUSES.indexOf(value);
+const tokenKindCell = (value: RequestMetricsTokenKind): number => REQUEST_METRICS_TOKEN_KINDS.indexOf(value);
+const budgetDenialCell = (value: RequestMetricsBudgetDenialReason): number => REQUEST_METRICS_BUDGET_DENIAL_REASONS.indexOf(value);
 
 function matrix(rows: number, columns: number): number[][] {
   return Array.from({ length: rows }, () => Array.from({ length: columns }, () => 0));
@@ -217,11 +253,15 @@ function appendKiroQuotaGauges(lines: string[], rows: readonly KiroQuotaMetricRo
 export function createRequestMetricsOwner(
   processStartTimeSeconds = Date.now() / 1000,
   kiroQuotaRows?: () => readonly KiroQuotaMetricRow[],
+  runtimeGauges?: RequestMetricsRuntimeGauges,
 ): RequestMetricsOwner {
   let logicalRequests = matrix(REQUEST_METRICS_PROTOCOLS.length, REQUEST_METRICS_RESULTS.length);
   let physicalSends = Array.from({ length: REQUEST_METRICS_PROTOCOLS.length }, () => 0);
   let recoveries = matrix(REQUEST_METRICS_PROTOCOLS.length, REQUEST_METRICS_RECOVERY_CLASSES.length);
   let failureCauses = matrix(REQUEST_METRICS_PROTOCOLS.length, REQUEST_METRICS_FAILURE_CAUSES.length);
+  let tokens = matrix(REQUEST_METRICS_PROTOCOLS.length, REQUEST_METRICS_TOKEN_KINDS.length);
+  let estimatedCostUsd = Array.from({ length: REQUEST_METRICS_PROTOCOLS.length }, () => 0);
+  let budgetDenials = Array.from({ length: REQUEST_METRICS_BUDGET_DENIAL_REASONS.length }, () => 0);
   let durations = histograms(REQUEST_DURATION_BUCKETS_SECONDS);
   let ttft = histograms(REQUEST_TTFT_BUCKETS_SECONDS);
   let missingTtft = matrix(REQUEST_METRICS_PROTOCOLS.length, REQUEST_METRICS_RESULTS.length);
@@ -247,6 +287,26 @@ export function createRequestMetricsOwner(
       // place that sees the transport facts a cause needs.
       if (fact.failureCause !== undefined) {
         failureCauses[protocolIndex]![failureCauseCell(fact.failureCause)]! += 1;
+      }
+
+      const addTokenKind = (kind: RequestMetricsTokenKind, count: number | undefined): void => {
+        if (typeof count === "number" && Number.isFinite(count) && count > 0) {
+          tokens[protocolIndex]![tokenKindCell(kind)]! += Math.trunc(count);
+        }
+      };
+      if (fact.tokens) {
+        addTokenKind("input", fact.tokens.input);
+        addTokenKind("output", fact.tokens.output);
+        addTokenKind("cache_read", fact.tokens.cacheRead);
+        addTokenKind("cache_creation", fact.tokens.cacheCreation);
+        addTokenKind("reasoning", fact.tokens.reasoning);
+      }
+      if (typeof fact.estimatedCostUsd === "number" && Number.isFinite(fact.estimatedCostUsd) && fact.estimatedCostUsd > 0) {
+        estimatedCostUsd[protocolIndex]! += fact.estimatedCostUsd;
+      }
+      if (fact.budgetDenialReason !== undefined) {
+        const denialIdx = budgetDenialCell(fact.budgetDenialReason);
+        if (denialIdx >= 0) budgetDenials[denialIdx]! += 1;
       }
 
       for (const attempt of attempts ?? []) {
@@ -311,6 +371,43 @@ export function createRequestMetricsOwner(
       }
       appendKiroQuotaGauges(lines, kiroQuotaRows?.() ?? []);
       lines.push(
+        "# HELP easyproxy_tokens_total Tokens observed across finalized requests by protocol and kind.",
+        "# TYPE easyproxy_tokens_total counter",
+      );
+      for (const protocol of REQUEST_METRICS_PROTOCOLS) {
+        for (const kind of REQUEST_METRICS_TOKEN_KINDS) {
+          lines.push(`easyproxy_tokens_total{protocol="${protocol}",kind="${kind}"} ${tokens[protocolCell(protocol)]![tokenKindCell(kind)]}`);
+        }
+      }
+      lines.push(
+        "# HELP easyproxy_estimated_cost_usd_total Estimated USD cost across finalized requests by protocol.",
+        "# TYPE easyproxy_estimated_cost_usd_total counter",
+      );
+      for (const protocol of REQUEST_METRICS_PROTOCOLS) {
+        lines.push(`easyproxy_estimated_cost_usd_total${sampleLabels(protocol)} ${estimatedCostUsd[protocolCell(protocol)]}`);
+      }
+      lines.push(
+        "# HELP easyproxy_api_key_budget_denials_total API key budget denials by closed reason code.",
+        "# TYPE easyproxy_api_key_budget_denials_total counter",
+      );
+      for (const reason of REQUEST_METRICS_BUDGET_DENIAL_REASONS) {
+        lines.push(`easyproxy_api_key_budget_denials_total{reason="${reason}"} ${budgetDenials[budgetDenialCell(reason)]}`);
+      }
+      const inflight = Math.max(0, Math.trunc(runtimeGauges?.inflightTurns?.() ?? 0));
+      const hygieneSaved = Math.max(0, Math.trunc(runtimeGauges?.hygieneSavedTokens?.() ?? 0));
+      const hygieneBlocks = Math.max(0, Math.trunc(runtimeGauges?.hygieneSecretBlocks?.() ?? 0));
+      lines.push(
+        "# HELP easyproxy_inflight_turns Current active admitted turns in this process.",
+        "# TYPE easyproxy_inflight_turns gauge",
+        `easyproxy_inflight_turns ${inflight}`,
+        "# HELP easyproxy_hygiene_saved_tokens_total Estimated tokens saved by outbound payload hygiene.",
+        "# TYPE easyproxy_hygiene_saved_tokens_total counter",
+        `easyproxy_hygiene_saved_tokens_total ${hygieneSaved}`,
+        "# HELP easyproxy_hygiene_secret_blocks_total Requests blocked by outbound secret guard.",
+        "# TYPE easyproxy_hygiene_secret_blocks_total counter",
+        `easyproxy_hygiene_secret_blocks_total ${hygieneBlocks}`,
+      );
+      lines.push(
         "# HELP easyproxy_metrics_process_start_time_seconds Unix time when this process metrics owner started.",
         "# TYPE easyproxy_metrics_process_start_time_seconds gauge",
         `easyproxy_metrics_process_start_time_seconds ${processStartTimeSeconds}`,
@@ -323,6 +420,9 @@ export function createRequestMetricsOwner(
       physicalSends = Array.from({ length: REQUEST_METRICS_PROTOCOLS.length }, () => 0);
       recoveries = matrix(REQUEST_METRICS_PROTOCOLS.length, REQUEST_METRICS_RECOVERY_CLASSES.length);
       failureCauses = matrix(REQUEST_METRICS_PROTOCOLS.length, REQUEST_METRICS_FAILURE_CAUSES.length);
+      tokens = matrix(REQUEST_METRICS_PROTOCOLS.length, REQUEST_METRICS_TOKEN_KINDS.length);
+      estimatedCostUsd = Array.from({ length: REQUEST_METRICS_PROTOCOLS.length }, () => 0);
+      budgetDenials = Array.from({ length: REQUEST_METRICS_BUDGET_DENIAL_REASONS.length }, () => 0);
       durations = histograms(REQUEST_DURATION_BUCKETS_SECONDS);
       ttft = histograms(REQUEST_TTFT_BUCKETS_SECONDS);
       missingTtft = matrix(REQUEST_METRICS_PROTOCOLS.length, REQUEST_METRICS_RESULTS.length);

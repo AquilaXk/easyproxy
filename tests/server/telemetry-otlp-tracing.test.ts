@@ -15,7 +15,11 @@ import {
   setOtlpExporterFetchForTests,
   startOtlpRequestSpan,
 } from "../../src/telemetry/otlp";
-import type { EpxConfig } from "../../src/types";
+import { createAzureAdapter } from "../../src/adapters/azure";
+import { createGoogleAdapter } from "../../src/adapters/google";
+import { createOllamaNativeAdapter } from "../../src/adapters/ollama-native";
+import { createTranslatorBudget } from "../../src/lib/translator-budget";
+import type { EpxConfig, EpxProviderConfig } from "../../src/types";
 import { removeTreeWithRetry } from "../helpers/remove-tree";
 import { settleServerAuthFixture, startManagementServerFixture } from "../helpers/server-auth-fixture";
 
@@ -525,6 +529,102 @@ describe("optional OTLP tracing", () => {
       expect(reloaded.otlp?.headers).toBeUndefined();
     } finally {
       await fixture.close();
+    }
+  });
+
+  test("exports GenAI v1.29+ attributes, attempt events, retries transient 503, and injects traceparent on google/ollama/azure", async () => {
+    const sentBodies: unknown[] = [];
+    let calls = 0;
+    setOtlpExporterFetchForTests((async (_input: RequestInfo | URL, init?: RequestInit) => {
+      calls += 1;
+      if (calls === 1) return new Response("unavailable", { status: 503 });
+      sentBodies.push(JSON.parse(String(init?.body ?? "{}")));
+      return new Response("{}", { status: 200 });
+    }) as typeof fetch);
+
+    const cfg: Pick<EpxConfig, "otlp"> = {
+      otlp: {
+        enabled: true,
+        endpoint: "http://127.0.0.1:4318/v1/traces",
+        sampleRate: 1,
+        batchSize: 1,
+      },
+    };
+    const span = startOtlpRequestSpan(
+      new Request("http://127.0.0.1/v1beta/models/gemini-2.5-pro:generateContent", { method: "POST" }),
+      cfg,
+      { method: "POST", pathname: "/v1beta/models/gemini-2.5-pro:generateContent", protocol: "gemini" },
+    );
+    expect(span).toBeDefined();
+    span!.finish({
+      status: 200,
+      finalEntry: {
+        provider: "google",
+        model: "gemini-2.5-pro",
+        usage: {
+          inputTokens: 100,
+          outputTokens: 50,
+          cacheReadInputTokens: 30,
+          reasoningOutputTokens: 20,
+        },
+        attempts: [{
+          provider: "google",
+          model: "gemini-2.5-pro",
+          status: 200,
+          durationMs: 42,
+          sendCount: 1,
+          recoveryKinds: [],
+        }],
+      },
+    });
+    await flushOtlpSpans();
+    expect(calls).toBe(2);
+    expect(getOtlpTracingStatsForTests().exportedSpans).toBe(1);
+    const exported = sentBodies[0] as { resourceSpans: Array<{ scopeSpans: Array<{ spans: Array<{ attributes: Array<{ key: string; value: Record<string, unknown> }>; events?: Array<{ name: string }> }> }> }> };
+    const exportedSpan = exported.resourceSpans[0]!.scopeSpans[0]!.spans[0]!;
+    const attrMap = new Map(exportedSpan.attributes.map(a => [a.key, a.value]));
+    expect(attrMap.get("gen_ai.provider.name")).toEqual({ stringValue: "google" });
+    expect(attrMap.get("gen_ai.operation.name")).toEqual({ stringValue: "generate_content" });
+    expect(attrMap.get("gen_ai.usage.cache_read.input_tokens")).toEqual({ intValue: "30" });
+    expect(attrMap.get("gen_ai.usage.reasoning_tokens")).toEqual({ intValue: "20" });
+    expect(exportedSpan.events?.map(e => e.name)).toEqual(["epx.upstream_attempt"]);
+
+    const traceparent = span!.traceparent;
+    const googleReq = await createGoogleAdapter({
+      adapter: "google",
+      baseUrl: "https://generativelanguage.googleapis.com/v1beta",
+      apiKey: "k",
+      authMode: "key",
+    } as EpxProviderConfig).buildRequest(
+      { modelId: "gemini-2.5-pro", context: { messages: [{ role: "user", content: "hi" }] }, stream: false, options: {} },
+      { headers: new Headers(), otlpTraceparent: traceparent },
+    );
+    expect(googleReq.headers.traceparent).toBe(traceparent);
+
+    const ollamaReq = await createOllamaNativeAdapter({
+      adapter: "ollama-native",
+      baseUrl: "http://127.0.0.1:11434",
+      authMode: "key",
+    } as EpxProviderConfig).buildRequest(
+      { modelId: "llama3.2", context: { messages: [{ role: "user", content: "hi" }] }, stream: false, options: {} },
+      { headers: new Headers(), otlpTraceparent: traceparent },
+    );
+    expect(ollamaReq.headers.traceparent).toBe(traceparent);
+
+    const azureBudget = createTranslatorBudget();
+    try {
+      const azureReq = await createAzureAdapter({
+        adapter: "azure",
+        baseUrl: "https://example.openai.azure.com/openai/v1",
+        apiKey: "k",
+        authMode: "key",
+      } as EpxProviderConfig).buildRequest(
+        { modelId: "gpt-4o", context: { messages: [{ role: "user", content: "hi" }] }, stream: false, options: {}, _rawBody: { model: "gpt-4o", input: "hi" } },
+        { headers: new Headers(), otlpTraceparent: traceparent, translatorBudget: azureBudget },
+      );
+      expect(azureReq.headers.traceparent).toBe(traceparent);
+    } finally {
+      azureBudget.dispose();
     }
   });
 });

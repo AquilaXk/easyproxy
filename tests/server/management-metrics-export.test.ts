@@ -19,10 +19,12 @@ import {
 import {
   createRequestMetricsOwner,
   REQUEST_DURATION_BUCKETS_SECONDS,
+  REQUEST_METRICS_BUDGET_DENIAL_REASONS,
   REQUEST_METRICS_PROTOCOLS,
   REQUEST_METRICS_RECOVERY_CLASSES,
   REQUEST_METRICS_FAILURE_CAUSES,
   REQUEST_METRICS_RESULTS,
+  REQUEST_METRICS_TOKEN_KINDS,
   REQUEST_TTFT_BUCKETS_SECONDS,
 } from "../../src/server/request-metrics";
 import { startServer } from "../../src/server";
@@ -471,7 +473,10 @@ describe("request metrics aggregation", () => {
       + cells * perHistogram(REQUEST_DURATION_BUCKETS_SECONDS)
       + cells * perHistogram(REQUEST_TTFT_BUCKETS_SECONDS)
       + cells
-      + 1,
+      + REQUEST_METRICS_PROTOCOLS.length * REQUEST_METRICS_TOKEN_KINDS.length
+      + REQUEST_METRICS_PROTOCOLS.length
+      + REQUEST_METRICS_BUDGET_DENIAL_REASONS.length
+      + 4,
     );
   });
 
@@ -507,6 +512,38 @@ describe("request metrics aggregation", () => {
     expect(sampleValue(first.snapshot(), "easyproxy_metrics_process_start_time_seconds")).toBe(100);
     expect(sampleValue(second.snapshot(), "easyproxy_metrics_process_start_time_seconds")).toBe(200);
     expect(sampleValue(second.snapshot(), 'easyproxy_logical_requests_total{protocol="unknown",result="completed"}')).toBe(0);
+  });
+
+  test("exports closed-label token, cost, budget denial, inflight, and hygiene metrics", () => {
+    const owner = createRequestMetricsOwner(123, undefined, {
+      inflightTurns: () => 3,
+      hygieneSavedTokens: () => 420,
+      hygieneSecretBlocks: () => 2,
+    });
+    owner.recordFinalRequest({
+      protocol: "chat",
+      status: 200,
+      durationMs: 50,
+      tokens: { input: 100, output: 50, cacheRead: 25, cacheCreation: 10, reasoning: 15 },
+      estimatedCostUsd: 0.0125,
+    });
+    owner.recordFinalRequest({
+      protocol: "responses",
+      status: 429,
+      durationMs: 5,
+      budgetDenialReason: "tpm_limit_exceeded",
+    });
+    const out = owner.snapshot();
+    expect(sampleValue(out, 'easyproxy_tokens_total{protocol="chat",kind="input"}')).toBe(100);
+    expect(sampleValue(out, 'easyproxy_tokens_total{protocol="chat",kind="output"}')).toBe(50);
+    expect(sampleValue(out, 'easyproxy_tokens_total{protocol="chat",kind="cache_read"}')).toBe(25);
+    expect(sampleValue(out, 'easyproxy_tokens_total{protocol="chat",kind="cache_creation"}')).toBe(10);
+    expect(sampleValue(out, 'easyproxy_tokens_total{protocol="chat",kind="reasoning"}')).toBe(15);
+    expect(sampleValue(out, 'easyproxy_estimated_cost_usd_total{protocol="chat"}')).toBeCloseTo(0.0125, 6);
+    expect(sampleValue(out, 'easyproxy_api_key_budget_denials_total{reason="tpm_limit_exceeded"}')).toBe(1);
+    expect(sampleValue(out, "easyproxy_inflight_turns")).toBe(3);
+    expect(sampleValue(out, "easyproxy_hygiene_saved_tokens_total")).toBe(420);
+    expect(sampleValue(out, "easyproxy_hygiene_secret_blocks_total")).toBe(2);
   });
 });
 
@@ -547,7 +584,7 @@ describe("metrics management boundary", () => {
     expect(source).not.toMatch(/(?:let|const)\s+activeRequestMetrics/);
     const composition = readFileSync(repoPath("src/server/index/serve-options.ts"), "utf8");
     expect(composition).toContain("metricsExportEnabled(config)");
-    expect(composition).toContain("createRequestMetricsOwner(Date.now() / 1000, cachedKiroQuotaMetricRows)");
+    expect(composition).toContain("createRequestMetricsOwner(Date.now() / 1000, cachedKiroQuotaMetricRows");
     expect(composition).toContain("requestMetrics ? { requestMetricsRecorder: requestMetrics } : {}");
     expect(composition).toContain("createWebsocketHandler(ctx, requestMetrics)");
     expect(readFileSync(repoPath("src/server/index/websocket-handler.ts"), "utf8"))

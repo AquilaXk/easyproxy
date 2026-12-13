@@ -4,6 +4,8 @@ import { normalizeRecordedClient, type UsageClient } from "../usage/client";
 import { anthropicAccountTagField, stampApiKeyAccountLabel, usesApiKeyAccount } from "../providers/label";
 import { finalizeProviderCacheAffinity } from "./request-log-cache-affinity";
 import { settleApiKeyRequestBudget, type ApiKeyBudgetLease } from "./api-key-budget";
+import { computeEntryCost } from "../usage/summary";
+import { REQUEST_METRICS_BUDGET_DENIAL_REASONS, type RequestMetricsBudgetDenialReason } from "./request-metrics";
 import { aggregateAttemptUsage } from "./request-log-attempt-usage";
 export { aggregateAttemptUsage } from "./request-log-attempt-usage";
 
@@ -964,6 +966,21 @@ function writeFinalRequestLog(
   const totalTokens = aggregate?.totalTokens ?? existing.totalTokens;
   const spend = requestSpendRecord(logCtx, attempts);
   const durationMs = Date.now() - start;
+  const metricsCost = loggedUsage && logCtx.model && logCtx.provider
+    ? computeEntryCost({
+      requestId,
+      timestamp: start,
+      model: logCtx.model,
+      provider: logCtx.provider,
+      status: effectiveStatus,
+      durationMs,
+      usageStatus,
+      usage: loggedUsage,
+    }).costTotal
+    : 0;
+  const metricsDenialReason = errorCode && (REQUEST_METRICS_BUDGET_DENIAL_REASONS as readonly string[]).includes(errorCode)
+    ? errorCode as RequestMetricsBudgetDenialReason
+    : undefined;
   logCtx.requestMetricsRecorder?.recordFinalRequest({
     ...(logCtx.inboundProtocol ? { protocol: logCtx.inboundProtocol } : {}),
     status: effectiveStatus,
@@ -974,6 +991,17 @@ function writeFinalRequestLog(
     ...(attempts !== undefined ? { attempts } : {}),
     ...(spend ? { spendSends: spend.sends } : {}),
     ...(attribution.failureCause ? { failureCause: attribution.failureCause } : {}),
+    ...(loggedUsage ? {
+      tokens: {
+        input: loggedUsage.inputTokens,
+        output: loggedUsage.outputTokens,
+        cacheRead: loggedUsage.cacheReadInputTokens ?? loggedUsage.cachedInputTokens,
+        cacheCreation: loggedUsage.cacheCreationInputTokens,
+        reasoning: loggedUsage.reasoningOutputTokens,
+      },
+    } : {}),
+    ...(metricsCost > 0 ? { estimatedCostUsd: metricsCost } : {}),
+    ...(metricsDenialReason ? { budgetDenialReason: metricsDenialReason } : {}),
   });
   const cacheProvenance = classifyCacheTelemetryProvenance(loggedUsage, {
     wireParsed: logCtx.usageWireParsed === true,

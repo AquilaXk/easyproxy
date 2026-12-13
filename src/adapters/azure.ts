@@ -2,6 +2,7 @@ import type { IncomingMeta, ProviderAdapter } from "./base";
 import type { EpxParsedRequest, EpxProviderConfig } from "../types";
 import { createResponsesPassthroughAdapter } from "./openai-responses";
 import { isPlainObject } from "./openai-responses/internal";
+import { injectOtlpTraceparent } from "../lib/trace-context";
 
 /** Shared by wire construction and pre-dispatch spend admission. */
 export function effectiveAzureOutputBudget(provider: EpxProviderConfig, budget: unknown): unknown {
@@ -45,6 +46,7 @@ export function createAzureAdapter(provider: EpxProviderConfig): ProviderAdapter
       }
 
       const headers = { ...request.headers };
+      injectOtlpTraceparent(headers, incoming?.otlpTraceparent);
       headers["api-key"] = provider.apiKey;
       delete headers["Authorization"];
       // The inner adapter always targets Azure's v1 API here, which needs no api-version query.
