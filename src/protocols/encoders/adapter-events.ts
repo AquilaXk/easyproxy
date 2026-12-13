@@ -1,38 +1,6 @@
 import type { EpxProviderOpaqueToolCallMetadata } from "../../types";
 import { markProxyError, isProxyError } from "../../lib/client-error-body";
 import { RingDeque } from "../../lib/ring-buffer";
-
-const ADAPTER_EVENTS_TEXT_ENCODER = new TextEncoder();
-/**
- * AdapterEvent -> client wire, without the internal Responses SSE (PF-09).
- *
- * The routed Chat and Messages paths used to re-encode adapter events as Responses SSE
- * (`bridgeToResponsesSSE`) and then parse that SSE again into the client's wire
- * (`responsesSseToChatCompletionsSse`, `responsesSseToAnthropicSse`). This driver walks the
- * adapter events with the bridge's own item state machine and, where the bridge would emit a
- * Responses frame a client converter reacts to, calls the matching `ClientWireWriter` method
- * instead. The writers in `chat.ts` and `messages.ts` then apply the converters' mapping, so the
- * client-visible frames stay what they were.
- *
- * What is ported from `src/bridge/sse.ts`, and must stay in step with it:
- * - item boundaries: which event closes the open message, reasoning item, tool call or search,
- *   the signature-update grouping, hidden-thinking and redacted envelopes, the Kiro blob;
- * - tool naming (declared-name normalization, namespace mapping, freeform and tool-search
- *   classification), argument streaming gated on `toolCallArgumentsCouldBeJson`, the integral
- *   float repair on the completed arguments and the malformed-arguments failure;
- * - terminals: completed, truncated `done`, incomplete, error, adapter EOF, the stall watchdog,
- *   translator-budget overflow and the proxy-error catch, each with the bridge's usage and
- *   durability rules;
- * - the wire-silence heartbeat and stall ticks, pull-based stepping (one event's frames per
- *   pull) and cancellation, which stops the upstream exactly once.
- *
- * Not ported, because no Chat or Messages client observes it: Responses item ids and sequence
- * numbers, message phases, url_citation annotations, freeform input rewriting and remote
- * compaction (the server never encodes a compaction turn directly). Declared-tool enforcement is
- * off on both wires (#4735), so it is not applied here either. Replay-cache side effects and the
- * completed-response effects belong to the caller, which folds the same events with
- * `buildResponseJSON` at the terminal through `beforeTerminal`.
- */
 import type { AdapterEvent, AnthropicServerBlocks, EpxMessagePhase, EpxProviderContinuationState, EpxUsage } from "../../types";
 import { normalizeDeclaredToolName } from "../../types";
 import { coerceIntegerToolArguments } from "../../lib/tool-argument-integers";
@@ -50,6 +18,13 @@ import {
   toolCallArgumentsUsable,
   uuid,
 } from "../../bridge/internal";
+import {
+  applyItemBoundaryTransition,
+  flushPendingSignatureBeforeEvent,
+  type ItemBoundaryTarget,
+} from "../../bridge/item-boundary-fsm";
+
+const ADAPTER_EVENTS_TEXT_ENCODER = new TextEncoder();
 
 export type ClientToolKind = "function" | "custom" | "tool_search";
 
@@ -95,6 +70,7 @@ export interface EncodedTerminal {
 
 const encoderTransportFailures = new WeakSet<object>();
 const originalErrorEvidence = new WeakMap<object, { status?: number; type?: string; code?: string; message: string }>();
+
 /** Original adapter fields for a client writer; terminal classification stays independent. */
 export function encoderOriginalErrorEvidence(terminal: EncodedTerminal) {
   return originalErrorEvidence.get(terminal);
@@ -184,7 +160,79 @@ export interface AdapterEventEncodeOptions {
   };
 }
 
-type OpenToolCall = ClientToolCall & { args: string; argsBytes: number; namespace?: string; providerMetadata?: EpxProviderOpaqueToolCallMetadata };
+type OpenToolCall = ClientToolCall & {
+  args: string;
+  argsBytes: number;
+  namespace?: string;
+  providerMetadata?: EpxProviderOpaqueToolCallMetadata;
+};
+
+/**
+ * Explicit stream lifecycle FSM replacing overlapping boolean flags
+ * (`closed`, `clientCancelled`, `terminated`, `terminalSettled`, `stepping`,
+ * `gated`, `handlingOverflow`, `readingUpstream`).
+ */
+type StreamLifecycle =
+  | { readonly state: "gated" }
+  | { readonly state: "stepping"; readonly readingUpstream: boolean }
+  | { readonly state: "overflowing" }
+  | { readonly state: "terminated"; readonly settled: boolean; readonly controllerClosed: boolean }
+  | { readonly state: "sink_closed" }
+  | { readonly state: "cancelled" };
+
+/**
+ * Explicit upstream iterator & cancellation ownership FSM replacing
+ * (`iteratorStarted`, `iteratorReturned`, `upstreamDone`, `upstreamStopped`).
+ */
+type UpstreamLifecycle = "idle" | "pulling" | "exhausted" | "stopped";
+
+type FirstOutputState = "pending" | "reported";
+
+type ThinkingEnvelopeState =
+  | { readonly state: "empty" }
+  | { readonly state: "hidden_seen" }
+  | { readonly state: "pending"; signature?: string; redacted: string[]; hidden: boolean };
+
+interface HeartbeatActivity {
+  upstream: "idle" | "active";
+  wire: "idle" | "active";
+  stallTicks: number;
+}
+
+function canEnqueueFrame(lc: StreamLifecycle): boolean {
+  switch (lc.state) {
+    case "gated":
+    case "stepping":
+    case "overflowing":
+      return true;
+    case "terminated":
+      return !lc.controllerClosed;
+    case "sink_closed":
+    case "cancelled":
+      return false;
+    default: {
+      const _exhaustive: never = lc;
+      return _exhaustive;
+    }
+  }
+}
+
+function isStreamEnded(lc: StreamLifecycle): boolean {
+  switch (lc.state) {
+    case "gated":
+    case "stepping":
+      return false;
+    case "overflowing":
+    case "terminated":
+    case "sink_closed":
+    case "cancelled":
+      return true;
+    default: {
+      const _exhaustive: never = lc;
+      return _exhaustive;
+    }
+  }
+}
 
 /** Drive `events` through `writer` as a pull-based byte stream. */
 export function encodeAdapterEventStream(
@@ -201,26 +249,38 @@ export function encodeAdapterEventStream(
   const textEncoder = ADAPTER_EVENTS_TEXT_ENCODER;
 
   let controller!: ReadableStreamDefaultController<Uint8Array>;
-  let closed = false;
-  let clientCancelled = false;
-  let terminated = false;
-  let terminalSettled = false;
-  let stepping = false;
-  let gated = false;
+  let lifecycle: StreamLifecycle = { state: "gated" };
+  let upstream: UpstreamLifecycle = "idle";
+  let firstOutput: FirstOutputState = "pending";
+  let terminalHookSettled = false;
   let emittedFrames = 0;
-  let upstreamActivity = false;
-  let wireActivity = false;
-  let stallTicks = 0;
+  const activity: HeartbeatActivity = { upstream: "idle", wire: "idle", stallTicks: 0 };
   let beat: unknown;
   let keepalive: unknown;
   const queuedFrameBytes = new RingDeque<number>();
   const liveTransientScope = { kind: "live_transient" } as const;
 
+  const markSinkClosed = () => {
+    if (lifecycle.state === "cancelled") return;
+    if (lifecycle.state === "terminated") {
+      lifecycle = { state: "terminated", settled: lifecycle.settled, controllerClosed: true };
+      return;
+    }
+    lifecycle = { state: "sink_closed" };
+  };
+
   const relayed = (observation?: RelayedEventObservation) => {
     try { hooks.onRelayed?.(observation ?? {}); } catch { /* counters never break the stream */ }
   };
-  const enqueueCharged = (text: string, observation?: RelayedEventObservation, activity = true, onAdmitted?: () => void, admissionText: string = text): void => {
-    if (closed) return;
+
+  const enqueueCharged = (
+    text: string,
+    observation?: RelayedEventObservation,
+    isWireActivity = true,
+    onAdmitted?: () => void,
+    admissionText: string = text,
+  ): void => {
+    if (!canEnqueueFrame(lifecycle)) return;
     const frame = textEncoder.encode(text);
     const admittedBytes = admissionText === text ? frame.byteLength : Buffer.byteLength(admissionText);
     const reservation = budget.reserveTransient(admittedBytes, liveTransientScope);
@@ -228,40 +288,52 @@ export function encodeAdapterEventStream(
       controller.enqueue(frame);
     } catch {
       reservation.release();
-      closed = true;
+      markSinkClosed();
       return;
     }
     reservation.commitRetained();
     queuedFrameBytes.push(admittedBytes);
     emittedFrames++;
-    if (activity) wireActivity = true;
-    // A keepalive is transport liveness, not a relayed event: the bridge enqueues its heartbeat
-    // outside the relay counter, and the converters' keepalives never reach it either.
-    if (activity) relayed(observation);
+    if (isWireActivity) {
+      activity.wire = "active";
+      relayed(observation);
+    }
     onAdmitted?.();
   };
+
   const sink: ClientFrameSink = {
     budget,
     emit: (text, observation, onAdmitted, admissionText) => enqueueCharged(text, observation, true, onAdmitted, admissionText),
     emitBatch: frames => {
-      if (closed) return;
-      const staged: { frame: Uint8Array; reservation: ReturnType<TranslatorBudget["reserveTransient"]>; observation?: RelayedEventObservation }[] = [];
+      if (!canEnqueueFrame(lifecycle)) return;
+      const staged: {
+        frame: Uint8Array;
+        reservation: ReturnType<TranslatorBudget["reserveTransient"]>;
+        observation?: RelayedEventObservation;
+      }[] = [];
       try {
         for (const { text, observation } of frames) {
           const frame = textEncoder.encode(text);
-          staged.push({ frame, reservation: budget.reserveTransient(frame.byteLength, liveTransientScope), ...(observation ? { observation } : {}) });
+          staged.push({
+            frame,
+            reservation: budget.reserveTransient(frame.byteLength, liveTransientScope),
+            ...(observation ? { observation } : {}),
+          });
         }
       } catch (error) {
         for (const entry of staged) entry.reservation.release();
         throw error;
       }
       for (const entry of staged) {
-        if (closed) { entry.reservation.release(); continue; }
+        if (!canEnqueueFrame(lifecycle)) {
+          entry.reservation.release();
+          continue;
+        }
         try {
           controller.enqueue(entry.frame);
         } catch {
           entry.reservation.release();
-          closed = true;
+          markSinkClosed();
           continue;
         }
         entry.reservation.commitRetained();
@@ -269,17 +341,17 @@ export function encodeAdapterEventStream(
         emittedFrames++;
         relayed(entry.observation);
       }
-      wireActivity = true;
+      activity.wire = "active";
     },
     emitBounded: (text, onAdmitted) => {
-      if (closed) return;
+      if (!canEnqueueFrame(lifecycle)) return;
       try {
         controller.enqueue(textEncoder.encode(text));
         emittedFrames++;
         relayed({ terminal: true });
         onAdmitted?.();
       } catch {
-        closed = true;
+        markSinkClosed();
       }
     },
     emitKeepalive: text => enqueueCharged(text, undefined, false),
@@ -298,85 +370,77 @@ export function encodeAdapterEventStream(
     keepalive = undefined;
   };
   const closeController = () => {
-    if (closed) return;
-    closed = true;
+    if (!canEnqueueFrame(lifecycle)) return;
+    markSinkClosed();
     try { controller.close(); } catch { /* already closed */ }
   };
 
-  // Iterator ownership, as in the bridge: a return() before the first next() never enters the
+  // Iterator ownership: a return() before the first next() never enters the
   // generator, so its finally blocks could not cancel a prepared upstream body.
   const it = events[Symbol.asyncIterator]();
-  let iteratorStarted = false;
-  let iteratorReturned = false;
-  let upstreamDone = false;
-  const returnIterator = () => {
-    if (iteratorReturned) return;
-    iteratorReturned = true;
+  const stopUpstreamOnce = () => {
+    if (upstream === "stopped") return;
+    const wasIdle = upstream === "idle";
+    upstream = "stopped";
+    try { hooks.stopUpstream?.(); } catch { /* cancellation must not strand the client stream */ }
     const finishReturn = () => {
       try { void it.return?.()?.catch(() => {}); } catch { /* best-effort cleanup */ }
     };
-    if (!iteratorStarted) {
-      iteratorStarted = true;
+    if (wasIdle) {
       try { void it.next().then(finishReturn, () => {}).catch(() => {}); } catch { /* best-effort */ } // NOSONAR: it.next() can throw synchronously; the returned promise has its own .catch
       return;
     }
     finishReturn();
   };
-  let upstreamStopped = false;
-  const stopUpstreamOnce = () => {
-    if (upstreamStopped) return;
-    upstreamStopped = true;
-    try { hooks.stopUpstream?.(); } catch { /* cancellation must not strand the client stream */ }
-    returnIterator();
-  };
+
   const settleTerminal = (terminal: EncodedTerminal) => {
-    if (terminalSettled || clientCancelled) return;
-    terminalSettled = true;
+    if (terminalHookSettled || lifecycle.state === "cancelled") return;
+    terminalHookSettled = true;
     try { hooks.afterTerminal?.(terminal); } catch { /* terminal bookkeeping never breaks the stream */ }
   };
-  /** Terminal paths the bridge runs synchronously (stall, overflow): never awaited. */
+
   const runBeforeTerminalSync = (terminal: EncodedTerminal) => {
     try { void Promise.resolve(hooks.beforeTerminal?.(terminal)).catch(() => {}); } catch { /* best-effort */ }
   };
 
-  let firstOutputReported = false;
   const reportFirstOutput = (event: AdapterEvent) => {
-    if (firstOutputReported) return;
+    if (firstOutput === "reported") return;
     const nonEmpty = event.type === "text_delta" ? event.text.length > 0
       : event.type === "thinking_delta" ? event.thinking.length > 0
       : event.type === "reasoning_raw_delta" ? event.text.length > 0
       : false;
     if (!nonEmpty) return;
-    firstOutputReported = true;
+    firstOutput = "reported";
     try { hooks.onFirstOutput?.(); } catch { /* metrics must not break the stream */ }
   };
 
-  // Item state, ported from bridgeToResponsesSSE.
+  // Open-item state driven through the shared item-boundary FSM.
   let currentMsg: { phase?: EpxMessagePhase; citationFilter: CitationMarkerFilter } | null = null;
   let currentReasoning: { itemId: string } | null = null;
   let currentRawReasoning: { itemId: string } | null = null;
-  let pendingSignature: string | undefined;
-  let pendingRedacted: string[] = [];
-  // The bridge's hiddenThinking: non-empty thinking text suppressed by hideThinkingSummary.
-  let hiddenThinkingSeen = false;
+  let thinkingEnvelope: ThinkingEnvelopeState = { state: "empty" };
   let hiddenRawBytes = 0;
   let pendingKiroRedacted: string | undefined;
   let currentToolCall: OpenToolCall | null = null;
   let currentWebSearch: { itemId: string; eventId: string } | null = null;
 
-  const takeReasoningEnvelope = (): { signature?: string; redacted?: string[] } | undefined => {
-    if (!pendingSignature && pendingRedacted.length === 0) return undefined;
-    const envelope = {
-      ...(pendingSignature ? { signature: pendingSignature } : {}),
-      ...(pendingRedacted.length > 0 ? { redacted: pendingRedacted } : {}),
+  const takeReasoningEnvelope = (): { signature?: string; redacted?: string[]; hidden: boolean } | undefined => {
+    if (thinkingEnvelope.state !== "pending") {
+      thinkingEnvelope = { state: "empty" };
+      return undefined;
+    }
+    const { signature, redacted, hidden } = thinkingEnvelope;
+    thinkingEnvelope = { state: "empty" };
+    if (!signature && redacted.length === 0) return undefined;
+    return {
+      ...(signature ? { signature } : {}),
+      ...(redacted.length > 0 ? { redacted } : {}),
+      hidden,
     };
-    pendingSignature = undefined;
-    pendingRedacted = [];
-    return envelope;
   };
+
   const closeCurrentMessage = () => {
     if (!currentMsg) return;
-    // A citation span can straddle a delta boundary; the filter releases its held tail here.
     const trailing = currentMsg.citationFilter.flush();
     if (trailing) writer.text(trailing);
     writer.messageDone();
@@ -385,7 +449,11 @@ export function encodeAdapterEventStream(
   const closeCurrentReasoning = () => {
     if (!currentReasoning) return;
     const envelope = takeReasoningEnvelope();
-    writer.reasoningDone({ itemId: currentReasoning.itemId, ...envelope });
+    writer.reasoningDone({
+      itemId: currentReasoning.itemId,
+      ...(envelope?.signature ? { signature: envelope.signature } : {}),
+      ...(envelope?.redacted ? { redacted: envelope.redacted } : {}),
+    });
     currentReasoning = null;
   };
   const closeCurrentRawReasoning = () => {
@@ -393,20 +461,21 @@ export function encodeAdapterEventStream(
     writer.reasoningDone({ itemId: currentRawReasoning.itemId });
     currentRawReasoning = null;
   };
-  // hideThinkingSummary: a signed or redacted block still round-trips as an envelope-only item.
   const flushHiddenReasoningEnvelope = () => {
-    const hidden = hiddenThinkingSeen;
-    hiddenThinkingSeen = false;
     const envelope = takeReasoningEnvelope();
     if (!envelope) return;
-    writer.reasoningDone({ itemId: `rs_${uuid()}`, ...envelope, ...(hidden ? { hidden: true as const } : {}) });
+    writer.reasoningDone({
+      itemId: `rs_${uuid()}`,
+      ...(envelope.signature ? { signature: envelope.signature } : {}),
+      ...(envelope.redacted ? { redacted: envelope.redacted } : {}),
+      ...(envelope.hidden ? { hidden: true as const } : {}),
+    });
   };
   const flushHiddenRawReasoning = () => {
     if (hiddenRawBytes === 0) return;
     hiddenRawBytes = 0;
     writer.reasoningDone({ itemId: `rs_${uuid()}` });
   };
-  // Kiro's blob lands after every item `done` closed, never on arrival (see the bridge).
   const flushKiroRedactedReasoning = () => {
     if (!pendingKiroRedacted) return;
     pendingKiroRedacted = undefined;
@@ -415,7 +484,6 @@ export function encodeAdapterEventStream(
   const closeCurrentToolCall = () => {
     if (!currentToolCall) return;
     const call = currentToolCall;
-    // Empty input serializes as "{}"; integral floats are repaired against the schema (#1611).
     const argsStr = coerceIntegerToolArguments(
       call.args || "{}",
       options.toolParameterSchemas?.get(call.name),
@@ -423,7 +491,10 @@ export function encodeAdapterEventStream(
     );
     if (call.kind === "function") writer.toolArgsDone(call.itemId, argsStr);
     writer.toolDone({
-      itemId: call.itemId, callId: call.callId, name: call.name, kind: call.kind,
+      itemId: call.itemId,
+      callId: call.callId,
+      name: call.name,
+      kind: call.kind,
       arguments: call.kind === "function" ? argsStr : call.args,
       status: "completed",
       ...(call.providerMetadata ? { providerMetadata: call.providerMetadata } : {}),
@@ -431,23 +502,56 @@ export function encodeAdapterEventStream(
     budget.closeCall(call.callId);
     currentToolCall = null;
   };
-  // Failed/incomplete terminal with an open call: no arguments-done frame, status incomplete.
   const failCurrentToolCall = () => {
     if (!currentToolCall) return;
     const call = currentToolCall;
     writer.toolDone({
-      itemId: call.itemId, callId: call.callId, name: call.name, kind: call.kind,
+      itemId: call.itemId,
+      callId: call.callId,
+      name: call.name,
+      kind: call.kind,
       arguments: call.args || "{}",
       status: "incomplete",
     });
     budget.closeCall(call.callId);
     currentToolCall = null;
   };
-  const closeCurrentWebSearch = (status: "completed" | "failed", queries: string[], sources?: { url: string; title?: string }[], anthropic?: AnthropicServerBlocks) => {
+  const closeCurrentWebSearch = (
+    status: "completed" | "failed",
+    queries: string[],
+    sources?: { url: string; title?: string }[],
+    anthropic?: AnthropicServerBlocks,
+  ) => {
     if (!currentWebSearch) return;
-    writer.webSearchDone({ itemId: currentWebSearch.itemId, status, queries, sources: sources ?? [], ...(anthropic ? { anthropic } : {}) });
+    writer.webSearchDone({
+      itemId: currentWebSearch.itemId,
+      status,
+      queries,
+      sources: sources ?? [],
+      ...(anthropic ? { anthropic } : {}),
+    });
     currentWebSearch = null;
   };
+
+  const boundaryTarget: ItemBoundaryTarget = {
+    hasOpenMessage: () => currentMsg !== null,
+    hasOpenReasoning: () => currentReasoning !== null,
+    hasOpenRawReasoning: () => currentRawReasoning !== null,
+    hasHiddenRawReasoning: () => hiddenRawBytes > 0,
+    hasOpenToolCall: () => currentToolCall !== null,
+    hasOpenWebSearch: () => currentWebSearch !== null,
+    hasPendingSignature: () => thinkingEnvelope.state === "pending" && thinkingEnvelope.signature !== undefined,
+    closeMessage: () => closeCurrentMessage(),
+    closeReasoning: closeCurrentReasoning,
+    closeRawReasoning: closeCurrentRawReasoning,
+    flushHiddenRawReasoning,
+    flushHiddenReasoningEnvelope,
+    flushKiroRedactedReasoning,
+    closeToolCall: closeCurrentToolCall,
+    failToolCall: failCurrentToolCall,
+    closeWebSearch: status => closeCurrentWebSearch(status, []),
+  };
+
   const appendToolArgs = (call: OpenToolCall, fragment: string) => {
     const nextBytes = call.argsBytes + Buffer.byteLength(fragment);
     const scope = { kind: "tool_args" as const, ...(call.callId ? { callId: call.callId } : {}) };
@@ -463,21 +567,10 @@ export function encodeAdapterEventStream(
       throw error;
     }
   };
-  const closeOpenItemsForTermination = (closeMessage: boolean) => {
-    if (closeMessage) {
-      if (currentMsg) closeCurrentMessage();
-      if (currentReasoning) closeCurrentReasoning();
-      if (currentRawReasoning) closeCurrentRawReasoning();
-    }
-    flushHiddenRawReasoning();
-    if (currentToolCall) failCurrentToolCall();
-    if (currentWebSearch) closeCurrentWebSearch("failed", []);
-  };
 
-  let handlingOverflow = false;
   const terminateForOverflow = () => {
-    if (handlingOverflow || terminated || clientCancelled || closed) return;
-    handlingOverflow = true;
+    if (isStreamEnded(lifecycle)) return;
+    lifecycle = { state: "overflowing" };
     if (currentToolCall) {
       budget.closeCall(currentToolCall.callId);
       currentToolCall = null;
@@ -499,32 +592,31 @@ export function encodeAdapterEventStream(
       durable: false,
     };
     runBeforeTerminalSync(terminal);
-    try { writer.overflow(); } catch { /* the bounded frame is best-effort once the client is gone */ }
+    try { writer.overflow(); } catch { /* bounded frame is best-effort once client is gone */ }
     settleTerminal(terminal);
-    terminated = true;
     stopUpstreamOnce();
     stopTimers();
     closeController();
-    gated = true;
-    stepping = false;
+    lifecycle = { state: "terminated", settled: terminalHookSettled, controllerClosed: true };
   };
-  /** The bridge's attemptTerminationCleanup: false when an overflow already ended the stream. */
+
   const cleanupForTermination = (action: () => void): boolean => {
     try {
       action();
-      return !terminated && !closed;
+      return !isStreamEnded(lifecycle);
     } catch (error) {
       if (!isTranslatorBudgetExceededError(error)) throw error;
       terminateForOverflow();
       return false;
     }
   };
+
   const deliverTerminal = async (terminal: EncodedTerminal): Promise<void> => {
     await hooks.beforeTerminal?.(terminal);
     writer.terminal(terminal);
     settleTerminal(terminal);
   };
-  /** Terminal delivery outside the step try: an overflow while writing it ends the stream. */
+
   const deliverTerminalGuarded = async (terminal: EncodedTerminal): Promise<boolean> => {
     try {
       await deliverTerminal(terminal);
@@ -536,8 +628,9 @@ export function encodeAdapterEventStream(
   };
 
   const stall = () => {
-    if (!cleanupForTermination(() => closeOpenItemsForTermination(true))) return;
-    // Synchronous, like the bridge's beat callback: no durability barrier on this kill path.
+    if (!cleanupForTermination(() => applyItemBoundaryTransition(boundaryTarget, { kind: "terminal_close", closeMessage: true }))) {
+      return;
+    }
     const terminal: EncodedTerminal = {
       status: "incomplete",
       incomplete: { reason: "upstream_stall_timeout" },
@@ -556,277 +649,265 @@ export function encodeAdapterEventStream(
     }
     settleTerminal(terminal);
     stopUpstreamOnce();
-    terminated = true;
     stopTimers();
     closeController();
+    lifecycle = { state: "terminated", settled: terminalHookSettled, controllerClosed: true };
+  };
+
+  const processAdapterEvent = (event: AdapterEvent): EncodedTerminal | "overflow" | undefined => {
+    activity.upstream = "active";
+    activity.stallTicks = 0;
+    if (event.type !== "heartbeat" && event.type !== "thinking_signature" && event.type !== "kiro_redacted_reasoning") {
+      activity.wire = "active";
+    }
+    reportFirstOutput(event);
+    flushPendingSignatureBeforeEvent(boundaryTarget, event.type);
+
+    switch (event.type) {
+      case "assistant_boundary":
+        applyItemBoundaryTransition(boundaryTarget, { kind: "assistant_boundary" });
+        return undefined;
+
+      case "text_delta": {
+        if (event.anthropicThinkingSignature && writer.progressThinking) {
+          applyItemBoundaryTransition(boundaryTarget, { kind: "progress_thinking" });
+          writer.progressThinking(event.text, event.anthropicThinkingSignature);
+          writer.text(event.text);
+          writer.messageDone();
+          return undefined;
+        }
+        applyItemBoundaryTransition(boundaryTarget, {
+          kind: "text_delta",
+          hasText: event.text.length > 0,
+          phaseChanged: currentMsg !== null && event.phase !== undefined && currentMsg.phase !== event.phase,
+          closeMessageOnHiddenRaw: false,
+        });
+        if (!currentMsg) {
+          currentMsg = { citationFilter: createCitationMarkerFilter(), ...(event.phase ? { phase: event.phase } : {}) };
+        }
+        const visible = currentMsg.citationFilter.push(event.text);
+        if (visible) writer.text(visible);
+        return undefined;
+      }
+
+      case "thinking_delta": {
+        if (options.hideThinkingSummary) {
+          if (event.thinking.length > 0) {
+            if (thinkingEnvelope.state === "empty") thinkingEnvelope = { state: "hidden_seen" };
+            else if (thinkingEnvelope.state === "pending") thinkingEnvelope.hidden = true;
+          }
+          applyItemBoundaryTransition(boundaryTarget, {
+            kind: "thinking_delta",
+            hidden: true,
+            hasText: event.thinking.length > 0,
+            closeMessageWhenHidden: false,
+          });
+          return undefined;
+        }
+        applyItemBoundaryTransition(boundaryTarget, {
+          kind: "thinking_delta",
+          hidden: false,
+          hasText: event.thinking.length > 0,
+          closeMessageWhenHidden: false,
+        });
+        if (!currentReasoning) currentReasoning = { itemId: `rs_${uuid()}` };
+        writer.reasoning(event.thinking, currentReasoning.itemId, "summary");
+        return undefined;
+      }
+
+      case "thinking_signature": {
+        if (thinkingEnvelope.state === "pending") {
+          thinkingEnvelope.signature = event.signature;
+        } else {
+          thinkingEnvelope = {
+            state: "pending",
+            signature: event.signature,
+            redacted: [],
+            hidden: thinkingEnvelope.state === "hidden_seen",
+          };
+        }
+        return undefined;
+      }
+
+      case "redacted_thinking": {
+        applyItemBoundaryTransition(boundaryTarget, { kind: "redacted_thinking", closeOpenToolCall: true });
+        if (thinkingEnvelope.state === "pending") {
+          thinkingEnvelope.redacted.push(event.data);
+        } else {
+          thinkingEnvelope = {
+            state: "pending",
+            redacted: [event.data],
+            hidden: thinkingEnvelope.state === "hidden_seen",
+          };
+        }
+        flushHiddenReasoningEnvelope();
+        return undefined;
+      }
+
+      case "kiro_redacted_reasoning":
+        pendingKiroRedacted = event.data;
+        return undefined;
+
+      case "reasoning_raw_delta": {
+        if (!(options.chatRawReasoningVisible ?? !options.hideThinkingSummary) || options.hideRawReasoning) {
+          hiddenRawBytes += Buffer.byteLength(event.text);
+          return undefined;
+        }
+        applyItemBoundaryTransition(boundaryTarget, { kind: "reasoning_raw_delta" });
+        if (!currentRawReasoning) currentRawReasoning = { itemId: `rs_${uuid()}` };
+        writer.reasoning(event.text, currentRawReasoning.itemId, "raw");
+        return undefined;
+      }
+
+      case "tool_call_start": {
+        applyItemBoundaryTransition(boundaryTarget, { kind: "tool_call_start" });
+        const effectiveName = normalizeDeclaredToolName(event.name, options.declaredToolNames);
+        const mapped = options.toolNsMap?.get(effectiveName);
+        const name = mapped?.name ?? effectiveName;
+        const toolSearch = options.toolSearchToolNames?.has(name) ?? false;
+        const freeform = !toolSearch && (mapped
+          ? mapped.freeform === true
+          : (options.freeformToolNames?.has(name) ?? false));
+        const kind: ClientToolKind = toolSearch ? "tool_search" : freeform ? "custom" : "function";
+        const itemId = `${toolSearch ? "tsc" : freeform ? "ctc" : "fc"}_${uuid()}`;
+        const call: ClientToolCall = { itemId, callId: event.id, name, kind };
+        writer.toolStart(call);
+        currentToolCall = {
+          ...call,
+          args: "",
+          argsBytes: 0,
+          ...(mapped ? { namespace: mapped.namespace } : {}),
+          ...(event.providerMetadata ? { providerMetadata: event.providerMetadata } : {}),
+        };
+        budget.openCall(event.id);
+        return undefined;
+      }
+
+      case "tool_call_delta": {
+        if (!currentToolCall) return undefined;
+        appendToolArgs(currentToolCall, event.arguments);
+        if (currentToolCall.kind === "function" && toolCallArgumentsCouldBeJson(currentToolCall.args)) {
+          writer.toolArgsDelta(currentToolCall.itemId, event.arguments);
+        }
+        return undefined;
+      }
+
+      case "tool_call_end": {
+        if (event.incomplete) { failCurrentToolCall(); return undefined; }
+        if (currentToolCall && currentToolCall.kind === "function" && !toolCallArgumentsUsable(currentToolCall.args)) {
+          failCurrentToolCall();
+          return {
+            status: "failed",
+            error: classifyError(502, "upstream_error", "upstream stream produced malformed tool call arguments"),
+            usageOnWire: false,
+            completedResponse: false,
+            reportUsage: false,
+            durable: false,
+          };
+        }
+        closeCurrentToolCall();
+        return undefined;
+      }
+
+      case "web_search_call_begin":
+        applyItemBoundaryTransition(boundaryTarget, { kind: "web_search_begin" });
+        currentWebSearch = { itemId: `ws_${uuid()}`, eventId: event.id };
+        return undefined;
+
+      case "web_search_call_end": {
+        if (!currentWebSearch || currentWebSearch.eventId !== event.id) {
+          if (currentWebSearch) closeCurrentWebSearch("completed", []);
+          currentWebSearch = { itemId: `ws_${uuid()}`, eventId: event.id };
+        }
+        closeCurrentWebSearch(event.status ?? "completed", event.queries, safeWebSearchSources(event.sources), event.anthropic);
+        return undefined;
+      }
+
+      case "done": {
+        const truncated = isTruncatedStopReason(event.stopReason);
+        applyItemBoundaryTransition(boundaryTarget, { kind: "terminal_done", truncated });
+        const truncation = truncationReasonFor(event.stopReason);
+        return {
+          status: truncation ? "incomplete" : "completed",
+          ...(truncation ? { incomplete: { reason: truncation } } : {}),
+          ...(event.usage ? { usage: event.usage } : {}),
+          usageOnWire: true,
+          ...(event.endTurn !== undefined ? { endTurn: event.endTurn } : {}),
+          completedResponse: true,
+          ...(event.providerState ? { providerState: event.providerState } : {}),
+          reportUsage: true,
+          durable: true,
+        };
+      }
+
+      case "incomplete": {
+        applyItemBoundaryTransition(boundaryTarget, { kind: "terminal_incomplete" });
+        const terminal: EncodedTerminal = {
+          status: "incomplete",
+          incomplete: {
+            reason: truncationReasonFor(event.reason) ?? event.reason,
+            ...(event.message ? { message: event.message } : {}),
+            ...(event.retryable !== undefined ? { retryable: event.retryable } : {}),
+          },
+          ...(event.usage ? { usage: event.usage } : {}),
+          usageOnWire: true,
+          ...(event.endTurn !== undefined ? { endTurn: event.endTurn } : {}),
+          completedResponse: false,
+          reportUsage: true,
+          durable: true,
+        };
+        if (isProxyError(event)) markProxyError(terminal);
+        return terminal;
+      }
+
+      case "error": {
+        if (event.code === "translation_buffer_limit") return "overflow";
+        applyItemBoundaryTransition(boundaryTarget, { kind: "terminal_error" });
+        const failure = adapterFailureFromEvent(event);
+        const retryable = isCyberPolicyCode(failure.error.code) ? false : event.retryable;
+        const terminal: EncodedTerminal = {
+          status: "failed",
+          error: failure.error,
+          ...(event.usage ? { usage: event.usage } : {}),
+          usageOnWire: event.usage !== undefined,
+          ...(retryable !== undefined ? { retryable } : {}),
+          completedResponse: false,
+          reportUsage: event.usage !== undefined,
+          durable: true,
+        };
+        originalErrorEvidence.set(terminal, { status: event.status, type: event.errorType, code: event.code, message: event.message });
+        return terminal;
+      }
+
+      default:
+        return undefined;
+    }
   };
 
   const step = async (): Promise<void> => {
-    if (stepping || closed) return;
-    stepping = true;
-    gated = false;
+    if (lifecycle.state !== "gated") return;
+    lifecycle = { state: "stepping", readingUpstream: false };
     const emittedAtStart = emittedFrames;
-    let readingUpstream = false;
     try {
-      while (!terminated && !closed && emittedFrames === emittedAtStart) {
-        iteratorStarted = true;
-        readingUpstream = true;
+      while (lifecycle.state === "stepping" && emittedFrames === emittedAtStart) {
+        if (upstream === "idle") upstream = "pulling";
+        lifecycle = { state: "stepping", readingUpstream: true };
         const next = await it.next();
-        readingUpstream = false;
-        // A cancel during the await must not process or charge a late event.
-        if (closed || clientCancelled) {
-          gated = true;
-          stepping = false;
+        if (lifecycle.state !== "stepping") return;
+        lifecycle = { state: "stepping", readingUpstream: false };
+        if (next.done) {
+          if (upstream !== "stopped") upstream = "exhausted";
+          break;
+        }
+        const outcome = processAdapterEvent(next.value);
+        if (outcome === "overflow") {
+          terminateForOverflow();
           return;
         }
-        if (next.done) { upstreamDone = true; break; }
-        const event = next.value;
-        let terminal: EncodedTerminal | undefined;
-        upstreamActivity = true;
-        stallTicks = 0;
-        if (event.type !== "heartbeat" && event.type !== "thinking_signature" && event.type !== "kiro_redacted_reasoning") {
-          wireActivity = true;
-        }
-        reportFirstOutput(event);
-        // A signature update belongs to the current thinking block; the next semantic event
-        // closes that block (or flushes the hidden envelope).
-        if (pendingSignature !== undefined && event.type !== "thinking_signature" && event.type !== "heartbeat") {
-          if (currentReasoning) closeCurrentReasoning();
-          else flushHiddenReasoningEnvelope();
-        }
-        switch (event.type) {
-          case "assistant_boundary": {
-            if (currentMsg) closeCurrentMessage();
-            if (currentReasoning) closeCurrentReasoning();
-            if (currentRawReasoning) closeCurrentRawReasoning();
-            flushHiddenRawReasoning();
-            if (currentToolCall) closeCurrentToolCall();
-            flushHiddenReasoningEnvelope();
-            break;
-          }
-          case "text_delta": {
-            if (event.anthropicThinkingSignature && writer.progressThinking) {
-              // The bridge's progress items: close everything, the carrier, then the visible copy.
-              if (currentMsg) closeCurrentMessage();
-              if (currentReasoning) closeCurrentReasoning();
-              if (currentRawReasoning) closeCurrentRawReasoning();
-              flushHiddenRawReasoning();
-              flushHiddenReasoningEnvelope();
-              if (currentToolCall) closeCurrentToolCall();
-              writer.progressThinking(event.text, event.anthropicThinkingSignature);
-              writer.text(event.text);
-              writer.messageDone();
-              break;
-            }
-            if (currentReasoning) closeCurrentReasoning();
-            if (currentRawReasoning) closeCurrentRawReasoning();
-            flushHiddenRawReasoning();
-            if (currentToolCall) closeCurrentToolCall();
-            // Only an explicit phase change starts a new message.
-            if (currentMsg && event.phase !== undefined && currentMsg.phase !== event.phase) closeCurrentMessage();
-            if (!currentMsg) {
-              currentMsg = { citationFilter: createCitationMarkerFilter(), ...(event.phase ? { phase: event.phase } : {}) };
-            }
-            const visible = currentMsg.citationFilter.push(event.text);
-            if (visible) writer.text(visible);
-            break;
-          }
-          case "thinking_delta": {
-            if (options.hideThinkingSummary) {
-              if (event.thinking.length > 0) hiddenThinkingSeen = true;
-              flushHiddenRawReasoning();
-              break;
-            }
-            if (currentMsg) closeCurrentMessage();
-            if (currentRawReasoning) closeCurrentRawReasoning();
-            flushHiddenRawReasoning();
-            if (currentToolCall) closeCurrentToolCall();
-            if (!currentReasoning) currentReasoning = { itemId: `rs_${uuid()}` };
-            writer.reasoning(event.thinking, currentReasoning.itemId, "summary");
-            break;
-          }
-          case "thinking_signature": {
-            pendingSignature = event.signature;
-            break;
-          }
-          case "redacted_thinking": {
-            if (currentMsg) closeCurrentMessage();
-            if (currentReasoning) closeCurrentReasoning();
-            if (currentRawReasoning) closeCurrentRawReasoning();
-            flushHiddenRawReasoning();
-            if (currentToolCall) closeCurrentToolCall();
-            pendingRedacted.push(event.data);
-            // A redacted block is complete on arrival.
-            flushHiddenReasoningEnvelope();
-            break;
-          }
-          case "kiro_redacted_reasoning": {
-            pendingKiroRedacted = event.data;
-            break;
-          }
-          case "reasoning_raw_delta": {
-            if (!(options.chatRawReasoningVisible ?? !options.hideThinkingSummary) || options.hideRawReasoning) {
-              hiddenRawBytes += Buffer.byteLength(event.text);
-              break;
-            }
-            if (currentMsg) closeCurrentMessage();
-            if (currentReasoning) closeCurrentReasoning();
-            if (currentToolCall) closeCurrentToolCall();
-            if (!currentRawReasoning) currentRawReasoning = { itemId: `rs_${uuid()}` };
-            writer.reasoning(event.text, currentRawReasoning.itemId, "raw");
-            break;
-          }
-          case "tool_call_start": {
-            if (currentMsg) closeCurrentMessage();
-            if (currentReasoning) closeCurrentReasoning();
-            if (currentRawReasoning) closeCurrentRawReasoning();
-            flushHiddenRawReasoning();
-            if (currentToolCall) closeCurrentToolCall();
-            const effectiveName = normalizeDeclaredToolName(event.name, options.declaredToolNames);
-            const mapped = options.toolNsMap?.get(effectiveName);
-            const name = mapped?.name ?? effectiveName;
-            const toolSearch = options.toolSearchToolNames?.has(name) ?? false;
-            const freeform = !toolSearch && (mapped
-              ? mapped.freeform === true
-              : (options.freeformToolNames?.has(name) ?? false));
-            const kind: ClientToolKind = toolSearch ? "tool_search" : freeform ? "custom" : "function";
-            const itemId = `${toolSearch ? "tsc" : freeform ? "ctc" : "fc"}_${uuid()}`;
-            const call: ClientToolCall = { itemId, callId: event.id, name, kind };
-            writer.toolStart(call);
-            currentToolCall = { ...call, args: "", argsBytes: 0, ...(mapped ? { namespace: mapped.namespace } : {}), ...(event.providerMetadata ? { providerMetadata: event.providerMetadata } : {}) };
-            budget.openCall(event.id);
-            break;
-          }
-          case "tool_call_delta": {
-            if (!currentToolCall) break;
-            appendToolArgs(currentToolCall, event.arguments);
-            // Hold fragments whose buffer can never parse as JSON (#765).
-            if (currentToolCall.kind === "function" && toolCallArgumentsCouldBeJson(currentToolCall.args)) {
-              writer.toolArgsDelta(currentToolCall.itemId, event.arguments);
-            }
-            break;
-          }
-          case "tool_call_end": {
-            if (event.incomplete) { failCurrentToolCall(); break; }
-            // Streamed fragments cannot be repaired: unusable arguments fail the turn.
-            if (currentToolCall && currentToolCall.kind === "function" && !toolCallArgumentsUsable(currentToolCall.args)) {
-              failCurrentToolCall();
-              terminal = {
-                status: "failed",
-                error: classifyError(502, "upstream_error", "upstream stream produced malformed tool call arguments"),
-                usageOnWire: false,
-                completedResponse: false,
-                reportUsage: false,
-                durable: false,
-              };
-              break;
-            }
-            closeCurrentToolCall();
-            break;
-          }
-          case "web_search_call_begin": {
-            if (currentMsg) closeCurrentMessage();
-            if (currentReasoning) closeCurrentReasoning();
-            if (currentRawReasoning) closeCurrentRawReasoning();
-            flushHiddenRawReasoning();
-            if (currentToolCall) closeCurrentToolCall();
-            if (currentWebSearch) closeCurrentWebSearch("completed", []);
-            currentWebSearch = { itemId: `ws_${uuid()}`, eventId: event.id };
-            break;
-          }
-          case "web_search_call_end": {
-            if (!currentWebSearch || currentWebSearch.eventId !== event.id) {
-              if (currentWebSearch) closeCurrentWebSearch("completed", []);
-              currentWebSearch = { itemId: `ws_${uuid()}`, eventId: event.id };
-            }
-            closeCurrentWebSearch(event.status ?? "completed", event.queries, safeWebSearchSources(event.sources), event.anthropic);
-            break;
-          }
-          case "done": {
-            const truncated = isTruncatedStopReason(event.stopReason);
-            if (currentMsg) closeCurrentMessage();
-            if (currentReasoning) closeCurrentReasoning();
-            if (currentRawReasoning) closeCurrentRawReasoning();
-            flushHiddenRawReasoning();
-            if (currentToolCall) {
-              if (truncated) failCurrentToolCall();
-              else closeCurrentToolCall();
-            }
-            if (currentWebSearch) closeCurrentWebSearch(truncated ? "failed" : "completed", []);
-            flushHiddenReasoningEnvelope();
-            flushKiroRedactedReasoning();
-            const truncation = truncationReasonFor(event.stopReason);
-            terminal = {
-              status: truncation ? "incomplete" : "completed",
-              ...(truncation ? { incomplete: { reason: truncation } } : {}),
-              ...(event.usage ? { usage: event.usage } : {}),
-              usageOnWire: true,
-              ...(event.endTurn !== undefined ? { endTurn: event.endTurn } : {}),
-              completedResponse: true,
-              ...(event.providerState ? { providerState: event.providerState } : {}),
-              reportUsage: true,
-              durable: true,
-            };
-            break;
-          }
-          case "incomplete": {
-            if (currentMsg) closeCurrentMessage();
-            if (currentReasoning) closeCurrentReasoning();
-            if (currentRawReasoning) closeCurrentRawReasoning();
-            flushHiddenRawReasoning();
-            if (currentToolCall) failCurrentToolCall();
-            if (currentWebSearch) closeCurrentWebSearch("failed", []);
-            flushHiddenReasoningEnvelope();
-            terminal = {
-              status: "incomplete",
-              incomplete: {
-                reason: truncationReasonFor(event.reason) ?? event.reason,
-                ...(event.message ? { message: event.message } : {}),
-                ...(event.retryable !== undefined ? { retryable: event.retryable } : {}),
-              },
-              ...(event.usage ? { usage: event.usage } : {}),
-              usageOnWire: true,
-              ...(event.endTurn !== undefined ? { endTurn: event.endTurn } : {}),
-              completedResponse: false,
-              reportUsage: true,
-              durable: true,
-            };
-            if (isProxyError(event)) markProxyError(terminal);
-            break;
-          }
-          case "error": {
-            if (event.code === "translation_buffer_limit") {
-              terminateForOverflow();
-              return;
-            }
-            if (currentMsg) closeCurrentMessage();
-            if (currentReasoning) closeCurrentReasoning();
-            if (currentRawReasoning) closeCurrentRawReasoning();
-            flushHiddenRawReasoning();
-            if (currentToolCall) failCurrentToolCall();
-            if (currentWebSearch) closeCurrentWebSearch("failed", []);
-            const failure = adapterFailureFromEvent(event);
-            const retryable = isCyberPolicyCode(failure.error.code) ? false : event.retryable;
-            terminal = {
-              status: "failed",
-              error: failure.error,
-              ...(event.usage ? { usage: event.usage } : {}),
-              usageOnWire: event.usage !== undefined,
-              ...(retryable !== undefined ? { retryable } : {}),
-              completedResponse: false,
-              reportUsage: event.usage !== undefined,
-              durable: true,
-            };
-            originalErrorEvidence.set(terminal, { status: event.status, type: event.errorType, code: event.code, message: event.message });
-            break;
-          }
-          default:
-            break;
-        }
-        if (terminal) {
-          await deliverTerminal(terminal);
+        if (outcome) {
+          await deliverTerminal(outcome);
           stopUpstreamOnce();
-          terminated = true;
+          lifecycle = { state: "terminated", settled: terminalHookSettled, controllerClosed: false };
           break;
         }
       }
@@ -835,8 +916,11 @@ export function encodeAdapterEventStream(
         terminateForOverflow();
         return;
       }
-      if (!terminated && !closed) {
-        if (!cleanupForTermination(() => closeOpenItemsForTermination(false))) return;
+      const failedDuringUpstreamRead = lifecycle.state === "stepping" && lifecycle.readingUpstream;
+      if (!isStreamEnded(lifecycle)) {
+        if (!cleanupForTermination(() => applyItemBoundaryTransition(boundaryTarget, { kind: "terminal_close", closeMessage: false }))) {
+          return;
+        }
         const failure = classifyError(500, "proxy_error", redactSecretString(err instanceof Error ? err.message : String(err)));
         const terminal: EncodedTerminal = {
           status: "failed",
@@ -847,24 +931,24 @@ export function encodeAdapterEventStream(
           reportUsage: false,
           durable: false,
         };
-        if (readingUpstream) encoderTransportFailures.add(terminal);
+        if (failedDuringUpstreamRead) encoderTransportFailures.add(terminal);
         try {
           if (!await deliverTerminalGuarded(terminal)) return;
         } catch { /* a failing hook on the failure path must not throw into the pull */ }
         stopUpstreamOnce();
-        terminated = true;
+        lifecycle = { state: "terminated", settled: terminalHookSettled, controllerClosed: false };
       }
     }
 
-    if (!terminated && !upstreamDone) {
-      gated = true;
-      stepping = false;
+    if (lifecycle.state === "stepping" && upstream !== "exhausted") {
+      lifecycle = { state: "gated" };
       return;
     }
     stopTimers();
-    if (!terminated && !closed) {
-      // The adapter generator ended without a terminal: a truncated stream, never a success.
-      if (!cleanupForTermination(() => closeOpenItemsForTermination(true))) return;
+    if (lifecycle.state === "stepping") {
+      if (!cleanupForTermination(() => applyItemBoundaryTransition(boundaryTarget, { kind: "terminal_close", closeMessage: true }))) {
+        return;
+      }
       const terminal: EncodedTerminal = {
         status: "incomplete",
         incomplete: { reason: "adapter_eof" },
@@ -877,11 +961,9 @@ export function encodeAdapterEventStream(
       try {
         if (!await deliverTerminalGuarded(terminal)) return;
       } catch { /* see the catch path above */ }
-      terminated = true;
+      lifecycle = { state: "terminated", settled: terminalHookSettled, controllerClosed: false };
     }
     closeController();
-    gated = true;
-    stepping = false;
   };
 
   return new ReadableStream<Uint8Array>({
@@ -893,29 +975,30 @@ export function encodeAdapterEventStream(
         if (isTranslatorBudgetExceededError(error)) terminateForOverflow();
         else throw error;
       }
-      // Default HWM=1: one event's frames fill the queue, then stepping pauses until demand.
-      gated = true;
+      if (lifecycle.state === "stepping") lifecycle = { state: "gated" };
       beat = setTimer(() => {
-        if (closed || gated) return;
-        if (localUpstream !== options.localUpstream) { localUpstream = options.localUpstream; stallTicks = 0; }
+        if (lifecycle.state !== "stepping") return;
+        if (localUpstream !== options.localUpstream) {
+          localUpstream = options.localUpstream;
+          activity.stallTicks = 0;
+        }
         const maxStallTicks = Math.ceil((resolveStallTimeoutSec(options.stallTimeoutSec, { localUpstream }) * 1000) / heartbeatMs);
-        if (upstreamActivity) {
-          upstreamActivity = false;
-          stallTicks = 0;
-        } else if (maxStallTicks > 0 && ++stallTicks >= maxStallTicks) {
+        if (activity.upstream === "active") {
+          activity.upstream = "idle";
+          activity.stallTicks = 0;
+        } else if (maxStallTicks > 0 && ++activity.stallTicks >= maxStallTicks) {
           stall();
           return;
         }
-        // Wire silence is independent of invisible upstream heartbeats.
-        if (wireActivity) {
-          wireActivity = false;
+        if (activity.wire === "active") {
+          activity.wire = "idle";
           return;
         }
         try { writer.heartbeat(); } catch { /* a keepalive never fails the stream */ }
       }, heartbeatMs);
       if (options.keepaliveMs !== undefined && options.keepaliveMs > 0) {
         keepalive = setTimer(() => {
-          if (terminated || closed) return;
+          if (lifecycle.state !== "gated" && lifecycle.state !== "stepping") return;
           try { writer.heartbeat(); } catch { /* the read loop is ending anyway */ }
         }, options.keepaliveMs);
       }
@@ -925,9 +1008,7 @@ export function encodeAdapterEventStream(
       return step();
     },
     cancel() {
-      // The client disconnected: stop emitting and stop the upstream turn (RC2).
-      clientCancelled = true;
-      closed = true;
+      lifecycle = { state: "cancelled" };
       stopTimers();
       stopUpstreamOnce();
       while (queuedFrameBytes.length > 0) releaseDeliveredFrame();

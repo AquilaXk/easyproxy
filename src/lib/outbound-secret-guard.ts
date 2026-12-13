@@ -535,82 +535,119 @@ const SECRET_PAIR_DISPATCH = (() => {
   return table;
 })();
 
+function packAscii4(tag: string): number {
+  return (((tag.charCodeAt(0) << 24) | (tag.charCodeAt(1) << 16) | (tag.charCodeAt(2) << 8) | tag.charCodeAt(3)) >>> 0);
+}
+
+function packAscii3(tag: string): number {
+  return (tag.charCodeAt(0) << 16) | (tag.charCodeAt(1) << 8) | tag.charCodeAt(2);
+}
+
+const ASCII_CHAR_V = "v".charCodeAt(0);
+const ASCII_CHAR_U = "u".charCodeAt(0);
+const ASCII_DIGIT_0 = "0".charCodeAt(0);
+const ASCII_DIGIT_9 = "9".charCodeAt(0);
+const ASCII_UPPER_A = "A".charCodeAt(0);
+const ASCII_UPPER_Z = "Z".charCodeAt(0);
+const ASCII_LOWER_A = "a".charCodeAt(0);
+const ASCII_LOWER_Z = "z".charCodeAt(0);
+
+const TAG_PEM_DASHES = packAscii4("----");
+const TAG_STRIPE_SK_LIVE = packAscii4("sk_l");
+const TAG_STRIPE_RK_LIVE = packAscii4("rk_l");
+const TAG_OPENAI_SK_PROJ = packAscii4("sk-p");
+const TAG_OPENAI_SK_LEGACY = packAscii4("sk-l");
+const TAG_OPENAI_SK_SVC = packAscii4("sk-s");
+const TAG_ANTHROPIC_SK = packAscii4("sk-a");
+const TAG_GITHUB_PAT = packAscii4("ghp_");
+const TAG_GITHUB_OAUTH = packAscii4("gho_");
+const TAG_GITHUB_USER = packAscii4("ghu_");
+const TAG_GITHUB_SERVER = packAscii4("ghs_");
+const TAG_GITHUB_REFRESH = packAscii4("ghr_");
+const TAG_GITHUB_FINE_GRAINED = packAscii4("gith");
+const TAG_AWS_AKIA = packAscii4("AKIA");
+const TAG_AWS_ASIA = packAscii4("ASIA");
+const TAG_GOOGLE_AIZA = packAscii4("AIza");
+const TAG_EPX_PREFIX = packAscii4("epx_");
+const TAG_SLACK_BOT = packAscii4("xoxb");
+const TAG_SLACK_APP = packAscii4("xoxa");
+const TAG_SLACK_USER = packAscii4("xoxp");
+const TAG_SLACK_REFRESH = packAscii4("xoxr");
+const TAG_SLACK_SESSION = packAscii4("xoxs");
+const TAG_GITLAB_PAT = packAscii4("glpa");
+const TAG_HF_PREFIX = packAscii3("hf_");
+const TAG_NPM_TOKEN = packAscii4("npm_");
+const TAG_PYPI_TOKEN = packAscii4("pypi");
+const TAG_JWT_HEADER = packAscii3("eyJ");
+const TAG_DB_POSTGRES = packAscii4("post");
+const TAG_DB_MONGO = packAscii4("mong");
+const TAG_DB_REDIS = packAscii4("redi");
+const TAG_SENDGRID_PREFIX = packAscii3("SG.");
+const TAG_STRIPE_WEBHOOK = packAscii4("whse");
+
+function isAsciiAlnum(code: number): boolean {
+  return (code >= ASCII_DIGIT_0 && code <= ASCII_DIGIT_9)
+    || (code >= ASCII_UPPER_A && code <= ASCII_UPPER_Z)
+    || (code >= ASCII_LOWER_A && code <= ASCII_LOWER_Z);
+}
+
 function verifySecretPrefixMask(value: string, len: number, secondIndex: number, hint: number): number {
   if (secondIndex + 2 >= len) return 0;
   const c0 = value.charCodeAt(secondIndex - 1);
   const c1 = value.charCodeAt(secondIndex);
   const c2 = value.charCodeAt(secondIndex + 1);
   const c3 = value.charCodeAt(secondIndex + 2);
-  if ((hint & RULE_PEM) !== 0 && c0 === 0x2d && c1 === 0x2d) {
-    return c2 === 0x2d && c3 === 0x2d ? RULE_PEM : 0;
-  }
-  if ((hint & (RULE_OPENAI | RULE_ANTHROPIC | RULE_STRIPE)) !== 0 && c0 === 0x73 && c1 === 0x6b) {
-    if (c2 === 0x5f && c3 === 0x6c) return RULE_STRIPE;
-    if (c2 !== 0x2d) return 0;
-    if (c3 === 0x70 || c3 === 0x6c) return RULE_OPENAI;
-    if (c3 === 0x73) {
-      return secondIndex + 3 < len && value.charCodeAt(secondIndex + 3) === 0x76 ? RULE_OPENAI : 0;
+  const tag4 = (((c0 << 24) | (c1 << 16) | (c2 << 8) | c3) >>> 0);
+  const tag3 = (c0 << 16) | (c1 << 8) | c2;
+
+  if ((hint & RULE_PEM) !== 0 && tag4 === TAG_PEM_DASHES) return RULE_PEM;
+  if ((hint & (RULE_OPENAI | RULE_ANTHROPIC | RULE_STRIPE)) !== 0) {
+    if (tag4 === TAG_STRIPE_SK_LIVE || tag4 === TAG_STRIPE_RK_LIVE) return RULE_STRIPE;
+    if (tag4 === TAG_OPENAI_SK_PROJ || tag4 === TAG_OPENAI_SK_LEGACY) return RULE_OPENAI;
+    if (tag4 === TAG_OPENAI_SK_SVC) {
+      return secondIndex + 3 < len && value.charCodeAt(secondIndex + 3) === ASCII_CHAR_V ? RULE_OPENAI : 0;
     }
-    if (c3 === 0x61) return RULE_ANTHROPIC;
-    return 0;
-  }
-  if ((hint & RULE_STRIPE) !== 0 && c0 === 0x72 && c1 === 0x6b) {
-    return c2 === 0x5f && c3 === 0x6c ? RULE_STRIPE : 0;
+    if (tag4 === TAG_ANTHROPIC_SK) return RULE_ANTHROPIC;
   }
   if ((hint & RULE_GITHUB) !== 0) {
-    if (c0 === 0x67 && c1 === 0x68) {
-      return (c2 === 0x70 || c2 === 0x6f || c2 === 0x75 || c2 === 0x73 || c2 === 0x72) && c3 === 0x5f
-        ? RULE_GITHUB
-        : 0;
+    if (
+      tag4 === TAG_GITHUB_PAT
+      || tag4 === TAG_GITHUB_OAUTH
+      || tag4 === TAG_GITHUB_USER
+      || tag4 === TAG_GITHUB_SERVER
+      || tag4 === TAG_GITHUB_REFRESH
+    ) {
+      return RULE_GITHUB;
     }
-    if (c0 === 0x67 && c1 === 0x69) {
-      return c2 === 0x74 && c3 === 0x68 && secondIndex + 3 < len && value.charCodeAt(secondIndex + 3) === 0x75
-        ? RULE_GITHUB
-        : 0;
+    if (tag4 === TAG_GITHUB_FINE_GRAINED) {
+      return secondIndex + 3 < len && value.charCodeAt(secondIndex + 3) === ASCII_CHAR_U ? RULE_GITHUB : 0;
     }
   }
-  if ((hint & RULE_AWS) !== 0 && c0 === 0x41 && (c1 === 0x4b || c1 === 0x53)) {
-    return c2 === 0x49 && c3 === 0x41 ? RULE_AWS : 0;
+  if ((hint & RULE_AWS) !== 0 && (tag4 === TAG_AWS_AKIA || tag4 === TAG_AWS_ASIA)) return RULE_AWS;
+  if ((hint & RULE_GOOGLE) !== 0 && tag4 === TAG_GOOGLE_AIZA) return RULE_GOOGLE;
+  if ((hint & RULE_EPX) !== 0 && tag4 === TAG_EPX_PREFIX) return RULE_EPX;
+  if (
+    (hint & RULE_SLACK) !== 0
+    && (
+      tag4 === TAG_SLACK_BOT
+      || tag4 === TAG_SLACK_APP
+      || tag4 === TAG_SLACK_USER
+      || tag4 === TAG_SLACK_REFRESH
+      || tag4 === TAG_SLACK_SESSION
+    )
+  ) {
+    return RULE_SLACK;
   }
-  if ((hint & RULE_GOOGLE) !== 0 && c0 === 0x41 && c1 === 0x49) {
-    return c2 === 0x7a && c3 === 0x61 ? RULE_GOOGLE : 0;
+  if ((hint & RULE_GITLAB) !== 0 && tag4 === TAG_GITLAB_PAT) return RULE_GITLAB;
+  if ((hint & RULE_HUGGINGFACE) !== 0 && tag3 === TAG_HF_PREFIX && isAsciiAlnum(c3)) return RULE_HUGGINGFACE;
+  if ((hint & RULE_NPM) !== 0 && tag4 === TAG_NPM_TOKEN) return RULE_NPM;
+  if ((hint & RULE_PYPI) !== 0 && tag4 === TAG_PYPI_TOKEN) return RULE_PYPI;
+  if ((hint & RULE_JWT) !== 0 && tag3 === TAG_JWT_HEADER) return RULE_JWT;
+  if ((hint & RULE_DB_URI) !== 0 && (tag4 === TAG_DB_POSTGRES || tag4 === TAG_DB_MONGO || tag4 === TAG_DB_REDIS)) {
+    return RULE_DB_URI;
   }
-  if ((hint & RULE_EPX) !== 0 && c0 === 0x65 && c1 === 0x70) {
-    return c2 === 0x78 && c3 === 0x5f ? RULE_EPX : 0;
-  }
-  if ((hint & RULE_SLACK) !== 0 && c0 === 0x78 && c1 === 0x6f) {
-    return c2 === 0x78 && (c3 === 0x62 || c3 === 0x61 || c3 === 0x70 || c3 === 0x72 || c3 === 0x73)
-      ? RULE_SLACK
-      : 0;
-  }
-  if ((hint & RULE_GITLAB) !== 0 && c0 === 0x67 && c1 === 0x6c) {
-    return c2 === 0x70 && c3 === 0x61 ? RULE_GITLAB : 0;
-  }
-  if ((hint & RULE_HUGGINGFACE) !== 0 && c0 === 0x68 && c1 === 0x66) {
-    return c2 === 0x5f && ((c3 >= 0x30 && c3 <= 0x39) || (c3 >= 0x41 && c3 <= 0x5a) || (c3 >= 0x61 && c3 <= 0x7a))
-      ? RULE_HUGGINGFACE
-      : 0;
-  }
-  if ((hint & RULE_NPM) !== 0 && c0 === 0x6e && c1 === 0x70) {
-    return c2 === 0x6d && c3 === 0x5f ? RULE_NPM : 0;
-  }
-  if ((hint & RULE_PYPI) !== 0 && c0 === 0x70 && c1 === 0x79) {
-    return c2 === 0x70 && c3 === 0x69 ? RULE_PYPI : 0;
-  }
-  if ((hint & RULE_JWT) !== 0 && c0 === 0x65 && c1 === 0x79) {
-    return c2 === 0x4a ? RULE_JWT : 0;
-  }
-  if ((hint & RULE_DB_URI) !== 0) {
-    if (c0 === 0x70 && c1 === 0x6f && c2 === 0x73 && c3 === 0x74) return RULE_DB_URI;
-    if (c0 === 0x6d && c1 === 0x6f && c2 === 0x6e && c3 === 0x67) return RULE_DB_URI;
-    if (c0 === 0x72 && c1 === 0x65 && c2 === 0x64 && c3 === 0x69) return RULE_DB_URI;
-  }
-  if ((hint & RULE_SENDGRID) !== 0 && c0 === 0x53 && c1 === 0x47) {
-    return c2 === 0x2e ? RULE_SENDGRID : 0;
-  }
-  if ((hint & RULE_STRIPE_WEBHOOK) !== 0 && c0 === 0x77 && c1 === 0x68) {
-    return c2 === 0x73 && c3 === 0x65 ? RULE_STRIPE_WEBHOOK : 0;
-  }
+  if ((hint & RULE_SENDGRID) !== 0 && tag3 === TAG_SENDGRID_PREFIX) return RULE_SENDGRID;
+  if ((hint & RULE_STRIPE_WEBHOOK) !== 0 && tag4 === TAG_STRIPE_WEBHOOK) return RULE_STRIPE_WEBHOOK;
   return 0;
 }
 

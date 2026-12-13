@@ -1,6 +1,7 @@
 import { UNDECLARED_TOOL_CALL_MESSAGE, isProxyError, rememberProxyIncomplete, rememberPausedTurn, carryProxyIncompleteContext } from "../lib/client-error-body";
 import { jsonUtf8Bytes } from "../lib/json-byte-size";
 import { anthropicProgressItems } from "../responses/anthropic-progress";
+import { applyItemBoundaryTransition, type ItemBoundaryTarget } from "./item-boundary-fsm";
 
 const SSE_TEXT_ENCODER = new TextEncoder();
 import type {
@@ -924,6 +925,26 @@ export function bridgeToResponsesSSE(
         gated = true;
         stepping = false;
       };
+      const boundaryTarget: ItemBoundaryTarget = {
+        hasOpenMessage: () => currentMsg !== null,
+        hasOpenReasoning: () => currentReasoning !== null,
+        hasOpenRawReasoning: () => currentRawReasoning !== null,
+        hasHiddenRawReasoning: () => hiddenRawReasoning.bytes > 0,
+        hasOpenToolCall: () => currentToolCall !== null,
+        hasOpenWebSearch: () => currentWebSearch !== null,
+        hasPendingSignature: () => pendingSignature !== undefined,
+        closeMessage: phase => closeCurrentMessage(phase),
+        closeReasoning: closeCurrentReasoning,
+        closeRawReasoning: closeCurrentRawReasoning,
+        flushHiddenRawReasoning,
+        flushHiddenReasoningEnvelope: () => flushHiddenReasoningEnvelope(),
+        flushKiroRedactedReasoning,
+        closeToolCall: closeCurrentToolCall,
+        failToolCall: failCurrentToolCall,
+        closeWebSearch: status => closeCurrentWebSearch(status, []),
+        clearPendingRawReasoningForToolCall: () => { rawReasoningForNextToolCall = ""; },
+        onBeforeTerminalEnvelopeFlush: releasePendingWebSources,
+      };
       const attemptTerminationCleanup = (action: () => void): boolean => {
         try {
           action();
@@ -999,24 +1020,12 @@ export function bridgeToResponsesSSE(
             case "assistant_boundary": {
               // A guarded continuation starts a fresh assistant output item while keeping the
               // intermediate, suspicious text in the same Responses turn.
-              if (currentMsg) closeCurrentMessage("commentary");
-              if (currentReasoning) closeCurrentReasoning();
-              if (currentRawReasoning) closeCurrentRawReasoning();
-              flushHiddenRawReasoning();
-              rawReasoningForNextToolCall = "";
-              if (currentToolCall) closeCurrentToolCall();
-              flushHiddenReasoningEnvelope();
+              applyItemBoundaryTransition(boundaryTarget, { kind: "assistant_boundary" });
               break;
             }
             case "text_delta": {
               if (event.anthropicThinkingSignature) {
-                rawReasoningForNextToolCall = "";
-                closeCurrentMessage("commentary");
-                closeCurrentReasoning();
-                closeCurrentRawReasoning();
-                flushHiddenRawReasoning();
-                flushHiddenReasoningEnvelope();
-                if (currentToolCall) closeCurrentToolCall();
+                applyItemBoundaryTransition(boundaryTarget, { kind: "progress_thinking" });
                 for (const item of anthropicProgressItems(event.text, event.anthropicThinkingSignature, budget, escapeTags)) {
                   emit("response.output_item.added", { output_index: outputIndex, item: { ...item, ...(item.type === "message" ? { status: "in_progress", content: [] } : {}) } });
                   if (item.type === "message") {
@@ -1034,20 +1043,12 @@ export function bridgeToResponsesSSE(
                 }
                 break;
               }
-              if (currentReasoning) closeCurrentReasoning();
-              if (currentRawReasoning) closeCurrentRawReasoning();
-              if (currentMsg && hiddenRawReasoning.bytes > 0) closeCurrentMessage("commentary");
-              flushHiddenRawReasoning();
-              // Reasoning consumed by a REAL text turn, not a tool call: no cache target.
-              // Empty text deltas must not wipe reasoning that precedes a tool call
-              // (chat-completions providers emit empty content deltas mid-tool-turn).
-              if (event.text.length > 0) rawReasoningForNextToolCall = "";
-              if (currentToolCall) closeCurrentToolCall();
-              // Only flush on an explicit phase change. A later delta that omits `phase` must
-              // keep appending to the current message rather than wiping the earlier phase.
-              if (currentMsg && event.phase !== undefined && currentMsg.phase !== event.phase) {
-                closeCurrentMessage("commentary");
-              }
+              applyItemBoundaryTransition(boundaryTarget, {
+                kind: "text_delta",
+                hasText: event.text.length > 0,
+                phaseChanged: currentMsg !== null && event.phase !== undefined && currentMsg.phase !== event.phase,
+                closeMessageOnHiddenRaw: true,
+              });
               if (!currentMsg) {
                 const itemId = outputItemId("message", "msg");
                 const item = {
@@ -1095,14 +1096,13 @@ export function bridgeToResponsesSSE(
               break;
             }
             case "thinking_delta": {
-              if (currentMsg) closeCurrentMessage("commentary");
               if (options?.hideThinkingSummary) {
-                // The hidden branch returns early, so flush any raw reasoning
-                // that preceded the thinking block and clear the replay-cache
-                // candidate — otherwise a stale reasoning_raw_delta would be
-                // recorded for a LATER tool call (audit on #971).
-                flushHiddenRawReasoning();
-                rawReasoningForNextToolCall = "";
+                applyItemBoundaryTransition(boundaryTarget, {
+                  kind: "thinking_delta",
+                  hidden: true,
+                  hasText: event.thinking.length > 0,
+                  closeMessageWhenHidden: true,
+                });
                 hiddenThinking = appendString(
                   hiddenThinking,
                   event.thinking,
@@ -1110,10 +1110,12 @@ export function bridgeToResponsesSSE(
                 );
                 break;
               }
-              if (currentRawReasoning) closeCurrentRawReasoning();
-              flushHiddenRawReasoning();
-              if (event.thinking.length > 0) rawReasoningForNextToolCall = "";
-              if (currentToolCall) closeCurrentToolCall();
+              applyItemBoundaryTransition(boundaryTarget, {
+                kind: "thinking_delta",
+                hidden: false,
+                hasText: event.thinking.length > 0,
+                closeMessageWhenHidden: true,
+              });
               if (!currentReasoning) {
                 const itemId = outputItemId("reasoning", "rs");
                 const item = { type: "reasoning", id: itemId, summary: [] as { type: string; text: string }[] };
@@ -1151,11 +1153,10 @@ export function bridgeToResponsesSSE(
               break;
             }
             case "redacted_thinking": {
-              if (currentMsg) closeCurrentMessage("commentary");
-              if (currentReasoning) closeCurrentReasoning();
-              if (currentRawReasoning) closeCurrentRawReasoning();
-              flushHiddenRawReasoning();
-              if (currentToolCall && !options?.hideThinkingSummary) closeCurrentToolCall();
+              applyItemBoundaryTransition(boundaryTarget, {
+                kind: "redacted_thinking",
+                closeOpenToolCall: !options?.hideThinkingSummary,
+              });
               budget?.chargeRetained(bytesOf(event.data), { kind: "reasoning" });
               pendingRedacted.push(event.data);
               // A redacted block is complete at content_block_start. Emit it here,
@@ -1178,9 +1179,7 @@ export function bridgeToResponsesSSE(
                 );
                 break;
               }
-              if (currentMsg) closeCurrentMessage("commentary");
-              if (currentReasoning) closeCurrentReasoning();
-              if (currentToolCall) closeCurrentToolCall();
+              applyItemBoundaryTransition(boundaryTarget, { kind: "reasoning_raw_delta" });
               if (!currentRawReasoning) {
                 const itemId = outputItemId("reasoning", "rs");
                 const item = { type: "reasoning", id: itemId, summary: [] as { type: string; text: string }[] };
@@ -1204,14 +1203,14 @@ export function bridgeToResponsesSSE(
               break;
             }
             case "tool_call_start": {
-              if (currentMsg) closeCurrentMessage("commentary");
-              if (currentReasoning) closeCurrentReasoning();
-              if (currentRawReasoning) closeCurrentRawReasoning();
-              flushHiddenRawReasoning();
-              if (rawReasoningForNextToolCall) {
-                rememberReasoningForCall(event.id, rawReasoningForNextToolCall, replayCacheScope);
-              }
-              if (currentToolCall) closeCurrentToolCall();
+              applyItemBoundaryTransition(boundaryTarget, {
+                kind: "tool_call_start",
+                onBeforeToolCallClose: () => {
+                  if (rawReasoningForNextToolCall) {
+                    rememberReasoningForCall(event.id, rawReasoningForNextToolCall, replayCacheScope);
+                  }
+                },
+              });
               const effectiveName = normalizeDeclaredToolName(event.name, options?.declaredToolNames, undefined, options?.bareCustomToolNames);
               const codeModeHelperName = effectiveName === "exec" && event.name !== effectiveName
                 ? event.name
@@ -1354,15 +1353,7 @@ export function bridgeToResponsesSSE(
               break;
             }
             case "web_search_call_begin": {
-              // Open the native search cell so Codex shows the "Searching the web" spinner WHILE the
-              // sidecar runs. Close any other open item first, allocate this item's output index, and
-              // hold it open until the matching `web_search_call_end` (or a terminal close).
-              if (currentMsg) closeCurrentMessage("commentary");
-              if (currentReasoning) closeCurrentReasoning();
-              if (currentRawReasoning) closeCurrentRawReasoning();
-              flushHiddenRawReasoning();
-              if (currentToolCall) closeCurrentToolCall();
-              if (currentWebSearch) closeCurrentWebSearch("completed", []);
+              applyItemBoundaryTransition(boundaryTarget, { kind: "web_search_begin" });
               const wsItemId = webSearchCellItemId(event.itemId);
               emit("response.output_item.added", {
                 output_index: outputIndex,
@@ -1396,24 +1387,10 @@ export function bridgeToResponsesSSE(
               break;
             }
             case "done": {
-              if (currentMsg) closeCurrentMessage(isTruncatedStopReason(event.stopReason) ? undefined : "final_answer");
-              if (currentReasoning) closeCurrentReasoning();
-              if (currentRawReasoning) closeCurrentRawReasoning();
-              flushHiddenRawReasoning();
-              if (currentToolCall) {
-                if (isTruncatedStopReason(event.stopReason)) failCurrentToolCall();
-                else closeCurrentToolCall();
-              }
-              // A search still in flight when upstream truncates never returned results, so it
-              // takes the same "failed" status as the error/incomplete terminals below.
-              if (currentWebSearch) closeCurrentWebSearch(isTruncatedStopReason(event.stopReason) ? "failed" : "completed", []);
-              releasePendingWebSources();
-              // Redacted-only turns (or hidden thinking without a trailing signature event) still
-              // need their envelope-only reasoning item so the blocks replay next turn.
-              flushHiddenReasoningEnvelope();
-              // After every close above, so the blob lands AFTER the assistant message it belongs
-              // to and the parser's backwards pairing finds it.
-              flushKiroRedactedReasoning();
+              applyItemBoundaryTransition(boundaryTarget, {
+                kind: "terminal_done",
+                truncated: isTruncatedStopReason(event.stopReason),
+              });
               // Truncated turns must never install replacement history (#422). The buffered path
               // has always checked this; streaming emitted the item BEFORE reading stopReason, so
               // a max_tokens/content_filter turn shipped a half-written summary and then declared
@@ -1475,14 +1452,7 @@ export function bridgeToResponsesSSE(
               // Same request-scoped distinction as the `done` case below: the client still sees
               // max_output_tokens, while combo preflight can tell a paused turn from a real limit.
               if (event.reason?.trim().toLowerCase() === "pause_turn") rememberPausedTurn(proxyIncompleteContext);
-              if (currentMsg) closeCurrentMessage();
-              if (currentReasoning) closeCurrentReasoning();
-              if (currentRawReasoning) closeCurrentRawReasoning();
-              flushHiddenRawReasoning();
-              if (currentToolCall) failCurrentToolCall();
-              if (currentWebSearch) closeCurrentWebSearch("failed", []);
-              releasePendingWebSources();
-              flushHiddenReasoningEnvelope();
+              applyItemBoundaryTransition(boundaryTarget, { kind: "terminal_incomplete" });
               options?.onUsage?.(event.usage);
               await awaitThoughtSignatureDurability();
               if (maxOutputCompletion.completed) {
@@ -1526,14 +1496,7 @@ export function bridgeToResponsesSSE(
                 terminateForTranslatorOverflow(event);
                 return;
               }
-              if (currentMsg) closeCurrentMessage();
-              if (currentReasoning) closeCurrentReasoning();
-              if (currentRawReasoning) closeCurrentRawReasoning();
-              flushHiddenRawReasoning();
-              if (currentToolCall) failCurrentToolCall();
-              if (currentWebSearch) closeCurrentWebSearch("failed", []);
-              releasePendingWebSources();
-              flushHiddenReasoningEnvelope();
+              applyItemBoundaryTransition(boundaryTarget, { kind: "terminal_error", flushEnvelope: true });
               const failure = adapterFailureFromEvent(event);
               if (event.usage) options?.onUsage?.(event.usage);
               await awaitThoughtSignatureDurability();
@@ -1571,14 +1534,7 @@ export function bridgeToResponsesSSE(
         }
         if (!terminated) {
           if (!attemptTerminationCleanup(() => {
-            if (currentMsg) closeCurrentMessage();
-            if (currentReasoning) closeCurrentReasoning();
-            if (currentRawReasoning) closeCurrentRawReasoning();
-            flushHiddenRawReasoning();
-            if (currentToolCall) failCurrentToolCall();
-            if (currentWebSearch) closeCurrentWebSearch("failed", []);
-            releasePendingWebSources();
-            flushHiddenReasoningEnvelope();
+            applyItemBoundaryTransition(boundaryTarget, { kind: "terminal_close", closeMessage: true, flushEnvelope: true });
           })) return;
           const failure = responseError(
             500,
@@ -1610,14 +1566,7 @@ export function bridgeToResponsesSSE(
         // The adapter generator ended without an explicit done/error event. Mark as incomplete
         // rather than completed so Codex can distinguish a clean finish from a truncated stream.
         if (!attemptTerminationCleanup(() => {
-          if (currentMsg) closeCurrentMessage();
-          if (currentReasoning) closeCurrentReasoning();
-          if (currentRawReasoning) closeCurrentRawReasoning();
-          flushHiddenRawReasoning();
-          if (currentToolCall) failCurrentToolCall();
-          if (currentWebSearch) closeCurrentWebSearch("failed", []);
-          releasePendingWebSources();
-          flushHiddenReasoningEnvelope();
+          applyItemBoundaryTransition(boundaryTarget, { kind: "terminal_close", closeMessage: true, flushEnvelope: true });
         })) return;
         options?.onUsage?.(undefined);
         await awaitThoughtSignatureDurability();
@@ -1666,14 +1615,7 @@ export function bridgeToResponsesSSE(
             // with it the `>= 0` comparison is true the moment a single tick lands, which would
             // terminate a healthy silent local model after ~2s instead of leaving it alone.
             if (!attemptTerminationCleanup(() => {
-              if (currentMsg) closeCurrentMessage();
-              if (currentReasoning) closeCurrentReasoning();
-              if (currentRawReasoning) closeCurrentRawReasoning();
-              flushHiddenRawReasoning();
-              if (currentToolCall) failCurrentToolCall();
-              if (currentWebSearch) closeCurrentWebSearch("failed", []);
-              releasePendingWebSources();
-              flushHiddenReasoningEnvelope();
+              applyItemBoundaryTransition(boundaryTarget, { kind: "terminal_close", closeMessage: true, flushEnvelope: true });
             })) return;
             // #1926 gap 2 residual: this beat callback is synchronous, so the durability
             // barrier is not awaited on the stall-timeout kill path. The in-memory store is
