@@ -1,4 +1,5 @@
 import type { EpxConfig } from "../../types";
+import type { ResponsesTerminalStatus } from "../../bridge";
 import type { RequestLogContext } from "../request-log";
 import type { HandleResponsesOptions, ResponsesDispatchers } from "./core-options";
 import {
@@ -11,8 +12,9 @@ import {
   type ComboPick,
 } from "../../combos";
 import type { NormalizedComboConfig, NormalizedComboTarget } from "../../combos/types";
+import { createTransientSendBudget } from "../../lib/upstream-retry";
 import { releaseCircuitProbeLease } from "../../routing/circuit-breaker";
-import { buildComboChildHeaders } from "./core-combo-failure";
+import { buildComboChildHeaders, createChildPassthroughCallbackGate } from "./core-combo-failure";
 import { linkRequestSessionLane } from "../request-log-conversation";
 import { attachParsedRequestBody } from "../request-decompress";
 import {
@@ -61,12 +63,22 @@ export function comboRequestHasToolsOrToolResults(rawBody: unknown): boolean {
   return false;
 }
 
+export interface SecondaryHedgeCallbacks {
+  readonly onNativePassthroughTerminal: (status: ResponsesTerminalStatus) => void;
+  readonly onNativePassthroughCancel: () => void;
+  readonly onResponseComplete: (model: string) => void;
+  readonly onBridgeUsageBound: () => void;
+  readonly commit: () => void;
+  readonly discard: () => void;
+}
+
 export interface ComboHedgeDispatchResult {
   readonly response: Response;
   readonly winner: "primary" | "secondary";
   readonly hedged: boolean;
   readonly winningTarget: NormalizedComboTarget;
   readonly secondaryLog?: RequestLogContext;
+  readonly secondaryCallbackGate?: { readonly commit: () => void; readonly discard: () => void };
 }
 
 /**
@@ -79,6 +91,7 @@ export interface ComboHedgeDispatchResult {
  * - excludes tool / non-idempotent turns
  * - excludes paid/metered secondary targets unless `allowPaidTargets: true` (and admission permits metered targets)
  * - enforces virtual-key `dispatchScope` on the secondary target
+ * - isolates `secondaryLog` (`apiKeyBudgetLease`/`spendTracker`/`attempts`), `sendBudget`, `accountLoad`, and passthrough callbacks
  */
 export async function dispatchComboChildWithOptionalHedge(params: {
   comboId: string;
@@ -94,6 +107,10 @@ export async function dispatchComboChildWithOptionalHedge(params: {
   targetEligible: (target: NormalizedComboTarget) => boolean;
   dispatchPrimary: (legSignal: AbortSignal | undefined) => Promise<Response>;
   discardPrimaryCallbacks: () => void;
+  createSecondaryCallbacks?: (
+    secondaryLog: RequestLogContext,
+    secondaryTarget: NormalizedComboTarget,
+  ) => SecondaryHedgeCallbacks;
 }): Promise<ComboHedgeDispatchResult> {
   const {
     comboId,
@@ -109,6 +126,7 @@ export async function dispatchComboChildWithOptionalHedge(params: {
     targetEligible,
     dispatchPrimary,
     discardPrimaryCallbacks,
+    createSecondaryCallbacks,
   } = params;
 
   const hedgeCfg = resolveComboHedgeConfig(combo);
@@ -169,7 +187,50 @@ export async function dispatchComboChildWithOptionalHedge(params: {
     readonly leg: "primary" | "secondary";
     readonly response: Response;
     readonly secondaryLog?: RequestLogContext;
+    readonly secondaryCallbackGate?: { readonly commit: () => void; readonly discard: () => void };
   }
+
+  let activeSecondaryCallbacks: SecondaryHedgeCallbacks | undefined;
+
+  const buildDefaultSecondaryCallbacks = (secondaryLog: RequestLogContext): SecondaryHedgeCallbacks => {
+    const gate = createChildPassthroughCallbackGate({
+      ...options,
+      onNativePassthroughTerminal: status => {
+        if (secondaryLog.usage !== undefined) {
+          logCtx.usage = secondaryLog.usage;
+          logCtx.usageWireParsed = secondaryLog.usageWireParsed;
+        }
+        options.onNativePassthroughTerminal?.(status);
+      },
+    });
+    let committed = false;
+    let discarded = false;
+    let usageBound = false;
+    const forwardUsage = (): void => {
+      if (!committed || discarded || !usageBound) return;
+      logCtx.usageFromBridge = true;
+      if (secondaryLog.usage) logCtx.usage = secondaryLog.usage;
+    };
+    return {
+      onNativePassthroughTerminal: gate.onTerminal,
+      onNativePassthroughCancel: gate.onCancel,
+      onResponseComplete: gate.onResponseComplete,
+      onBridgeUsageBound: () => {
+        usageBound = true;
+        forwardUsage();
+      },
+      commit: () => {
+        if (discarded) return;
+        committed = true;
+        gate.commit();
+        forwardUsage();
+      },
+      discard: () => {
+        discarded = true;
+        gate.discard();
+      },
+    };
+  };
 
   const outcome = await executeHedgedComboAttempt<LegPayload>({
     hedgeAfterMs: eligibility.hedgeAfterMs,
@@ -177,6 +238,7 @@ export async function dispatchComboChildWithOptionalHedge(params: {
     isWinningResult: payload => payload.response.ok,
     onDiscard: payload => {
       if (payload.leg === "primary") discardPrimaryCallbacks();
+      else payload.secondaryCallbackGate?.discard();
       void payload.response.body?.cancel().catch(() => {});
     },
     primary: async legSignal => ({
@@ -205,29 +267,63 @@ export async function dispatchComboChildWithOptionalHedge(params: {
         secBodyText === undefined ? undefined : Buffer.byteLength(secBodyText, "utf8"),
       );
       linkRequestSessionLane(req, secRequest);
+      // Isolated child log context (mirrors core-combo.ts childLog): never share parent
+      // apiKeyBudgetLease, spendTracker, or attempts so a secondary 429/refusal cannot release
+      // the parent turn's budget lease while primary is still running.
       const secondaryLog: RequestLogContext = {
-        ...logCtx,
-        provider: secondaryPick.target.provider,
         model: secondaryPick.target.model,
-        usage: undefined,
-        usageWireParsed: undefined,
-        firstOutputMs: undefined,
+        provider: secondaryPick.target.provider,
+        comboTarget: secondaryPick.target,
+        comboWriterGeneration: secondaryPick.writerGeneration,
+        ...(logCtx.conversationId
+          ? { conversationId: logCtx.conversationId, conversationIdIsHermesFallback: logCtx.conversationIdIsHermesFallback }
+          : {}),
+        ...(logCtx.affinityLane ? { affinityLane: logCtx.affinityLane } : {}),
+        ...(logCtx.surface ? { surface: logCtx.surface } : {}),
+        ...(logCtx.piiMaskCtx ? { piiMaskCtx: logCtx.piiMaskCtx } : {}),
       };
-      const secResponse = await requestDispatchers.handleResponses(secRequest, config, secondaryLog, {
-        ...options,
-        abortSignal: legSignal,
-        admissionScope: dispatchScope,
-        ...(options.protocolSource ? { protocolSource: undefined } : {}),
-        comboAttempt: true,
-        onNativePassthroughTerminal: undefined,
-        onNativePassthroughCancel: undefined,
-        onResponseComplete: undefined,
-      });
-      return {
-        leg: "secondary",
-        response: secResponse,
-        secondaryLog,
+      const secondaryCallbacks = createSecondaryCallbacks
+        ? createSecondaryCallbacks(secondaryLog, secondaryPick.target)
+        : buildDefaultSecondaryCallbacks(secondaryLog);
+      activeSecondaryCallbacks = secondaryCallbacks;
+      const secondaryCallbackGate = {
+        commit: secondaryCallbacks.commit,
+        discard: secondaryCallbacks.discard,
       };
+      try {
+        const secResponse = await requestDispatchers.handleResponses(secRequest, config, secondaryLog, {
+          ...options,
+          abortSignal: legSignal,
+          admissionScope: dispatchScope,
+          ...(options.protocolSource ? { protocolSource: undefined } : {}),
+          sendBudget: createTransientSendBudget(),
+          accountLoad: { lease: null, cancelled: legSignal?.aborted ?? false },
+          comboAttempt: true,
+          comboInitialSend: undefined,
+          comboDispatchPermit: undefined,
+          compactionRecoveryPermit: undefined,
+          onBridgeUsageBound: secondaryCallbacks.onBridgeUsageBound,
+          onNativePassthroughTerminal: secondaryCallbacks.onNativePassthroughTerminal,
+          onNativePassthroughCancel: secondaryCallbacks.onNativePassthroughCancel,
+          onResponseComplete: secondaryCallbacks.onResponseComplete,
+          onHostedWebSearchStream: undefined,
+          onWebSearchLocalFailure: undefined,
+          onFirstOutput: undefined,
+          onCodexAuthContextResolved: undefined,
+          setTerminalOutcomeRecorder: undefined,
+          onConsumedComboFailure: undefined,
+          onStoredPool401ReplayDispatched: undefined,
+        });
+        return {
+          leg: "secondary",
+          response: secResponse,
+          secondaryLog,
+          secondaryCallbackGate,
+        };
+      } catch (err) {
+        secondaryCallbacks.discard();
+        throw err;
+      }
     },
   });
 
@@ -240,8 +336,10 @@ export async function dispatchComboChildWithOptionalHedge(params: {
       hedged: outcome.hedged,
       winningTarget: secondaryPick.target,
       secondaryLog: outcome.value.secondaryLog,
+      secondaryCallbackGate: outcome.value.secondaryCallbackGate,
     };
   }
+  activeSecondaryCallbacks?.discard();
   return {
     response: outcome.value.response,
     winner: "primary",

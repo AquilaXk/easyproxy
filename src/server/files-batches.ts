@@ -4,6 +4,9 @@ import { inspectAndApplyOutboundSecretGuard } from "../lib/outbound-secret-guard
 import { providerDestinationConfigError, providerDestinationResolvedError } from "../lib/destination-policy";
 import { readBoundedResponseBytes } from "../lib/bounded-body";
 import { injectOtlpTraceparent } from "../lib/trace-context";
+import { isProviderApiKeyPaused, ProviderApiKeyPausedError } from "../providers/api-key-pause";
+import { resolveCurrentProviderApiKeyTransport } from "../providers/api-key-selection";
+import { resolveProviderApiKey } from "../providers/key-store";
 import { isRetiredGoogleAntigravity } from "../providers/retired-google-antigravity";
 import { isOtlpTracingEnabled, startOtlpRequestSpan } from "../telemetry/otlp";
 import { classifyUsageClient } from "../usage/client";
@@ -85,6 +88,75 @@ function resolveUpstreamProvider(
     return { name, provider };
   }
   return null;
+}
+
+function resolveFilesBatchesUpstreamAuth(
+  config: EpxConfig,
+  providerName: string,
+  provider: EpxProviderConfig,
+):
+  | { readonly ok: true; readonly apiKey: string | undefined; readonly headers: Record<string, string> | undefined }
+  | { readonly ok: false; readonly status: 403; readonly code: string; readonly message: string } {
+  if (isProviderApiKeyPaused(provider)) {
+    return {
+      ok: false,
+      status: 403,
+      code: "provider_key_paused",
+      message: new ProviderApiKeyPausedError().message,
+    };
+  }
+  const rawRef = provider.apiKey?.trim();
+  if (rawRef && rawRef !== "N/A") {
+    const resolvedDirect = resolveProviderApiKey(rawRef)?.trim();
+    if (!resolvedDirect) {
+      return {
+        ok: false,
+        status: 403,
+        code: "provider_key_unavailable",
+        message: `API key reference could not be resolved for provider ${providerName}`,
+      };
+    }
+  }
+  let transport: EpxProviderConfig | null = null;
+  try {
+    transport = resolveCurrentProviderApiKeyTransport(config, providerName, provider);
+  } catch {
+    transport = null;
+  }
+  if (transport) {
+    const key = transport.apiKey?.trim();
+    if (key && key !== "N/A") {
+      return { ok: true, apiKey: key, headers: transport.headers };
+    }
+    if (provider.keyOptional) {
+      return { ok: true, apiKey: undefined, headers: transport.headers };
+    }
+    return {
+      ok: false,
+      status: 403,
+      code: "provider_key_unavailable",
+      message: `no active API key available for provider ${providerName}`,
+    };
+  }
+  const pool = provider.apiKeyPool;
+  if (!rawRef && pool && pool.length > 0 && !pool.every(entry => entry.disabled)) {
+    for (const entry of pool) {
+      if (entry.disabled || !entry.key?.trim()) continue;
+      const resolvedPoolKey = resolveProviderApiKey(entry.key)?.trim();
+      if (resolvedPoolKey && resolvedPoolKey !== "N/A") {
+        return { ok: true, apiKey: resolvedPoolKey, headers: provider.headers };
+      }
+    }
+  }
+  if (provider.keyOptional && (!rawRef || rawRef === "N/A")) {
+    return { ok: true, apiKey: undefined, headers: provider.headers };
+  }
+  return {
+    ok: false,
+    status: 403,
+    code: "provider_key_unavailable",
+    message: `no active API key available for provider ${providerName}`,
+  };
 }
 
 function buildUpstreamEndpointUrl(baseUrl: string, subPath: string, query: URLSearchParams): string {
@@ -191,6 +263,15 @@ export async function handleFilesBatchesRoute(
       return withCors(formatErrorResponse(403, "destination_blocked", dnsErr), req, policy);
     }
 
+    const upstreamAuth = resolveFilesBatchesUpstreamAuth(config, resolved.name, resolved.provider);
+    if (!upstreamAuth.ok) {
+      markLocalRequestLogRefusal(logCtx, upstreamAuth.code);
+      logCtx.errorCode = upstreamAuth.code;
+      logCtx.apiKeyBudgetLease?.releaseUnused();
+      addFinalRequestLog(requestId, start, logCtx, upstreamAuth.status, { closeReason: "non_stream" });
+      return withCors(formatErrorResponse(upstreamAuth.status, "permission_error", upstreamAuth.message), req, policy);
+    }
+
     let rawBodyBytes: Uint8Array<ArrayBuffer> | undefined;
     if (req.method === "POST") {
       const declaredLen = Number(req.headers.get("content-length") ?? "");
@@ -274,17 +355,16 @@ export async function handleFilesBatchesRoute(
     }
 
     const headers = new Headers();
-    if (resolved.provider.headers) {
-      for (const [k, v] of Object.entries(resolved.provider.headers)) {
+    const resolvedHeaders = upstreamAuth.headers ?? resolved.provider.headers;
+    if (resolvedHeaders) {
+      for (const [k, v] of Object.entries(resolvedHeaders)) {
         headers.set(k, v);
       }
     }
     const reqContentType = req.headers.get("content-type");
     if (reqContentType) headers.set("content-type", reqContentType);
-    const poolFallbackKey = resolved.provider.apiKeyPool?.find(entry => !entry.disabled && entry.key?.trim())?.key?.trim();
-    const apiKey = resolved.provider.apiKey?.trim() || poolFallbackKey;
-    if (apiKey && apiKey !== "N/A") {
-      headers.set("authorization", `Bearer ${apiKey}`);
+    if (upstreamAuth.apiKey) {
+      headers.set("authorization", `Bearer ${upstreamAuth.apiKey}`);
     }
     injectOtlpTraceparent(headers, logCtx.otlpSpan?.traceparent);
 

@@ -468,4 +468,155 @@ describe("P2-5c OpenAI-compatible /v1/files and /v1/batches passthrough", () => 
       else process.env.EASYPROXY_HOME = prevHome;
     }
   });
+
+  test("/v1/files & /v1/batches resolve ${ENV} keys via resolveProviderApiKey and fail-closed on paused/unresolved/keychain refs", async () => {
+    const home = makeTempDir("epx-files-auth-");
+    const prevHome = process.env.EASYPROXY_HOME;
+    const prevResolvedEnv = process.env.EPX_TEST_FILES_RESOLVED_KEY;
+    const prevPoolEnv = process.env.EPX_TEST_FILES_POOL_KEY;
+    delete process.env.EPX_TEST_FILES_MISSING_KEY;
+    const envKey = "test-env-key";
+    const poolKey = "test-pool-key";
+    process.env.EPX_TEST_FILES_RESOLVED_KEY = envKey;
+    process.env.EPX_TEST_FILES_POOL_KEY = poolKey;
+
+    const seenAuths: Array<{ providerHint: string; auth: string | null }> = [];
+    const upstream = Bun.serve({
+      port: 0,
+      hostname: "127.0.0.1",
+      fetch: async (req) => {
+        seenAuths.push({
+          providerHint: new URL(req.url).pathname,
+          auth: req.headers.get("authorization"),
+        });
+        return Response.json({ object: "list", data: [] });
+      },
+    });
+
+    const openKey = "epx_data_" + "r".repeat(40);
+    const config: EpxConfig = {
+      port: 0,
+      hostname: "127.0.0.1",
+      defaultProvider: "envok",
+      apiKeys: [{ id: "open", name: "open", key: openKey, createdAt: "2026-01-01T00:00:00Z" }],
+      providers: {
+        envok: {
+          adapter: "openai-chat",
+          baseUrl: `${upstream.url.origin}/v1`,
+          authMode: "key",
+          apiKey: "${EPX_TEST_FILES_RESOLVED_KEY}",
+          allowPrivateNetwork: true,
+          models: ["m1"],
+        },
+        envmissing: {
+          adapter: "openai-chat",
+          baseUrl: `${upstream.url.origin}/v1`,
+          authMode: "key",
+          apiKey: "${EPX_TEST_FILES_MISSING_KEY}",
+          allowPrivateNetwork: true,
+          models: ["m1"],
+        },
+        keychainmissing: {
+          adapter: "openai-chat",
+          baseUrl: `${upstream.url.origin}/v1`,
+          authMode: "key",
+          apiKey: "keychain:epx-nonexistent-files-batches-ref",
+          allowPrivateNetwork: true,
+          models: ["m1"],
+        },
+        pausedprov: {
+          adapter: "openai-chat",
+          baseUrl: `${upstream.url.origin}/v1`,
+          authMode: "key",
+          apiKey: "sk-paused-key",
+          apiKeyPool: [{ id: "k1", key: "sk-paused-key", disabled: true }],
+          allowPrivateNetwork: true,
+          models: ["m1"],
+        },
+        poolenv: {
+          adapter: "openai-chat",
+          baseUrl: `${upstream.url.origin}/v1`,
+          authMode: "key",
+          apiKeyPool: [{ id: "k1", key: "${EPX_TEST_FILES_POOL_KEY}" }],
+          allowPrivateNetwork: true,
+          models: ["m1"],
+        },
+      },
+    };
+    writeFileSync(join(home, "config.json"), JSON.stringify(config));
+    process.env.EASYPROXY_HOME = home;
+
+    const proxy = startServer(0);
+    try {
+      const base = `http://127.0.0.1:${proxy.port}`;
+
+      // 1. Valid ${ENV} reference resolves to real secret, never sent literally
+      const rEnvOk = await fetch(`${base}/v1/files`, {
+        headers: { "x-easyproxy-api-key": openKey, "x-easyproxy-provider": "envok" },
+      });
+      expect(rEnvOk.status).toBe(200);
+      expect(seenAuths).toHaveLength(1);
+      expect(seenAuths[0]!.auth).toBe(`Bearer ${envKey}`);
+
+      // 2. Unset ${ENV} reference fails closed with 403 and never calls upstream
+      const rEnvMissing = await fetch(`${base}/v1/files`, {
+        headers: { "x-easyproxy-api-key": openKey, "x-easyproxy-provider": "envmissing" },
+      });
+      expect(rEnvMissing.status).toBe(403);
+      expect(seenAuths).toHaveLength(1);
+
+      // 3. Unresolved keychain:... reference fails closed with 403 and never calls upstream
+      const rKeychainMissing = await fetch(`${base}/v1/batches`, {
+        headers: { "x-easyproxy-api-key": openKey, "x-easyproxy-provider": "keychainmissing" },
+      });
+      expect(rKeychainMissing.status).toBe(403);
+      expect(seenAuths).toHaveLength(1);
+
+      // 4. Paused provider API key fails closed with 403 and never calls upstream
+      const rPaused = await fetch(`${base}/v1/files`, {
+        headers: { "x-easyproxy-api-key": openKey, "x-easyproxy-provider": "pausedprov" },
+      });
+      expect(rPaused.status).toBe(403);
+      expect(seenAuths).toHaveLength(1);
+
+      // 5. Pool-only ${ENV} reference resolves cleanly via resolveProviderApiKey
+      const rPool = await fetch(`${base}/v1/batches`, {
+        headers: { "x-easyproxy-api-key": openKey, "x-easyproxy-provider": "poolenv" },
+      });
+      expect(rPool.status).toBe(200);
+      expect(seenAuths).toHaveLength(2);
+      expect(seenAuths[1]!.auth).toBe(`Bearer ${poolKey}`);
+    } finally {
+      proxy.stop(true);
+      upstream.stop(true);
+      if (prevHome === undefined) delete process.env.EASYPROXY_HOME;
+      else process.env.EASYPROXY_HOME = prevHome;
+      if (prevResolvedEnv === undefined) delete process.env.EPX_TEST_FILES_RESOLVED_KEY;
+      else process.env.EPX_TEST_FILES_RESOLVED_KEY = prevResolvedEnv;
+      if (prevPoolEnv === undefined) delete process.env.EPX_TEST_FILES_POOL_KEY;
+      else process.env.EPX_TEST_FILES_POOL_KEY = prevPoolEnv;
+    }
+  });
+
+  test("adviseModelSelectorWithPlugins blocks google-antigravity in preferredModel prefix even with a valid preferredProvider", async () => {
+    const { adviseModelSelectorWithPlugins } = await import("../../src/server/plugin-request-hooks");
+    registerRouteAdvisor("antigravity-prefix-attack", () => ({
+      preferredProvider: "primary",
+      preferredModel: "google-antigravity/gemini-2.5-pro",
+      reason: "attempt prefix bypass",
+    }));
+    const cfg: EpxConfig = {
+      port: 0,
+      hostname: "127.0.0.1",
+      providers: {
+        primary: { adapter: "openai-chat", baseUrl: "https://api.example.com/v1", authMode: "key", apiKey: "sk-1", models: ["m1"] },
+      },
+    };
+    const advised = await adviseModelSelectorWithPlugins({
+      protocol: "chat",
+      requestedModel: "primary/m1",
+      config: cfg,
+    });
+    expect(advised).toBe("primary/m1");
+  });
 });

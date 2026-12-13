@@ -66,6 +66,14 @@ function extractBoundedTextPreview(body: unknown): string | undefined {
   return parts.length > 0 ? parts.join("\n") : undefined;
 }
 
+function isRetiredAntigravitySelector(value: string): boolean {
+  const trimmed = value.trim();
+  if (!trimmed) return false;
+  const slashIdx = trimmed.indexOf("/");
+  const prefix = slashIdx > 0 ? trimmed.slice(0, slashIdx) : trimmed;
+  return isRetiredGoogleAntigravity(prefix) || prefix.toLowerCase().includes("antigravity");
+}
+
 /**
  * Invoke registered `registerRouteAdvisor` plugins with a strict 0-allocation fastpath when empty.
  * Never suggests retired `google-antigravity` or an unconfigured provider, and callers still enforce
@@ -91,6 +99,9 @@ export async function adviseModelSelectorWithPlugins(params: {
 
   const provider = advice.preferredProvider;
   const model = advice.preferredModel;
+  if (model && isRetiredAntigravitySelector(model)) {
+    return params.requestedModel;
+  }
   if (provider) {
     if (isRetiredGoogleAntigravity(provider) || provider.toLowerCase().includes("antigravity")) {
       return params.requestedModel;
@@ -108,13 +119,6 @@ export async function adviseModelSelectorWithPlugins(params: {
     return `${provider}/${bareModel}`;
   }
   if (model) {
-    const slashIdx = model.indexOf("/");
-    if (slashIdx > 0) {
-      const prefix = model.slice(0, slashIdx);
-      if (isRetiredGoogleAntigravity(prefix) || prefix.toLowerCase().includes("antigravity")) {
-        return params.requestedModel;
-      }
-    }
     return model;
   }
   return params.requestedModel;

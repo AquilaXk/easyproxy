@@ -1,12 +1,15 @@
 import { createHash } from "node:crypto";
 import type { EpxConfig } from "../types";
-import type { DataPlaneAdmission } from "../server/auth-cors";
-import { addFinalRequestLog, type RequestLogContext } from "../server/request-log";
+import { isApiKeyExpired, type DataPlaneAdmission } from "../server/auth-cors";
+import { acquireApiKeyBudgetLease, type ApiKeyBudgetLease } from "../server/api-key-budget";
+import { addFinalRequestLog, interceptFinalRequestLog, type RequestLogContext } from "../server/request-log";
+import { linkRequestSessionLane } from "../server/request-log-conversation";
 import { resolveAdmissionModelScope, routeAllowedByScope } from "../server/admission-model-scope";
 import { resolveInboundBodyLimitBytes } from "../server/request-decompress";
 import { readBoundedResponseBytes } from "../lib/bounded-body";
 import { assertJsonNestingDepth } from "../lib/json-depth-guard";
 import { routeModel } from "../router";
+import { calculateCost, resolveMatchedPrice } from "../usage/cost";
 import {
   computeResponseCacheKey,
   getCachedGatewayResponse,
@@ -133,7 +136,7 @@ function extractSemanticPromptParts(body: Rec): {
   promptText: string;
   systemDigest: string;
   toolsDigest: string;
-} {
+} | null {
   const systemParts: string[] = [];
   const promptParts: string[] = [];
 
@@ -168,7 +171,11 @@ function extractSemanticPromptParts(body: Rec): {
     }
   }
 
-  const promptText = promptParts.join("\n").trim().slice(0, MAX_SEMANTIC_PROMPT_CHARS);
+  // Skip semantic caching when prompt exceeds 16 KiB rather than truncating, so long prompts sharing a prefix never false-hit.
+  const promptText = promptParts.join("\n").trim();
+  if (promptText.length === 0 || promptText.length > MAX_SEMANTIC_PROMPT_CHARS) {
+    return null;
+  }
   const systemDigest = systemParts.length > 0
     ? createHash("sha256").update(systemParts.join("\n")).digest("hex")
     : "";
@@ -176,6 +183,41 @@ function extractSemanticPromptParts(body: Rec): {
     ? createHash("sha256").update(JSON.stringify(body.tools)).digest("hex")
     : "";
   return { promptText, systemDigest, toolsDigest };
+}
+
+function settleInternalEmbeddingLease(
+  lease: ApiKeyBudgetLease,
+  logCtx: RequestLogContext,
+  res: Response | undefined,
+): void {
+  if (!res?.ok) {
+    lease.releaseHoldOnly();
+    return;
+  }
+  if (res.headers.get("x-epx-cache-status") === "HIT") {
+    lease.releaseHoldOnly();
+    return;
+  }
+  const inputTokens = logCtx.usage?.inputTokens ?? logCtx.usage?.totalTokens ?? 0;
+  const totalTokens = logCtx.usage?.totalTokens ?? inputTokens;
+  let costUsd = 0;
+  try {
+    const price = resolveMatchedPrice(logCtx.provider, logCtx.model);
+    if (price && inputTokens > 0) {
+      const breakdown = calculateCost(
+        { input: inputTokens, output: 0, cacheRead: 0, cacheWrite: 0 },
+        price.cost4,
+      );
+      if (Number.isFinite(breakdown.total) && breakdown.total > 0) {
+        costUsd = breakdown.total;
+      }
+    }
+  } catch {
+    costUsd = 0;
+  }
+  const now = Date.now();
+  lease.settleTokens(totalTokens, now);
+  lease.settleCostUsd(costUsd, now);
 }
 
 async function computeSemanticQueryVector(params: {
@@ -186,6 +228,26 @@ async function computeSemanticQueryVector(params: {
   admission: DataPlaneAdmission;
 }): Promise<number[] | null> {
   const { embeddingModel, promptText, req, config, admission } = params;
+  let embedLease: ApiKeyBudgetLease | undefined;
+  let res: Response | undefined;
+  let leaseSettled = false;
+  if (admission.kind === "configured") {
+    const entry = config.apiKeys?.find(k => k.id === admission.keyId);
+    if (!entry || isApiKeyExpired(entry)) return null;
+    const budgetDecision = acquireApiKeyBudgetLease(entry);
+    if (!budgetDecision.allowed) return null;
+    embedLease = budgetDecision.lease;
+  }
+  const silentLogCtx: RequestLogContext = {
+    model: embeddingModel,
+    provider: "semantic-cache-embed",
+    client: "other",
+    admissionKind: admission.kind,
+    ...(admission.kind === "configured" ? { apiKeyId: admission.keyId } : {}),
+    ...(embedLease ? { apiKeyBudgetLease: embedLease } : {}),
+  };
+  // Intercept final request logging so internal semantic-cache embeddings never pollute usage.jsonl, /api/logs, or plugin hooks.
+  interceptFinalRequestLog(silentLogCtx, () => {});
   try {
     const { handleEmbeddings } = await import("../server/embeddings");
     const headers = new Headers({ "content-type": "application/json" });
@@ -199,18 +261,15 @@ async function computeSemanticQueryVector(params: {
       body: JSON.stringify({ model: embeddingModel, input: promptText, encoding_format: "float" }),
       signal: req.signal,
     });
-    const silentLogCtx: RequestLogContext = {
-      model: embeddingModel,
-      provider: "semantic-cache-embed",
-      client: "other",
-      admissionKind: admission.kind,
-      ...(admission.kind === "configured" ? { apiKeyId: admission.keyId } : {}),
-    };
-    const res = await handleEmbeddings(embedReq, config, silentLogCtx, {
+    res = await handleEmbeddings(embedReq, config, silentLogCtx, {
       requestId: `sem-${Date.now()}`,
       start: Date.now(),
       admission,
     });
+    if (embedLease) {
+      settleInternalEmbeddingLease(embedLease, silentLogCtx, res);
+      leaseSettled = true;
+    }
     if (!res.ok) return null;
     const read = await readBoundedResponseBytes(res, {
       maxBytes: MAX_SEMANTIC_EMBED_RESPONSE_BYTES,
@@ -225,23 +284,63 @@ async function computeSemanticQueryVector(params: {
     return vec;
   } catch {
     return null;
+  } finally {
+    if (embedLease && !leaseSettled) {
+      embedLease.releaseHoldOnly();
+    }
   }
 }
 
-function isCacheableSsePayload(
+export function isCacheableSsePayload(
   bytes: Uint8Array,
   endpoint: "/v1/chat/completions" | "/v1/messages" | "/v1/responses",
 ): boolean {
   if (bytes.byteLength === 0) return false;
   const text = new TextDecoder("utf-8", { fatal: false }).decode(bytes);
-  // Refuse caching SSE responses containing upstream error frames.
-  if (/(?:^|\n)event:\s*error\b/i.test(text)) return false;
-  if (/(?:^|\n)data:\s*\{\s*"error"\s*:/i.test(text)) return false;
-  if (/"type"\s*:\s*"(?:error|response\.failed)"/i.test(text)) return false;
-  // Require an explicit protocol terminal frame so truncated mid-stream disconnects are never cached.
-  if (endpoint === "/v1/chat/completions") return /(?:^|\n)data:\s*\[DONE\]/i.test(text);
-  if (endpoint === "/v1/messages") return /message_stop/.test(text);
-  return /response\.completed/.test(text);
+  const blocks = text.split(/\r?\n\r?\n/);
+  let sawTerminal = false;
+  for (const block of blocks) {
+    if (!block.trim()) continue;
+    let eventName = "";
+    const dataLines: string[] = [];
+    for (const rawLine of block.split(/\r?\n/)) {
+      if (rawLine.startsWith(":")) continue;
+      if (rawLine.startsWith("event:")) {
+        eventName = rawLine.slice("event:".length).trim();
+      } else if (rawLine.startsWith("data:")) {
+        const payload = rawLine.slice("data:".length);
+        dataLines.push(payload.startsWith(" ") ? payload.slice(1) : payload);
+      }
+    }
+    const lowerEvent = eventName.toLowerCase();
+    if (lowerEvent === "error") return false;
+    const data = dataLines.join("\n").trim();
+    if (endpoint === "/v1/chat/completions" && data === "[DONE]") {
+      sawTerminal = true;
+      continue;
+    }
+    let parsedType: string | undefined;
+    if (data.startsWith("{")) {
+      try {
+        const parsed = JSON.parse(data) as unknown;
+        if (isRec(parsed)) {
+          if (parsed.error !== undefined && parsed.error !== null) return false;
+          if (typeof parsed.type === "string") {
+            parsedType = parsed.type;
+            if (parsedType === "error" || parsedType === "response.failed") return false;
+          }
+        }
+      } catch {
+        // Non-JSON data frame; rely on explicit event: header if present.
+      }
+    }
+    if (endpoint === "/v1/messages" && (lowerEvent === "message_stop" || parsedType === "message_stop")) {
+      sawTerminal = true;
+    } else if (endpoint === "/v1/responses" && (lowerEvent === "response.completed" || parsedType === "response.completed")) {
+      sawTerminal = true;
+    }
+  }
+  return sawTerminal;
 }
 
 function wrapResponseForCacheCapture(
@@ -373,12 +472,16 @@ export async function withDeterministicGatewayResponseCache(params: {
     return dispatch(req);
   }
 
-  const makeReplayReq = () => new Request(req.url, {
-    method: req.method,
-    headers: new Headers(req.headers),
-    body: rawBytes.slice(0),
-    signal: req.signal,
-  });
+  const makeReplayReq = () => {
+    const replay = new Request(req.url, {
+      method: req.method,
+      headers: new Headers(req.headers),
+      body: rawBytes.slice(0),
+      signal: req.signal,
+    });
+    linkRequestSessionLane(req, replay);
+    return replay;
+  };
 
   let parsedBody: unknown;
   try {
@@ -426,13 +529,23 @@ export async function withDeterministicGatewayResponseCache(params: {
   }
 
   // Optional 2nd-tier local semantic cache (Float32 BLOB cosine similarity, 4,096 candidate cap).
+  // Fail-Closed when piiMasking is active (raw PII must never leave to an external embeddingModel
+  // or cross-hit another turn's restored PII) or when the virtual key lacks scope for embeddingModel.
+  // Exact-match caching above remains strictly isolated per (tenantId, credentialMaterial, full payload hash).
   const semanticPolicy = resolveSemanticCachePolicy(config.responseCache?.semantic);
+  const piiMaskingActive = config.piiMasking?.enabled === true;
+  const semanticPermitted = !piiMaskingActive
+    && semanticPolicy.enabled
+    && Boolean(semanticPolicy.embeddingModel)
+    && scopePermitsHit
+    && canServeCachedHitUnderScope(config, admission, semanticPolicy.embeddingModel!);
   let semanticContext: { scopeHash: string; vector: number[] } | null = null;
-  if (semanticPolicy.enabled && semanticPolicy.embeddingModel && scopePermitsHit) {
-    const { promptText, systemDigest, toolsDigest } = extractSemanticPromptParts(parsedBody);
-    if (promptText.length > 0) {
+  if (semanticPermitted) {
+    const extracted = extractSemanticPromptParts(parsedBody);
+    if (extracted) {
+      const { promptText, systemDigest, toolsDigest } = extracted;
       const vector = await computeSemanticQueryVector({
-        embeddingModel: semanticPolicy.embeddingModel,
+        embeddingModel: semanticPolicy.embeddingModel!,
         promptText,
         req,
         config,

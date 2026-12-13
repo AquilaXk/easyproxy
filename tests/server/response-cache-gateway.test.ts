@@ -381,4 +381,289 @@ describe("P1-2 Gateway response cache across Chat/Messages/Responses + SSE repla
       restore();
     }
   });
+
+  test("piiMasking.enabled=true skips semantic cache Fail-Closed and keeps exact-match isolated across prompts and tenants", async () => {
+    let embedCalls = 0;
+    let chatCalls = 0;
+    const upstream = Bun.serve({
+      port: 0,
+      hostname: "127.0.0.1",
+      fetch: async (req) => {
+        const url = new URL(req.url);
+        const body = await req.json() as any;
+        if (url.pathname.endsWith("/embeddings")) {
+          embedCalls += 1;
+          return Response.json({ object: "list", data: [{ object: "embedding", index: 0, embedding: [1, 0, 0, 0] }] });
+        }
+        chatCalls += 1;
+        const userText = String(body.messages?.[0]?.content ?? "");
+        return Response.json({
+          id: `pii-${chatCalls}`,
+          object: "chat.completion",
+          created: 1700000000,
+          model: body.model,
+          choices: [{ index: 0, message: { role: "assistant", content: `reply-${chatCalls}: ${userText}` }, finish_reason: "stop" }],
+          usage: { prompt_tokens: 5, completion_tokens: 5, total_tokens: 10 },
+        });
+      },
+    });
+    const keyTenantA = "epx_data_" + "a".repeat(40);
+    const keyTenantB = "epx_data_" + "b".repeat(40);
+    const restore = withHome({
+      port: 0,
+      hostname: "127.0.0.1",
+      piiMasking: { enabled: true },
+      responseCache: {
+        enabled: true,
+        ttlSec: 60,
+        semantic: { enabled: true, threshold: 0.9, embeddingModel: "fx/embed" },
+      },
+      apiKeys: [
+        { id: "tenant-a", name: "a", key: keyTenantA, createdAt: "2026-01-01T00:00:00Z" },
+        { id: "tenant-b", name: "b", key: keyTenantB, createdAt: "2026-01-01T00:00:00Z" },
+      ],
+      providers: {
+        fx: {
+          adapter: "openai-chat",
+          baseUrl: `${upstream.url.origin}/v1`,
+          authMode: "key",
+          apiKey: "sk-fx",
+          allowPrivateNetwork: true,
+          models: ["m1", "embed"],
+        },
+      },
+    });
+    const proxy = startServer(0);
+    try {
+      const base = `http://127.0.0.1:${proxy.port}`;
+      // 1. Alice's request: piiMasking masks/restores email; semantic cache MUST NOT call external embeddingModel!
+      const rAlice = await fetch(`${base}/v1/chat/completions`, {
+        method: "POST",
+        headers: { "content-type": "application/json", "x-easyproxy-api-key": keyTenantA },
+        body: JSON.stringify({ model: "fx/m1", temperature: 0, messages: [{ role: "user", content: "Contact alice@example.com for invoice" }] }),
+      });
+      expect(rAlice.status).toBe(200);
+      const aliceContent = (await rAlice.json() as any).choices[0].message.content as string;
+      expect(aliceContent).toContain("alice@example.com");
+      expect(embedCalls).toBe(0);
+      expect(chatCalls).toBe(1);
+
+      // 2. Similar PII prompt (Bob) MUST NOT hit Alice's response via semantic or exact cache!
+      const rBob = await fetch(`${base}/v1/chat/completions`, {
+        method: "POST",
+        headers: { "content-type": "application/json", "x-easyproxy-api-key": keyTenantA },
+        body: JSON.stringify({ model: "fx/m1", temperature: 0, messages: [{ role: "user", content: "Contact bob@example.com for invoice" }] }),
+      });
+      expect(rBob.status).toBe(200);
+      expect(rBob.headers.get("x-epx-cache-status")).toBe("MISS");
+      const bobContent = (await rBob.json() as any).choices[0].message.content as string;
+      expect(bobContent).toContain("bob@example.com");
+      expect(bobContent).not.toContain("alice@example.com");
+      expect(embedCalls).toBe(0);
+      expect(chatCalls).toBe(2);
+
+      // 3. Different tenant sending Alice's exact prompt MUST MISS exact-match cache (tenant isolation)!
+      const rTenantB = await fetch(`${base}/v1/chat/completions`, {
+        method: "POST",
+        headers: { "content-type": "application/json", "x-easyproxy-api-key": keyTenantB },
+        body: JSON.stringify({ model: "fx/m1", temperature: 0, messages: [{ role: "user", content: "Contact alice@example.com for invoice" }] }),
+      });
+      expect(rTenantB.status).toBe(200);
+      expect(rTenantB.headers.get("x-epx-cache-status")).toBe("MISS");
+      expect(chatCalls).toBe(3);
+      expect(embedCalls).toBe(0);
+    } finally {
+      await proxy.stop(true);
+      upstream.stop(true);
+      restore();
+    }
+  });
+
+  test("internal semantic embedding calls are silent (no log/hook pollution) and obey virtual-key scope, budget, and >16KiB skip", async () => {
+    const { clearLifecyclePluginHooks, registerRequestCompletedHook } = await import("../../src/plugins/lifecycle-hooks");
+    const { getRequestLogEntries, clearRequestLogsForTests } = await import("../../src/server/request-log");
+
+    let embedCalls = 0;
+    let chatCalls = 0;
+    const upstream = Bun.serve({
+      port: 0,
+      hostname: "127.0.0.1",
+      fetch: async (req) => {
+        const url = new URL(req.url);
+        const body = await req.json() as any;
+        if (url.pathname.endsWith("/embeddings")) {
+          embedCalls += 1;
+          return Response.json({
+            object: "list",
+            data: [{ object: "embedding", index: 0, embedding: [1, 0, 0, 0] }],
+            usage: { prompt_tokens: 5, total_tokens: 5 },
+          });
+        }
+        chatCalls += 1;
+        return Response.json({
+          id: `c-${chatCalls}`,
+          object: "chat.completion",
+          created: 1700000000,
+          model: body.model,
+          choices: [{ index: 0, message: { role: "assistant", content: `ans-${chatCalls}` }, finish_reason: "stop" }],
+          usage: { prompt_tokens: 5, completion_tokens: 2, total_tokens: 7 },
+        });
+      },
+    });
+
+    const keyOpen = "epx_data_" + "1".repeat(40);
+    const keyChatOnly = "epx_data_" + "2".repeat(40);
+    const keyRpmOne = "epx_data_" + "3".repeat(40);
+    const restore = withHome({
+      port: 0,
+      hostname: "127.0.0.1",
+      responseCache: {
+        enabled: true,
+        ttlSec: 60,
+        semantic: { enabled: true, threshold: 0.96, embeddingModel: "fx/embed" },
+      },
+      apiKeys: [
+        { id: "k-open", name: "open", key: keyOpen, createdAt: "2026-01-01T00:00:00Z" },
+        { id: "k-chat-only", name: "chat-only", key: keyChatOnly, createdAt: "2026-01-01T00:00:00Z", allowedModels: ["fx/m1"] },
+        { id: "k-rpm-1", name: "rpm-1", key: keyRpmOne, createdAt: "2026-01-01T00:00:00Z", rpmLimit: 1 },
+      ],
+      providers: {
+        fx: {
+          adapter: "openai-chat",
+          baseUrl: `${upstream.url.origin}/v1`,
+          authMode: "key",
+          apiKey: "sk-fx",
+          allowPrivateNetwork: true,
+          models: ["m1", "embed"],
+        },
+      },
+    });
+
+    const completedEvents: Array<{ provider: string; model: string }> = [];
+    clearRequestLogsForTests();
+    clearLifecyclePluginHooks();
+    registerRequestCompletedHook("obs-sem", (ev) => {
+      completedEvents.push({ provider: ev.provider, model: ev.model });
+    });
+
+    const proxy = startServer(0);
+    try {
+      const base = `http://127.0.0.1:${proxy.port}`;
+
+      // 1. Open key: internal embedding runs, but MUST NOT appear in /api/logs or onRequestCompleted hooks!
+      const rOpen = await fetch(`${base}/v1/chat/completions`, {
+        method: "POST",
+        headers: { "content-type": "application/json", "x-easyproxy-api-key": keyOpen },
+        body: JSON.stringify({ model: "fx/m1", temperature: 0, messages: [{ role: "user", content: "hello semantic logs" }] }),
+      });
+      expect(rOpen.status).toBe(200);
+      expect(embedCalls).toBe(1);
+      expect(completedEvents.some(e => e.model === "fx/embed" || e.provider === "semantic-cache-embed")).toBe(false);
+      expect(getRequestLogEntries().some(e => e.model === "fx/embed" || e.provider === "semantic-cache-embed")).toBe(false);
+
+      // 2. Virtual key scoped ONLY to fx/m1 (not fx/embed) MUST NOT invoke external embeddingModel!
+      const rScoped = await fetch(`${base}/v1/chat/completions`, {
+        method: "POST",
+        headers: { "content-type": "application/json", "x-easyproxy-api-key": keyChatOnly },
+        body: JSON.stringify({ model: "fx/m1", temperature: 0, messages: [{ role: "user", content: "scoped key prompt" }] }),
+      });
+      expect(rScoped.status).toBe(200);
+      expect(embedCalls).toBe(1);
+
+      // 3. Virtual key with rpmLimit=1 (already consumed by the outer chat turn) MUST NOT make an unbudgeted embedding call!
+      const rBudget = await fetch(`${base}/v1/chat/completions`, {
+        method: "POST",
+        headers: { "content-type": "application/json", "x-easyproxy-api-key": keyRpmOne },
+        body: JSON.stringify({ model: "fx/m1", temperature: 0, messages: [{ role: "user", content: "tight rpm prompt" }] }),
+      });
+      expect(rBudget.status).toBe(200);
+      expect(embedCalls).toBe(1);
+
+      // 4. Prompts exceeding 16 KiB MUST skip semantic caching instead of truncating (preventing false prefix hits)
+      const sharedPrefix = "A".repeat(16_500);
+      const rLong1 = await fetch(`${base}/v1/chat/completions`, {
+        method: "POST",
+        headers: { "content-type": "application/json", "x-easyproxy-api-key": keyOpen },
+        body: JSON.stringify({ model: "fx/m1", temperature: 0, messages: [{ role: "user", content: `${sharedPrefix} QUESTION_ONE` }] }),
+      });
+      expect(rLong1.status).toBe(200);
+      const longAns1 = (await rLong1.json() as any).choices[0].message.content;
+      const rLong2 = await fetch(`${base}/v1/chat/completions`, {
+        method: "POST",
+        headers: { "content-type": "application/json", "x-easyproxy-api-key": keyOpen },
+        body: JSON.stringify({ model: "fx/m1", temperature: 0, messages: [{ role: "user", content: `${sharedPrefix} QUESTION_TWO` }] }),
+      });
+      expect(rLong2.status).toBe(200);
+      expect(rLong2.headers.get("x-epx-cache-status")).toBe("MISS");
+      const longAns2 = (await rLong2.json() as any).choices[0].message.content;
+      expect(longAns2).not.toBe(longAns1);
+      expect(embedCalls).toBe(1);
+    } finally {
+      clearLifecyclePluginHooks();
+      await proxy.stop(true);
+      upstream.stop(true);
+      restore();
+    }
+  });
+
+  test("isCacheableSsePayload validates structured SSE terminal events and makeReplayReq preserves session lane", async () => {
+    const { isCacheableSsePayload, withDeterministicGatewayResponseCache } = await import("../../src/cache/gateway-route-cache");
+    const { getOrAllocateRequestSessionLane } = await import("../../src/server/request-log-conversation");
+    const enc = new TextEncoder();
+
+    // Truncated /v1/messages stream mentioning "message_stop" in delta text MUST NOT be cacheable
+    expect(isCacheableSsePayload(
+      enc.encode('event: content_block_delta\ndata: {"type":"content_block_delta","delta":{"text":"mentioning message_stop mid-stream"}}\n\n'),
+      "/v1/messages",
+    )).toBe(false);
+    // Genuine /v1/messages message_stop event IS cacheable
+    expect(isCacheableSsePayload(
+      enc.encode('event: content_block_delta\ndata: {"type":"content_block_delta","delta":{"text":"ok"}}\n\nevent: message_stop\ndata: {"type":"message_stop"}\n\n'),
+      "/v1/messages",
+    )).toBe(true);
+
+    // Truncated /v1/responses stream mentioning "response.completed" in delta text MUST NOT be cacheable
+    expect(isCacheableSsePayload(
+      enc.encode('event: response.output_text.delta\ndata: {"type":"response.output_text.delta","delta":"response.completed is not here yet"}\n\n'),
+      "/v1/responses",
+    )).toBe(false);
+    // Genuine /v1/responses response.completed event IS cacheable
+    expect(isCacheableSsePayload(
+      enc.encode('event: response.completed\ndata: {"type":"response.completed","response":{"id":"r1","status":"completed"}}\n\n'),
+      "/v1/responses",
+    )).toBe(true);
+    // /v1/responses with response.failed is NEVER cacheable
+    expect(isCacheableSsePayload(
+      enc.encode('event: response.failed\ndata: {"type":"response.failed","response":{"id":"r1","status":"failed"}}\n\n'),
+      "/v1/responses",
+    )).toBe(false);
+
+    // makeReplayReq preserves linkRequestSessionLane across the replayed Request object
+    const originalReq = new Request("http://127.0.0.1/v1/chat/completions", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ model: "fx/m1", temperature: 0.7, messages: [{ role: "user", content: "lane check" }] }),
+    });
+    const expectedLane = getOrAllocateRequestSessionLane(originalReq);
+    let dispatchedLane = "";
+    const restore = withHome();
+    try {
+      await withDeterministicGatewayResponseCache({
+        endpoint: "/v1/chat/completions",
+        req: originalReq,
+        config: { port: 0, hostname: "127.0.0.1", responseCache: { enabled: true }, providers: {} },
+        admission: { kind: "loopback", source: "loopback" },
+        logCtx: { model: "fx/m1", provider: "fx" },
+        requestId: "req-lane",
+        start: Date.now(),
+        dispatch: async (effectiveReq) => {
+          dispatchedLane = getOrAllocateRequestSessionLane(effectiveReq);
+          return Response.json({ ok: true });
+        },
+      });
+      expect(dispatchedLane).toBe(expectedLane);
+    } finally {
+      restore();
+    }
+  });
 });

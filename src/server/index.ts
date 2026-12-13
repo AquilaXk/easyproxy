@@ -472,8 +472,8 @@ function startServerWithSpendLedgerOwner(port: number | undefined, deps: StartSe
     }
     if (
       decodedPath.startsWith("/v1/")
-      || decodedPath === "/healthz"
-      || decodedPath === "/readyz"
+      || decodedPath === "/healthz" || decodedPath === "/readyz"
+      || decodedPath === "/mcp" || decodedPath.startsWith("/mcp/")
     ) return false;
     if (decodedPath === "/" || !decodedPath.includes(".")) return true;
     return serveGuiFile(rawPath) !== null;

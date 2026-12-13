@@ -75,8 +75,10 @@ describe("loopback listener policy view", () => {
       // First-party bindings ride on the same call: only the intercept ingress sets the flag.
       'await handleClaudeCountTokens(req, config, policy, { claudeIntercept: ingress === "claude-intercept" })',
     );
-    expect(source.slice(messagesStart, chatStart)).toContain(
-      'await handleClaudeMessages(sessionReq, config, logCtx, { requestId, start, turnAdmissionLease, admission, advisorAdmissionPolicy, onRequestBodyRead: () => disableResponsesRequestTimeout(req, requestServer) }, policy, { claudeIntercept: ingress === "claude-intercept" })',
+    const messagesBranch = source.slice(messagesStart, chatStart);
+    expect(messagesBranch).toContain("req: sessionReq,");
+    expect(messagesBranch).toContain(
+      'dispatch: effectiveReq => handleClaudeMessages(effectiveReq, config, logCtx, { requestId, start, turnAdmissionLease, admission, advisorAdmissionPolicy, onRequestBodyRead: () => disableResponsesRequestTimeout(req, requestServer) }, policy, { claudeIntercept: ingress === "claude-intercept" })',
     );
     for (const branch of [
       source.slice(countTokensStart, messagesStart),
@@ -143,9 +145,10 @@ describe("local client inference wires on the loopback listener (#4236)", () => 
     const nextRoute = source.indexOf('url.pathname === "/v1/audio/transcriptions"', chatStart);
     expect(chatStart).toBeGreaterThan(-1);
     const branch = source.slice(chatStart, nextRoute);
-    // The handler receives the caller-session-promoted request (#6520); CORS still uses req.
-    expect(branch).toContain("handleChatCompletions(sessionReq, config, logCtx");
-    expect(branch).toMatch(/return withCors\(\s*await handleChatCompletions\([^\n]+\),\s*req,\s*policy,\s*\)/);
+    // The handler receives the caller-session-promoted request (#6520) via gateway cache wrapper; CORS still uses req + policy.
+    expect(branch).toContain("req: sessionReq,");
+    expect(branch).toContain("dispatch: effectiveReq => handleChatCompletions(effectiveReq, config, logCtx");
+    expect(branch).toMatch(/return withCors\(\s*await withDeterministicGatewayResponseCache\([\s\S]+?\),\s*req,\s*policy,\s*\)/);
     expect(branch).not.toMatch(/,\s*req,\s*config,\s*\)/);
   });
 });
@@ -398,6 +401,17 @@ describe("hub management ingress configuration", () => {
     const result = validateConfigCandidate(candidate());
     expect(result.ok).toBe(true);
     if (result.ok) expect(result.config.hub?.managementIngress).toEqual({ enabled: true, port: 10101 });
+  });
+
+  test("managementIngressRouteAllowed rejects /mcp and /mcp/* so Tailscale Serve cannot reach the data-plane MCP gateway", () => {
+    const source = readFileSync(new URL("../../src/server/index.ts", import.meta.url), "utf8");
+    const start = source.indexOf("function managementIngressRouteAllowed(");
+    const end = source.indexOf("function drainingResponse(", start);
+    expect(start).toBeGreaterThan(-1);
+    expect(end).toBeGreaterThan(start);
+    const fnBody = source.slice(start, end);
+    expect(fnBody).toContain('decodedPath === "/mcp"');
+    expect(fnBody).toContain('decodedPath.startsWith("/mcp/")');
   });
 });
 

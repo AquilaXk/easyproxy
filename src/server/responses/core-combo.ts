@@ -1366,11 +1366,19 @@ export async function executeComboResponses(
     // A binding that arrives before the commit waits for it, and a child that never commits
     // forwards nothing: both flags belong to this target only.
     let childUsageBound = false;
-    const forwardChildUsage = (): void => {
-      if (!childCommitted || !childUsageBound) return;
+    let secondaryUsageBound = false;
+    let winningLeg: "primary" | "secondary" = "primary";
+    let winningLog: RequestLogContext = childLog;
+    let winningTarget = servingPick.target;
+    const forwardLegUsage = (sourceLog: RequestLogContext): void => {
       logCtx.usageFromBridge = true;
-      if (childLog.usage) logCtx.usage = childLog.usage;
-      if (isPausedTurn(childLog)) rememberPausedTurn(logCtx);
+      if (sourceLog.usage) logCtx.usage = sourceLog.usage;
+      if (isPausedTurn(sourceLog)) rememberPausedTurn(logCtx);
+    };
+    const forwardChildUsage = (): void => {
+      if (!childCommitted) return;
+      if (winningLeg === "primary" && childUsageBound) forwardLegUsage(childLog);
+      else if (winningLeg === "secondary" && secondaryUsageBound) forwardLegUsage(winningLog);
     };
     const completedTarget = { provider: servingPick.target.provider, model: servingPick.target.model };
     const writerGeneration = servingPick.writerGeneration;
@@ -1379,31 +1387,38 @@ export async function executeComboResponses(
       if (comboSuccessSettled) return;
       comboSuccessSettled = true;
       circuitProbeSettled = true;
-      const observedLatencyMs = Math.max(1, childLog.firstOutputMs ?? (Date.now() - segmentStartedAt()));
-      noteComboSuccess(comboId, combo, servingPick.target, writerGeneration, { latencyMs: observedLatencyMs, circuitProbeLease: servingPick.circuitProbeLease });
-      settleComboReprobeSuccess(servingPick);
+      const observedLatencyMs = Math.max(1, winningLog.firstOutputMs ?? (Date.now() - segmentStartedAt()));
+      noteComboSuccess(comboId, combo, winningTarget, writerGeneration, {
+        latencyMs: observedLatencyMs,
+        ...(winningLeg === "primary" ? { circuitProbeLease: servingPick.circuitProbeLease } : {}),
+      });
+      if (winningLeg === "primary") settleComboReprobeSuccess(servingPick);
     };
     let hostedWebSearchStream = false;
     let consumedChildFailure: ConsumedComboFailure | undefined;
     let preflightModelRefusal: CodexAccountModelRefusal | undefined;
-    const callbackGate = createChildPassthroughCallbackGate({
+    const buildChildPassthroughGate = (
+      legLog: RequestLogContext,
+      legTarget: { readonly provider: string; readonly model: string },
+      isPrimary: boolean,
+    ) => createChildPassthroughCallbackGate({
       ...options,
       onResponseComplete: model => {
-        if (isPausedTurn(childLog)) rememberPausedTurn(logCtx);
-        if (hostedWebSearchStream) settleServingSuccess();
+        if (isPausedTurn(legLog)) rememberPausedTurn(logCtx);
+        if (isPrimary && hostedWebSearchStream) settleServingSuccess();
         // The live config can change while the child is streaming. Never retain credentials.
         const currentCombo = getCombo(config, comboId);
-        const provider = config.providers[completedTarget.provider];
+        const provider = config.providers[legTarget.provider];
         if (!options.compactionRoutingOverride && !options.mainHardLockFallbackOverride
-          && Object.hasOwn(config.providers, completedTarget.provider)
+          && Object.hasOwn(config.providers, legTarget.provider)
           && provider && provider.disabled !== true
-          && currentCombo?.targets.some(target => targetKey(target) === targetKey(completedTarget))) {
+          && currentCombo?.targets.some(target => targetKey(target) === targetKey(legTarget))) {
           rememberComboForLane(
-            sessionLaneIdFromRequest(req.headers), comboId, completedTarget, model, writerGeneration,
+            sessionLaneIdFromRequest(req.headers), comboId, legTarget, model, writerGeneration,
             jevEffortApplies ? turnEffort : undefined,
           );
           // A failed effort decision only refreshes the live pin, which another turn may have updated.
-          jevPin?.complete(targetKey(completedTarget), failedPinEffortDecision ? undefined : initialJevDecision, writerGeneration);
+          jevPin?.complete(targetKey(legTarget), failedPinEffortDecision ? undefined : initialJevDecision, writerGeneration);
         }
         options.onResponseComplete?.(model);
       },
@@ -1412,24 +1427,26 @@ export async function executeComboResponses(
         // the child log. Publish it before the outer logger finalizes, but only
         // through the gate: discarded attempts must never affect the parent.
         // Undefined child fields must preserve metadata already inspected by WS.
-        if (childLog.terminalHttpStatus !== undefined) logCtx.terminalHttpStatus = childLog.terminalHttpStatus;
-        if (childLog.terminalIncompleteReason !== undefined) logCtx.terminalIncompleteReason = childLog.terminalIncompleteReason;
-        if (childLog.committedIncompleteReason !== undefined) logCtx.committedIncompleteReason = childLog.committedIncompleteReason;
-        if (childLog.terminalErrorCode !== undefined) logCtx.terminalErrorCode = childLog.terminalErrorCode;
-        if (childLog.observedTerminalStatus !== undefined) logCtx.observedTerminalStatus = childLog.observedTerminalStatus;
-        if (childLog.upstreamError !== undefined) logCtx.upstreamError = childLog.upstreamError;
+        if (legLog.terminalHttpStatus !== undefined) logCtx.terminalHttpStatus = legLog.terminalHttpStatus;
+        if (legLog.terminalIncompleteReason !== undefined) logCtx.terminalIncompleteReason = legLog.terminalIncompleteReason;
+        if (legLog.committedIncompleteReason !== undefined) logCtx.committedIncompleteReason = legLog.committedIncompleteReason;
+        if (legLog.terminalErrorCode !== undefined) logCtx.terminalErrorCode = legLog.terminalErrorCode;
+        if (legLog.observedTerminalStatus !== undefined) logCtx.observedTerminalStatus = legLog.observedTerminalStatus;
+        if (legLog.upstreamError !== undefined) logCtx.upstreamError = legLog.upstreamError;
         // Raw usage may arrive after the commit copy. Publish it before spend is finalized.
-        if (childLog.usage !== undefined) {
-          logCtx.usage = childLog.usage;
-          logCtx.usageWireParsed = childLog.usageWireParsed;
+        if (legLog.usage !== undefined) {
+          logCtx.usage = legLog.usage;
+          logCtx.usageWireParsed = legLog.usageWireParsed;
         }
-        if (isPausedTurn(childLog)) rememberPausedTurn(logCtx);
+        if (isPausedTurn(legLog)) rememberPausedTurn(logCtx);
         // A committed stream that ends failed is a target failure too; incomplete is an answer.
         if (status === "failed") jevPin?.forget();
         else settleServingSuccess();
         options.onNativePassthroughTerminal?.(status);
       },
     });
+    const callbackGate = buildChildPassthroughGate(childLog, completedTarget, true);
+    let activeCallbackGate: { readonly commit: () => void; readonly discard: () => void } = callbackGate;
     let response: Response;
     try {
       const currentTargetProvider = pick.target.provider;
@@ -1463,7 +1480,7 @@ export async function executeComboResponses(
           deferCodexResetDerivedCooldown,
           onBridgeUsageBound: () => { childUsageBound = true; forwardChildUsage(); },
           onHostedWebSearchStream: () => { hostedWebSearchStream = true; },
-          onWebSearchLocalFailure: () => { if (childCommitted) carryLocalFailureState(childLog, logCtx); },
+          onWebSearchLocalFailure: () => { if (childCommitted && winningLeg === "primary") carryLocalFailureState(childLog, logCtx); },
           onFirstOutput: () => {
             if (!sealedCredentialRefusals.has(attempt) && attempt.firstOutputMs === undefined) {
               attempt.firstOutputMs = Math.max(0, Date.now() - segmentStartedAt());
@@ -1515,35 +1532,49 @@ export async function executeComboResponses(
           targetEligible,
           dispatchPrimary: dispatchPrimaryBridge,
           discardPrimaryCallbacks: () => callbackGate.discard(),
+          createSecondaryCallbacks: (secondaryLog, secondaryTarget) => {
+            const secGate = buildChildPassthroughGate(secondaryLog, secondaryTarget, false);
+            let secDiscarded = false;
+            return {
+              onNativePassthroughTerminal: secGate.onTerminal,
+              onNativePassthroughCancel: secGate.onCancel,
+              onResponseComplete: secGate.onResponseComplete,
+              onBridgeUsageBound: () => {
+                if (secDiscarded) return;
+                secondaryUsageBound = true;
+                forwardChildUsage();
+              },
+              commit: () => { if (!secDiscarded) secGate.commit(); },
+              discard: () => { secDiscarded = true; secGate.discard(); },
+            };
+          },
         });
         response = hedgedResult.response;
         if (hedgedResult.winner === "secondary") {
+          winningLeg = "secondary";
           circuitProbeSettled = true;
-          if (hedgedResult.secondaryLog) Object.assign(childLog, hedgedResult.secondaryLog);
+          winningTarget = hedgedResult.winningTarget;
           completedTarget.provider = hedgedResult.winningTarget.provider;
           completedTarget.model = hedgedResult.winningTarget.model;
-          if (response.ok) {
-            noteComboSuccess(comboId, combo, hedgedResult.winningTarget, writerGeneration, {
-              latencyMs: Math.max(1, Date.now() - segmentStartedAt()),
-            });
-          }
+          if (hedgedResult.secondaryLog) winningLog = hedgedResult.secondaryLog;
+          if (hedgedResult.secondaryCallbackGate) activeCallbackGate = hedgedResult.secondaryCallbackGate;
         }
       }
       // Both lanes applied the initial choice before provider pins/caps; retain those transitions.
-      restoreOriginalRequestedEffort(childLog, jevEffortApplies ? turnEffort?.effort : undefined);
+      restoreOriginalRequestedEffort(winningLog, jevEffortApplies ? turnEffort?.effort : undefined);
     } catch (error) {
-      callbackGate.discard();
+      activeCallbackGate.discard();
       if (options.abortSignal?.aborted) {
         retainCancelledAttempt();
         return clientCancelledResponse();
       }
       jevPin?.forget();
-      finishRequestAttempt(attempt, 502, Date.now() - segmentStartedAt(), childLog.usage);
+      finishRequestAttempt(attempt, 502, Date.now() - segmentStartedAt(), winningLog.usage);
       throw error;
     }
 
     if (options.abortSignal?.aborted) {
-      callbackGate.discard();
+      activeCallbackGate.discard();
       retainCancelledAttempt();
       return clientCancelledResponse();
     }
@@ -1555,23 +1586,23 @@ export async function executeComboResponses(
       const eagerRelay = isEagerRelaySseResponse(response);
       let preflight;
       try {
-        preflight = await preflightComboStreamResponse(response, childLog, undefined, {
+        preflight = await preflightComboStreamResponse(response, winningLog, undefined, {
           signal: options.abortSignal,
-          requiredToolPrelude: childLog.providerAdapter === "openai-responses" && requiredToolContractOf(rawBody) !== undefined,
+          requiredToolPrelude: winningLog.providerAdapter === "openai-responses" && requiredToolContractOf(rawBody) !== undefined,
           degeneratePrelude: true,
         });
       } catch (error) {
-        callbackGate.discard();
+        activeCallbackGate.discard();
         if (options.abortSignal?.aborted) {
           retainCancelledAttempt();
           return clientCancelledResponse();
         }
         jevPin?.forget();
-        finishRequestAttempt(attempt, 502, Date.now() - segmentStartedAt(), childLog.usage);
+        finishRequestAttempt(attempt, 502, Date.now() - segmentStartedAt(), winningLog.usage);
         throw error;
       }
       if (preflight.kind === "failed") {
-        callbackGate.discard();
+        activeCallbackGate.discard();
         terminalRecorder?.("failed", preflight.response.status);
         response = preflight.response;
         preflightModelRefusal = preflight.codexModelRefusal;
@@ -1583,7 +1614,7 @@ export async function executeComboResponses(
     }
 
     if (options.abortSignal?.aborted) {
-      callbackGate.discard();
+      activeCallbackGate.discard();
       await response.body?.cancel().catch(() => undefined);
       retainCancelledAttempt();
       return clientCancelledResponse();
@@ -1592,44 +1623,46 @@ export async function executeComboResponses(
     if (response.ok) {
       sealRequestAttemptIdentity(
         attempt,
-        childLog.provider,
-        childLog.providerAdapter ?? attempt.adapter,
-        childLog.accountLogLabel,
+        winningLog.provider,
+        winningLog.providerAdapter ?? attempt.adapter,
+        winningLog.accountLogLabel,
       );
       attemptRetained = true;
       // Native SSE can carry a failed verdict after HTTP acceptance, including after preflight.
       // A hosted web-search stream settles only when the loop reports a completed response.
       if (!isNativePassthroughSseResponse(response) && !hostedWebSearchStream) settleServingSuccess();
-      carryProxyErrorContext(childLog, logCtx);
-      Object.assign(logCtx, childLog, {
+      carryProxyErrorContext(winningLog, logCtx);
+      Object.assign(logCtx, winningLog, {
         client: logCtx.client,
         requestedModel: responseModel,
         model: responseModel,
         provider: "combo",
         comboId,
-        comboTarget: pick.target,
+        comboTarget: winningTarget,
         comboWriterGeneration: pick.writerGeneration,
         comboTargetOutputCeiling: targetOutputCeiling,
         routeDecision: logCtx.routeDecision,
         attempts: logCtx.attempts,
         activeAttempt: attempt,
         activeAttemptStartedAt: segmentStartedAt(),
-        resolvedModel: childLog.resolvedModel ?? childLog.model,
+        apiKeyBudgetLease: logCtx.apiKeyBudgetLease,
+        spendTracker: logCtx.spendTracker,
+        resolvedModel: winningLog.resolvedModel ?? winningLog.model,
       });
-      carryLocalFailureState(childLog, logCtx);
+      carryLocalFailureState(winningLog, logCtx);
       options.onCodexAuthContextResolved?.(resolvedAuth);
       options.setTerminalOutcomeRecorder?.((status, httpStatusOverride) => {
-        if (isPausedTurn(childLog)) rememberPausedTurn(logCtx);
+        if (isPausedTurn(winningLog)) rememberPausedTurn(logCtx);
         if (status !== "failed" && !hostedWebSearchStream) settleServingSuccess();
         terminalRecorder?.(status, httpStatusOverride);
       });
-      callbackGate.commit();
+      activeCallbackGate.commit();
       childCommitted = true;
       forwardChildUsage();
       return response;
     }
 
-    callbackGate.discard();
+    activeCallbackGate.discard();
     if (response.status === 499) {
       retainCancelledAttempt();
       return clientCancelledResponse();

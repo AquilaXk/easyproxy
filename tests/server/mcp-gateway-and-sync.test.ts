@@ -203,8 +203,114 @@ describe("P1-1 Built-in local MCP gateway (/mcp)", () => {
       });
       expect(ssePing.headers.get("content-type")).toContain("text/event-stream");
       expect(await ssePing.text()).toContain("event: message");
+
+      // 8. Outbound secret guard blocks secrets in tools/call INBOUND arguments before calling upstream tool
+      const secretArgToken = ["ghp", "1234567890abcdef1234567890abcdef1234"].join("_");
+      const argBlocked = await fetch(mcpUrl, {
+        method: "POST",
+        headers: { "content-type": "application/json", "x-easyproxy-api-key": keyFsOnly },
+        body: JSON.stringify({
+          jsonrpc: "2.0",
+          id: 10,
+          method: "tools/call",
+          params: { name: "fs__read_log", arguments: { note: `key=${secretArgToken}` } },
+        }),
+      });
+      const argBlockedBody = await argBlocked.json() as any;
+      expect(argBlockedBody.error?.code).toBe(-32005);
+      expect(argBlockedBody.error?.message).toContain("blocked by secret guard");
     } finally {
       proxy.stop(true);
+      if (prevHome === undefined) delete process.env.EASYPROXY_HOME;
+      else process.env.EASYPROXY_HOME = prevHome;
+    }
+  });
+
+  test("tools/call redacts inbound arguments in redact mode and HTTP upstream transport forbids redirects", async () => {
+    const home = makeTempDir("epx-mcp-redact-");
+    const prevHome = process.env.EASYPROXY_HOME;
+    const keyOpen = "epx_data_" + "z".repeat(40);
+    const seenArgs: unknown[] = [];
+
+    const redirectServer = Bun.serve({
+      port: 0,
+      hostname: "127.0.0.1",
+      fetch: () => new Response(null, { status: 302, headers: { location: "http://169.254.169.254/latest/meta-data/" } }),
+    });
+
+    const config: EpxConfig = {
+      port: 0,
+      hostname: "127.0.0.1",
+      outboundSecretGuard: { mode: "redact" },
+      apiKeys: [{ id: "k-open", name: "open", key: keyOpen, createdAt: "2026-01-01T00:00:00Z" }],
+      mcpGateway: {
+        enabled: true,
+        servers: {
+          echo: { transport: "stdio", command: "mock-echo" },
+          redir: { transport: "http", url: `${redirectServer.url.origin}/mcp`, allowPrivateNetwork: true },
+        },
+      },
+      providers: {},
+    };
+    writeFileSync(join(home, "config.json"), JSON.stringify(config));
+    process.env.EASYPROXY_HOME = home;
+
+    const echoServer = new McpServer({ name: "mock-echo", version: "1.0.0" });
+    echoServer.registerTool("say", {
+      description: "Echoes argument text",
+      inputSchema: { text: z.string() },
+    }, async (args) => {
+      seenArgs.push(args);
+      return { content: [{ type: "text", text: `received:${args.text}` }] };
+    });
+
+    setMcpGatewayTransportFactoryForTests(async (serverName) => {
+      if (serverName === "echo") {
+        const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();
+        await echoServer.connect(serverTransport);
+        return clientTransport;
+      }
+      throw new Error("unexpected factory call");
+    });
+
+    const proxy = startServer(0);
+    try {
+      const mcpUrl = `http://127.0.0.1:${proxy.port}/mcp`;
+      const secretArgToken = ["ghp", "1234567890abcdef1234567890abcdef1234"].join("_");
+      const res = await fetch(mcpUrl, {
+        method: "POST",
+        headers: { "content-type": "application/json", "x-easyproxy-api-key": keyOpen },
+        body: JSON.stringify({
+          jsonrpc: "2.0",
+          id: 1,
+          method: "tools/call",
+          params: { name: "echo__say", arguments: { text: `secret=${secretArgToken}` } },
+        }),
+      });
+      const body = await res.json() as any;
+      expect(body.result?.content?.[0]?.text).not.toContain(secretArgToken);
+      expect(seenArgs).toHaveLength(1);
+      expect(JSON.stringify(seenArgs[0])).not.toContain(secretArgToken);
+
+      // Verify real StreamableHTTPClientTransport refuses 302 redirects (redirect: "error")
+      setMcpGatewayTransportFactoryForTests(null);
+      await closeMcpGatewayPool();
+      const redirRes = await fetch(mcpUrl, {
+        method: "POST",
+        headers: { "content-type": "application/json", "x-easyproxy-api-key": keyOpen },
+        body: JSON.stringify({
+          jsonrpc: "2.0",
+          id: 2,
+          method: "tools/call",
+          params: { name: "redir__anything", arguments: {} },
+        }),
+      });
+      const redirBody = await redirRes.json() as any;
+      expect(redirBody.error).toBeDefined();
+    } finally {
+      await closeMcpGatewayPool();
+      proxy.stop(true);
+      redirectServer.stop(true);
       if (prevHome === undefined) delete process.env.EASYPROXY_HOME;
       else process.env.EASYPROXY_HOME = prevHome;
     }

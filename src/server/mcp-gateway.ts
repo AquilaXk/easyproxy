@@ -174,7 +174,10 @@ async function createUpstreamTransport(
     const dnsErr = await providerDestinationResolvedError(`mcp:${serverName}`, target);
     if (dnsErr) throw new McpError(ErrorCode.InvalidRequest, dnsErr);
     return new StreamableHTTPClientTransport(new URL(rawUrl), {
-      requestInit: serverConfig.headers ? { headers: { ...serverConfig.headers } } : undefined,
+      requestInit: {
+        ...(serverConfig.headers ? { headers: { ...serverConfig.headers } } : {}),
+        redirect: "error",
+      },
     });
   }
   const command = serverConfig.command?.trim();
@@ -609,14 +612,34 @@ export async function handleMcpGatewayRoute(
       );
     }
 
+    let args: Record<string, unknown> = callParams?.arguments && typeof callParams.arguments === "object" && !Array.isArray(callParams.arguments)
+      ? callParams.arguments as Record<string, unknown>
+      : {};
+    if (config.outboundSecretGuard && config.outboundSecretGuard.mode !== "off") {
+      const argGuard = inspectAndApplyOutboundSecretGuard({ arguments: args }, config.outboundSecretGuard);
+      if (argGuard.blocked) {
+        logCtx.errorCode = "outbound_secret_blocked";
+        logCtx.apiKeyBudgetLease?.releaseUnused();
+        addFinalRequestLog(requestId, start, logCtx, 400, { closeReason: "non_stream" });
+        return withCors(
+          jsonRpcResponse(id, { error: { code: -32005, message: "MCP tool arguments blocked by secret guard policy" } }, acceptsSse, sessionId),
+          req,
+          policy,
+        );
+      }
+      if (argGuard.redactions > 0 && argGuard.body && typeof argGuard.body === "object" && "arguments" in argGuard.body) {
+        const redacted = (argGuard.body as { arguments: unknown }).arguments;
+        if (redacted && typeof redacted === "object" && !Array.isArray(redacted)) {
+          args = redacted as Record<string, unknown>;
+        }
+      }
+    }
+
     logCtx.model = qualifiedName;
     logCtx.provider = `mcp:${serverName}`;
     activeToolCalls += 1;
     try {
       const client = await getOrConnectClient(serverName, srvCfg);
-      const args = callParams?.arguments && typeof callParams.arguments === "object" && !Array.isArray(callParams.arguments)
-        ? callParams.arguments as Record<string, unknown>
-        : {};
       const rawResult = await client.callTool(
         { name: rawToolName, arguments: args },
         { timeout: Math.min(srvCfg.timeoutMs ?? DEFAULT_MCP_TOOL_TIMEOUT_MS, MAX_MCP_TOOL_TIMEOUT_MS), signal: req.signal },

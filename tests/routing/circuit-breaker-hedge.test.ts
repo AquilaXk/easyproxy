@@ -316,4 +316,270 @@ describe("P2-3 Opt-in Speculative Hedging", () => {
       rmSync(home, { recursive: true, force: true });
     }
   });
+
+  test("hedging secondary isolates parent apiKeyBudgetLease/spendTracker/sendBudget/accountLoad and wires passthrough callbacks on win", async () => {
+    const { dispatchComboChildWithOptionalHedge } = await import("../../src/server/responses/core-combo-hedge");
+    const { getCombo } = await import("../../src/combos");
+    const { createTransientSendBudget } = await import("../../src/lib/upstream-retry");
+
+    const cfg: EpxConfig = {
+      port: 0,
+      hostname: "127.0.0.1",
+      providers: {
+        p1: { adapter: "openai-responses", baseUrl: "https://api.example.com/v1", authMode: "key", apiKey: "sk-1", models: ["m1"] },
+        p2: { adapter: "openai-responses", baseUrl: "https://api.example.com/v1", authMode: "key", apiKey: "sk-2", models: ["m2"] },
+      },
+      combos: {
+        "iso-combo": {
+          strategy: "failover",
+          hedge: { enabled: true, hedgeAfterMs: 10, allowPaidTargets: true },
+          targets: [
+            { provider: "p1", model: "m1" },
+            { provider: "p2", model: "m2" },
+          ],
+        },
+      },
+    };
+    const combo = getCombo(cfg, "iso-combo")!;
+
+    // Case A: Secondary gets 429 and attempts to mutate logCtx/options; parent budget lease & sendBudget MUST stay intact while primary wins.
+    let parentReleaseUnusedCalls = 0;
+    let parentReleaseHoldCalls = 0;
+    const parentLease = {
+      releaseUnused: () => { parentReleaseUnusedCalls += 1; },
+      releaseHoldOnly: () => { parentReleaseHoldCalls += 1; },
+      reserveHold: () => ({ allowed: true as const }),
+      settleTokens: () => {},
+      settleCostUsd: () => {},
+    } as any;
+    const parentSendBudget = createTransientSendBudget();
+    const parentAccountLoad = { lease: null, cancelled: false };
+    const parentAttempts: any[] = [{ attempt: 1 }];
+    const parentLog: any = {
+      model: "combo/iso-combo",
+      provider: "combo",
+      apiKeyBudgetLease: parentLease,
+      spendTracker: { marker: "parent-spend" },
+      attempts: parentAttempts,
+    };
+
+    let sawSecondaryLease: unknown = "unset";
+    let sawSecondarySpendTracker: unknown = "unset";
+    let sawSecondaryAttempts: unknown = "unset";
+    let secondaryTerminalFn: ((s: any) => void) | undefined;
+
+    const req = new Request("http://127.0.0.1/v1/responses", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ model: "combo/iso-combo", input: "hi" }),
+    });
+
+    const primaryWins = await dispatchComboChildWithOptionalHedge({
+      comboId: "iso-combo",
+      combo,
+      pick: {
+        target: combo.targets[0]!,
+        targetIndex: 0,
+        attempted: new Set(["p1/m1"]),
+        writerGeneration: 1,
+      },
+      req,
+      rawBody: { model: "combo/iso-combo", input: "hi" },
+      config: cfg,
+      logCtx: parentLog,
+      options: {
+        sendBudget: parentSendBudget,
+        accountLoad: parentAccountLoad,
+      },
+      requestDispatchers: {
+        handleResponses: async (_r, _c, secLog, secOpts) => {
+          sawSecondaryLease = secLog.apiKeyBudgetLease;
+          sawSecondarySpendTracker = (secLog as any).spendTracker;
+          sawSecondaryAttempts = secLog.attempts;
+          secondaryTerminalFn = secOpts?.onNativePassthroughTerminal;
+          // Simulate secondary 429 refusal trying to release lease and mutate sendBudget/accountLoad
+          secLog.apiKeyBudgetLease?.releaseUnused();
+          if (secOpts?.sendBudget) secOpts.sendBudget.used += 7;
+          if (secOpts?.accountLoad) secOpts.accountLoad.cancelled = true;
+          return new Response(JSON.stringify({ error: { message: "rate limited" } }), { status: 429 });
+        },
+        handleComboResponses: async () => new Response("unused"),
+      },
+      dispatchScope: undefined,
+      targetEligible: () => true,
+      dispatchPrimary: async () => {
+        await Bun.sleep(160);
+        return new Response("ok-primary", { status: 200 });
+      },
+      discardPrimaryCallbacks: () => {},
+    });
+
+    expect(primaryWins.winner).toBe("primary");
+    expect(sawSecondaryLease).toBeUndefined();
+    expect(sawSecondarySpendTracker).toBeUndefined();
+    expect(sawSecondaryAttempts).toBeUndefined();
+    expect(parentReleaseUnusedCalls).toBe(0);
+    expect(parentReleaseHoldCalls).toBe(0);
+    expect(parentSendBudget.used).toBe(0);
+    expect(parentAccountLoad.cancelled).toBe(false);
+    expect(parentAttempts).toHaveLength(1);
+    expect(typeof secondaryTerminalFn).toBe("function");
+
+    // Case B: Secondary wins and fires passthrough terminal, completion, and bridge usage callbacks after commit.
+    let primaryDiscarded = false;
+    const parentTerminals: string[] = [];
+    const parentCompletedModels: string[] = [];
+    const parentLogB: any = { model: "combo/iso-combo", provider: "combo" };
+    let capturedSecTerminal: ((s: any) => void) | undefined;
+    let capturedSecComplete: ((m: string) => void) | undefined;
+    let capturedSecUsageBound: (() => void) | undefined;
+    let capturedSecLog: any;
+
+    const secondaryWins = await dispatchComboChildWithOptionalHedge({
+      comboId: "iso-combo",
+      combo,
+      pick: {
+        target: combo.targets[0]!,
+        targetIndex: 0,
+        attempted: new Set(["p1/m1"]),
+        writerGeneration: 1,
+      },
+      req,
+      rawBody: { model: "combo/iso-combo", input: "hi" },
+      config: cfg,
+      logCtx: parentLogB,
+      options: {
+        onNativePassthroughTerminal: (status) => { parentTerminals.push(status); },
+        onResponseComplete: (model) => { parentCompletedModels.push(model); },
+      },
+      requestDispatchers: {
+        handleResponses: async (_r, _c, secLog, secOpts) => {
+          capturedSecLog = secLog;
+          capturedSecTerminal = secOpts?.onNativePassthroughTerminal;
+          capturedSecComplete = secOpts?.onResponseComplete;
+          capturedSecUsageBound = secOpts?.onBridgeUsageBound;
+          return new Response("ok-secondary", { status: 200 });
+        },
+        handleComboResponses: async () => new Response("unused"),
+      },
+      dispatchScope: undefined,
+      targetEligible: () => true,
+      dispatchPrimary: async (sig) => new Promise<Response>((_, reject) => {
+        sig?.addEventListener("abort", () => reject(new Error("aborted")), { once: true });
+      }),
+      discardPrimaryCallbacks: () => { primaryDiscarded = true; },
+    });
+
+    expect(secondaryWins.winner).toBe("secondary");
+    expect(primaryDiscarded).toBe(true);
+    expect(secondaryWins.secondaryCallbackGate).toBeDefined();
+    expect(typeof capturedSecTerminal).toBe("function");
+    expect(typeof capturedSecComplete).toBe("function");
+    expect(typeof capturedSecUsageBound).toBe("function");
+
+    // Simulate post-response SSE terminal usage + completion arriving on winning secondary
+    capturedSecLog.usage = { inputTokens: 12, outputTokens: 8, totalTokens: 20 };
+    capturedSecUsageBound!();
+    capturedSecComplete!("m2");
+    capturedSecTerminal!("completed");
+    // Before commit, callbacks stay buffered
+    expect(parentTerminals).toEqual([]);
+    expect(parentCompletedModels).toEqual([]);
+    // Commit flushes buffered callbacks + bridge usage to parent
+    secondaryWins.secondaryCallbackGate!.commit();
+    expect(parentTerminals).toEqual(["completed"]);
+    expect(parentCompletedModels).toEqual(["m2"]);
+    expect(parentLogB.usage).toEqual({ inputTokens: 12, outputTokens: 8, totalTokens: 20 });
+    expect(parentLogB.usageFromBridge).toBe(true);
+  });
+
+  test("live HTTP combo hedging with virtual key maxConcurrency=1 settles secondary SSE passthrough and releases budget slot", async () => {
+    const { mkdtempSync, rmSync, writeFileSync } = await import("node:fs");
+    const { tmpdir } = await import("node:os");
+    const { join } = await import("node:path");
+    const { startServer } = await import("../../src/server");
+
+    const slowPrimary = Bun.serve({
+      port: 0,
+      hostname: "127.0.0.1",
+      fetch: async (req) => {
+        await Bun.sleep(400);
+        if (req.signal.aborted) return new Response(null, { status: 499 });
+        return new Response("event: response.completed\ndata: {\"type\":\"response.completed\",\"response\":{\"id\":\"r1\",\"status\":\"completed\",\"model\":\"m1\",\"output\":[]}}\n\n", {
+          status: 200,
+          headers: { "content-type": "text/event-stream" },
+        });
+      },
+    });
+    const fastSecondary = Bun.serve({
+      port: 0,
+      hostname: "127.0.0.1",
+      fetch: async () => {
+        const sse = [
+          'event: response.output_text.delta\ndata: {"type":"response.output_text.delta","delta":"hello-from-sec"}\n\n',
+          'event: response.completed\ndata: {"type":"response.completed","response":{"id":"r2","status":"completed","model":"m2","output":[{"type":"message","role":"assistant","content":[{"type":"output_text","text":"hello-from-sec"}]}],"usage":{"input_tokens":7,"output_tokens":3,"total_tokens":10}}}\n\n',
+        ].join("");
+        return new Response(sse, {
+          status: 200,
+          headers: { "content-type": "text/event-stream" },
+        });
+      },
+    });
+
+    const home = mkdtempSync(join(tmpdir(), "epx-hedge-sse-budget-"));
+    const prevHome = process.env.EASYPROXY_HOME;
+    const vk = "epx_data_" + "h".repeat(40);
+    const cfg: EpxConfig = {
+      port: 0,
+      hostname: "127.0.0.1",
+      apiKeys: [
+        { id: "vk-hedge", name: "hedge-concurrency-1", key: vk, createdAt: "2026-01-01T00:00:00Z", maxConcurrency: 1 },
+      ],
+      providers: {
+        p1: { adapter: "openai-responses", baseUrl: `${slowPrimary.url.origin}/v1`, authMode: "key", apiKey: "sk-1", allowPrivateNetwork: true, models: ["m1"] },
+        p2: { adapter: "openai-responses", baseUrl: `${fastSecondary.url.origin}/v1`, authMode: "key", apiKey: "sk-2", allowPrivateNetwork: true, models: ["m2"] },
+      },
+      combos: {
+        "hedged-sse": {
+          strategy: "failover",
+          hedge: { enabled: true, hedgeAfterMs: 100, allowPaidTargets: true },
+          targets: [
+            { provider: "p1", model: "m1" },
+            { provider: "p2", model: "m2" },
+          ],
+        },
+      },
+    };
+    writeFileSync(join(home, "config.json"), JSON.stringify(cfg));
+    process.env.EASYPROXY_HOME = home;
+    const proxy = startServer(0);
+    try {
+      const base = `http://127.0.0.1:${proxy.port}`;
+      const r1 = await fetch(`${base}/v1/responses`, {
+        method: "POST",
+        headers: { "content-type": "application/json", "x-easyproxy-api-key": vk },
+        body: JSON.stringify({ model: "combo/hedged-sse", input: "first sse", stream: true }),
+      });
+      expect(r1.status).toBe(200);
+      const t1 = await r1.text();
+      expect(t1).toContain("hello-from-sec");
+
+      // Because secondary's passthrough terminal callback settled the turn and released the concurrency slot,
+      // an immediate follow-up request with maxConcurrency=1 MUST succeed (200), not 429!
+      const r2 = await fetch(`${base}/v1/responses`, {
+        method: "POST",
+        headers: { "content-type": "application/json", "x-easyproxy-api-key": vk },
+        body: JSON.stringify({ model: "combo/hedged-sse", input: "second sse", stream: true }),
+      });
+      expect(r2.status).toBe(200);
+      expect(await r2.text()).toContain("hello-from-sec");
+    } finally {
+      await proxy.stop(true);
+      slowPrimary.stop(true);
+      fastSecondary.stop(true);
+      if (prevHome === undefined) delete process.env.EASYPROXY_HOME;
+      else process.env.EASYPROXY_HOME = prevHome;
+      rmSync(home, { recursive: true, force: true });
+    }
+  });
 });
