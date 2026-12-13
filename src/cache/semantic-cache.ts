@@ -25,6 +25,127 @@ const SEMANTIC_CACHE_FILENAME = "semantic-cache.sqlite";
 
 let cachedSemanticDb: { path: string; db: Database } | null = null;
 let shutdownHookRegistered = false;
+let localWriteGen = 0;
+
+// WHY: cap packed Float32 vector matrix cache to ~24 MiB (~4096 x 1536 floats) to prevent unbounded RSS growth.
+const MAX_IN_MEMORY_MATRIX_FLOATS = MAX_SEMANTIC_CACHE_CANDIDATES * 1536;
+
+interface PackedScopeMatrix {
+  readonly dbPath: string;
+  readonly dataVersion: number;
+  readonly writeGen: number;
+  readonly dim: number;
+  readonly limit: number;
+  readonly keys: string[];
+  readonly expiresAt: Float64Array;
+  readonly unitVectors: Float32Array;
+}
+
+const packedScopeCache = new Map<string, PackedScopeMatrix>();
+let packedScopeTotalFloats = 0;
+// WHY: throttle per-hit LRU SQLite writes to avoid synchronous WAL fsync spikes on hot reads.
+const LRU_TOUCH_INTERVAL_MS = 60_000;
+const lastTouchByKey = new Map<string, number>();
+
+function clearPackedScopeCache(): void {
+  packedScopeCache.clear();
+  packedScopeTotalFloats = 0;
+  lastTouchByKey.clear();
+}
+
+function readDbDataVersion(db: Database): number {
+  const row = db.query<{ data_version: number }, []>("PRAGMA data_version").get();
+  return typeof row?.data_version === "number" ? row.data_version : -1;
+}
+
+function getOrLoadPackedScopeMatrix(
+  db: Database,
+  dbPath: string,
+  scopeHash: string,
+  dim: number,
+  maxCandidates: number,
+  now: number,
+): PackedScopeMatrix {
+  const cacheId = `${dbPath}\0${scopeHash}\0${dim}`;
+  const dataVersion = readDbDataVersion(db);
+  const existing = packedScopeCache.get(cacheId);
+  if (
+    existing
+    && existing.dataVersion === dataVersion
+    && existing.writeGen === localWriteGen
+    && existing.limit >= maxCandidates
+  ) {
+    return existing;
+  }
+
+  const rows = db.query<{
+    cache_key: string;
+    embedding: Uint8Array;
+    norm: number;
+    expires_at: number;
+  }, [string, number, number, number]>(
+    `SELECT cache_key, embedding, norm, expires_at
+     FROM semantic_cache
+     WHERE scope_hash = ? AND dim = ? AND expires_at > ?
+     ORDER BY last_hit_at DESC
+     LIMIT ?`,
+  ).all(scopeHash, dim, now, maxCandidates);
+
+  const count = rows.length;
+  const keys = new Array<string>(count);
+  const expiresAt = new Float64Array(count);
+  const unitVectors = new Float32Array(count * dim);
+  const expectedBytes = dim * 4;
+  let validCount = 0;
+
+  for (let r = 0; r < count; r++) {
+    const row = rows[r]!;
+    if (!(row.norm > 0) || !Number.isFinite(row.norm)) continue;
+    const embBytes = row.embedding instanceof Uint8Array ? row.embedding : new Uint8Array(row.embedding);
+    if (embBytes.byteLength !== expectedBytes) continue;
+    const src = embBytes.byteOffset % 4 === 0
+      ? new Float32Array(embBytes.buffer, embBytes.byteOffset, dim)
+      : new Float32Array(embBytes.slice().buffer);
+    const invNorm = 1 / row.norm;
+    const dstOffset = validCount * dim;
+    for (let i = 0; i < dim; i++) {
+      unitVectors[dstOffset + i] = src[i]! * invNorm;
+    }
+    keys[validCount] = row.cache_key;
+    expiresAt[validCount] = row.expires_at;
+    validCount += 1;
+  }
+
+  keys.length = validCount;
+  const packed: PackedScopeMatrix = {
+    dbPath,
+    dataVersion,
+    writeGen: localWriteGen,
+    dim,
+    limit: maxCandidates,
+    keys,
+    expiresAt: validCount === count ? expiresAt : expiresAt.subarray(0, validCount),
+    unitVectors: validCount === count ? unitVectors : unitVectors.subarray(0, validCount * dim),
+  };
+
+  if (existing) {
+    packedScopeTotalFloats -= existing.unitVectors.length;
+    packedScopeCache.delete(cacheId);
+  }
+  const neededFloats = packed.unitVectors.length;
+  if (neededFloats <= MAX_IN_MEMORY_MATRIX_FLOATS) {
+    while (packedScopeTotalFloats + neededFloats > MAX_IN_MEMORY_MATRIX_FLOATS && packedScopeCache.size > 0) {
+      const oldestKey = packedScopeCache.keys().next().value;
+      if (oldestKey === undefined) break;
+      const oldest = packedScopeCache.get(oldestKey);
+      packedScopeCache.delete(oldestKey);
+      if (oldest) packedScopeTotalFloats -= oldest.unitVectors.length;
+    }
+    packedScopeCache.set(cacheId, packed);
+    packedScopeTotalFloats += neededFloats;
+  }
+  return packed;
+}
 
 function isSymlinkOrNonRegular(filePath: string): boolean {
   try {
@@ -79,6 +200,7 @@ function openSemanticDb(): Database | null {
         last_hit_at INTEGER NOT NULL
       );
       CREATE INDEX IF NOT EXISTS idx_semantic_scope_lru ON semantic_cache(scope_hash, last_hit_at DESC);
+      CREATE INDEX IF NOT EXISTS idx_semantic_scope_dim_lru ON semantic_cache(scope_hash, dim, last_hit_at DESC);
       CREATE INDEX IF NOT EXISTS idx_semantic_exp ON semantic_cache(expires_at);
     `);
     cachedSemanticDb = { path: dbPath, db };
@@ -93,6 +215,8 @@ function openSemanticDb(): Database | null {
 }
 
 export function closeSemanticCache(): void {
+  clearPackedScopeCache();
+  localWriteGen += 1;
   if (!cachedSemanticDb) return;
   try { cachedSemanticDb.db.close(); } catch { /* ignore */ }
   cachedSemanticDb = null;
@@ -177,14 +301,27 @@ export function cosineSimilarityFloat32(
   candidateBlob: Uint8Array,
   candidateNorm: number,
 ): number {
+  const len = query.length;
   if (queryNorm <= 0 || candidateNorm <= 0) return -1;
-  if (candidateBlob.byteLength !== query.length * 4) return -1;
+  if (candidateBlob.byteLength !== len * 4) return -1;
   // Ensure 4-byte alignment before constructing Float32Array view.
   const aligned = candidateBlob.byteOffset % 4 === 0
-    ? new Float32Array(candidateBlob.buffer, candidateBlob.byteOffset, query.length)
+    ? new Float32Array(candidateBlob.buffer, candidateBlob.byteOffset, len)
     : new Float32Array(candidateBlob.slice().buffer);
-  let dot = 0;
-  for (let i = 0; i < query.length; i++) {
+  let d0 = 0;
+  let d1 = 0;
+  let d2 = 0;
+  let d3 = 0;
+  const end4 = len & ~3;
+  let i = 0;
+  for (; i < end4; i += 4) {
+    d0 += query[i]! * aligned[i]!;
+    d1 += query[i + 1]! * aligned[i + 1]!;
+    d2 += query[i + 2]! * aligned[i + 2]!;
+    d3 += query[i + 3]! * aligned[i + 3]!;
+  }
+  let dot = (d0 + d1) + (d2 + d3);
+  for (; i < len; i++) {
     dot += query[i]! * aligned[i]!;
   }
   return dot / (queryNorm * candidateNorm);
@@ -213,48 +350,79 @@ export function lookupSemanticCache(params: {
   if (!db) return null;
   const now = params.now ?? Date.now();
   try {
-    const rows = db.query<{
-      cache_key: string;
-      dim: number;
-      embedding: Uint8Array;
-      norm: number;
+    const dbPath = cachedSemanticDb?.path ?? "";
+    const dim = encoded.float32.length;
+    const matrix = getOrLoadPackedScopeMatrix(db, dbPath, params.scopeHash, dim, policy.maxCandidates, now);
+
+    // Pre-normalize query once so each candidate scan is a pure 4x-unrolled dot product.
+    const unitQuery = new Float32Array(dim);
+    const invQueryNorm = 1 / encoded.norm;
+    for (let i = 0; i < dim; i++) {
+      unitQuery[i] = encoded.float32[i]! * invQueryNorm;
+    }
+
+    let bestKey: string | null = null;
+    let bestScore = -1;
+    const scanCount = Math.min(matrix.keys.length, policy.maxCandidates);
+    const vectors = matrix.unitVectors;
+    const end4 = dim & ~3;
+    for (let idx = 0; idx < scanCount; idx++) {
+      if (matrix.expiresAt[idx]! <= now) continue;
+      const offset = idx * dim;
+      let d0 = 0;
+      let d1 = 0;
+      let d2 = 0;
+      let d3 = 0;
+      let i = 0;
+      for (; i < end4; i += 4) {
+        const p = offset + i;
+        d0 += unitQuery[i]! * vectors[p]!;
+        d1 += unitQuery[i + 1]! * vectors[p + 1]!;
+        d2 += unitQuery[i + 2]! * vectors[p + 2]!;
+        d3 += unitQuery[i + 3]! * vectors[p + 3]!;
+      }
+      let score = (d0 + d1) + (d2 + d3);
+      for (; i < dim; i++) {
+        score += unitQuery[i]! * vectors[offset + i]!;
+      }
+      if (score >= policy.threshold && score > bestScore) {
+        bestScore = score;
+        bestKey = matrix.keys[idx]!;
+      }
+    }
+    if (!bestKey) return null;
+
+    // Phase 2: materialize only the single winning response body by PRIMARY KEY.
+    const hitRow = db.query<{
       status: number;
       content_type: string;
       body: Uint8Array;
       created_at: number;
       expires_at: number;
-    }, [string, number, number, number]>(
-      `SELECT cache_key, dim, embedding, norm, status, content_type, body, created_at, expires_at
+    }, [string, number]>(
+      `SELECT status, content_type, body, created_at, expires_at
        FROM semantic_cache
-       WHERE scope_hash = ? AND dim = ? AND expires_at > ?
-       ORDER BY last_hit_at DESC
-       LIMIT ?`,
-    ).all(params.scopeHash, encoded.float32.length, now, policy.maxCandidates);
+       WHERE cache_key = ? AND expires_at > ?`,
+    ).get(bestKey, now);
+    if (!hitRow) return null;
 
-    let bestRow: (typeof rows)[number] | null = null;
-    let bestScore = -1;
-    for (const row of rows) {
-      const embBytes = row.embedding instanceof Uint8Array ? row.embedding : new Uint8Array(row.embedding);
-      const score = cosineSimilarityFloat32(encoded.float32, encoded.norm, embBytes, row.norm);
-      if (score >= policy.threshold && score > bestScore) {
-        bestScore = score;
-        bestRow = row;
-      }
+    const lastTouch = lastTouchByKey.get(bestKey);
+    if (lastTouch === undefined || now - lastTouch >= LRU_TOUCH_INTERVAL_MS) {
+      db.query("UPDATE semantic_cache SET last_hit_at = ? WHERE cache_key = ?").run(now, bestKey);
+      if (lastTouchByKey.size >= MAX_SEMANTIC_CACHE_CANDIDATES) lastTouchByKey.clear();
+      lastTouchByKey.set(bestKey, now);
     }
-    if (!bestRow) return null;
-
-    db.query("UPDATE semantic_cache SET last_hit_at = ? WHERE cache_key = ?").run(now, bestRow.cache_key);
-    const rawBody = bestRow.body instanceof Uint8Array ? bestRow.body : new Uint8Array(bestRow.body);
+    const rawBody = hitRow.body instanceof Uint8Array ? hitRow.body : new Uint8Array(hitRow.body);
     const body = new Uint8Array(rawBody.byteLength);
     body.set(rawBody);
     return {
-      status: bestRow.status,
-      contentType: bestRow.content_type,
+      status: hitRow.status,
+      contentType: hitRow.content_type,
       body,
-      createdAt: bestRow.created_at,
-      expiresAt: bestRow.expires_at,
+      createdAt: hitRow.created_at,
+      expiresAt: hitRow.expires_at,
       similarity: bestScore,
-      matchedKey: bestRow.cache_key,
+      matchedKey: bestKey,
     };
   } catch {
     return null;
@@ -321,6 +489,7 @@ export function putSemanticCacheEntry(params: {
         "DELETE FROM semantic_cache WHERE cache_key IN (SELECT cache_key FROM semantic_cache ORDER BY last_hit_at ASC LIMIT ?)",
       ).run(excess);
     }
+    localWriteGen += 1;
     return true;
   } catch {
     return false;
