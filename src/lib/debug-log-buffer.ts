@@ -37,9 +37,9 @@ function removeOldestEntry(): number {
 export function appendDebugLogLine(line: string): void {
   const retainedLine = truncateRetainedUtf8(line, MAX_DEBUG_LINE_BYTES);
   const entry: DebugLogEntry = { seq: nextSeq++, at: Date.now(), line: retainedLine };
+  while (buffer.length >= MAX_LINES) removeOldestEntry();
   buffer.push(entry);
   bufferBytes += retainedUtf8Bytes(retainedLine);
-  while (buffer.length > MAX_LINES) removeOldestEntry();
   enforceAppOwnedMemoryBudget();
   for (const listener of listeners.keys()) {
     try { listener(entry); } catch { /* listeners must not break logging */ }
@@ -48,7 +48,8 @@ export function appendDebugLogLine(line: string): void {
 
 export function getDebugLogEntries(options?: { after?: number; limit?: number }): DebugLogEntry[] {
   const after = options?.after ?? 0;
-  const limit = options?.limit ?? 500;
+  const rawLimit = options?.limit ?? 500;
+  const limit = Number.isFinite(rawLimit) ? Math.trunc(rawLimit) : 0;
   const count = buffer.length;
   let start = 0;
   if (after > 0) {

@@ -173,8 +173,8 @@ function handleConnection(socket: Socket, options: ResolvedConnectProxyOptions):
     } else if (chunk.length > 0) {
       const nextLen = prevLen + chunk.length;
       if (!headOwned || nextLen > headBuf.length) {
-        let nextCap = Math.max(256, headBuf.length << 1);
-        while (nextCap < nextLen) nextCap <<= 1;
+        let nextCap = Math.max(256, headBuf.length * 2);
+        while (nextCap < nextLen) nextCap *= 2;
         const grown = Buffer.allocUnsafe(nextCap);
         headBuf.copy(grown, 0, 0, prevLen);
         headBuf = grown;

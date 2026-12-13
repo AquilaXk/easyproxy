@@ -338,7 +338,7 @@ const MAX_COMPILED_CUSTOM_RULE_CACHE = 256;
 const compiledCustomRuleCache = new Map<string, CompiledCustomRule | null>();
 
 function getOrCompileCustomRule(rawKind: string, rawPattern: string): CompiledCustomRule | null {
-  const cacheKey = `${rawKind}\0${rawPattern}`;
+  const cacheKey = `${rawKind.length}:${rawKind}\0${rawPattern}`;
   const cached = compiledCustomRuleCache.get(cacheKey);
   if (cached !== undefined) return cached;
 

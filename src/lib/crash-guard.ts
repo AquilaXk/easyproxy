@@ -279,9 +279,9 @@ function appendFetchTrace(url: string, origin: string): FetchTrace {
     origin: truncateRetainedUtf8(origin, MAX_DIAGNOSTIC_VALUE_BYTES),
     settled: false,
   };
+  while (fetchRing.length >= FETCH_RING_MAX) removeOldestFetchTrace();
   fetchRing.push(trace);
   fetchRingBytes += fetchTraceBytes(trace);
-  while (fetchRing.length > FETCH_RING_MAX) removeOldestFetchTrace();
   return trace;
 }
 

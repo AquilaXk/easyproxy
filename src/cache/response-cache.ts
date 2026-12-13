@@ -39,7 +39,13 @@ const MAX_CANONICAL_DEPTH = 64;
 const LAST_HIT_UPDATE_INTERVAL_MS = 10_000;
 const PRUNE_EVERY_N_WRITES = 16;
 
-let cachedDb: { path: string; db: Database; writesSincePrune: number; estimatedRows: number } | null = null;
+let cachedDb: {
+  path: string;
+  db: Database;
+  writesSincePrune: number;
+  estimatedRows: number;
+  pendingLastHitAt: Map<string, number>;
+} | null = null;
 let shutdownHookRegistered = false;
 
 function clampInt(value: number | undefined, fallback: number, min: number, max: number): number {
@@ -107,7 +113,7 @@ function hashCanonicalJson(
   for (let i = 0; i < keys.length; i += 1) {
     const key = keys[i]!;
     const val = record[key];
-    if (val === undefined) continue;
+    if (val === undefined || typeof val === "function" || typeof val === "symbol") continue;
     if (!first) emit(",");
     first = false;
     emit(JSON.stringify(key));
@@ -209,7 +215,7 @@ function openCacheDb(): Database | null {
       CREATE INDEX IF NOT EXISTS idx_response_cache_exp ON response_cache(expires_at);
     `);
     const initialCount = db.query<{ cnt: number }, []>("SELECT COUNT(*) AS cnt FROM response_cache").get()?.cnt ?? 0;
-    cachedDb = { path: dbPath, db, writesSincePrune: 0, estimatedRows: initialCount };
+    cachedDb = { path: dbPath, db, writesSincePrune: 0, estimatedRows: initialCount, pendingLastHitAt: new Map() };
     if (!shutdownHookRegistered) {
       shutdownHookRegistered = true;
       registerOptionalShutdownHook("response-cache-close", () => closeResponseCache());
@@ -246,11 +252,20 @@ export function getCachedGatewayResponse(
     if (!row) return null;
     if (row.expires_at <= now) {
       db.query("DELETE FROM response_cache WHERE cache_key = ?").run(cacheKey);
-      if (cachedDb && cachedDb.estimatedRows > 0) cachedDb.estimatedRows -= 1;
+      if (cachedDb) {
+        cachedDb.pendingLastHitAt.delete(cacheKey);
+        if (cachedDb.estimatedRows > 0) cachedDb.estimatedRows -= 1;
+      }
       return null;
     }
     if (now - row.last_hit_at >= LAST_HIT_UPDATE_INTERVAL_MS) {
       db.query("UPDATE response_cache SET last_hit_at = ? WHERE cache_key = ?").run(now, cacheKey);
+      cachedDb?.pendingLastHitAt.delete(cacheKey);
+    } else if (cachedDb) {
+      const pending = cachedDb.pendingLastHitAt;
+      if (pending.has(cacheKey) || pending.size < MAX_RESPONSE_CACHE_ENTRIES) {
+        pending.set(cacheKey, now);
+      }
     }
     const body = row.body instanceof Uint8Array
       ? (row.body as Uint8Array<ArrayBuffer>)
@@ -294,6 +309,7 @@ export function putCachedGatewayResponse(
          last_hit_at = excluded.last_hit_at`,
     ).run(cacheKey, entry.status, entry.contentType, entry.body, entry.body.byteLength, now, expiresAt, now);
 
+    cachedDb.pendingLastHitAt.delete(cacheKey);
     cachedDb.writesSincePrune += 1;
     cachedDb.estimatedRows += 1;
     if (cachedDb.writesSincePrune >= PRUNE_EVERY_N_WRITES || cachedDb.estimatedRows > policy.maxEntries) {
@@ -303,6 +319,16 @@ export function putCachedGatewayResponse(
       const count = countRow?.cnt ?? 0;
       const excess = count - policy.maxEntries;
       if (excess > 0) {
+        if (cachedDb.pendingLastHitAt.size > 0) {
+          const updateHit = db.query("UPDATE response_cache SET last_hit_at = ? WHERE cache_key = ? AND last_hit_at < ?");
+          const flushHits = db.transaction((entries: Map<string, number>) => {
+            for (const [key, ts] of entries) {
+              updateHit.run(ts, key, ts);
+            }
+          });
+          flushHits(cachedDb.pendingLastHitAt);
+          cachedDb.pendingLastHitAt.clear();
+        }
         db.query(
           "DELETE FROM response_cache WHERE cache_key IN (SELECT cache_key FROM response_cache ORDER BY last_hit_at ASC LIMIT ?)",
         ).run(excess);

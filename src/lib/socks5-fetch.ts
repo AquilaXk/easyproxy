@@ -91,7 +91,7 @@ function connectSocket(hostname: string, port: number, signal?: AbortSignal): Pr
 }
 
 class SocketReader {
-  private chunks: Buffer[] = [];
+  private chunks: Array<Buffer | undefined> = [];
   private chunkHead = 0;
   private bufferedBytes = 0;
   private ended = false;
@@ -143,6 +143,7 @@ class SocketReader {
   private popHeadChunk(): Buffer | undefined {
     if (this.chunkHead >= this.chunks.length) return undefined;
     const head = this.chunks[this.chunkHead]!;
+    this.chunks[this.chunkHead] = undefined;
     this.chunkHead += 1;
     if (this.chunkHead >= this.chunks.length) {
       this.chunks.length = 0;
@@ -193,7 +194,10 @@ class SocketReader {
     const count = this.chunks.length - this.chunkHead;
     const combined = count === 1
       ? this.chunks[this.chunkHead]!
-      : Buffer.concat(this.chunkHead === 0 ? this.chunks : this.chunks.slice(this.chunkHead), this.bufferedBytes);
+      : Buffer.concat(
+        (this.chunkHead === 0 ? this.chunks : this.chunks.slice(this.chunkHead)) as Buffer[],
+        this.bufferedBytes,
+      );
     this.chunks.length = 0;
     this.chunkHead = 0;
     this.bufferedBytes = 0;

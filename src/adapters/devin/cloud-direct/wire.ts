@@ -74,8 +74,8 @@ export class ProtoWriter {
   private ensure(extra: number): void {
     const needed = this.pos + extra;
     if (needed <= this.buf.length) return;
-    let nextCap = this.buf.length << 1;
-    while (nextCap < needed) nextCap = nextCap < 0x4000_0000 ? nextCap << 1 : needed;
+    let nextCap = this.buf.length * 2;
+    while (nextCap < needed) nextCap *= 2;
     const grown = Buffer.allocUnsafe(nextCap);
     this.buf.copy(grown, 0, 0, this.pos);
     this.buf = grown;

@@ -504,8 +504,8 @@ export async function startPickerListener(options: PickerListenerOptions): Promi
       } else if (chunk.length > 0) {
         const nextLen = headLen + chunk.length;
         if (!headOwned || nextLen > headBuf.length) {
-          let nextCap = Math.max(512, headBuf.length << 1);
-          while (nextCap < nextLen) nextCap <<= 1;
+          let nextCap = Math.max(512, headBuf.length * 2);
+          while (nextCap < nextLen) nextCap *= 2;
           const grown = Buffer.allocUnsafe(nextCap);
           headBuf.copy(grown, 0, 0, headLen);
           headBuf = grown;
