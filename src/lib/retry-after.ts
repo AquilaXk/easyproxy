@@ -17,6 +17,7 @@ export interface ParseRetryAfterOptions {
   integerSecondsOnly?: boolean;
   maxLength?: number;
   dateMode?: "http-date" | "strict-timestamp";
+  clampOverflowToMax?: boolean;
 }
 
 /**
@@ -36,6 +37,9 @@ export function parseRetryAfterHeaderMs(
   const numericRe = options.integerSecondsOnly ? /^\d+$/ : /^\d+(?:\.\d+)?$/;
   if (numericRe.test(text)) {
     const seconds = Number(text);
+    if (options.clampOverflowToMax === true && seconds === Number.POSITIVE_INFINITY) {
+      return maxMs;
+    }
     if (
       Number.isFinite(seconds)
       && (seconds > 0 || (options.preserveImmediate === true && seconds === 0))

@@ -895,6 +895,7 @@ export function createResponsesPassthroughAdapter(provider: EpxProviderConfig): 
         return [{ type: "error", message: "malformed upstream compaction response" }];
       }
       budget.chargeRetained(retainedPayloadBytes, { kind: "retained_collectors" });
+      let keepRetained = false;
       try {
         if (!isPlainObject(payload)) {
           return [{ type: "error", message: "malformed upstream compaction response" }];
@@ -942,10 +943,12 @@ export function createResponsesPassthroughAdapter(provider: EpxProviderConfig): 
             ...(compactionEncryptedContent ? { compactionEncryptedContent } : {}),
           },
         ];
-        retainTranslatedEventBatch(events, budget);
+        keepRetained = true;
         return events;
       } finally {
-        budget.releaseRetained(retainedPayloadBytes, { kind: "retained_collectors" });
+        if (!keepRetained) {
+          budget.releaseRetained(retainedPayloadBytes, { kind: "retained_collectors" });
+        }
       }
     },
   };

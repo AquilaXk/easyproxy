@@ -213,6 +213,7 @@ async function pollGithubDeviceToken(
         : AbortSignal.timeout(Math.max(MIN_POLL_MS, deadline - Date.now())),
     });
     const payload = await readBoundedResponseJson<GithubTokenResponse>(response, { signal }).catch(() => ({} as GithubTokenResponse));
+    if (signal?.aborted) throw new Error("Login cancelled");
     if (response.ok && payload.access_token) {
       // Classic OAuth apps issue a non-expiring `gho_` access token with NO refresh token;
       // expiring-token apps add `ghr_`. Both are valid device-flow successes.
@@ -260,7 +261,10 @@ async function refreshGithubAccessToken(refreshToken: string, signal?: AbortSign
     }),
     signal,
   });
-  const payload = await readBoundedResponseJson<GithubTokenResponse>(response, { signal }).catch(() => ({} as GithubTokenResponse));
+  const payload = await readBoundedResponseJson<GithubTokenResponse>(response, { signal }).catch((err) => {
+    if (signal?.aborted) throw err;
+    return {} as GithubTokenResponse;
+  });
   if (!response.ok) {
     // Extract ONLY the allowlisted OAuth error code — never the body or error_description,
     // which can echo credential material. The code lets the shared terminal-refresh

@@ -174,6 +174,7 @@ function parseRetryAfterMs(retryAfter: string | null): number | undefined {
   return parseRetryAfterHeaderMs(retryAfter, Date.now(), {
     maxMs: Number.MAX_SAFE_INTEGER,
     dateMode: "http-date",
+    clampOverflowToMax: true,
   });
 }
 
