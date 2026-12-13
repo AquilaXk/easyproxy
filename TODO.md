@@ -12,6 +12,3 @@ One maintainer, one list. Add a line when work is found, delete it when it lands
 
 ## Demo media
 - [ ] Replace the four HTML mock-up GIFs in `assets/` and `docs-site/public/` (not real captures) with real recordings: VHS `.tape` files for the CLI flow (`epx init` → `epx start` → `epx claude` against an isolated `EASYPROXY_HOME`, needs a provider key from QA) and QA-recorded 15-20s Codex App / Claude Desktop clips, cropped at 2x and encoded with gifski (MP4 where GIF gets large).
-
-## Developer experience (DX)
-- [ ] Split the largest ratcheted test files in `tests/fixtures/file-size-baseline.json` (32 ratcheted test entries, 30 caps / 28 current `*.test.ts` files over 2,000 lines, led by `codex-catalog.test.ts` at 7,917 lines and `codex-auth-api.test.ts` at 6,549 lines) into focused specs for faster targeted runs, and add a repeatable `bun run bench` micro-benchmark harness for hot paths (`sse-decoder`, `json-byte-size`, `json-depth-guard`, `redact`, `pii-reversible-mask`, `tool-output-compression`, `token-estimate`).
