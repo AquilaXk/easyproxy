@@ -26,11 +26,11 @@ import {
   drainedInnerErrorMessage,
   handleNativeChat,
   nativeRefusalParts,
-  nativeRetryAfter,
   streamNativeFromChat,
   type NativeLogIds,
 } from "./native-chat-bridge";
 import { createNativeFinalLog, type NativeFinalLog } from "./native-final-log";
+import { geminiError, geminiErrorBody } from "./native-error-responses";
 import { tryGeminiDirectPassthrough } from "./native-direct-passthrough";
 import { hasPluginGuardrails, hasRouteAdvisors } from "../plugins/lifecycle-hooks";
 import { adviseModelSelectorWithPlugins, checkPluginPreRequestGuardrail } from "./plugin-request-hooks";
@@ -38,28 +38,7 @@ import { findOllamaRoute, listOllamaRoutes, preflightOllamaRoute } from "./ollam
 import { DecompressedBodyTooLargeError, readJsonRequestBody, resolveInboundBodyLimitBytes } from "./request-decompress";
 import { addFinalRequestLog, type RequestLogContext } from "./request-log";
 
-const STATUS_NAMES: Readonly<Record<number, string>> = {
-  400: "INVALID_ARGUMENT", 401: "UNAUTHENTICATED", 403: "PERMISSION_DENIED", 404: "NOT_FOUND", 413: "INVALID_ARGUMENT",
-  429: "RESOURCE_EXHAUSTED", 499: "CANCELLED", 501: "UNIMPLEMENTED", 503: "UNAVAILABLE", 504: "DEADLINE_EXCEEDED",
-  // google.rpc.Code by HTTP mapping; 402 has no canonical code, so the closest precondition.
-  402: "FAILED_PRECONDITION", 405: "UNIMPLEMENTED", 408: "DEADLINE_EXCEEDED", 409: "ABORTED", 422: "INVALID_ARGUMENT",
-  500: "INTERNAL", 502: "UNAVAILABLE",
-};
-
-export function geminiErrorBody(status: number, message: string): { error: { code: number; message: string; status: string } } {
-  return { error: { code: status, message, status: STATUS_NAMES[status] ?? "INTERNAL" } };
-}
-
-/**
- * Every Gemini error response is built from scratch: content type, our own error text, and
- * optionally a reformatted Retry-After. Callers add CORS and the request-log id.
- */
-export function geminiError(status: number, message: string, retryAfter?: string | null): Response {
-  const headers = new Headers({ "content-type": "application/json" });
-  const advice = nativeRetryAfter(retryAfter);
-  if (advice !== undefined) headers.set("Retry-After", advice);
-  return new Response(JSON.stringify(geminiErrorBody(status, message)), { status, headers });
-}
+export { geminiError, geminiErrorBody } from "./native-error-responses";
 
 /** Reshape an existing proxy refusal (capacity, workflow, drain) keeping its status and retry advice. */
 export function toGeminiRefusal(response: Response): Response {

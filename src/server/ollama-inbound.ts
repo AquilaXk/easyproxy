@@ -14,18 +14,17 @@ import type { DataPlaneAdmission } from "./auth-cors";
 import { resolveAdmissionModelScope, routeAllowedByScope } from "./admission-model-scope";
 import { VERSION } from "./management-api";
 import {
-  NATIVE_MAX_RETRY_AFTER_SECONDS,
   applyLocalRefusalCode,
   commitCancelled,
   drainedInnerErrorMessage,
   handleNativeChat,
   nativeInnerErrorMessage,
   nativeRefusalParts,
-  nativeRetryAfter,
   streamNativeFromChat,
   type NativeLogIds,
 } from "./native-chat-bridge";
 import { createNativeFinalLog, type NativeFinalLog } from "./native-final-log";
+import { ollamaError } from "./native-error-responses";
 import { tryOllamaDirectPassthrough } from "./native-direct-passthrough";
 import { findOllamaRoute, listOllamaRoutes, preflightOllamaRoute } from "./ollama-route-policy";
 import { DecompressedBodyTooLargeError, readJsonRequestBody, resolveInboundBodyLimitBytes } from "./request-decompress";
@@ -33,23 +32,7 @@ import { addFinalRequestLog, type RequestLogContext } from "./request-log";
 
 const SHOW_BODY_LIMIT_BYTES = 64 * 1024;
 
-/** Upper bound for the retry advice this surface passes on. */
-export const OLLAMA_MAX_RETRY_AFTER_SECONDS = NATIVE_MAX_RETRY_AFTER_SECONDS;
-
-/** Retry-After as an integer we format ourselves; see nativeRetryAfter. */
-export const ollamaRetryAfter = nativeRetryAfter;
-
-/**
- * Every Ollama error response is built from scratch: content type, our own error text, and
- * optionally a reformatted Retry-After. Callers add CORS and the request-log id; nothing is
- * copied from another response.
- */
-export function ollamaError(status: number, message: string, retryAfter?: string | null): Response {
-  const headers = new Headers({ "content-type": "application/json" });
-  const advice = ollamaRetryAfter(retryAfter);
-  if (advice !== undefined) headers.set("Retry-After", advice);
-  return new Response(JSON.stringify({ error: message }), { status, headers });
-}
+export { OLLAMA_MAX_RETRY_AFTER_SECONDS, ollamaError, ollamaRetryAfter } from "./native-error-responses";
 
 /** Reshape an existing proxy refusal (capacity, workflow, drain) keeping its status and retry advice. */
 export function toOllamaRefusal(response: Response): Response {

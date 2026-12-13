@@ -7,8 +7,7 @@ import { addFinalRequestLog, markLocalRequestLogRefusal, recordFirstOutput, type
 import { resolveAdmissionModelScope, routeAllowedByScope } from "./admission-model-scope";
 import { reservePreDispatchApiKeyHold } from "./api-key-budget-estimate";
 import { applyOutboundPayloadHygiene, OUTBOUND_SECRET_BLOCKED_MESSAGE } from "./outbound-payload-hygiene";
-import { geminiError } from "./gemini-inbound";
-import { ollamaError } from "./ollama-inbound";
+import { geminiError, ollamaError } from "./native-error-responses";
 import { isRetiredGoogleAntigravity } from "../providers/retired-google-antigravity";
 import { providerDestinationConfigError, providerDestinationResolvedError } from "../lib/destination-policy";
 import { injectOtlpTraceparent } from "../lib/trace-context";
