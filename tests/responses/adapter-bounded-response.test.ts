@@ -394,6 +394,22 @@ describe("Wave 1 fail-closed bounded parsing and retained budget hygiene", () =>
         expect(budget.snapshot().currentBytes).toBe(0);
       } finally { budget.dispose(); }
     }
+
+    const okBudget = createTranslatorBudget();
+    try {
+      const events = await adapter.parseResponse!(
+        Response.json({
+          id: "resp_ok",
+          status: "completed",
+          metadata: { padding: "x".repeat(40_000) },
+          output: [{ type: "message", role: "assistant", content: [{ type: "output_text", text: "short summary" }] }],
+        }),
+        okBudget,
+      );
+      expect(events[0]).toEqual({ type: "text_delta", text: "short summary" });
+      // Raw 40 KiB payload bytes must be released; only the small translated events stay retained.
+      expect(okBudget.snapshot().currentBytes).toBeLessThan(1_024);
+    } finally { okBudget.dispose(); }
   });
 
   test("google parseResponse rejects deep JSON and releases retained_collectors budget on oversized stream", async () => {

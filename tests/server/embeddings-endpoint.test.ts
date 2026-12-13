@@ -1042,12 +1042,40 @@ describe("POST /v1/embeddings data-plane endpoint", () => {
       expect(((await hitAfterRefresh.json()) as { data: Array<{ embedding: number[] }> }).data[0]!.embedding[0]).toBe(4);
       expect(upstreamCalls).toBe(4);
 
-      // Canonical key ignores object key order and separates credential material.
-      const k1 = computeResponseCacheKey({ endpoint: "/v1/embeddings", tenantId: "t", credentialMaterial: "cred1", providerName: "p", modelId: "m", payload: { b: 2, a: 1 } });
-      const k2 = computeResponseCacheKey({ endpoint: "/v1/embeddings", tenantId: "t", credentialMaterial: "cred1", providerName: "p", modelId: "m", payload: { a: 1, b: 2 } });
-      const k3 = computeResponseCacheKey({ endpoint: "/v1/embeddings", tenantId: "t", credentialMaterial: "cred2", providerName: "p", modelId: "m", payload: { a: 1, b: 2 } });
+      // Canonical key ignores object key order, separates credential material and endpointUrl.
+      const k1 = computeResponseCacheKey({ endpoint: "/v1/embeddings", endpointUrl: "https://a.example/v1/embeddings", tenantId: "t", credentialMaterial: "cred1", providerName: "p", modelId: "m", payload: { b: 2, a: 1 } });
+      const k2 = computeResponseCacheKey({ endpoint: "/v1/embeddings", endpointUrl: "https://a.example/v1/embeddings", tenantId: "t", credentialMaterial: "cred1", providerName: "p", modelId: "m", payload: { a: 1, b: 2 } });
+      const k3 = computeResponseCacheKey({ endpoint: "/v1/embeddings", endpointUrl: "https://a.example/v1/embeddings", tenantId: "t", credentialMaterial: "cred2", providerName: "p", modelId: "m", payload: { a: 1, b: 2 } });
+      const k4 = computeResponseCacheKey({ endpoint: "/v1/embeddings", endpointUrl: "https://b.example/v1/embeddings", tenantId: "t", credentialMaterial: "cred1", providerName: "p", modelId: "m", payload: { a: 1, b: 2 } });
       expect(k1).toBe(k2);
       expect(k1).not.toBe(k3);
+      expect(k1).not.toBe(k4);
+
+      // Cache HIT must release in-flight holds without refunding RPM / daily request quotas.
+      const { acquireApiKeyBudgetLease, getApiKeyBudgetSnapshot, resetApiKeyBudgetsForTests } = await import("../../src/server/api-key-budget");
+      resetApiKeyBudgetsForTests();
+      const budgetEntry = {
+        id: "tenant-a",
+        name: "Tenant A",
+        key: "epx_data_tenant_a_0000000000000000000001",
+        createdAt: "2026-01-01T00:00:00.000Z",
+        rpmLimit: 2,
+        maxDailyRequests: 2,
+      };
+      const cfgWithKey: EpxConfig = { ...cfg, apiKeys: [budgetEntry] };
+      const lease1 = acquireApiKeyBudgetLease(budgetEntry);
+      expect(lease1.allowed).toBe(true);
+      const hitWithLease = await handleEmbeddings(
+        makeReq(),
+        cfgWithKey,
+        { model: "unknown", provider: "unknown", apiKeyId: "tenant-a", apiKeyBudgetLease: lease1.allowed ? lease1.lease : undefined },
+        { requestId: "c7", start: Date.now() },
+      );
+      expect(hitWithLease.headers.get("x-epx-cache-status")).toBe("HIT");
+      const snapAfterHit = getApiKeyBudgetSnapshot("tenant-a");
+      expect(snapAfterHit.rpmCurrent).toBe(1);
+      expect(snapAfterHit.dailyRequestsUsed).toBe(1);
+      resetApiKeyBudgetsForTests();
     } finally {
       closeResponseCache();
     }

@@ -475,20 +475,31 @@ export async function handleEmbeddings(
 
     const cacheEnabled = config.responseCache?.enabled === true;
     const cacheDirective = cacheEnabled ? parseResponseCacheDirective(req.headers) : "bypass";
+    const credentialMaterial = [
+      headers.get("authorization") ?? "",
+      headers.get("x-api-key") ?? "",
+      headers.get("api-key") ?? "",
+      headers.get("x-goog-api-key") ?? "",
+    ].join("\0");
     const cacheKey = cacheEnabled && cacheDirective !== "bypass"
       ? computeResponseCacheKey({
         endpoint: "/v1/embeddings",
-        tenantId: logCtx.apiKeyId ?? "loopback",
-        credentialMaterial: headers.get("authorization") ?? headers.get("x-api-key") ?? headers.get("api-key") ?? "",
+        endpointUrl: url,
+        tenantId: `${logCtx.admissionKind ?? "loopback"}:${logCtx.apiKeyId ?? ""}`,
+        credentialMaterial,
         providerName: candidate.providerName,
         modelId: candidate.modelId,
         payload: upstreamPayload,
       })
       : null;
-    if (cacheKey && cacheDirective === "default") {
+    const allowCacheRead = cacheKey !== null
+      && cacheDirective === "default"
+      && route.combo?.cooldownReprobeTargets === undefined;
+    if (allowCacheRead) {
       const hit = getCachedGatewayResponse(cacheKey);
       if (hit) {
-        logCtx.apiKeyBudgetLease?.releaseUnused();
+        // Release token/cost/concurrency holds without refunding RPM or daily request quotas.
+        logCtx.apiKeyBudgetLease?.releaseHoldOnly();
         addFinalRequestLog(options.requestId, options.start, logCtx, hit.status, {
           closeReason: "non_stream",
         });

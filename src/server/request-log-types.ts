@@ -143,6 +143,8 @@ export interface RequestLogContext extends UpstreamErrorDiagnostics, LinkRequest
   /** Settles this request's durable spend entries from `addFinalRequestLog`. */
   spendTracker?: RequestSpendSettlement;
   attempts?: PersistedUsageAttempt[];
+  /** Internal turn-scoped reversible PII mask context; never persisted or logged. */
+  piiMaskCtx?: import("../lib/pii-reversible-mask").PiiMaskTurnContext;
   /** Internal mutable final attempt; omitted from RequestLogEntry/JSONL. */
   activeAttempt?: PersistedUsageAttempt;
   /** Internal wall-clock origin for the committed final attempt; never persisted. */

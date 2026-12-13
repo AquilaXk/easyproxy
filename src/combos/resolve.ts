@@ -579,7 +579,31 @@ export function pickComboTarget(
     targetIndex = combo.targets.findIndex(eligible);
   }
 
-  if (targetIndex < 0) return null;
+  if (targetIndex < 0) {
+    if (!options.preview && config.notifications?.enabled === true) {
+      const cooledCount = combo.targets.reduce(
+        (count, target) => count + (isComboTargetInCooldown(comboId, target, now) ? 1 : 0),
+        0,
+      );
+      if (cooledCount > 0) {
+        const notifications = config.notifications;
+        void import("../notifications/hub")
+          .then(({ emitOperationalNotificationBestEffort }) => {
+            emitOperationalNotificationBestEffort(
+              {
+                type: "combo_all_targets_cooled",
+                comboId,
+                cooledCount,
+                detectedAt: now,
+              },
+              notifications,
+            );
+          })
+          .catch(() => {});
+      }
+    }
+    return null;
+  }
   const target = combo.targets[targetIndex]!;
   return {
     comboId,

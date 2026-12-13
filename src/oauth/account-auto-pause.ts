@@ -163,6 +163,24 @@ export function captureAccountAutoPauseAttempt(name: string, provider: EpxProvid
         markAccountAutoPaused(response);
         // Fixed codes only. Never print the upstream body, provider label, or account identifier.
         console.warn(`[account-auto-pause] paused after ${threshold} consecutive permanent account refusals`);
+        if (config.notifications?.enabled === true) {
+          const notifications = config.notifications;
+          const accountTag = key.split("\0")[1] ?? "account";
+          void import("../notifications/hub")
+            .then(({ emitOperationalNotificationBestEffort }) => {
+              emitOperationalNotificationBestEffort(
+                {
+                  type: "account_auto_paused",
+                  provider: name,
+                  accountTag,
+                  reason: "permanent_refusal_threshold",
+                  detectedAt: Date.now(),
+                },
+                notifications,
+              );
+            })
+            .catch(() => {});
+        }
       }
     } catch {
       // Optional persistence must preserve the original provider response.

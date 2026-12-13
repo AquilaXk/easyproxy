@@ -118,6 +118,39 @@ async function buildPreDispatchRefusal(
   );
 }
 
+export function notifyApiKeyBudgetExceeded(
+  keyId: string,
+  reason: string,
+  notifications: EpxConfig["notifications"],
+): void {
+  if (notifications?.enabled !== true) return;
+  const metric =
+    reason === "rpm_limit_exceeded" ? "rpm" as const
+    : reason === "tpm_limit_exceeded" ? "tpm" as const
+    : reason === "daily_limit_exceeded" ? "daily_requests" as const
+    : reason === "daily_token_limit_exceeded" ? "daily_tokens" as const
+    : reason === "daily_cost_limit_exceeded" || reason === "in_flight_cost_limit_exceeded" ? "daily_cost_usd" as const
+    : reason === "monthly_cost_limit_exceeded" ? "monthly_cost_usd" as const
+    : reason === "lifetime_cost_limit_exceeded" ? "lifetime_cost_usd" as const
+    : reason === "concurrency_limit_exceeded" ? "concurrency" as const
+    : null;
+  if (!metric) return;
+  void import("../notifications/hub")
+    .then(({ emitOperationalNotificationBestEffort }) => {
+      emitOperationalNotificationBestEffort(
+        {
+          type: "api_key_budget_threshold",
+          keyId,
+          metric,
+          thresholdPercent: 100,
+          detectedAt: Date.now(),
+        },
+        notifications,
+      );
+    })
+    .catch(() => {});
+}
+
 export async function reservePreDispatchApiKeyHold(params: {
   req: Request;
   config: EpxConfig;
@@ -168,6 +201,8 @@ export async function reservePreDispatchApiKeyHold(params: {
     costUsd: estimate.estimatedCostUsd,
   });
   if (decision.allowed) return null;
+
+  notifyApiKeyBudgetExceeded(entry.id, decision.reason, params.config.notifications);
 
   const message =
     decision.reason === "tpm_limit_exceeded"

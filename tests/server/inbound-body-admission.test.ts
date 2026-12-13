@@ -179,6 +179,19 @@ describe("raised inbound body admission lifetime", () => {
     const ok = await fixtureAdmission(admittedReq, "/v1/responses", undefined, async () => new Response("admitted"));
     assert.equal(ok.status, 200);
     assert.equal(await ok.text(), "admitted");
+
+    // Chunked identity POST without Content-Length must also join admission at default limit.
+    const holder2 = await admittedBodyWork(async () => new Response("held"));
+    try {
+      const chunkedReq = admissionRequest("/v1/responses", "{}", {
+        headers: { "transfer-encoding": "chunked" },
+      });
+      const refusedChunked = await fixtureAdmission(chunkedReq, "/v1/responses", undefined, async () => new Response("ok"));
+      assert.equal(refusedChunked.status, 503);
+      await refusedChunked.text();
+    } finally {
+      await holder2.text();
+    }
   });
 
   test("does not charge management, audio, context, or GET routes", async () => {

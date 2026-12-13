@@ -267,7 +267,10 @@ async function exportBatch(items: QueuedOtlpSpan[]): Promise<void> {
       stats.exportFailures += 1;
       return;
     }
-    await new Promise<void>(resolve => setTimeout(resolve, EXPORT_RETRY_BASE_MS * (2 ** attempt)));
+    await new Promise<void>(resolve => {
+      const timer = setTimeout(resolve, EXPORT_RETRY_BASE_MS * (2 ** attempt));
+      timer.unref?.();
+    });
   }
 }
 

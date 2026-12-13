@@ -879,8 +879,13 @@ describe("outbound-secret-guard", () => {
     // ReDoS-prone custom patterns are rejected fail-closed; valid linear custom rules work.
     expect(isSafeLinearSecretPattern("(a+)+$")).toBe(false);
     expect(isSafeLinearSecretPattern("([a-z]+)*b")).toBe(false);
+    expect(isSafeLinearSecretPattern("(a|a)+$")).toBe(false);
+    expect(isSafeLinearSecretPattern("(a?)+$")).toBe(false);
+    expect(isSafeLinearSecretPattern("((?:a|b))+")).toBe(false);
+    expect(isSafeLinearSecretPattern("abc)")).toBe(false);
     expect(isSafeLinearSecretPattern("(?=foo)bar")).toBe(false);
     expect(isSafeLinearSecretPattern("(foo)\\1")).toBe(false);
+    expect(isSafeLinearSecretPattern("\\b(?:FOO|BAR)_[A-Z0-9]{12}\\b")).toBe(true);
     expect(isSafeLinearSecretPattern("\\bMYCO_[A-Z0-9]{12}\\b")).toBe(true);
 
     const customRes = inspectAndApplyOutboundSecretGuard(
@@ -938,5 +943,96 @@ describe("outbound-secret-guard", () => {
     ctx.dispose();
     expect(ctx.entityCount).toBe(0);
     expect(ctx.restoreText("[PII_EMAIL_1]")).toBe("[PII_EMAIL_1]");
+  });
+
+  test("PII masking preserves ISO timestamps, catches preceded cards, handles frozen/cyclic/base64 payloads, and restores live HTTP streams", async () => {
+    const { createPiiMaskTurnContext, wrapResponseWithPiiRestore } = await import("../../src/lib/pii-reversible-mask");
+    const fakeVisa = ["4532", "0151", "1283", "0366"].join("-");
+
+    const ctx = createPiiMaskTurnContext({ enabled: true });
+    // Timestamps must never be corrupted as phone numbers.
+    const tsRes = ctx.maskText("Log at 2026-12-13 15:07:30 UTC");
+    expect(tsRes.maskedCount).toBe(0);
+    expect(tsRes.text).toBe("Log at 2026-12-13 15:07:30 UTC");
+
+    // Cards preceded by another numeric token must still be caught.
+    const cardRes = ctx.maskText(`Order 1234 ${fakeVisa}`);
+    expect(cardRes.maskedCount).toBe(1);
+    expect(cardRes.text).toBe("Order 1234 [PII_CARD_1]");
+
+    // Frozen, cyclic, and base64 image payloads must not throw or corrupt binary media.
+    const frozenSub = Object.freeze({ text: "frozen@example.com" });
+    const cyclic: Record<string, unknown> = {
+      frozenSub,
+      image: "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJ",
+      user: "Reach bob@example.com",
+    };
+    cyclic.self = cyclic;
+    const maskedPayloadCount = ctx.maskPayloadStringsInPlace(cyclic);
+    expect(maskedPayloadCount).toBe(1);
+    expect(cyclic.user).toBe("Reach [PII_EMAIL_1]");
+    expect(cyclic.image).toBe("data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJ");
+
+    // Streaming response wrapper restores split tokens, strips stale Content-Length, and disposes on EOF.
+    const encoder = new TextEncoder();
+    const sseStream = new ReadableStream<Uint8Array>({
+      start(controller) {
+        controller.enqueue(encoder.encode('data: {"text":"Hi [PII_EM'));
+        controller.enqueue(encoder.encode('AIL_1] card [PII_CARD_1]"}\n\n'));
+        controller.close();
+      },
+    });
+    const wrapped = wrapResponseWithPiiRestore(
+      new Response(sseStream, {
+        status: 200,
+        headers: { "content-type": "text/event-stream", "content-length": "10" },
+      }),
+      ctx,
+    );
+    expect(wrapped.headers.get("content-length")).toBeNull();
+    expect(await wrapped.text()).toBe(`data: {"text":"Hi bob@example.com card ${fakeVisa}"}\n\n`);
+    expect(ctx.entityCount).toBe(0);
+
+    // Non-2xx responses are returned untouched and dispose the PII context immediately.
+    const errCtx = createPiiMaskTurnContext({ enabled: true });
+    errCtx.maskText("alice@example.com");
+    const errRes = new Response('{"error":"[PII_EMAIL_1]"}', { status: 400 });
+    const unwrappedErr = wrapResponseWithPiiRestore(errRes, errCtx);
+    expect(unwrappedErr).toBe(errRes);
+    expect(errCtx.entityCount).toBe(0);
+  });
+
+  test("notification hub enforces http(s) scheme even with allowPrivateNetwork, handles NaN timings, and dedupes command-only sinks accurately", async () => {
+    const {
+      dispatchOperationalNotification,
+      resetNotificationCooldownsForTests,
+    } = await import("../../src/notifications/hub");
+    const { notificationsSchema } = await import("../../src/config/schema/leaf-validators");
+    resetNotificationCooldownsForTests();
+
+    const fileRes = await dispatchOperationalNotification(
+      { type: "secret_guard_blocked", findings: ["openai_key"], detectedAt: 1000 },
+      { enabled: true, webhookUrl: "file:///etc/passwd", allowPrivateNetwork: true, cooldownMs: Number.NaN, timeoutMs: Number.NaN },
+    );
+    expect(fileRes).toEqual([{ sink: "webhook", ok: false, reason: "blocked-destination" }]);
+
+    // Command-only sink dedup reports sink: "command" (not "webhook").
+    resetNotificationCooldownsForTests();
+    const cmdCfg = { enabled: true, command: [process.execPath, "-e", "process.exit(0)"], cooldownMs: 60_000 };
+    const first = await dispatchOperationalNotification(
+      { type: "combo_all_targets_cooled", comboId: "c1", cooledCount: 2, detectedAt: 2000 },
+      cmdCfg,
+      { now: 2000 },
+    );
+    expect(first).toEqual([{ sink: "command", ok: true }]);
+    const second = await dispatchOperationalNotification(
+      { type: "combo_all_targets_cooled", comboId: "c1", cooledCount: 2, detectedAt: 2001 },
+      cmdCfg,
+      { now: 2001 },
+    );
+    expect(second).toEqual([{ sink: "command", ok: true, reason: "deduped" }]);
+
+    expect(notificationsSchema.safeParse({ enabled: true, webhookUrl: "file:///etc/passwd" }).success).toBe(false);
+    expect(notificationsSchema.safeParse({ enabled: true, webhookUrl: "https://hooks.example.test/epx", events: ["secret_guard_blocked"] }).success).toBe(true);
   });
 });

@@ -26,7 +26,15 @@ export type OperationalNotificationEvent =
   | {
     readonly type: "api_key_budget_threshold";
     readonly keyId: string;
-    readonly metric: "daily_requests" | "daily_tokens" | "daily_cost_usd" | "rpm" | "tpm";
+    readonly metric:
+      | "daily_requests"
+      | "daily_tokens"
+      | "daily_cost_usd"
+      | "monthly_cost_usd"
+      | "lifetime_cost_usd"
+      | "rpm"
+      | "tpm"
+      | "concurrency";
     readonly thresholdPercent: number;
     readonly detectedAt: number;
   }
@@ -136,6 +144,16 @@ function serializeNotificationPayload(event: OperationalNotificationEvent): stri
   }
 }
 
+function finiteTimeoutMs(raw: number | undefined): number {
+  if (typeof raw !== "number" || !Number.isFinite(raw)) return DEFAULT_TIMEOUT_MS;
+  return Math.max(500, Math.min(MAX_TIMEOUT_MS, Math.trunc(raw)));
+}
+
+function finiteCooldownMs(raw: number | undefined): number {
+  if (typeof raw !== "number" || !Number.isFinite(raw)) return DEFAULT_COOLDOWN_MS;
+  return Math.max(0, Math.trunc(raw));
+}
+
 async function deliverWebhookSink(
   json: string,
   config: NotificationSinkConfig,
@@ -143,6 +161,15 @@ async function deliverWebhookSink(
 ): Promise<NotificationDeliveryResult> {
   const url = config.webhookUrl?.trim();
   if (!url) return { sink: "webhook", ok: true };
+  let parsed: URL;
+  try {
+    parsed = new URL(url);
+  } catch {
+    return { sink: "webhook", ok: false, reason: "blocked-destination" };
+  }
+  if (parsed.protocol !== "http:" && parsed.protocol !== "https:") {
+    return { sink: "webhook", ok: false, reason: "blocked-destination" };
+  }
   if (config.allowPrivateNetwork !== true) {
     try {
       await assertUrlResolvesPublic(url);
@@ -150,7 +177,7 @@ async function deliverWebhookSink(
       return { sink: "webhook", ok: false, reason: "blocked-destination" };
     }
   }
-  const timeoutMs = Math.max(500, Math.min(MAX_TIMEOUT_MS, Math.trunc(config.timeoutMs ?? DEFAULT_TIMEOUT_MS)));
+  const timeoutMs = finiteTimeoutMs(config.timeoutMs);
   const timeout = signalWithTimeout(timeoutMs);
   try {
     const response = await fetchImpl(url, {
@@ -180,7 +207,7 @@ async function deliverCommandSink(
 ): Promise<NotificationDeliveryResult> {
   const command = config.command;
   if (!command || command.length === 0) return { sink: "command", ok: true };
-  const timeoutMs = Math.max(500, Math.min(MAX_TIMEOUT_MS, Math.trunc(config.timeoutMs ?? DEFAULT_TIMEOUT_MS)));
+  const timeoutMs = finiteTimeoutMs(config.timeoutMs);
   let timer: ReturnType<typeof setTimeout> | undefined;
   let timedOut = false;
   try {
@@ -191,8 +218,9 @@ async function deliverCommandSink(
     });
     timer = setTimeout(() => {
       timedOut = true;
-      try { proc.kill(); } catch { /* ignore */ }
+      try { proc.kill("SIGKILL"); } catch { /* ignore */ }
     }, timeoutMs);
+    timer.unref?.();
     const code = await proc.exited;
     if (timedOut) return { sink: "command", ok: false, reason: "timeout" };
     return code === 0 ? { sink: "command", ok: true } : { sink: "command", ok: false, reason: "spawn-failed" };
@@ -212,13 +240,19 @@ export async function dispatchOperationalNotification(
   if (config.events && config.events.length > 0 && !config.events.includes(event.type)) {
     return [];
   }
+  const hasWebhook = Boolean(config.webhookUrl?.trim());
+  const hasCommand = Boolean(config.command && config.command.length > 0);
+  if (!hasWebhook && !hasCommand) return [];
   const now = deps.now ?? Date.now();
-  const cooldownMs = Math.max(0, Math.trunc(config.cooldownMs ?? DEFAULT_COOLDOWN_MS));
+  const cooldownMs = finiteCooldownMs(config.cooldownMs);
   const dedupKey = dedupKeyFor(event);
   if (cooldownMs > 0) {
     const prev = lastDeliveredAt.get(dedupKey);
     if (prev !== undefined && now - prev < cooldownMs) {
-      return [{ sink: "webhook", ok: true, reason: "deduped" }];
+      const deduped: NotificationDeliveryResult[] = [];
+      if (hasWebhook) deduped.push({ sink: "webhook", ok: true, reason: "deduped" });
+      if (hasCommand) deduped.push({ sink: "command", ok: true, reason: "deduped" });
+      return deduped;
     }
     if (lastDeliveredAt.size >= MAX_DEDUP_KEYS) {
       const oldestKey = lastDeliveredAt.keys().next().value;
@@ -229,8 +263,16 @@ export async function dispatchOperationalNotification(
   const json = serializeNotificationPayload(event);
   const fetchImpl = deps.fetchImpl ?? globalThis.fetch;
   const tasks: Array<Promise<NotificationDeliveryResult>> = [];
-  if (config.webhookUrl?.trim()) tasks.push(deliverWebhookSink(json, config, fetchImpl));
-  if (config.command && config.command.length > 0) tasks.push(deliverCommandSink(json, config));
-  if (tasks.length === 0) return [];
+  if (hasWebhook) tasks.push(deliverWebhookSink(json, config, fetchImpl));
+  if (hasCommand) tasks.push(deliverCommandSink(json, config));
   return Promise.all(tasks);
+}
+
+/** Fire-and-forget lazy operational alert helper for hot paths when notifications are enabled. */
+export function emitOperationalNotificationBestEffort(
+  event: OperationalNotificationEvent,
+  config: NotificationSinkConfig | undefined,
+): void {
+  if (!config?.enabled) return;
+  void dispatchOperationalNotification(event, config).catch(() => {});
 }

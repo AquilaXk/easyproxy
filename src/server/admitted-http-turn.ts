@@ -7,6 +7,7 @@ import {
   hasApiKeyBudgetLimits,
   type ApiKeyBudgetLease,
 } from "./api-key-budget";
+import { notifyApiKeyBudgetExceeded } from "./api-key-budget-estimate";
 import { runAdmittedBodyWork } from "./inbound-body-admission";
 import { tryAdmitTurn, type ActiveTurnLease } from "./lifecycle";
 import { addFinalRequestLog, markLocalRequestLogRefusal } from "./request-log";
@@ -91,6 +92,9 @@ export function createAdmittedHttpTurn(
       if (hasApiKeyBudgetLimits(entry)) {
         const budget = acquireApiKeyBudgetLease(entry);
         if (!budget.allowed) {
+          if ("notifications" in policy) {
+            notifyApiKeyBudgetExceeded(entry.id, budget.reason, (policy as { notifications?: import("../notifications/hub").NotificationSinkConfig }).notifications);
+          }
           return buildAdmittedKeyRefusal(
             req,
             policy,

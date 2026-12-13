@@ -4,6 +4,7 @@ import { chmodSync, lstatSync, mkdirSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { getConfigDir } from "../config/paths";
 import { registerOptionalShutdownHook } from "../lib/optional-shutdown-hooks";
+import { isProtectedHomeUnderTest } from "../lib/test-home-guard";
 
 export interface EpxResponseCacheConfig {
   enabled?: boolean;
@@ -87,6 +88,7 @@ function canonicalJson(value: unknown, depth = 0): string {
  */
 export function computeResponseCacheKey(params: {
   endpoint: string;
+  endpointUrl?: string;
   tenantId: string;
   credentialMaterial?: string;
   providerName: string;
@@ -105,6 +107,8 @@ export function computeResponseCacheKey(params: {
     hasher.update("epx-cache-v1\0");
     hasher.update(params.endpoint);
     hasher.update("\0");
+    hasher.update(params.endpointUrl ?? "");
+    hasher.update("\0");
     hasher.update(params.tenantId);
     hasher.update("\0");
     hasher.update(credHash);
@@ -120,8 +124,18 @@ export function computeResponseCacheKey(params: {
   }
 }
 
+function isSymlinkOrNonRegular(filePath: string): boolean {
+  try {
+    const st = lstatSync(filePath);
+    return st.isSymbolicLink() || !st.isFile();
+  } catch {
+    return false;
+  }
+}
+
 function openCacheDb(): Database | null {
   const dir = getConfigDir();
+  if (isProtectedHomeUnderTest(dir)) return null;
   const dbPath = join(dir, RESPONSE_CACHE_FILENAME);
   if (cachedDb && cachedDb.path === dbPath) return cachedDb.db;
   if (cachedDb) {
@@ -130,11 +144,12 @@ function openCacheDb(): Database | null {
   }
   try {
     mkdirSync(dirname(dbPath), { recursive: true, mode: 0o700 });
-    try {
-      const st = lstatSync(dbPath);
-      if (st.isSymbolicLink() || !st.isFile()) return null;
-    } catch {
-      // Absent file will be created by SQLite below.
+    if (
+      isSymlinkOrNonRegular(dbPath)
+      || isSymlinkOrNonRegular(`${dbPath}-wal`)
+      || isSymlinkOrNonRegular(`${dbPath}-shm`)
+    ) {
+      return null;
     }
     const db = new Database(dbPath, { create: true });
     if (process.platform !== "win32") {
@@ -142,6 +157,11 @@ function openCacheDb(): Database | null {
     }
     db.exec("PRAGMA journal_mode = WAL;");
     db.exec("PRAGMA busy_timeout = 250;");
+    if (process.platform !== "win32") {
+      for (const sidecar of [`${dbPath}-wal`, `${dbPath}-shm`]) {
+        try { chmodSync(sidecar, 0o600); } catch { /* best effort */ }
+      }
+    }
     db.exec(`
       CREATE TABLE IF NOT EXISTS response_cache (
         cache_key TEXT PRIMARY KEY,

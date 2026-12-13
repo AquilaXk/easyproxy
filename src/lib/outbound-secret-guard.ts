@@ -90,7 +90,7 @@ const CUSTOM_RULE_KIND_RE = /^[a-z0-9][a-z0-9_-]{0,47}$/;
 
 /**
  * Fail-closed static check rejecting regex constructs prone to catastrophic backtracking (ReDoS):
- * backreferences, lookarounds, and nested quantifiers inside repeating groups.
+ * backreferences, lookarounds, and nested quantifiers or alternations inside repeating groups.
  */
 export function isSafeLinearSecretPattern(pattern: string): boolean {
   if (pattern.length === 0 || pattern.length > MAX_CUSTOM_SECRET_PATTERN_CHARS) return false;
@@ -98,7 +98,7 @@ export function isSafeLinearSecretPattern(pattern: string): boolean {
   if (/\(\?[=!<]/.test(pattern)) return false;
   let inClass = false;
   let escaped = false;
-  const groupHasQuantifier: boolean[] = [];
+  const groupHasQuantOrAlt: boolean[] = [];
   for (let i = 0; i < pattern.length; i += 1) {
     const ch = pattern[i]!;
     if (escaped) {
@@ -118,28 +118,45 @@ export function isSafeLinearSecretPattern(pattern: string): boolean {
       continue;
     }
     if (ch === "(") {
-      groupHasQuantifier.push(false);
+      groupHasQuantOrAlt.push(false);
+      // Skip non-capturing prefix `(?:` so `?` is not treated as a quantifier.
+      if (pattern[i + 1] === "?" && pattern[i + 2] === ":") {
+        i += 2;
+      }
       continue;
     }
     if (ch === ")") {
-      const innerQuant = groupHasQuantifier.pop() ?? false;
+      if (groupHasQuantOrAlt.length === 0) return false;
+      const innerUnsafe = groupHasQuantOrAlt.pop()!;
       const next = pattern[i + 1];
       const outerQuant = next === "+" || next === "*" || next === "{";
-      if (innerQuant && outerQuant) return false;
-      if (innerQuant && groupHasQuantifier.length > 0) {
-        groupHasQuantifier[groupHasQuantifier.length - 1] = true;
+      if (innerUnsafe && outerQuant) return false;
+      if ((innerUnsafe || outerQuant) && groupHasQuantOrAlt.length > 0) {
+        groupHasQuantOrAlt[groupHasQuantOrAlt.length - 1] = true;
+      }
+      continue;
+    }
+    if (ch === "|") {
+      if (groupHasQuantOrAlt.length > 0) {
+        groupHasQuantOrAlt[groupHasQuantOrAlt.length - 1] = true;
       }
       continue;
     }
     if (ch === "+" || ch === "*" || ch === "{") {
       const prev = i > 0 ? pattern[i - 1] : "";
       if (prev === "+" || prev === "*" || prev === "?" || prev === "}") return false;
-      if (groupHasQuantifier.length > 0) {
-        groupHasQuantifier[groupHasQuantifier.length - 1] = true;
+      if (groupHasQuantOrAlt.length > 0) {
+        groupHasQuantOrAlt[groupHasQuantOrAlt.length - 1] = true;
+      }
+      continue;
+    }
+    if (ch === "?") {
+      if (groupHasQuantOrAlt.length > 0) {
+        groupHasQuantOrAlt[groupHasQuantOrAlt.length - 1] = true;
       }
     }
   }
-  return !inClass && !escaped && groupHasQuantifier.length === 0;
+  return !inClass && !escaped && groupHasQuantOrAlt.length === 0;
 }
 
 function compileCustomSecretRules(rawRules: readonly OutboundSecretCustomRule[] | undefined): CompiledCustomRule[] {

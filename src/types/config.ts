@@ -15,6 +15,7 @@ import type { PromptCacheInjectionConfig } from "../lib/prompt-cache-injection";
 import type { OutboundSecretGuardConfig } from "../lib/outbound-secret-guard";
 import type { EpxResponseCacheConfig } from "../cache/response-cache";
 import type { EpxPiiMaskingConfig } from "../lib/pii-reversible-mask";
+import type { NotificationSinkConfig } from "../notifications/hub";
 export type { ToolOutputCompressionConfig } from "../lib/tool-output-compression";
 export type { PromptCacheInjectionConfig, PromptCacheInjectionTtl } from "../lib/prompt-cache-injection";
 export type { OutboundSecretGuardConfig, OutboundSecretGuardMode } from "../lib/outbound-secret-guard";
@@ -1437,6 +1438,7 @@ export interface EpxConfig extends EpxLinkHomeConfig, CodexAccountLoginConfig {
   outboundSecretGuard?: OutboundSecretGuardConfig;
   piiMasking?: EpxPiiMaskingConfig;
   responseCache?: EpxResponseCacheConfig;
+  notifications?: NotificationSinkConfig;
   otlp?: EpxOtlpConfig;
   /**
    * Opt-in Anthropic OAuth PROACTIVE routing (#294). Default OFF.

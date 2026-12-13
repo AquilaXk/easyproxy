@@ -615,22 +615,34 @@ export async function handleAuxiliaryEndpointRequest<
     }
 
     const upstreamPayload = spec.buildUpstreamPayload(parsed, candidate);
+    const upstreamUrl = spec.resolveUrl(candidate.provider);
     const cacheEnabled = config.responseCache?.enabled === true && spec.endpointPath === "/v1/rerank";
     const cacheDirective = cacheEnabled ? parseResponseCacheDirective(req.headers) : "bypass";
+    const credentialMaterial = [
+      headerRes.headers.get("authorization") ?? "",
+      headerRes.headers.get("x-api-key") ?? "",
+      headerRes.headers.get("api-key") ?? "",
+      headerRes.headers.get("x-goog-api-key") ?? "",
+    ].join("\0");
     const cacheKey = cacheEnabled && cacheDirective !== "bypass"
       ? computeResponseCacheKey({
         endpoint: spec.endpointPath,
-        tenantId: logCtx.apiKeyId ?? "loopback",
-        credentialMaterial: headerRes.headers.get("authorization") ?? headerRes.headers.get("x-api-key") ?? headerRes.headers.get("api-key") ?? "",
+        endpointUrl: upstreamUrl,
+        tenantId: `${logCtx.admissionKind ?? "loopback"}:${logCtx.apiKeyId ?? ""}`,
+        credentialMaterial,
         providerName: candidate.providerName,
         modelId: candidate.modelId,
         payload: upstreamPayload,
       })
       : null;
-    if (cacheKey && cacheDirective === "default") {
+    const allowCacheRead = cacheKey !== null
+      && cacheDirective === "default"
+      && route.combo?.cooldownReprobeTargets === undefined;
+    if (allowCacheRead) {
       const hit = getCachedGatewayResponse(cacheKey);
       if (hit) {
-        logCtx.apiKeyBudgetLease?.releaseUnused();
+        // Release token/cost/concurrency holds without refunding RPM or daily request quotas.
+        logCtx.apiKeyBudgetLease?.releaseHoldOnly();
         addFinalRequestLog(options.requestId, options.start, logCtx, hit.status, { closeReason: "non_stream" });
         return new Response(hit.body, {
           status: hit.status,
@@ -644,7 +656,7 @@ export async function handleAuxiliaryEndpointRequest<
 
     const startedMs = Date.now();
     const outcome = await sendAuxiliaryUpstreamRequest({
-      url: spec.resolveUrl(candidate.provider),
+      url: upstreamUrl,
       headers: headerRes.headers,
       payload: upstreamPayload,
       reqSignal: req.signal,

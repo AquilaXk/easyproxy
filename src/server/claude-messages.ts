@@ -113,6 +113,7 @@ import { recordProtocolShadowPlan } from "../protocols/shadow-plan";
 import { captureAnthropicClientIdentity } from "../adapters/anthropic/client-identity";
 import { nativeMessagesDeclineReason, type NativeMessagesSelector } from "./messages-native-eligibility";
 import { applyOutboundPayloadHygiene, applyPromptCacheBreakpointsOnly, OUTBOUND_SECRET_BLOCKED_MESSAGE } from "./outbound-payload-hygiene";
+import { createPiiMaskTurnContext, wrapResponseWithPiiRestore } from "../lib/pii-reversible-mask";
 import { applyAnthropicEffortInPlace, applyAnthropicScenarioEffort } from "../routing/scenario";
 import { applyAnthropicNativeCacheTtlDefault, effectiveAnthropicCacheRetention, resolveAnthropicCacheRetention } from "../adapters/anthropic/cache-retention";
 import { rejectsOneHourCacheTtl } from "../lib/prompt-cache-injection";
@@ -633,12 +634,17 @@ export async function handleClaudeMessages(
   ingress: ClaudeIngressOptions = {},
 ): Promise<Response> {
   const translatorBudget = createTranslatorBudget();
+  const piiCtx = config.piiMasking?.enabled === true && !logCtx.piiMaskCtx
+    ? (logCtx.piiMaskCtx = createPiiMaskTurnContext(config.piiMasking))
+    : undefined;
   try {
-    const response = await handleClaudeMessagesWithBudget(req, config, logCtx, translatorBudget, logIds, requestPolicy, ingress);
+    const rawResponse = await handleClaudeMessagesWithBudget(req, config, logCtx, translatorBudget, logIds, requestPolicy, ingress);
+    const response = wrapResponseWithPiiRestore(rawResponse, piiCtx);
     const finalized = carryProxyError(response, finalizeTranslatorBudgetResponse(response, translatorBudget, req.signal));
-    const evidence = comboFailureEvidence(response);
+    const evidence = comboFailureEvidence(rawResponse);
     return normalizeMessagesProxyRefusal(req, evidence === undefined ? finalized : attachComboFailureEvidence(finalized, evidence));
   } catch (error) {
+    piiCtx?.dispose();
     translatorBudget.dispose();
     throw error;
   }
@@ -807,6 +813,7 @@ async function handleClaudeMessagesWithBudget(
         return anthropicErrorResponse(400, OUTBOUND_SECRET_BLOCKED_MESSAGE, "invalid_request_error", "outbound_secret_guard");
       }
       anthropicBody = hygiene.body as Rec;
+      logCtx.piiMaskCtx?.maskPayloadStringsInPlace(anthropicBody);
     }
     // A fast row blocks passthrough, unlike the chat case: native passthrough forwards the
     // caller's body with the caller's credential and never runs the Anthropic adapter, so the

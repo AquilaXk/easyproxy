@@ -128,7 +128,7 @@ export function evaluateOutboundPayloadHygiene(
  */
 export function commitOutboundPayloadHygiene(
   evaluation: OutboundPayloadHygieneEvaluation,
-  config: Pick<EpxConfig, "outboundSecretGuard">,
+  config: Pick<EpxConfig, "outboundSecretGuard" | "notifications">,
   logCtx?: RequestLogContext,
   options?: OutboundPayloadHygieneOptions,
 ): OutboundPayloadHygieneOutcome {
@@ -142,6 +142,18 @@ export function commitOutboundPayloadHygiene(
     if (logCtx) {
       markLocalRequestLogRefusal(logCtx, "outbound_secret_guard");
       logCtx.errorCode = "outbound_secret_guard";
+    }
+    if (config.notifications?.enabled === true) {
+      const notifications = config.notifications;
+      const findings = [...secretGuard.findings];
+      void import("../notifications/hub")
+        .then(({ emitOperationalNotificationBestEffort }) => {
+          emitOperationalNotificationBestEffort(
+            { type: "secret_guard_blocked", findings, detectedAt: Date.now() },
+            notifications,
+          );
+        })
+        .catch(() => {});
     }
     return {
       blocked: true,
@@ -179,7 +191,7 @@ export function commitOutboundPayloadHygiene(
  */
 export function applyOutboundPayloadHygiene(
   body: unknown,
-  config: Pick<EpxConfig, "outboundSecretGuard" | "toolOutputCompression" | "promptCacheInjection">,
+  config: Pick<EpxConfig, "outboundSecretGuard" | "toolOutputCompression" | "promptCacheInjection" | "notifications">,
   logCtx?: RequestLogContext,
   options?: OutboundPayloadHygieneOptions,
 ): OutboundPayloadHygieneOutcome {

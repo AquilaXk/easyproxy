@@ -20,7 +20,7 @@ import {
   isOpenAiOperatedResponsesDestination,
   supportsNativeResponsesCompactionTrigger,
 } from "../../providers/openai-tiers";
-import type { TranslatorBudget } from "../../lib/translator-budget";
+import { retainTranslatedEventBatch, type TranslatorBudget } from "../../lib/translator-budget";
 import { JsonNestingDepthExceededError } from "../../lib/json-depth-guard";
 import { readBoundedUpstreamJson, UpstreamResponseTooLargeError } from "../bounded-json-response";
 import { rewriteRoutedCustomToolsForUpstream, validateFinalCustomToolCompatibility } from "../../responses/custom-tool-compat";
@@ -895,7 +895,6 @@ export function createResponsesPassthroughAdapter(provider: EpxProviderConfig): 
         return [{ type: "error", message: "malformed upstream compaction response" }];
       }
       budget.chargeRetained(retainedPayloadBytes, { kind: "retained_collectors" });
-      let keepRetained = false;
       try {
         if (!isPlainObject(payload)) {
           return [{ type: "error", message: "malformed upstream compaction response" }];
@@ -934,8 +933,7 @@ export function createResponsesPassthroughAdapter(provider: EpxProviderConfig): 
           // replacement-history item. A ciphertext-only native completion is valid, though.
           return [{ type: "error", message: "upstream compaction returned no summary text" }];
         }
-        keepRetained = true;
-        return [
+        const events: AdapterEvent[] = [
           ...(text ? [{ type: "text_delta" as const, text }] : []),
           ...toolEvents,
           {
@@ -944,10 +942,10 @@ export function createResponsesPassthroughAdapter(provider: EpxProviderConfig): 
             ...(compactionEncryptedContent ? { compactionEncryptedContent } : {}),
           },
         ];
+        retainTranslatedEventBatch(events, budget);
+        return events;
       } finally {
-        if (!keepRetained) {
-          budget.releaseRetained(retainedPayloadBytes, { kind: "retained_collectors" });
-        }
+        budget.releaseRetained(retainedPayloadBytes, { kind: "retained_collectors" });
       }
     },
   };

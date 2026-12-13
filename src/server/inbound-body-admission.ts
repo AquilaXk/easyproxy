@@ -175,8 +175,11 @@ export async function withRaisedInboundBodyAdmission(
   const declared = req.headers.get("content-length");
   const declaredBytes = declared === null || declared.trim() === "" ? NaN : Number(declared);
   const largeIdentity = !encoded && Number.isFinite(declaredBytes) && declaredBytes > LARGE_IDENTITY_BODY_ADMISSION_BYTES;
+  const chunkedIdentity = !encoded
+    && !Number.isFinite(declaredBytes)
+    && /\bchunked\b/i.test(req.headers.get("transfer-encoding") ?? "");
   if (req.method !== "POST" || !(CONFIGURABLE_JSON_BODY_ROUTES.has(pathname) || OLLAMA_JSON_BODY_ROUTES.has(pathname) || isGeminiBodyPath(pathname))
-    || !(raised || encoded || largeIdentity) || req.signal.aborted) {
+    || !(raised || encoded || largeIdentity || chunkedIdentity) || req.signal.aborted) {
     return work();
   }
   if (Number.isFinite(declaredBytes) && declaredBytes > maxBytes) {
@@ -188,7 +191,9 @@ export async function withRaisedInboundBodyAdmission(
     ? maxBytes
     : encoded
       ? (!Number.isFinite(declaredBytes) ? maxBytes : compressedBodyDecodeLimit(declaredBytes, maxBytes))
-      : declaredBytes;
+      : chunkedIdentity
+        ? maxBytes
+        : declaredBytes;
   let lease;
   try {
     lease = await (options?.budget ?? inboundBodyBudget).acquire(reservation, req.signal, options?.maxWaitMs);

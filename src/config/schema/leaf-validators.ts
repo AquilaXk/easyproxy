@@ -23,6 +23,7 @@ import { isCodexAccountPriorityKey } from "../../codex/account-priority";
 import { isCodexAccountAutoSwitchThresholdKey, parseCodexAutoSwitchThreshold } from "../../codex/account-auto-switch";
 import { parseAccountPriority } from "../../codex/pool-rotation";
 import { credentialGroupIssues } from "../../routing/identity-domains";
+import { isSafeLinearSecretPattern } from "../../lib/outbound-secret-guard";
 import { providerDestinationConfigError } from "../../lib/destination-policy";
 import { providerEgressConfigError } from "../../lib/provider-egress";
 import { redactSecretString } from "../../lib/redact";
@@ -952,7 +953,7 @@ export const outboundSecretGuardSchema = z.object({
   mode: z.enum(["off", "redact", "block"]).optional(),
   customRules: z.array(z.object({
     kind: z.string().regex(/^[a-z0-9][a-z0-9_-]{0,47}$/),
-    pattern: z.string().min(1).max(256),
+    pattern: z.string().min(1).max(256).refine(isSafeLinearSecretPattern, "unsafe regex pattern"),
   }).strict()).max(32).optional(),
   allowlist: z.array(z.string().min(4).max(256)).max(64).optional(),
 }).strict();
@@ -967,6 +968,28 @@ export const responseCacheSchema = z.object({
   ttlSec: z.number().int().min(1).max(86_400).optional(),
   maxEntries: z.number().int().min(16).max(16_384).optional(),
   maxEntryBytes: z.number().int().min(1024).max(16 * 1024 * 1024).optional(),
+}).strict();
+
+export const notificationsSchema = z.object({
+  enabled: z.boolean(),
+  events: z.array(z.enum([
+    "api_key_budget_threshold",
+    "account_auto_paused",
+    "combo_all_targets_cooled",
+    "secret_guard_blocked",
+  ])).max(4).optional(),
+  webhookUrl: z.string().min(1).max(2048).refine((value) => {
+    try {
+      const parsed = new URL(value.trim());
+      return parsed.protocol === "http:" || parsed.protocol === "https:";
+    } catch {
+      return false;
+    }
+  }, "webhookUrl must be an http or https URL").optional(),
+  allowPrivateNetwork: z.boolean().optional(),
+  command: z.array(z.string().min(1).max(512)).min(1).max(32).optional(),
+  timeoutMs: z.number().int().min(500).max(30_000).optional(),
+  cooldownMs: z.number().int().min(0).max(86_400_000).optional(),
 }).strict();
 
 /**

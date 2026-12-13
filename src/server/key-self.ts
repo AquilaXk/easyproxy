@@ -10,6 +10,12 @@ import { projectApiKeyBudgetDto } from "./management/api-key-budget-dto";
  * for the authenticated virtual key. Never discloses raw key secrets, pending rotation
  * secrets, or any other configured key.
  */
+function safeKeyPrefix(rawKey: string): string {
+  // Never disclose the entire secret for short custom keys; standard epx_data_* keys (>= 24 chars) keep the 17-char prefix.
+  const visible = rawKey.length > 20 ? 17 : Math.min(8, Math.max(0, Math.floor(rawKey.length / 2)));
+  return `${rawKey.slice(0, visible)}...`;
+}
+
 export function handleKeySelf(req: Request, config: EpxConfig, policy: RequestPolicyView): Response {
   const admission = resolveApiAuth(req, policy);
   if (!admission) {
@@ -38,7 +44,7 @@ export function handleKeySelf(req: Request, config: EpxConfig, policy: RequestPo
       key: {
         id: entry.id,
         name: entry.name,
-        prefix: `${entry.key.slice(0, 17)}...`,
+        prefix: safeKeyPrefix(entry.key),
         createdAt: entry.createdAt,
         ...(entry.loopbackOnly ? { loopbackOnly: true } : {}),
         ...(entry.allowedProviders ? { allowedProviders: [...entry.allowedProviders] } : {}),

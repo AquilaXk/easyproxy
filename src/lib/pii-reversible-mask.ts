@@ -10,6 +10,8 @@
  *   random IDs, hashes, and timestamps are not falsely masked.
  */
 
+import { canWriteProperty } from "./mutable-json-copy";
+
 export type PiiEntityKind = "email" | "phone" | "card";
 
 export interface EpxPiiMaskingConfig {
@@ -17,11 +19,14 @@ export interface EpxPiiMaskingConfig {
   entities?: readonly PiiEntityKind[];
 }
 
-// WHY: cap scan size, recursion depth, and stored entity table so hostile payloads fail safe in linear time.
+// WHY: cap scan size, recursion depth, node count, and stored entity table so hostile payloads fail safe in linear time.
 export const MAX_PII_MASK_INPUT_BYTES = 4 * 1024 * 1024;
+export const MAX_PII_MASK_TOTAL_BYTES = 8 * 1024 * 1024;
+export const MAX_PII_MASK_NODES = 50_000;
 export const MAX_PII_MASK_ENTITIES = 256;
 export const MAX_PII_MASK_DEPTH = 32;
 const MAX_PLACEHOLDER_LEN = 24;
+const BINARY_DATA_URL_PREFIX_RE = /^data:(?:image|audio|video|application\/(?:pdf|octet-stream))[^,]{0,128};base64,/i;
 
 const DEFAULT_ENTITIES: readonly PiiEntityKind[] = ["email", "phone", "card"];
 
@@ -164,6 +169,7 @@ function scanCards(text: string, out: RawMatch[]): void {
     let j = i;
     let digits = "";
     let lastWasSep = false;
+    let firstSepEnd = -1;
     while (j < len && digits.length <= 20) {
       const code = text.charCodeAt(j);
       if (isAsciiDigit(code)) {
@@ -172,6 +178,7 @@ function scanCards(text: string, out: RawMatch[]): void {
         j += 1;
       } else if ((code === 32 || code === 45) && !lastWasSep && digits.length > 0 && j + 1 < len && isAsciiDigit(text.charCodeAt(j + 1))) {
         lastWasSep = true;
+        if (firstSepEnd === -1) firstSepEnd = j + 1;
         j += 1;
       } else {
         break;
@@ -188,12 +195,23 @@ function scanCards(text: string, out: RawMatch[]): void {
       i = end;
       continue;
     }
-    i = Math.max(i + 1, end);
+    // If we bridged across a separator (e.g. "Order 1234 4532-0151-1283-0366"), resume at the
+    // next digit group instead of skipping the entire span past a real card number.
+    i = firstSepEnd !== -1 ? firstSepEnd : Math.max(i + 1, end);
   }
 }
 
-function isIsoDateLike(raw: string): boolean {
-  return raw.length === 10 && raw[4] === "-" && raw[7] === "-";
+function isIsoDateOrTimestampLike(raw: string): boolean {
+  if (raw.length < 10) return false;
+  if ((raw[4] === "-" && raw[7] === "-") || (raw[4] === "/" && raw[7] === "/")) {
+    const year = Number(raw.slice(0, 4));
+    const month = Number(raw.slice(5, 7));
+    const day = Number(raw.slice(8, 10));
+    if (year >= 1900 && year <= 2199 && month >= 1 && month <= 12 && day >= 1 && day <= 31) {
+      return raw.length === 10 || raw[10] === " " || raw[10] === "T" || raw[10] === "-";
+    }
+  }
+  return false;
 }
 
 function scanPhones(text: string, out: RawMatch[]): void {
@@ -208,7 +226,8 @@ function scanPhones(text: string, out: RawMatch[]): void {
       i += 1;
       continue;
     }
-    if (i > 0 && (isWordChar(text.charCodeAt(i - 1)) || text.charCodeAt(i - 1) === 46 || text.charCodeAt(i - 1) === 45)) {
+    const prev = i > 0 ? text.charCodeAt(i - 1) : -1;
+    if (prev !== -1 && (isWordChar(prev) || prev === 46 || prev === 45 || prev === 58)) {
       i += 1;
       continue;
     }
@@ -246,7 +265,8 @@ function scanPhones(text: string, out: RawMatch[]): void {
     }
     const raw = text.slice(i, end);
     const nextCode = end < len ? text.charCodeAt(end) : -1;
-    const validBoundary = nextCode === -1 || (!isWordChar(nextCode) && nextCode !== 46 && nextCode !== 45);
+    // Reject trailing ':' as well so timestamps like "2026-12-13 15:07:30" never match as phones.
+    const validBoundary = nextCode === -1 || (!isWordChar(nextCode) && nextCode !== 46 && nextCode !== 45 && nextCode !== 58);
     const validParens = openParens === 0 || openParens === 2;
     const hasExplicitPhoneFormat = startsPlus || (separatorCount >= 2 && dotCount < 3);
     if (
@@ -255,7 +275,7 @@ function scanPhones(text: string, out: RawMatch[]): void {
       && hasExplicitPhoneFormat
       && digits.length >= 10
       && digits.length <= 15
-      && !isIsoDateLike(raw)
+      && !isIsoDateOrTimestampLike(raw)
     ) {
       out.push({ start: i, end, kind: "phone" });
       i = end;
@@ -382,39 +402,72 @@ export function createPiiMaskTurnContext(config?: EpxPiiMaskingConfig): PiiMaskT
     return { text: out, maskedCount };
   };
 
-  const walkMask = (node: unknown, depth: number): number => {
+  const walkMask = (
+    node: unknown,
+    depth: number,
+    visited: WeakSet<object>,
+    budget: { nodes: number; bytes: number },
+  ): number => {
     if (depth > MAX_PII_MASK_DEPTH || node === null || typeof node !== "object") return 0;
+    if (visited.has(node) || budget.nodes >= MAX_PII_MASK_NODES || budget.bytes >= MAX_PII_MASK_TOTAL_BYTES) {
+      return 0;
+    }
+    visited.add(node);
+    const frozen = Object.isFrozen(node);
     let total = 0;
     if (Array.isArray(node)) {
       for (let i = 0; i < node.length; i += 1) {
+        budget.nodes += 1;
+        if (budget.nodes > MAX_PII_MASK_NODES || budget.bytes >= MAX_PII_MASK_TOTAL_BYTES) break;
         const item = node[i];
         if (typeof item === "string") {
-          const res = maskText(item);
-          if (res.maskedCount > 0) {
-            node[i] = res.text;
-            total += res.maskedCount;
+          if (BINARY_DATA_URL_PREFIX_RE.test(item)) continue;
+          budget.bytes += item.length;
+          if (budget.bytes > MAX_PII_MASK_TOTAL_BYTES) break;
+          if (!frozen && canWriteProperty(node, i)) {
+            const res = maskText(item);
+            if (res.maskedCount > 0) {
+              node[i] = res.text;
+              total += res.maskedCount;
+            }
           }
         } else {
-          total += walkMask(item, depth + 1);
+          total += walkMask(item, depth + 1, visited, budget);
         }
       }
       return total;
     }
     const obj = node as Record<string, unknown>;
     for (const key of Object.keys(obj)) {
-      // Never mutate protocol routing identifiers or structural keys.
-      if (key === "model" || key === "type" || key === "role" || key === "id" || key === "call_id" || key === "tool_use_id") {
+      budget.nodes += 1;
+      if (budget.nodes > MAX_PII_MASK_NODES || budget.bytes >= MAX_PII_MASK_TOTAL_BYTES) break;
+      // Never mutate protocol routing identifiers, binary media fields, or structural keys.
+      if (
+        key === "model"
+        || key === "type"
+        || key === "role"
+        || key === "id"
+        || key === "call_id"
+        || key === "tool_use_id"
+        || key === "file_data"
+        || (key === "data" && (obj.type === "base64" || typeof obj.media_type === "string" || typeof obj.mimeType === "string"))
+      ) {
         continue;
       }
       const val = obj[key];
       if (typeof val === "string") {
-        const res = maskText(val);
-        if (res.maskedCount > 0) {
-          obj[key] = res.text;
-          total += res.maskedCount;
+        if (BINARY_DATA_URL_PREFIX_RE.test(val)) continue;
+        budget.bytes += val.length;
+        if (budget.bytes > MAX_PII_MASK_TOTAL_BYTES) break;
+        if (!frozen && canWriteProperty(obj, key)) {
+          const res = maskText(val);
+          if (res.maskedCount > 0) {
+            obj[key] = res.text;
+            total += res.maskedCount;
+          }
         }
       } else {
-        total += walkMask(val, depth + 1);
+        total += walkMask(val, depth + 1, visited, budget);
       }
     }
     return total;
@@ -433,7 +486,7 @@ export function createPiiMaskTurnContext(config?: EpxPiiMaskingConfig): PiiMaskT
     maskText,
     maskPayloadStringsInPlace(payload: unknown): number {
       if (!enabled || disposed) return 0;
-      return walkMask(payload, 0);
+      return walkMask(payload, 0, new WeakSet<object>(), { nodes: 0, bytes: 0 });
     },
     restoreText,
     createStreamRestorer(): PiiStreamRestorer {
@@ -469,4 +522,204 @@ export function createPiiMaskTurnContext(config?: EpxPiiMaskingConfig): PiiMaskT
       reverse.clear();
     },
   };
+}
+
+const MAX_SSE_PII_LINE_BYTES = 4 * 1024 * 1024;
+
+function transformSseLineWithPiiRestore(
+  line: string,
+  restorer: PiiStreamRestorer,
+  ctx: PiiMaskTurnContext,
+): string {
+  const hasCr = line.endsWith("\r");
+  const clean = hasCr ? line.slice(0, -1) : line;
+  const eol = hasCr ? "\r" : "";
+  if (!clean.startsWith("data:")) return line;
+  const rawPayload = clean.slice(5).trimStart();
+  if (!rawPayload || rawPayload === "[DONE]") {
+    const flushed = restorer.flush();
+    if (flushed.length > 0 && rawPayload === "[DONE]") {
+      const synthetic = JSON.stringify({
+        object: "chat.completion.chunk",
+        choices: [{ index: 0, delta: { content: flushed }, finish_reason: null }],
+      });
+      return `data: ${synthetic}${eol}\n\ndata: [DONE]${eol}`;
+    }
+    return line;
+  }
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(rawPayload);
+  } catch {
+    return `${ctx.restoreText(clean)}${eol}`;
+  }
+  if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
+    return `${ctx.restoreText(clean)}${eol}`;
+  }
+  const obj = parsed as Record<string, unknown>;
+
+  // OpenAI Chat Completions SSE chunk
+  if (Array.isArray(obj.choices) && obj.choices.length === 1) {
+    const choice = obj.choices[0] as Record<string, unknown> | undefined;
+    if (choice && typeof choice === "object") {
+      const delta = choice.delta as Record<string, unknown> | undefined;
+      if (delta && typeof delta === "object" && typeof delta.content === "string") {
+        let next = restorer.push(delta.content);
+        if (choice.finish_reason !== null && choice.finish_reason !== undefined) {
+          next += restorer.flush();
+        }
+        delta.content = next;
+        return `data: ${JSON.stringify(obj)}${eol}`;
+      }
+      if (choice.finish_reason !== null && choice.finish_reason !== undefined) {
+        const flushed = restorer.flush();
+        if (flushed.length > 0) {
+          choice.delta = { ...(delta && typeof delta === "object" ? delta : {}), content: flushed };
+          return `data: ${JSON.stringify(obj)}${eol}`;
+        }
+      }
+    }
+  }
+
+  // Anthropic Messages SSE events
+  if (obj.type === "content_block_delta" && obj.delta && typeof obj.delta === "object") {
+    const delta = obj.delta as Record<string, unknown>;
+    if (delta.type === "text_delta" && typeof delta.text === "string") {
+      delta.text = restorer.push(delta.text);
+      return `data: ${JSON.stringify(obj)}${eol}`;
+    }
+  }
+  if (obj.type === "content_block_stop" || obj.type === "message_delta" || obj.type === "message_stop") {
+    const flushed = restorer.flush();
+    if (flushed.length > 0) {
+      const synthetic = JSON.stringify({
+        type: "content_block_delta",
+        index: typeof obj.index === "number" ? obj.index : 0,
+        delta: { type: "text_delta", text: flushed },
+      });
+      return `event: content_block_delta${eol}\ndata: ${synthetic}${eol}\n\ndata: ${ctx.restoreText(rawPayload)}${eol}`;
+    }
+    return `data: ${ctx.restoreText(rawPayload)}${eol}`;
+  }
+
+  // OpenAI Responses SSE events
+  if (obj.type === "response.output_text.delta" && typeof obj.delta === "string") {
+    obj.delta = restorer.push(obj.delta);
+    return `data: ${JSON.stringify(obj)}${eol}`;
+  }
+  if (obj.type === "response.output_text.done" || obj.type === "response.completed") {
+    const flushed = restorer.flush();
+    const restoredDone = ctx.restoreText(rawPayload);
+    if (flushed.length > 0) {
+      const synthetic = JSON.stringify({
+        type: "response.output_text.delta",
+        delta: flushed,
+      });
+      return `event: response.output_text.delta${eol}\ndata: ${synthetic}${eol}\n\ndata: ${restoredDone}${eol}`;
+    }
+    return `data: ${restoredDone}${eol}`;
+  }
+
+  return `${ctx.restoreText(clean)}${eol}`;
+}
+
+/**
+ * Wraps a JSON or SSE HTTP response to transparently restore turn-scoped `[PII_*]`
+ * placeholders across UTF-8, TCP chunk, and SSE token-delta boundaries, wiping the
+ * in-memory table on EOF, cancel, or stream error. Returns `response` untouched when
+ * no PII was masked or the response is non-2xx.
+ */
+export function wrapResponseWithPiiRestore(response: Response, ctx: PiiMaskTurnContext | undefined): Response {
+  if (!ctx) return response;
+  if (!ctx.enabled || ctx.entityCount === 0 || !response.ok || !response.body) {
+    ctx.dispose();
+    return response;
+  }
+  const isSse = (response.headers.get("content-type") ?? "").toLowerCase().includes("text/event-stream");
+  const restorer = ctx.createStreamRestorer();
+  const decoder = new TextDecoder("utf-8", { ignoreBOM: false });
+  const encoder = new TextEncoder();
+  const source = response.body;
+  let reader: ReadableStreamDefaultReader<Uint8Array> | undefined;
+  let lineBuffer = "";
+  let finished = false;
+  const finish = () => {
+    if (finished) return;
+    finished = true;
+    ctx.dispose();
+  };
+  const drainSseLines = (text: string, eof: boolean): string => {
+    lineBuffer += text;
+    if (!eof && lineBuffer.length > MAX_SSE_PII_LINE_BYTES && !lineBuffer.includes("\n")) {
+      const passthrough = restorer.push(lineBuffer);
+      lineBuffer = "";
+      return passthrough;
+    }
+    let out = "";
+    let nlIdx = lineBuffer.indexOf("\n");
+    while (nlIdx !== -1) {
+      const line = lineBuffer.slice(0, nlIdx);
+      lineBuffer = lineBuffer.slice(nlIdx + 1);
+      out += `${transformSseLineWithPiiRestore(line, restorer, ctx)}\n`;
+      nlIdx = lineBuffer.indexOf("\n");
+    }
+    if (eof && lineBuffer.length > 0) {
+      out += transformSseLineWithPiiRestore(lineBuffer, restorer, ctx);
+      lineBuffer = "";
+    }
+    if (eof) {
+      const tail = restorer.flush();
+      if (tail.length > 0) out += tail;
+    }
+    return out;
+  };
+  const restoredStream = new ReadableStream<Uint8Array>({
+    start() {
+      reader = source.getReader();
+    },
+    async pull(controller) {
+      try {
+        // Loop until we produce output or reach EOF; returning from pull() without enqueuing
+        // stalls WHATWG ReadableStream readers indefinitely when buffering partial lines/tokens.
+        for (;;) {
+          const { done, value } = await reader!.read();
+          if (done) {
+            const tail = decoder.decode();
+            const out = isSse
+              ? drainSseLines(tail, true)
+              : (tail ? restorer.push(tail) : "") + restorer.flush();
+            if (out.length > 0) controller.enqueue(encoder.encode(out));
+            finish();
+            controller.close();
+            return;
+          }
+          const chunkText = decoder.decode(value, { stream: true });
+          const restored = isSse ? drainSseLines(chunkText, false) : restorer.push(chunkText);
+          if (restored.length > 0) {
+            controller.enqueue(encoder.encode(restored));
+            return;
+          }
+        }
+      } catch (error) {
+        finish();
+        controller.error(error);
+      }
+    },
+    async cancel(reason) {
+      finish();
+      try {
+        await reader?.cancel(reason);
+      } catch {
+        // Ignore upstream cancellation errors.
+      }
+    },
+  });
+  const headers = new Headers(response.headers);
+  // Restored PII length differs from placeholder length, so any prior Content-Length is stale.
+  headers.delete("content-length");
+  return new Response(restoredStream, {
+    status: response.status,
+    statusText: response.statusText,
+    headers,
+  });
 }

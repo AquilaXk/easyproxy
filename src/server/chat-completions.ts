@@ -118,6 +118,7 @@ import { isCanonicalOpenAiForwardProvider } from "../providers/openai-tiers";
 import { CODEX_RESERVE_HELPER_UNSUPPORTED_MESSAGE, isCodexReserveHelperUnsupported } from "../codex/loopback-target";
 import { applyDroidReasoningDefault, droidReasoningDefault, DROID_DEFAULT_EFFORT_HEADER } from "./droid-reasoning-default";
 import { applyOutboundPayloadHygiene, OUTBOUND_SECRET_BLOCKED_MESSAGE } from "./outbound-payload-hygiene";
+import { createPiiMaskTurnContext, wrapResponseWithPiiRestore } from "../lib/pii-reversible-mask";
 
 type Rec = Record<string, unknown>;
 
@@ -161,8 +162,12 @@ export async function handleChatCompletions(
   assignNativeLogConversationId(logCtx, nativeLogConversationIdFromHeaders(req.headers));
   fillHermesLogConversationFallback(logCtx, req.headers);
   const translatorBudget = createTranslatorBudget();
+  const piiCtx = config.piiMasking?.enabled === true && !logCtx.piiMaskCtx
+    ? (logCtx.piiMaskCtx = createPiiMaskTurnContext(config.piiMasking))
+    : undefined;
   try {
     let response = await handleChatCompletionsWithBudget(req, config, logCtx, translatorBudget, logIds);
+    response = wrapResponseWithPiiRestore(response, piiCtx);
     if (isInternalCallCapability(req.headers.get(ADVISOR_INTERNAL_CAPABILITY_HEADER))) response = attachAdvisorReasoning(response, logCtx);
     return finalizeTranslatorBudgetResponse(
       response,
@@ -170,6 +175,7 @@ export async function handleChatCompletions(
       req.signal,
     );
   } catch (error) {
+    piiCtx?.dispose();
     translatorBudget.dispose();
     if (isTranslatorBudgetExceededError(error)) {
       if (logIds) addFinalRequestLog(logIds.requestId, logIds.start, logCtx, 502, { closeReason: "non_stream" });
@@ -243,6 +249,7 @@ async function handleChatCompletionsWithBudget(
     return chatCompletionsErrorResponse(400, OUTBOUND_SECRET_BLOCKED_MESSAGE, "invalid_request_error", "outbound_secret_guard");
   }
   chatBody = hygiene.body as Rec;
+  logCtx.piiMaskCtx?.maskPayloadStringsInPlace(chatBody);
 
   const requestedModel = chatBody.model as string;
   const { fastRow, effortRow } = parseSyntheticRowId(requestedModel, config);

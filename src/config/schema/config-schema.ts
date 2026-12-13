@@ -57,6 +57,7 @@ import {
   outboundSecretGuardSchema,
   piiMaskingSchema,
   responseCacheSchema,
+  notificationsSchema,
 } from "./leaf-validators";
 import { scenarioRoutingSchema } from "./scenario-routing";
 import { otlpConfigSchema } from "./otlp";
@@ -220,6 +221,7 @@ export const configSchema = z.object({
   outboundSecretGuard: outboundSecretGuardSchema.optional().catch({ mode: "block" as const }),
   piiMasking: piiMaskingSchema.optional().catch(undefined),
   responseCache: responseCacheSchema.optional().catch(undefined),
+  notifications: notificationsSchema.optional().catch(undefined),
   otlp: otlpConfigSchema.optional().catch(undefined),
   appOwnedMemoryBudgetMb: z.number().int()
     .min(MIN_APP_OWNED_MEMORY_BUDGET_MB)

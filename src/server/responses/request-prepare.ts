@@ -257,6 +257,7 @@ export async function prepareResponsesRequest(
       return formatErrorResponse(400, "invalid_request_error", OUTBOUND_SECRET_BLOCKED_MESSAGE);
     }
     body = hygiene.body;
+    logCtx.piiMaskCtx?.maskPayloadStringsInPlace(body);
     inboundHygieneDone = true;
   }
   observeCacheDiagnosticInbound(

@@ -506,4 +506,179 @@ describe("api-key-budget", () => {
       removeTreeWithRetry(home);
     }
   });
+
+  test("GET /v1/key/self over live HTTP enforces auth/origin/expiry and never leaks short key secrets; live chat PII masking masks upstream and restores SSE", async () => {
+    const { startServer } = await import("../../src/server");
+    const { getDefaultConfig, saveConfig } = await import("../../src/config");
+    const { installIsolatedCodexHome } = await import("../helpers/isolated-codex-home");
+    const prevHome = process.env.EASYPROXY_HOME;
+    const home = mkdtempSync(join(tmpdir(), "epx-key-self-live-"));
+    const codexHome = installIsolatedCodexHome("epx-key-self-codex-");
+    process.env.EASYPROXY_HOME = home;
+    resetApiKeyBudgetsForTests();
+
+    const shortKey = "epx_short_secret";
+    const expiredKey = "epx_data_expired_key_000000000000000001";
+    let upstreamSawBody = "";
+    const upstreamSrv = Bun.serve({
+      hostname: "127.0.0.1",
+      port: 0,
+      async fetch(req) {
+        upstreamSawBody = await req.text();
+        const parsed = JSON.parse(upstreamSawBody) as { stream?: boolean; messages?: Array<{ content?: string }> };
+        const userText = parsed.messages?.[0]?.content ?? "";
+        if (parsed.stream) {
+          const encoder = new TextEncoder();
+          const stream = new ReadableStream<Uint8Array>({
+            start(controller) {
+              // Split the [PII_EMAIL_1] token across two SSE frames to prove chunk-boundary restoration.
+              controller.enqueue(encoder.encode(`data: ${JSON.stringify({
+                id: "chatcmpl-1",
+                object: "chat.completion.chunk",
+                created: 1,
+                model: "gpt-test",
+                choices: [{ index: 0, delta: { role: "assistant", content: "Echo: [PII_EM" }, finish_reason: null }],
+              })}\n\n`));
+              controller.enqueue(encoder.encode(`data: ${JSON.stringify({
+                id: "chatcmpl-1",
+                object: "chat.completion.chunk",
+                created: 1,
+                model: "gpt-test",
+                choices: [{ index: 0, delta: { content: "AIL_1]" }, finish_reason: "stop" }],
+              })}\n\n`));
+              controller.enqueue(encoder.encode("data: [DONE]\n\n"));
+              controller.close();
+            },
+          });
+          return new Response(stream, {
+            status: 200,
+            headers: { "content-type": "text/event-stream; charset=utf-8" },
+          });
+        }
+        return Response.json({
+          id: "chatcmpl-json",
+          object: "chat.completion",
+          created: 1,
+          model: "gpt-test",
+          choices: [{ index: 0, message: { role: "assistant", content: `Seen: ${userText}` }, finish_reason: "stop" }],
+          usage: { prompt_tokens: 5, completion_tokens: 5, total_tokens: 10 },
+        });
+      },
+    });
+
+    const cfg = {
+      ...getDefaultConfig(),
+      hostname: "127.0.0.1",
+      piiMasking: { enabled: true },
+      apiKeys: [
+        {
+          id: "short-k1",
+          name: "Short Key",
+          key: shortKey,
+          createdAt: "2026-01-01T00:00:00.000Z",
+          monthlyCostLimitUsd: 10,
+        },
+        {
+          id: "exp-k2",
+          name: "Expired Key",
+          key: expiredKey,
+          createdAt: "2020-01-01T00:00:00.000Z",
+          expiresAt: "2020-01-02T00:00:00.000Z",
+        },
+      ],
+      providers: {
+        mock: {
+          adapter: "openai-chat" as const,
+          baseUrl: `http://127.0.0.1:${upstreamSrv.port}/v1`,
+          allowPrivateNetwork: true,
+          authMode: "key" as const,
+          apiKey: "sk-mock-upstream",
+          models: ["gpt-test"],
+        },
+      },
+      defaultProvider: "mock",
+    };
+    saveConfig(cfg);
+    const server = startServer(0);
+    const base = `http://127.0.0.1:${server.port}`;
+    try {
+      // Unauthenticated loopback -> 200 { mode: "loopback", key: null }, never discloses configured keys
+      const loopbackRes = await fetch(`${base}/v1/key/self`);
+      expect(loopbackRes.status).toBe(200);
+      expect(await loopbackRes.json()).toEqual({ mode: "loopback", key: null });
+
+      // Explicit invalid dedicated key -> 401
+      const badKeyRes = await fetch(`${base}/v1/key/self`, {
+        headers: { "x-easyproxy-api-key": "epx_data_invalid_00000000000000000000" },
+      });
+      expect(badKeyRes.status).toBe(401);
+
+      // Expired key -> 401
+      const expRes = await fetch(`${base}/v1/key/self`, {
+        headers: { "x-easyproxy-api-key": expiredKey },
+      });
+      expect(expRes.status).toBe(401);
+
+      // Hostile cross-origin -> 403
+      const corsRes = await fetch(`${base}/v1/key/self`, {
+        headers: { authorization: `Bearer ${shortKey}`, origin: "https://evil.example" },
+      });
+      expect(corsRes.status).toBe(403);
+
+      // Valid short custom key -> 200, never leaks full secret
+      const okRes = await fetch(`${base}/v1/key/self`, {
+        headers: { authorization: `Bearer ${shortKey}` },
+      });
+      expect(okRes.status).toBe(200);
+      const selfText = await okRes.text();
+      expect(selfText).not.toContain(shortKey);
+      const selfBody = JSON.parse(selfText) as { mode: string; key: { id: string; prefix: string; monthlyCostLimitUsd: number } };
+      expect(selfBody.mode).toBe("configured");
+      expect(selfBody.key.id).toBe("short-k1");
+      expect(selfBody.key.prefix).toBe("epx_shor...");
+      expect(selfBody.key.monthlyCostLimitUsd).toBe(10);
+
+      // Live /v1/chat/completions non-streaming JSON: upstream sees only [PII_EMAIL_1], client receives restored email
+      const jsonChat = await fetch(`${base}/v1/chat/completions`, {
+        method: "POST",
+        headers: { "content-type": "application/json", authorization: `Bearer ${shortKey}` },
+        body: JSON.stringify({
+          model: "mock/gpt-test",
+          stream: false,
+          messages: [{ role: "user", content: "Contact alice@example.com please" }],
+        }),
+      });
+      expect(jsonChat.status).toBe(200);
+      expect(upstreamSawBody).toContain("[PII_EMAIL_1]");
+      expect(upstreamSawBody).not.toContain("alice@example.com");
+      const jsonChatBody = await jsonChat.json() as { choices: Array<{ message: { content: string } }> };
+      expect(jsonChatBody.choices[0]?.message.content).toBe("Seen: Contact alice@example.com please");
+
+      // Live /v1/chat/completions streaming SSE: split [PII_EMAIL_1] restored seamlessly across SSE chunks
+      const sseChat = await fetch(`${base}/v1/chat/completions`, {
+        method: "POST",
+        headers: { "content-type": "application/json", authorization: `Bearer ${shortKey}` },
+        body: JSON.stringify({
+          model: "mock/gpt-test",
+          stream: true,
+          messages: [{ role: "user", content: "Email bob@example.com" }],
+        }),
+      });
+      expect(sseChat.status).toBe(200);
+      expect(upstreamSawBody).toContain("[PII_EMAIL_1]");
+      expect(upstreamSawBody).not.toContain("bob@example.com");
+      const sseText = await sseChat.text();
+      expect(sseText).toContain("bob@example.com");
+      expect(sseText).not.toContain("[PII_EMAIL_1]");
+    } finally {
+      await server.stop(true);
+      await upstreamSrv.stop(true);
+      resetApiKeyBudgetsForTests();
+      codexHome.restoreEnvironment();
+      if (prevHome === undefined) delete process.env.EASYPROXY_HOME;
+      else process.env.EASYPROXY_HOME = prevHome;
+      removeTreeWithRetry(home);
+      removeTreeWithRetry(codexHome.path);
+    }
+  });
 });
