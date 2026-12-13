@@ -52,6 +52,7 @@ devlog/
 /docs-site/public/pr-screenshots/
 
 # Rust native helpers and desktop build outputs
+.cargo-target/
 native/**/target/
 dist/macos/
 dist/release/
