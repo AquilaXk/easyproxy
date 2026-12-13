@@ -335,19 +335,17 @@ const commandRunners: Record<string, CommandRunner> = {
   },
   doctor: async deps => {
     const doctorArgs = deps.args.slice(1);
-    // `--json` was silently ignored here: runDoctor scans for its own flags and prints human
-    // output regardless, so a caller that asked for JSON got prose and exit 0 -- and the skill
-    // recipes recommended exactly that invocation. Refusing it is worse than supporting it and
-    // better than lying about it.
-    //
-    // Not implemented rather than deferred silently: runDoctor has no report collection at all
-    // (a module-level failure bit plus ~90 direct console emissions), and this runner appends
-    // the Codex Log Guard's human output after it returns, so emitting a JSON document here
-    // would interleave prose with JSON on one stdout -- unparseable, which is worse than the
-    // ignored flag. The structured-report refactor is tracked as its own work-phase.
-    if (doctorArgs.some(isJsonOption)) {
-      console.error("epx doctor does not support --json yet. Run `epx doctor` for the human report, or use `epx status --json` and `epx ready --json` for machine-readable health.");
+    const hasExactJson = doctorArgs.includes("--json");
+    const hasMalformedJson = doctorArgs.some(arg => arg !== "--json" && isJsonOption(arg));
+    if (hasMalformedJson) {
+      console.error("Invalid JSON flag for epx doctor. Use exact `--json`.");
       return 2;
+    }
+    if (hasExactJson) {
+      const { buildDoctorJsonReport } = await import("./doctor-json");
+      const report = await buildDoctorJsonReport();
+      console.log(JSON.stringify(report, null, 2));
+      return report.ok ? 0 : 1;
     }
     const { RECOVER_ZERO_BYTE_COORDINATOR_FLAG, runDoctor, doctorFailed } = await import("./doctor");
     await runDoctor(doctorArgs);

@@ -50,9 +50,37 @@ export interface QuotaPoolProvider {
   pooled: { windows: QuotaPoolWindow[]; headroom?: number; nextResetAt?: string };
 }
 
+export interface QuotaPoolApiKeyPoolSlot {
+  provider: string;
+  totalKeys: number;
+  activeKeys: number;
+  disabledKeys: number;
+}
+
+export interface QuotaPoolVirtualKeyBudgetSlot {
+  keyId: string;
+  name: string;
+  dailyRequestsUsed: number;
+  dailyTokensUsed: number;
+  dailyCostUsdUsed: number;
+  monthlyCostUsdUsed: number;
+  lifetimeCostUsdUsed: number;
+  inFlightRequests: number;
+  dailyRequestLimit?: number;
+  dailyTokenLimit?: number;
+  dailyCostLimitUsd?: number;
+  monthlyCostLimitUsd?: number;
+  lifetimeCostLimitUsd?: number;
+  maxConcurrentRequests?: number;
+}
+
 export interface QuotaPool {
   schema: typeof QUOTA_POOL_SCHEMA;
   producer: { version: string; role: QuotaPoolRole; homeId: string };
   generatedAt: string;
   providers: QuotaPoolProvider[];
+  /** Optional API-key pool inventory (omitted when no enabled provider defines apiKeyPool). */
+  apiKeyPools?: QuotaPoolApiKeyPoolSlot[];
+  /** Optional virtual-key budget slots (omitted when no configured key defines budget limits). */
+  virtualKeyBudgets?: QuotaPoolVirtualKeyBudgetSlot[];
 }

@@ -1,7 +1,7 @@
 import type { runCcSwitchProviderImport } from "../providers/cc-switch-import";
 import { terminalSafeText } from "./runtime-api";
 
-const USAGE = "Usage: epx provider import-cc-switch [--source <cc-switch.db|config.json>] [--provider <id>]... [--apply | --restore] [--allow-private-network] [--json]";
+const USAGE = "Usage: epx provider import-cc-switch [--source <cc-switch.db|config.json>] [--provider <id>]... [--apply | --restore] [--live] [--allow-private-network] [--json]";
 
 export interface CcSwitchImportCommandDeps {
   runImport?: typeof runCcSwitchProviderImport;
@@ -34,6 +34,7 @@ export async function cmdProviderCcSwitchImport(args: string[], deps: CcSwitchIm
   let apply = false;
   let restore = false;
   let allowPrivateNetwork = false;
+  let allowLiveProxy = false;
   const wantsJson = args.includes("--json");
   const seenBooleans = new Set<string>();
 
@@ -54,7 +55,7 @@ export async function cmdProviderCcSwitchImport(args: string[], deps: CcSwitchIm
       } else {
         selectedProviders.push(val);
       }
-    } else if (arg === "--apply" || arg === "--restore" || arg === "--allow-private-network" || arg === "--json") {
+    } else if (arg === "--apply" || arg === "--restore" || arg === "--live" || arg === "--allow-private-network" || arg === "--json") {
       if (seenBooleans.has(arg)) {
         console.error(USAGE);
         return 1;
@@ -62,6 +63,7 @@ export async function cmdProviderCcSwitchImport(args: string[], deps: CcSwitchIm
       seenBooleans.add(arg);
       if (arg === "--apply") apply = true;
       else if (arg === "--restore") restore = true;
+      else if (arg === "--live") allowLiveProxy = true;
       else if (arg === "--allow-private-network") allowPrivateNetwork = true;
     } else {
       console.error(USAGE);
@@ -103,6 +105,7 @@ export async function cmdProviderCcSwitchImport(args: string[], deps: CcSwitchIm
       sourcePath,
       selectedProviders,
       allowPrivateNetwork,
+      ...(allowLiveProxy ? { allowLiveProxy: true } : {}),
       ...(apply
         ? {
             onBeforeApplyWrite: providers => {
@@ -116,6 +119,24 @@ export async function cmdProviderCcSwitchImport(args: string[], deps: CcSwitchIm
           }
         : {}),
     });
+
+    if (allowLiveProxy && mode !== "preview") {
+      try {
+        const { findLiveProxy } = await import("../server/proxy-liveness");
+        const live = await findLiveProxy();
+        if (live) {
+          const { requestBoundLocalProviderReload } = await import("../server/local-provider-reload-client");
+          const reloadNames = result.mode === "restore"
+            ? result.restoredNames
+            : result.providers.map(p => p.name);
+          for (const providerName of reloadNames) {
+            await requestBoundLocalProviderReload(live, providerName);
+          }
+        }
+      } catch {
+        // Best-effort live reload; config lock commit already succeeded on disk.
+      }
+    }
 
     if (result.mode === "restore") {
       if (wantsJson) {

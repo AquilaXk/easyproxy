@@ -1097,27 +1097,38 @@ describe("logout rejects anything that is not a possible provider id", () => {
   });
 });
 
-describe("doctor refuses --json rather than printing prose as success", () => {
-  const runDoctor = async (flag: string): Promise<number> => {
+describe("doctor supports structured --json while refusing malformed JSON flags", () => {
+  const runDoctorCapture = async (flag: string): Promise<{ code: number; stdout: string[] }> => {
     const argv = ["doctor", flag];
     const log = console.log;
     const error = console.error;
-    console.log = () => {};
+    const stdout: string[] = [];
+    console.log = (value?: unknown) => { stdout.push(String(value ?? "")); };
     console.error = () => {};
     try {
-      return await dispatchCommand(
+      const code = await dispatchCommand(
         { kind: "command", command: "doctor", args: argv },
         { ...fakeDeps, args: argv } as unknown as CliDispatchDeps,
       );
+      return { code, stdout };
     } finally {
       console.log = log;
       console.error = error;
     }
   };
 
-  test("exact --json, --json=true, and Unicode dashes all exit 2", async () => {
-    for (const flag of ["--json", "--json=true", "\u2014json"]) {
-      expect(await runDoctor(flag), `${JSON.stringify(flag)} must be refused`).toBe(2);
+  test("exact --json emits one structured DoctorJsonReport without prose; malformed variants exit 2", async () => {
+    const res = await runDoctorCapture("--json");
+    expect([0, 1]).toContain(res.code);
+    expect(res.stdout).toHaveLength(1);
+    const parsed = JSON.parse(res.stdout[0]!) as { schemaVersion: number; ok: boolean; checks: unknown[] };
+    expect(parsed.schemaVersion).toBe(1);
+    expect(typeof parsed.ok).toBe("boolean");
+    expect(Array.isArray(parsed.checks)).toBe(true);
+    expect(parsed.checks.length).toBeGreaterThan(0);
+
+    for (const flag of ["--json=true", "\u2014json"]) {
+      expect((await runDoctorCapture(flag)).code, `${JSON.stringify(flag)} must be refused`).toBe(2);
     }
   });
 });

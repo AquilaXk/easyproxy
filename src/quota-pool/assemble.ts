@@ -49,11 +49,14 @@ import {
   type QuotaPool,
   type QuotaPoolAccount,
   type QuotaPoolAccountState,
+  type QuotaPoolApiKeyPoolSlot,
   type QuotaPoolProvider,
   type QuotaPoolRole,
   type QuotaPoolSource,
+  type QuotaPoolVirtualKeyBudgetSlot,
   type QuotaPoolWindow,
 } from "./contract";
+import { getApiKeyBudgetHoldSnapshot, hasApiKeyBudgetLimits } from "../server/api-key-budget";
 import { quotaPoolAccountRef, readQuotaPoolIdentity, type QuotaPoolIdentity } from "./identity";
 import { pooledWindows, type PooledAccountInput } from "./pooled";
 import { codexCapacityWeight } from "../providers/codex-capacity";
@@ -346,11 +349,50 @@ async function assemble(config: EpxConfig, identity: QuotaPoolIdentity, deps: Qu
     if (next) pooled.nextResetAt = next;
     providers.push({ provider: name, accounts: rows.map(row => row.account), pooled });
   }
+  const apiKeyPools: QuotaPoolApiKeyPoolSlot[] = [];
+  for (const name of names) {
+    const provider = config.providers[name]!;
+    if (Array.isArray(provider.apiKeyPool) && provider.apiKeyPool.length > 0) {
+      const totalKeys = provider.apiKeyPool.length;
+      const disabledKeys = provider.apiKeyPool.filter(k => k.disabled === true).length;
+      apiKeyPools.push({
+        provider: name,
+        totalKeys,
+        activeKeys: Math.max(0, totalKeys - disabledKeys),
+        disabledKeys,
+      });
+    }
+  }
+
+  const virtualKeyBudgets: QuotaPoolVirtualKeyBudgetSlot[] = [];
+  for (const key of config.apiKeys ?? []) {
+    if (!hasApiKeyBudgetLimits(key)) continue;
+    const snap = getApiKeyBudgetHoldSnapshot(key.id, now);
+    virtualKeyBudgets.push({
+      keyId: key.id,
+      name: key.name,
+      dailyRequestsUsed: snap.dailyRequestsUsed,
+      dailyTokensUsed: snap.dailyTokensUsed,
+      dailyCostUsdUsed: snap.dailyCostUsdUsed,
+      monthlyCostUsdUsed: snap.monthlyCostUsdUsed,
+      lifetimeCostUsdUsed: snap.lifetimeCostUsdUsed,
+      inFlightRequests: snap.inFlightRequests,
+      ...(key.maxDailyRequests !== undefined ? { dailyRequestLimit: key.maxDailyRequests } : {}),
+      ...(key.dailyTokenLimit !== undefined ? { dailyTokenLimit: key.dailyTokenLimit } : {}),
+      ...(key.dailyCostLimitUsd !== undefined ? { dailyCostLimitUsd: key.dailyCostLimitUsd } : {}),
+      ...(key.monthlyCostLimitUsd !== undefined ? { monthlyCostLimitUsd: key.monthlyCostLimitUsd } : {}),
+      ...(key.lifetimeCostLimitUsd !== undefined ? { lifetimeCostLimitUsd: key.lifetimeCostLimitUsd } : {}),
+      ...(key.maxConcurrentRequests !== undefined ? { maxConcurrentRequests: key.maxConcurrentRequests } : {}),
+    });
+  }
+
   return {
     schema: QUOTA_POOL_SCHEMA,
     producer: { version: VERSION, role: role(config), homeId: identity.homeId },
     generatedAt: iso(now) ?? new Date().toISOString(),
     providers,
+    ...(apiKeyPools.length > 0 ? { apiKeyPools } : {}),
+    ...(virtualKeyBudgets.length > 0 ? { virtualKeyBudgets } : {}),
   };
 }
 

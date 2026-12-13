@@ -26,6 +26,8 @@
  */
 import type { CacheAffinityMode, EpxProviderConfig } from "../types";
 import type { GenerationContext } from "../lib/state-store-sweeper";
+import { getConfigDir } from "../config/paths";
+import { loadBoundedAffinityJson, removeBoundedAffinityFile, saveBoundedAffinityJson } from "../lib/bounded-affinity-store";
 import { clearCacheAffinityIdentitiesForTests, currentCacheAffinityIdentity, reconcileCacheAffinityIdentities } from "./cache-affinity-identity";
 
 /** Tokens read from or written to an upstream cache that make a binding worth keeping across turns. */
@@ -64,9 +66,64 @@ interface Binding {
   at: number;
 }
 
+const CACHE_AFFINITY_FILENAME = "provider-cache-affinity.json";
+const MAX_CACHE_AFFINITY_PERSIST_BYTES = 128 * 1024;
 const bindings = new Map<string, Binding>();
 let lastReconciledGeneration = 0;
 let bindingsBytes = 0;
+let hydratedConfigDir: string | null = null;
+
+function ensureCacheAffinityHydrated(): void {
+  const dir = getConfigDir();
+  if (hydratedConfigDir === dir) return;
+  hydratedConfigDir = dir;
+  const persisted = loadBoundedAffinityJson<{ v?: number; entries?: Array<[string, Binding]> }>(
+    CACHE_AFFINITY_FILENAME,
+    MAX_CACHE_AFFINITY_PERSIST_BYTES,
+    dir,
+  );
+  if (!persisted || persisted.v !== 1 || !Array.isArray(persisted.entries)) return;
+  for (const row of persisted.entries) {
+    if (bindings.size >= CAPACITY || bindingsBytes >= TOTAL_BYTES_MAX) break;
+    if (!Array.isArray(row) || row.length !== 2) continue;
+    const [lane, b] = row;
+    if (
+      typeof lane !== "string" || !lane
+      || !b || typeof b !== "object"
+      || typeof b.providerName !== "string"
+      || typeof b.entryId !== "string"
+      || typeof b.identity !== "string"
+      || typeof b.model !== "string"
+      || typeof b.cacheRead !== "number" || !Number.isFinite(b.cacheRead)
+      || typeof b.cacheWrite !== "number" || !Number.isFinite(b.cacheWrite)
+      || typeof b.at !== "number" || !Number.isFinite(b.at)
+    ) continue;
+    const normalized: Binding = {
+      providerName: b.providerName,
+      entryId: b.entryId,
+      identity: b.identity,
+      model: b.model,
+      cacheRead: b.cacheRead,
+      cacheWrite: b.cacheWrite,
+      ...(typeof b.longExpiresAt === "number" && Number.isFinite(b.longExpiresAt) ? { longExpiresAt: b.longExpiresAt } : {}),
+      at: b.at,
+    };
+    const bytes = bindingBytes(lane, normalized);
+    if (bytes > ENTRY_BYTES_MAX || bindingsBytes + bytes > TOTAL_BYTES_MAX) continue;
+    if (!bindings.has(lane)) {
+      bindings.set(lane, normalized);
+      bindingsBytes += bytes;
+    }
+  }
+}
+
+function persistCacheAffinity(): void {
+  saveBoundedAffinityJson(
+    CACHE_AFFINITY_FILENAME,
+    { v: 1, entries: [...bindings.entries()] },
+    MAX_CACHE_AFFINITY_PERSIST_BYTES,
+  );
+}
 
 function bindingBytes(lane: string, binding: Binding): number {
   return Buffer.byteLength(lane) + Buffer.byteLength(binding.providerName)
@@ -108,6 +165,7 @@ export interface ConsultProviderCacheAffinityInput {
 export function consultProviderCacheAffinity(input: ConsultProviderCacheAffinityInput): CacheAffinityHit | null {
   const { lane, providerName, provider, model } = input;
   if (!lane || !cacheAffinityApplies(provider)) return null;
+  ensureCacheAffinityHydrated();
   const binding = bindings.get(lane);
   if (!binding) return null;
   const now = input.now ?? Date.now();
@@ -189,6 +247,7 @@ export function recordProviderCacheAffinity(input: RecordProviderCacheAffinityIn
     if (oldest === undefined || oldest === lane) break;
     deleteBinding(oldest);
   }
+  persistCacheAffinity();
 }
 
 export function releaseProviderCacheAffinity(
@@ -204,6 +263,7 @@ export function releaseProviderCacheAffinity(
     || (entryId !== undefined && binding.entryId !== entryId)
     || (identity !== undefined && binding.identity !== identity)) return false;
   deleteBinding(lane);
+  persistCacheAffinity();
   return true;
 }
 
@@ -252,5 +312,7 @@ export function clearProviderCacheAffinityForTests(): void {
   bindings.clear();
   bindingsBytes = 0;
   lastReconciledGeneration = 0;
+  hydratedConfigDir = null;
+  removeBoundedAffinityFile(CACHE_AFFINITY_FILENAME);
   clearCacheAffinityIdentitiesForTests();
 }

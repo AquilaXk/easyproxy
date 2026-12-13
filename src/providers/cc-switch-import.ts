@@ -824,6 +824,8 @@ export async function runCcSwitchProviderImport(options: {
   sourcePath?: string;
   selectedProviders?: readonly string[];
   allowPrivateNetwork?: boolean;
+  /** Permit zero-downtime import/restore while the proxy is running via config mutation lock + live reload. */
+  allowLiveProxy?: boolean;
   onBeforeApplyWrite?: (providers: readonly CcSwitchCandidateProvider[]) => void;
 }): Promise<CcSwitchImportResult> {
   if (options.mode === "preview") {
@@ -837,13 +839,16 @@ export async function runCcSwitchProviderImport(options: {
     });
   }
 
-  assertStopped();
+  const ensureStoppedIfRequired = () => {
+    if (!options.allowLiveProxy) assertStopped();
+  };
+  ensureStoppedIfRequired();
   return await withConfigDirHardeningSettled(getConfigDir(), () => {
     const lease = acquireOwnershipMutationLease(serviceStatePaths());
     try {
-      assertStopped();
+      ensureStoppedIfRequired();
       return withConfigMutationLockSync(() => {
-        assertStopped();
+        ensureStoppedIfRequired();
         const journalPath = join(getConfigDir(), CC_SWITCH_IMPORT_JOURNAL_FILENAME);
 
         if (options.mode === "apply") {
@@ -889,7 +894,7 @@ export async function runCcSwitchProviderImport(options: {
 
           try {
             const outcome = mutatePersistedConfig(config => {
-              assertStopped();
+              ensureStoppedIfRequired();
               for (const { candidate, providerConfig } of builtEntries) {
                 if (
                   hasOwnProvider(config.providers, candidate.name)
@@ -936,7 +941,7 @@ export async function runCcSwitchProviderImport(options: {
 
         try {
           const outcome = mutatePersistedConfig(config => {
-            assertStopped();
+            ensureStoppedIfRequired();
             const restoredNames: string[] = [];
             const keychainAccountsToDelete: string[] = [];
             let alreadyAbsent = 0;

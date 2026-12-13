@@ -5,6 +5,7 @@ import { createHash, type Hash } from "node:crypto";
 import { chmodSync, closeSync, existsSync, fstatSync, mkdirSync, openSync, readFileSync, readSync, statSync, appendFileSync } from "node:fs";
 import { join } from "node:path";
 import { getConfigDir } from "../config";
+import { notifyUsageAppendFanout } from "./append-fanout";
 import type { CodexAffinityMove, CodexAffinityReason } from "../codex/routing";
 import { enforceAppOwnedMemoryBudget } from "../lib/app-owned-memory";
 import { recordOwnedConfigPath } from "../lib/config-ownership";
@@ -1254,11 +1255,13 @@ export function appendUsageEntry(entry: PersistedUsageEntry): void {
       ensuredUsageLogFile = null;
       doAppend();
       afterUsageLedgerAppend?.();
+      notifyUsageAppendFanout(path, normalized, Buffer.byteLength(line, "utf8"), now);
       return;
     }
     throw error;
   }
   afterUsageLedgerAppend?.();
+  notifyUsageAppendFanout(path, normalized, Buffer.byteLength(line, "utf8"), now);
 }
 
 export type UsageLogRevision = {

@@ -1,6 +1,7 @@
 /** Request-local conversation ownership for opt-in generic OAuth pools. No credentials are retained. */
 import { createHash } from "node:crypto";
 import { getConfigDir } from "../config/paths";
+import { loadBoundedAffinityJson, saveBoundedAffinityJson } from "../lib/bounded-affinity-store";
 import { subscribeAccountSelections } from "../lib/account-selection-events";
 import type { EpxConfig } from "../types";
 import { eligibleFailoverAccounts, isGenericFailoverProvider, preferKiroModelSupport, preferredInitialAccount } from "./generic-account-failover";
@@ -10,7 +11,59 @@ import type { OAuthAccountSelection } from "./types";
 
 const IDLE_TTL_MS = 24 * 60 * 60_000;
 const MAX_ENTRIES = 2_000;
+const GENERIC_AFFINITY_FILENAME = "generic-session-affinity.json";
+const MAX_GENERIC_AFFINITY_BYTES = 256 * 1024;
 const bindings = new Map<string, { accountId: string; lastUsedAt: number; selection: OAuthAccountSelection }>();
+let hydratedConfigDir: string | null = null;
+
+function ensureGenericAffinityHydrated(): void {
+  const dir = getConfigDir();
+  if (hydratedConfigDir === dir) return;
+  hydratedConfigDir = dir;
+  const persisted = loadBoundedAffinityJson<{
+    v?: number;
+    entries?: Array<[string, { accountId: string; lastUsedAt: number; selection: OAuthAccountSelection }]>;
+  }>(GENERIC_AFFINITY_FILENAME, MAX_GENERIC_AFFINITY_BYTES, dir);
+  if (!persisted || persisted.v !== 1 || !Array.isArray(persisted.entries)) return;
+  const dirPrefix = `${JSON.stringify([dir, ""])}`;
+  void dirPrefix;
+  let loaded = 0;
+  for (const row of persisted.entries) {
+    if (loaded >= MAX_ENTRIES) break;
+    if (!Array.isArray(row) || row.length !== 2) continue;
+    const [id, entry] = row;
+    if (
+      typeof id === "string"
+      && entry && typeof entry === "object"
+      && typeof entry.accountId === "string"
+      && typeof entry.lastUsedAt === "number" && Number.isFinite(entry.lastUsedAt)
+      && entry.selection && typeof entry.selection.accountId === "string"
+      && typeof entry.selection.revision === "number"
+    ) {
+      if (!bindings.has(id)) {
+        bindings.set(id, {
+          accountId: entry.accountId,
+          lastUsedAt: entry.lastUsedAt,
+          selection: { accountId: entry.selection.accountId, revision: entry.selection.revision },
+        });
+        loaded += 1;
+      }
+    }
+  }
+}
+
+function persistGenericAffinity(): void {
+  const dir = getConfigDir();
+  const dirTag = `[${JSON.stringify(dir)},`;
+  const scopedEntries: Array<[string, { accountId: string; lastUsedAt: number; selection: OAuthAccountSelection }]> = [];
+  for (const [id, entry] of bindings) {
+    if (id.startsWith(dirTag)) {
+      scopedEntries.push([id, entry]);
+      if (scopedEntries.length >= MAX_ENTRIES) break;
+    }
+  }
+  saveBoundedAffinityJson(GENERIC_AFFINITY_FILENAME, { v: 1, entries: scopedEntries }, MAX_GENERIC_AFFINITY_BYTES, dir);
+}
 const prefix = (provider: string) => `${JSON.stringify([getConfigDir(), provider])}\u0000`;
 const key = (provider: string, session: string) =>
   prefix(provider) + "session:" + createHash("sha256").update(session).digest("hex");
@@ -18,16 +71,33 @@ const cursorKey = (provider: string) => prefix(provider) + "fill-first";
 
 /** A persisted operator/roster/policy change revokes old session choices before its writer returns. */
 export function clearGenericSessionAffinity(provider?: string): void {
-  if (!provider) { bindings.clear(); return; }
+  if (!provider) {
+    bindings.clear();
+    hydratedConfigDir = null;
+    persistGenericAffinity();
+    return;
+  }
   const scope = prefix(provider);
-  for (const id of bindings.keys()) if (id.startsWith(scope)) bindings.delete(id);
+  let removed = false;
+  for (const id of bindings.keys()) {
+    if (id.startsWith(scope)) {
+      bindings.delete(id);
+      removed = true;
+    }
+  }
+  if (removed) persistGenericAffinity();
 }
 
 export function clearGenericSessionAffinityForAccount(provider: string, accountId: string): void {
   const scope = prefix(provider);
+  let removed = false;
   for (const [id, entry] of bindings) {
-    if (id.startsWith(scope) && entry.accountId === accountId) bindings.delete(id);
+    if (id.startsWith(scope) && entry.accountId === accountId) {
+      bindings.delete(id);
+      removed = true;
+    }
   }
+  if (removed) persistGenericAffinity();
 }
 subscribeAccountSelections(event => { if (event.kind === "oauth") clearGenericSessionAffinity(event.provider); });
 
@@ -63,6 +133,7 @@ export function genericSessionAccount(
 }
 
 function readBinding(config: EpxConfig, provider: string, id: string, model: string | null | undefined, now: number): string | null {
+  ensureGenericAffinityHydrated();
   const bound = bindings.get(id);
   if (!bound) return null;
   const current = captureOAuthAccountSelection(provider);
@@ -129,4 +200,5 @@ export function bindGenericSessionAccount(
     keep(cursorKey(provider));
   if (session) keep(key(provider, session));
   while (bindings.size > MAX_ENTRIES) bindings.delete(bindings.keys().next().value!);
+  persistGenericAffinity();
 }
