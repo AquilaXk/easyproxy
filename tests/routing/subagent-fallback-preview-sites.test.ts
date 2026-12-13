@@ -33,7 +33,7 @@ describe("native fallback account preview sites (source contract)", () => {
   test("both fallback preview sites pass the model-eligible account set (#2509)", async () => {
     const source = await requestPrepareSource();
 
-    const previews = source.match(/subagentFallbackAccountPreview = \([^)]*\)/g) ?? [];
+    const previews = source.match(/(?:subagentFallbackAccountPreview|recoveryAccountPreview: SubagentPoolAccountPreview) = \([^)]*\)/g) ?? [];
     // Two assignment sites: the primary selection path and the encrypted-recovery path.
     expect(previews).toHaveLength(2);
     // Neither may drop the third parameter — that is exactly how recovery lost it.
@@ -61,7 +61,7 @@ describe("native fallback account preview sites (source contract)", () => {
     const source = await requestPrepareSource();
 
     const forwarded = [...source.matchAll(
-      /\{\s*\.\.\.(?:previewSelectionOptions|recoverySelectionOptions),/g,
+      /\{\s*\.\.\.(?:preview|recoveryPreview)\.selectionOptions,/g,
     )].map(match => {
       const start = match.index ?? 0;
       let depth = 0;

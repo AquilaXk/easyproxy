@@ -323,8 +323,9 @@ describe("POST /api/keys", () => {
 
   test("the POST handler no longer reads provider API keys", async () => {
     const source = readFileSync(new URL("../../src/server/management/oauth-account-routes.ts", import.meta.url), "utf-8");
-    const start = source.indexOf('url.pathname === "/api/keys" && req.method === "POST"');
-    const end = source.indexOf('url.pathname === "/api/keys" && req.method === "PATCH"');
+    expect(source).toContain('{ method: "POST", path: "/api/keys", handle: handlePostKeys }');
+    const start = source.indexOf("async function handlePostKeys(");
+    const end = source.indexOf("async function handlePatchKeys(");
     expect(start).toBeGreaterThan(-1);
     expect(end).toBeGreaterThan(start);
     const handler = source.slice(start, end);

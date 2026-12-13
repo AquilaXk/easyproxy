@@ -29,7 +29,10 @@ function occurrences(haystack: string, needle: string): number {
  * with four sites in one file all passing `TRANSIENT_RETRY_MAX_ATTEMPTS`.
  */
 describe("the Responses passthrough lane reads the provider transient policy", () => {
-  const source = readResponsesCoreModule("passthrough-dispatch.ts");
+  const source = [
+    readResponsesCoreModule("passthrough-dispatch.ts"),
+    readResponsesCoreModule("passthrough-dispatch-recovery.ts"),
+  ].join("\n");
   const packed = dense(source);
 
   test("the ladder is resolved from the provider row, not a constant", () => {
@@ -39,7 +42,7 @@ describe("the Responses passthrough lane reads the provider transient policy", (
     expect(packed).toContain(dense(
       "const transientSendAttempts = (): number => transientSendCapFor(\n"
       + "  transientSendPolicy()?.attempts,\n"
-      + "  sendBudgetState.targetSendsUsed,\n"
+      + "  sendBudgetState.targetSendsUsed\n"
       + ");",
     ));
   });
@@ -55,18 +58,19 @@ describe("the Responses passthrough lane reads the provider transient policy", (
     // site that stopped being governed by the policy.
     expect(sites).toBeGreaterThanOrEqual(4);
 
-    const budgeted = occurrences(packed, "attempts:remainingTransientSendBudget(transientSendAttempts())");
+    const budgeted = occurrences(packed, "attempts:sendBudgetState.remainingTransientSendBudget(deps.transientSendAttempts())")
+      + occurrences(packed, "attempts:sendBudgetState.remainingTransientSendBudget(ctx.transientSendAttempts())");
     const allowanceBacked = occurrences(packed, "attempts:allowance.attempts");
-    const prepaidInitial = occurrences(packed, "attempts:sendBudgetState.initialSendAllowance(transientSendAttempts())");
+    const prepaidInitial = occurrences(packed, "attempts:sendBudgetState.initialSendAllowance(deps.transientSendAttempts())");
     expect(prepaidInitial).toBe(1);
     // Combo receipt mode settles directly and scopes recovery without reporting the initial
     // send. Other sends keep the shared reporter, with Copilot deferring charge until dispatch.
     expect(packed).toContain(dense(
       "const initialAccounting = codexWsReceiptMode(sendBudgetState.adapterSendBudget, Boolean(options.comboInitialSend))\n"
-      + "  ? { report: transientSendReporter(undefined, true), onPhysicalDispatch: sendBudgetState.noteInitialDispatch }\n"
-      + "  : copilotSendAccounting();",
+      + "  ? { report: sendBudgetState.transientSendReporter(undefined, true), onPhysicalDispatch: sendBudgetState.noteInitialDispatch }\n"
+      + "  : deps.copilotSendAccounting();",
     ));
-    expect(packed).toContain("onPhysicalDispatch:recordPhysicalSend(initialAccounting.onPhysicalDispatch)");
+    expect(packed).toContain("onPhysicalDispatch:deps.recordPhysicalSend(initialAccounting.onPhysicalDispatch)");
     expect(packed).toContain("onSendsConsumed:initialAccounting.report");
     expect(packed).toContain("captureCodexWsRecovery:capturePhysicalSendRecovery");
     expect(packed).toContain("=>physicalSendAccounting(transientSendReporter(permit),");
@@ -74,7 +78,7 @@ describe("the Responses passthrough lane reads the provider transient policy", (
 
     // The rebuild leg spends a recovery allowance rather than the base budget directly, so its
     // cap has to come from the same resolver one level up.
-    expect(occurrences(packed, "recoverySendAllowance(transientSendAttempts(),")).toBe(allowanceBacked);
+    expect(occurrences(packed, "recoverySendAllowance(deps.transientSendAttempts(),")).toBe(allowanceBacked);
   });
 
   test("no dispatch or exhaustion check is left on the fixed constant", () => {
@@ -85,7 +89,7 @@ describe("the Responses passthrough lane reads the provider transient policy", (
     // spent, and how one configured below the constant passes the check and is then refused.
     const checks = occurrences(packed, "sendBudgetExhausted(");
     expect(checks).toBeGreaterThanOrEqual(2);
-    expect(occurrences(packed, "sendBudgetExhausted(transientSendAttempts())")).toBe(checks);
+    expect(occurrences(packed, "sendBudgetExhausted(ctx.transientSendAttempts())")).toBe(checks);
     expect(packed).not.toContain("sendBudgetExhausted()");
   });
 });

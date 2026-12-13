@@ -137,12 +137,12 @@ import { createNativeContinuationDispatch } from "./native-continuation-send";
 import { guardPassthroughCompletion, parseOutboundRequestBody } from "./passthrough-completion";
 import {
   runPassthroughRecoveryLoop,
+  type PassthroughAdapterHandoff,
   type PassthroughCredentialReplay,
   type PassthroughRecoveryContext,
 } from "./passthrough-dispatch-recovery";
 
-/** Transfer an uncommitted Copilot exchange to the existing translated pipeline without new admission. */
-export interface PassthroughAdapterHandoff { kind: "adapter-handoff" }
+export type { PassthroughAdapterHandoff };
 
 type PassthroughRequestContext = Pick<ResponsesRequestContext, "config" | "logCtx" | "options" | "req">;
 type PassthroughRequestState = Pick<

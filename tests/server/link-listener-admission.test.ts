@@ -155,7 +155,7 @@ afterEach(async () => {
 
 describe("hub-link admission", () => {
   test("context revalidation refreshes the link policy after asynchronous request work", () => {
-    const source = readFileSync(repoPath("src/server/index/serve-options.ts"), "utf8");
+    const source = readFileSync(repoPath("src/server/index/serve-data-plane-routes.ts"), "utf8");
     expect(source).toContain('() => resolveApiAuth(req, ingress === "hub-link" ? linkPolicy() : policy)');
 
     const liveConfig = config();

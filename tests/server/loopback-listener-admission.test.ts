@@ -61,48 +61,36 @@ describe("loopback listener policy view", () => {
   });
 
   test("both Anthropic routes finish CORS with the listener-effective policy", () => {
-    // The route branches moved into the serve-options leaf when src/server/index.ts became a
-    // facade. Reading the facade would leave every indexOf at -1 and the slices empty, so the
-    // toContain checks below would pass on empty strings.
-    const source = readFileSync(new URL("../../src/server/index/serve-options.ts", import.meta.url), "utf8");
+    // The route branches moved into serve-data-plane-routes when serve-options was decomposed.
+    const source = readFileSync(new URL("../../src/server/index/serve-data-plane-routes.ts", import.meta.url), "utf8");
     const countTokensStart = source.indexOf('url.pathname === "/v1/messages/count_tokens"');
-    const messagesStart = source.indexOf('url.pathname === "/v1/messages"', countTokensStart + 1);
-    const chatStart = source.indexOf('url.pathname === "/v1/chat/completions"', messagesStart);
+    const messagesFnStart = source.indexOf("async function handleV1MessagesPostRoute(");
+    const chatFnStart = source.indexOf("async function handleV1ChatCompletionsRoute(");
     expect(countTokensStart).toBeGreaterThan(-1);
-    expect(messagesStart).toBeGreaterThan(countTokensStart);
-    expect(chatStart).toBeGreaterThan(messagesStart);
-    expect(source.slice(countTokensStart, messagesStart)).toContain(
+    expect(messagesFnStart).toBeGreaterThan(-1);
+    expect(chatFnStart).toBeGreaterThan(messagesFnStart);
+    const countTokensBranch = source.slice(countTokensStart, source.indexOf('url.pathname === "/v1/messages"', countTokensStart + 1));
+    const messagesBranch = source.slice(messagesFnStart, chatFnStart);
+    expect(countTokensBranch).toContain(
       // First-party bindings ride on the same call: only the intercept ingress sets the flag.
       'await handleClaudeCountTokens(req, config, policy, { claudeIntercept: ingress === "claude-intercept" })',
     );
-    const messagesBranch = source.slice(messagesStart, chatStart);
     expect(messagesBranch).toContain("req: sessionReq,");
     expect(messagesBranch).toContain(
       'dispatch: effectiveReq => handleClaudeMessages(effectiveReq, config, logCtx, { requestId, start, turnAdmissionLease, admission, advisorAdmissionPolicy, onRequestBodyRead: () => disableResponsesRequestTimeout(req, requestServer) }, policy, { claudeIntercept: ingress === "claude-intercept" })',
     );
-    for (const branch of [
-      source.slice(countTokensStart, messagesStart),
-      source.slice(messagesStart, chatStart),
-    ]) {
-      // The tail stops at the closing paren of withCors on purpose. Pinning the call's own
-      // terminator pinned something this test does not care about: when runAdmittedHttpTurn
-      // gained a fourth argument (#4546) both of these went red while the invariant they
-      // exist for -- policy, never config -- was untouched.
-      expect(branch).toContain("req,\n          policy,\n        )");
-      expect(branch).not.toContain("req,\n          config,\n        )");
+    for (const branch of [countTokensBranch, messagesBranch]) {
+      expect(branch).toMatch(/req,\n\s+policy,\n\s+\)/);
+      expect(branch).not.toMatch(/req,\n\s+config,\n\s+\)/);
     }
   });
 });
 
 describe("local client inference wires on the loopback listener (#4236)", () => {
-  // src/server/index.ts is a facade now. The allowlist closure stayed in the composition root
-  // while the route branches moved into the serve-options leaf, and the tests below read both:
-  // the allowlist shape from the root, the chat wire's CORS tail from the leaf. Reading only
-  // the facade left indexOf at -1 and sliced an empty branch, so the CORS assertions passed
-  // without checking anything.
   const source = [
     readFileSync(new URL("../../src/server/index.ts", import.meta.url), "utf8"),
     readFileSync(new URL("../../src/server/index/serve-options.ts", import.meta.url), "utf8"),
+    readFileSync(new URL("../../src/server/index/serve-data-plane-routes.ts", import.meta.url), "utf8"),
   ].join("\n");
 
   test("the allowlist admits all three wires as POST and nothing else about them", () => {
@@ -141,9 +129,10 @@ describe("local client inference wires on the loopback listener (#4236)", () => 
   test("the chat wire finishes CORS with the receiving listener's policy", () => {
     // It is now served on the loopback listener, so the public config must not be the source
     // of its CORS headers — the same rule the Anthropic routes above already follow.
-    const chatStart = source.indexOf('url.pathname === "/v1/chat/completions"');
-    const nextRoute = source.indexOf('url.pathname === "/v1/audio/transcriptions"', chatStart);
+    const chatStart = source.indexOf("async function handleV1ChatCompletionsRoute(");
+    const nextRoute = source.indexOf("function handleV1AudioTranscriptionsRoute(", chatStart);
     expect(chatStart).toBeGreaterThan(-1);
+    expect(nextRoute).toBeGreaterThan(chatStart);
     const branch = source.slice(chatStart, nextRoute);
     // The handler receives the caller-session-promoted request (#6520) via gateway cache wrapper; CORS still uses req + policy.
     expect(branch).toContain("req: sessionReq,");

@@ -637,9 +637,10 @@ test("the route inventory retains every convergence path after separating subage
   ].map(([file, expected]) => {
     const source = readFileSync(repoPath("src", "server", "management", file as string), "utf8");
     const direct = source.match(/await convergeCodexCatalog\(\)/g)?.length ?? 0;
-    const shared = source.match(/await convergeVisibleCatalogs\(\)/g)?.length ?? 0;
+    const shared = source.match(/await convergeVisibleModelCatalogs\(ctx\)/g)?.length ?? 0;
     if (file === "model-routes.ts") {
-      const helper = source.slice(source.indexOf("const convergeVisibleCatalogs ="), source.indexOf('if (url.pathname ==='));
+      const helperStart = source.indexOf("async function convergeVisibleModelCatalogs(");
+      const helper = source.slice(helperStart, source.indexOf("\nasync function handleGetModelDiscovery(", helperStart));
       expect(helper.match(/await convergeCodexCatalog\(\)/g)?.length).toBe(1);
       expect(shared).toBe(5);
     }
@@ -660,22 +661,35 @@ test("the route inventory retains every convergence path after separating subage
 
 test("both model-discovery write paths converge the Codex catalog", () => {
   const source = readFileSync(repoPath("src", "server", "management", "model-routes.ts"), "utf8");
-  const settings = source.slice(source.indexOf('url.pathname === "/api/model-discovery" && req.method === "PUT"'), source.indexOf('url.pathname === "/api/model-discovery/acknowledge"'));
-  // Sliced to the NEXT route rather than to /api/catalog: the alias routes (#2463) landed
-  // between them, so a fixed far boundary would swallow their convergence calls and count
-  // them as this route's.
-  const acknowledge = source.slice(source.indexOf('url.pathname === "/api/model-discovery/acknowledge"'), source.indexOf('url.pathname === "/api/aliases"'));
+  expect(source).toContain('{ method: "PUT", path: "/api/model-discovery", handle: handlePutModelDiscovery }');
+  expect(source).toContain('{ method: "POST", path: "/api/model-discovery/acknowledge", handle: handlePostModelDiscoveryAcknowledge }');
+  const settings = source.slice(
+    source.indexOf("async function handlePutModelDiscovery("),
+    source.indexOf("async function handlePostModelDiscoveryAcknowledge("),
+  );
+  const acknowledge = source.slice(
+    source.indexOf("async function handlePostModelDiscoveryAcknowledge("),
+    source.indexOf("async function handlePostModelDiscoveryRefresh("),
+  );
   expect(settings.match(/await convergeCodexCatalog\(\)/g)?.length).toBe(1);
   expect(acknowledge.match(/await convergeCodexCatalog\(\)/g)?.length).toBe(1);
 });
 
 test("all four alias write routes converge the Codex catalog", () => {
   const source = readFileSync(repoPath("src", "server", "management", "model-routes.ts"), "utf8");
+  expect(source).toContain('{ method: "PUT", path: "/api/default-aliases", handle: handlePutDefaultAliases }');
   // The fourth is the #7705 alias-template route: a template changes which aliases the catalog shows.
-  for (const marker of ["providerAliasMatch && req.method", "aliasTemplateMatch && req.method", "modelAliasMatch && req.method", 'url.pathname === "/api/default-aliases"']) {
+  for (const [marker, next] of [
+    ["async function handleProviderAliasMatch(", "async function handleAliasTemplateMatch("],
+    ["async function handleAliasTemplateMatch(", "async function handleModelAliasMatch("],
+    ["async function handleModelAliasMatch(", "async function handlePutDefaultAliases("],
+    ["async function handlePutDefaultAliases(", "async function handleGetCatalog("],
+  ] as const) {
     const start = source.indexOf(marker);
+    const end = source.indexOf(next, start + 1);
     expect(start).toBeGreaterThan(-1);
-    expect(source.slice(start, source.indexOf("\n  if (", start + 1))).toContain("await convergeCodexCatalog()");
+    expect(end).toBeGreaterThan(start);
+    expect(source.slice(start, end)).toContain("await convergeCodexCatalog()");
   }
 });
 
@@ -694,14 +708,17 @@ test("both model-preset write paths converge the Codex catalog", () => {
     repoPath("src", "server", "management", "model-routes.ts"),
     "utf8",
   );
-  const handlerStart = source.indexOf('url.pathname === "/api/model-presets" && req.method === "PUT"');
+  expect(source).toContain('{ method: "PUT", path: "/api/model-presets", handle: handlePutModelPresets }');
+  const handlerStart = source.indexOf("async function handlePutModelPresets(");
+  const handlerEnd = source.indexOf("async function handlePutSelectedModels(", handlerStart + 1);
   expect(handlerStart).toBeGreaterThan(-1);
-  const handlerBody = source.slice(handlerStart, source.indexOf("url.pathname ===", handlerStart + 1));
+  expect(handlerEnd).toBeGreaterThan(handlerStart);
+  const handlerBody = source.slice(handlerStart, handlerEnd);
   // The "all" branch and the materialize branch each converge; "custom" only moves the marker,
   // so it deliberately does not.
-  expect(handlerBody.match(/await convergeVisibleCatalogs\(\)/g)?.length).toBe(2);
+  expect(handlerBody.match(/await convergeVisibleModelCatalogs\(ctx\)/g)?.length).toBe(2);
   const customBranch = handlerBody.slice(handlerBody.indexOf('if (mode === "custom")'), handlerBody.indexOf("const preset ="));
-  expect(customBranch).not.toMatch(/await converge(?:CodexCatalog|VisibleCatalogs)\(\)/);
+  expect(customBranch).not.toMatch(/await converge(?:CodexCatalog|VisibleModelCatalogs)\(/);
 });
 
 /**
@@ -716,11 +733,12 @@ test("the per-model settings route converges the Codex catalog once", () => {
     repoPath("src", "server", "management", "model-routes.ts"),
     "utf8",
   );
-  const handlerStart = source.indexOf('url.pathname === "/api/model-settings" && req.method === "PUT"');
+  expect(source).toContain('{ method: "PUT", path: "/api/model-settings", handle: handlePutModelSettings }');
+  const handlerStart = source.indexOf("async function handlePutModelSettings(");
+  const handlerEnd = source.indexOf("async function handlePostCustomModels(", handlerStart + 1);
   expect(handlerStart).toBeGreaterThan(-1);
-  // Sliced to the next route check, as above: a fixed far boundary would swallow a later
-  // route's convergence call and count it as this one's.
-  const handlerBody = source.slice(handlerStart, source.indexOf("url.pathname ===", handlerStart + 1));
+  expect(handlerEnd).toBeGreaterThan(handlerStart);
+  const handlerBody = source.slice(handlerStart, handlerEnd);
   expect(handlerBody.match(/await convergeCodexCatalog\(\)/g)?.length).toBe(1);
   // An unchanged request must not converge: `changed: false` is the no-op answer, and the
   // convergence sits behind it rather than before the early return.
@@ -742,10 +760,12 @@ test("the attested reload route converges the Codex catalog like the other write
     repoPath("src", "server", "management", "provider-routes.ts"),
     "utf8",
   );
-  const handlerStart = source.indexOf("LOCAL_PROVIDER_RELOAD_PATH && req.method === \"POST\"");
+  expect(source).toContain('if (url.pathname === LOCAL_PROVIDER_RELOAD_PATH && req.method === "POST") return handlePostProvidersReload(ctx);');
+  const handlerStart = source.indexOf("async function handlePostProvidersReload(");
+  const handlerEnd = source.indexOf("async function handlePutProviders(", handlerStart + 1);
   expect(handlerStart).toBeGreaterThan(-1);
-  // The reload handler returns before the next route check; scope the search to its body.
-  const handlerBody = source.slice(handlerStart, source.indexOf("url.pathname ===", handlerStart + 1));
+  expect(handlerEnd).toBeGreaterThan(handlerStart);
+  const handlerBody = source.slice(handlerStart, handlerEnd);
   expect(handlerBody).toContain("await convergeCodexCatalog()");
 });
 
@@ -760,11 +780,11 @@ test("the atomic provider batch route converges the Codex catalog once", () => {
     repoPath("src", "server", "management", "provider-routes.ts"),
     "utf8",
   );
-  const handlerStart = source.indexOf('url.pathname === "/api/providers" && req.method === "PUT"');
+  expect(source).toContain('{ method: "PUT", path: "/api/providers", handle: handlePutProviders }');
+  const handlerStart = source.indexOf("async function handlePutProviders(");
+  const handlerEnd = source.indexOf("async function handlePostProviders(", handlerStart + 1);
   expect(handlerStart).toBeGreaterThan(-1);
-  const handlerBody = source.slice(handlerStart, source.indexOf(
-    'url.pathname === "/api/providers" && req.method === "POST"',
-    handlerStart + 1,
-  ));
+  expect(handlerEnd).toBeGreaterThan(handlerStart);
+  const handlerBody = source.slice(handlerStart, handlerEnd);
   expect(handlerBody.match(/await convergeCodexCatalog\(\)/g)?.length).toBe(1);
 });

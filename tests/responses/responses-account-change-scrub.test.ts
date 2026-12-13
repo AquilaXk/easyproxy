@@ -436,10 +436,10 @@ describe("uploaded-file retention reaches every account resolution (#4778)", () 
 
   test("both Responses previews answer the same question final auth does", () => {
     const prepare = source("src", "server", "responses", "request-prepare.ts");
-    const retention = "retainAccountForUploadedFiles: conversationCarriesUploadedFiles(parsed._rawBody)";
 
-    expect(objectLiteral(prepare, "const previewSelectionOptions = {")).toContain(retention);
-    expect(objectLiteral(prepare, "const recoverySelectionOptions = {")).toContain(retention);
+    expect(objectLiteral(prepare, "const selectionOptions = {"))
+      .toContain("retainAccountForUploadedFiles: conversationCarriesUploadedFiles(parsedRawBody)");
+    expect(prepare.match(/= buildCodexPreviewSelectionContext\(/g)).toHaveLength(2);
     expect(callArguments(prepare, "const finalAuth = await resolveResponsesCodexAuth("))
       .toContain("conversationCarriesUploadedFiles(parsed._rawBody)");
   });

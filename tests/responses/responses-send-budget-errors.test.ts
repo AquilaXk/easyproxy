@@ -87,18 +87,20 @@ describe("a spent send budget is reported as this proxy's refusal", () => {
 
   test("both adapter catch sites answer before the upstream-failure description", () => {
     const dispatch = source("src/server/responses/adapter-dispatch.ts");
-    const guards = dispatch.match(/if \(err instanceof SendBudgetExhaustedError\) \{/g) ?? [];
-    expect(guards).toHaveLength(2);
-    // Order is the assertion: describeUpstreamConnectFailure is what launders the refusal into
-    // "Provider unreachable", so the typed branch has to precede every one of its call sites.
-    let cursor = 0;
-    for (let index = 0; index < 2; index += 1) {
-      const guard = dispatch.indexOf("if (err instanceof SendBudgetExhaustedError) {", cursor);
-      const describe = dispatch.indexOf("describeUpstreamConnectFailure(err, connectMs)", cursor);
-      expect(guard).toBeGreaterThan(-1);
-      expect(describe).toBeGreaterThan(guard);
-      cursor = describe + 1;
-    }
+    // Both catch sites route through mapAdapterDispatchFailure, where the typed refusal branch
+    // precedes describeUpstreamConnectFailure so a send-budget exhaustion is never laundered into
+    // "Provider unreachable".
+    const helperStart = dispatch.indexOf("function mapAdapterDispatchFailure(");
+    const helperEnd = dispatch.indexOf("\n}\n", helperStart);
+    expect(helperStart).toBeGreaterThan(-1);
+    expect(helperEnd).toBeGreaterThan(helperStart);
+    const helperBody = dispatch.slice(helperStart, helperEnd);
+    const guard = helperBody.indexOf("if (err instanceof SendBudgetExhaustedError) {");
+    const describe = helperBody.indexOf("describeUpstreamConnectFailure(err, rt.connectMs)");
+    expect(guard).toBeGreaterThan(-1);
+    expect(describe).toBeGreaterThan(guard);
+    expect(dispatch.match(/describeUpstreamConnectFailure\(/g)).toHaveLength(1);
+    expect(dispatch.match(/mapAdapterDispatchFailure\(rt, err\)/g)).toHaveLength(2);
   });
 
   test("reservation denials preserve unbound-history detail on HTTP and SSE response paths", () => {
@@ -106,7 +108,8 @@ describe("a spent send budget is reported as this proxy's refusal", () => {
     const refusal = source("src/server/workflow-refusal.ts");
     const passthrough = source("src/server/responses/passthrough-dispatch.ts");
     const runTurn = source("src/server/responses/run-turn-execution.ts");
-    expect(adapter.match(/adapterSendBudgetRefusal\(logCtx, sendBudgetState\.workflowRootId, err\.message\)/g)).toHaveLength(2);
+    expect(adapter.match(/adapterSendBudgetRefusal\(logCtx, rt\.sendBudgetState\.workflowRootId, err\.message\)/g)).toHaveLength(1);
+    expect(adapter.match(/mapAdapterDispatchFailure\(rt, err\)/g)).toHaveLength(2);
     expect(refusal).toContain("unboundPoolSpendRefusalResponse(logCtx) ?? workflowSendCeilingRefusalResponse(logCtx, rootId)");
     expect(passthrough).toContain("unboundPoolSpendRefusalResponse(logCtx)");
     expect(runTurn).toContain("unboundPoolSpendRefusalMessage(logCtx) ?? err.message");
@@ -114,7 +117,7 @@ describe("a spent send budget is reported as this proxy's refusal", () => {
 
   test("a local 429 never rotates a credential or writes a cooldown", () => {
     const runTurn = source("src/server/responses/run-turn-execution.ts");
-    const rotate = runTurn.indexOf("const rotateRunTurnAdapterOnPreflight429");
+    const rotate = runTurn.indexOf("async function rotateRunTurnAdapterOnPreflight429");
     const guard = runTurn.indexOf("if (error.code === SEND_BUDGET_EXHAUSTED_CODE) return false;", rotate);
     const status = runTurn.indexOf("const status = error.status", rotate);
     expect(rotate).toBeGreaterThan(-1);

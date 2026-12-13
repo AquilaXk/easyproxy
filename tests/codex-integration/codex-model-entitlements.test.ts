@@ -1946,9 +1946,9 @@ describe("the denial reader honours a caller's account read fence", () => {
       .map(match => prepare.slice(match.index ?? 0, (match.index ?? 0) + 400));
     expect(previewCalls).toHaveLength(2);
     for (const call of previewCalls) expect(call).toContain("excludeAccountIds:");
-    expect(previewCalls[0]).toContain("nativeMainReadsForbidden");
+    expect(previewCalls[0]).toContain("preview.nativeMainReadsForbidden");
     // Recovery evaluates the drain against its own, later view rather than the one captured
     // before decryption.
-    expect(previewCalls[1]).toContain("recoveryNativeMainBlocked");
+    expect(previewCalls[1]).toContain("recoveryPreview.nativeMainReadsForbidden");
   });
 });

@@ -572,6 +572,7 @@ describe("a refusal an operator can read, name and clear (#4546)", () => {
     const source = [
       await Bun.file(repoPath("src/server/index.ts")).text(),
       await Bun.file(repoPath("src/server/index/serve-options.ts")).text(),
+      await Bun.file(repoPath("src/server/index/serve-data-plane-routes.ts")).text(),
       await Bun.file(repoPath("src/server/admitted-http-turn.ts")).text(),
     ].join("\n");
     const callSites = source.match(/return runAdmittedHttpTurn\(/g) ?? [];

@@ -98,8 +98,10 @@ import type { createNativeReplayGuard } from "./native-replay-guard";
 import { ENCRYPTED_FUNCTION_OUTPUT_REJECTION } from "../../lib/errors";
 import { isTransientConsoleGoUploadRejection } from "../../providers/opencode-zen-rate-limit";
 import { isResetReplacementStream, selectPassthroughResetResponse } from "./passthrough-completion";
-import type { PassthroughAdapterHandoff } from "./passthrough-dispatch";
 import type { physicalSendAccounting } from "./deferred-send-reporter";
+
+/** Transfer an uncommitted Copilot exchange to the existing translated pipeline without new admission. */
+export interface PassthroughAdapterHandoff { kind: "adapter-handoff" }
 
 export type PassthroughCredentialReplay = ReturnType<ResponsesTransport["createCredentialReplayAttempt"]>;
 

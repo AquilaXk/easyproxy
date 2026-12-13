@@ -17,6 +17,7 @@ import type { HandleResponsesOptions, ResponsesDispatchers, ConsumedComboFailure
 import type { TranslatorBudget } from "../../lib/translator-budget";
 import {
   getCombo,
+  pickComboTarget,
   targetKey,
   concreteComboRequestBody,
   isComboTargetInCooldown,
@@ -40,8 +41,18 @@ import { clampComboCallerEffort, type comboCapabilityGate } from "../../combos/r
 import { comboAdvertisesEffortUnion } from "../../combos/capability-policy";
 import { requestStartComboConfig, type snapshotComboAdmission } from "./combo-admission-snapshot";
 import { routeConcreteModel } from "../../router";
-import { poolAccountProviderLabel } from "../../providers/label";
+import { poolAccountProviderLabel, baseProviderLabel } from "../../providers/label";
 import { isCanonicalOpenAiForwardProvider } from "../../providers/openai-tiers";
+import { getAccountSet } from "../../oauth/store";
+import { anthropicRefusalCredentialIsCurrent } from "../../oauth/anthropic-account-refusal";
+import { configuredAnthropicInstance } from "../../providers/anthropic-instance";
+import { isAnthropicBillingFailure } from "../../providers/anthropic-billing-refusal";
+import { anthropicRoutingFor, formatAnthropicProviderForLog } from "../../oauth/anthropic-routing";
+import { codexAccountLogLabel, oauthAccountLogLabel } from "../../codex/account-label";
+import { isGenericFailoverProvider, rotateGenericOAuthAccountOn429 } from "../../oauth/generic-account-failover";
+import { codexQuotaScopeForModel, getCodexQuotaHealthSnapshot } from "../../codex/routing";
+import { MAIN_CODEX_ACCOUNT_ID } from "../../codex/account-id";
+import { providerCodexAccountMode } from "../../providers/registry";
 import { supportedLadderFor } from "../effort-policy";
 import { jevChoiceEfforts } from "./jev-combo-choice";
 import { applyDroidResponsesReasoningDefault } from "../droid-reasoning-default";
@@ -91,12 +102,110 @@ import type { ClientFacingModelLabel } from "../../lib/error-destination";
 import { buildFailedComboPick, dispatchComboChildWithOptionalHedge, resolvedComboDestination, wrapSecondaryCallbackGate } from "./core-combo-hedge";
 import { cooledGenericOAuthAccountLabel, creditRefusedAnthropicAccountLabel } from "./core-combo-pool-account";
 import { releaseCircuitProbeLease } from "../../routing/circuit-breaker";
-import {
-  cooledPoolAccountLabel,
-  isAnthropicPoolLocalRefusal,
-  eligibleJevComboChoices,
-  type JevComboChoice,
-} from "./core-combo";
+
+export function cooledPoolAccountLabel(config: EpxConfig, providerName: string, modelId: string, label: string | undefined): string | undefined {
+  if (!label) return undefined;
+  const instance = configuredAnthropicInstance(config, providerName);
+  if (instance && config.providers[providerName]?.authMode === "oauth") {
+    const matches = getAccountSet(instance)?.accounts.filter(account =>
+      formatAnthropicProviderForLog(instance, account.id) === label) ?? [];
+    return matches.length === 1 && anthropicRoutingFor(instance).getAnthropicAccountHealthSnapshot(matches[0]!.id) ? label : undefined;
+  }
+  const provider = config.providers[providerName];
+  if (!provider || !isCanonicalOpenAiForwardProvider(provider)) return undefined;
+  const quotaScope = codexQuotaScopeForModel(modelId);
+  // The main account logs as `<provider>-main` and is not a `codexAccounts` entry (#8880). In pool
+  // mode the pool rotates past a cooled main itself, so its 429 is account evidence exactly like a
+  // pool account's, and parking the target would black out the siblings and main's own recovery for
+  // the upstream Retry-After (up to 24h). Direct mode serves main without that check, so there the
+  // target cooldown stays the only guard against re-sending to a spent account.
+  if (label === `${providerName}-main`) {
+    return providerCodexAccountMode(providerName, provider) === "pool"
+      && getCodexQuotaHealthSnapshot(MAIN_CODEX_ACCOUNT_ID, quotaScope) ? label : undefined;
+  }
+  const matches = (config.codexAccounts ?? []).filter(account =>
+    `${providerName}-${codexAccountLogLabel(account)}` === label);
+  return matches.length === 1
+    && getCodexQuotaHealthSnapshot(matches[0]!.id, quotaScope)
+    ? label : undefined;
+}
+
+/**
+ * True only for the Anthropic OAuth pool's OWN "all accounts cooled" 429. Its Retry-After is the
+ * earliest per-account cooldown restated (`getAnthropicPoolRetryAfterSeconds`), which the pool
+ * keeps enforcing locally, so it must not also park the combo target: an account added, resumed or
+ * cleared a minute later would otherwise sit ignored until the target expired, up to the 24h
+ * server-delay ceiling.
+ *
+ * Provenance, not just current state: the target must be the OAuth pool, no account may have been
+ * identified for the failure, and the pool must be holding the wait right now. An upstream 429 on
+ * a pool account always cools and names that account, and an API-key provider never qualifies, so
+ * a genuine upstream Retry-After still parks the target in full.
+ */
+export function isAnthropicPoolLocalRefusal(
+  config: EpxConfig,
+  providerName: string,
+  status: number,
+  failedAccount: string | undefined,
+  now = Date.now(),
+): boolean {
+  const instance = configuredAnthropicInstance(config, providerName);
+  return instance !== undefined
+    && config.providers[providerName]?.authMode === "oauth"
+    && status === 429
+    && failedAccount === undefined
+    && anthropicRoutingFor(instance).getEligibleAnthropicAccounts(now).length === 0
+    && anthropicRoutingFor(instance).getAnthropicPoolRetryAfterSeconds(now) !== null;
+}
+
+export interface JevComboChoice {
+  pick: ComboPick;
+  candidate: JevCandidate;
+}
+
+/** Enumerate this request's eligible targets without reserving another recovery pass. */
+export function eligibleJevComboChoices(
+  config: EpxConfig,
+  comboId: string,
+  eligible: (target: NonNullable<ReturnType<typeof getCombo>>["targets"][number]) => boolean,
+  now: number,
+  cooldownReprobeTargets?: ComboPick["cooldownReprobeTargets"],
+): JevComboChoice[] {
+  const combo = getCombo(config, comboId);
+  if (!combo) return [];
+  const excluded = new Set<string>();
+  const choices: JevComboChoice[] = [];
+  const reserved = cooldownReprobeTargets ? Object.entries(cooldownReprobeTargets) : undefined;
+  while (excluded.size < combo.targets.length) {
+    const pick = pickComboTarget(config, comboId, {
+      exclude: excluded, eligible, now, allowCooldownReprobe: false, cooldownReprobeTargets: reserved,
+    });
+    if (!pick) break;
+    const key = targetKey(pick.target);
+    excluded.add(key);
+    // The TypeSafe row owns a decision credential, not an inference transport.
+    if (pick.target.provider === JEV_PROVIDER_ID) continue;
+    const identity = jevChoiceEfforts(config, pick.target, combo.decisionQuotaSignals === true);
+    if (!identity) continue;
+    choices.push({
+      pick: { ...pick, attempted: [key] },
+      candidate: {
+        key,
+        provider: pick.target.provider,
+        model: pick.target.model,
+        ...identity,
+        modelProfile: pick.target.modelProfile,
+      },
+    });
+  }
+  // #5691: the synchronous pick above does not defer emergency-only targets, so apply the
+  // same rule here — withhold them from JEV while any normal target is offered, never when
+  // they are all that remains.
+  if (combo.cooldownWaitPolicy === "before-last-resort" && choices.some(choice => !choice.pick.target.lastResort)) {
+    return choices.filter(choice => !choice.pick.target.lastResort);
+  }
+  return choices;
+}
 
 type ComboDefinition = NonNullable<ReturnType<typeof getCombo>>;
 type ComboTarget = ComboDefinition["targets"][number];

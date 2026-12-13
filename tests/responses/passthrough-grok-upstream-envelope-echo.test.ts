@@ -366,7 +366,7 @@ describe("xAI echo filter arming", () => {
 
   test("native passthrough delivery gates the filter on the request, not the host alone", async () => {
     const source = await Bun.file(repoPath("src/server/responses/passthrough-delivery.ts")).text();
-    expect(source).toContain("isXaiResponsesDestination(route.provider)\n      && responsesRequestMayReplayToolOutput(parsed._rawBody)");
+    expect(source).toMatch(/isXaiResponsesDestination\(route\.provider\)\n\s+&& responsesRequestMayReplayToolOutput\(parsed\._rawBody\)/);
     expect(source).toContain("collapseCumulativeDeltas: isXaiGrokCliResponsesDestination(route.provider)");
   });
 

@@ -184,7 +184,7 @@ const envelopeWriterRows = [
   ["src/protocols/encoders/messages.ts", 4, "original verdict construction and fixed local collection failures"],
   ["src/server/messages-native.ts", 5, "local/evidence legacy formatters, original combo and fold envelopes, owned workflow refusal projection"],
   ["src/server/claude-messages.ts", 30, "mapped local ingress/bypass constructors, original combo and defensive JSON presentation envelopes"],
-  ["src/server/index/serve-options.ts", 4, "fixed endpoint auth/origin bypasses"],
+  ["src/server/index/serve-data-plane-routes.ts", 4, "fixed endpoint auth/origin bypasses"],
   ["src/server/messages-native-tool-guard.ts", 1, "deferred local guard terminal"],
   ["src/server/admitted-http-turn.ts", 1, "per-key admission budget refusal projection"],
   ["src/server/api-key-budget-estimate.ts", 1, "pre-dispatch per-key token and in-flight USD hold refusal projection"],

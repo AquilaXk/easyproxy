@@ -967,6 +967,7 @@ describe("seams the runtime cannot defend", () => {
   const serverSource = [
     readFileSync(join(process.cwd(), "src", "server", "index.ts"), "utf-8"),
     readFileSync(join(process.cwd(), "src", "server", "index", "serve-options.ts"), "utf-8"),
+    readFileSync(join(process.cwd(), "src", "server", "index", "serve-live-routes.ts"), "utf-8"),
   ].join("\n");
 
   test("the WebSocket upgrade uses the receiving server, never the captured binding", () => {

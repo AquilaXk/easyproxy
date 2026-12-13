@@ -40,6 +40,7 @@ export const RESPONSES_CORE_MODULES = [
   "core-auth.ts",
   "core-normalize.ts",
   "core-combo.ts",
+  "core-combo-execution.ts",
   // Reached from core.ts: the keepalive head a slow streaming combo selection commits (#8326).
   "combo-selection-keepalive.ts",
   "deferred-send-reporter.ts",
@@ -82,6 +83,7 @@ export const RESPONSES_CORE_MODULES = [
   "account-auto-pause-recovery.ts",
   "passthrough-execution.ts",
   "passthrough-dispatch.ts",
+  "passthrough-dispatch-recovery.ts",
   "passthrough-build-error.ts",
   // Reached from passthrough-dispatch.ts: exact-URL OpenGateway empty-completion recovery.
   "passthrough-completion.ts",

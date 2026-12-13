@@ -65,9 +65,9 @@ describe("Responses core module boundaries", () => {
   });
 
   test("recursive combo dispatch enters the public ingress without a reverse core import", () => {
-    const combo = readResponsesCoreModule("core-combo.ts");
+    const comboExec = readResponsesCoreModule("core-combo-execution.ts");
     const prepare = readResponsesCoreModule("request-prepare.ts");
-    expect(combo).toContain("requestDispatchers.handleResponses(");
+    expect(comboExec).toContain("requestDispatchers.handleResponses(");
     expect(prepare).toContain("requestDispatchers.handleComboResponses(");
     for (const name of RESPONSES_CORE_MODULES) {
       if (name !== "core.ts") expect(siblingImports(readResponsesCoreModule(name))).not.toContain("core.ts");

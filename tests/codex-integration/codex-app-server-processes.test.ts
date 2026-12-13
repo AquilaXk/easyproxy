@@ -966,9 +966,10 @@ describe("CLI /api sync wiring for stale app-servers (#476)", () => {
   });
 
   test("POST /api/sync attaches staleAppServerHint only after a write and never enumerates processes", () => {
+    expect(configRoutesSource).toContain('{ method: "POST", path: "/api/sync", handle: handlePostSync }');
     const syncHandler = configRoutesSource.slice(
-      configRoutesSource.indexOf('url.pathname === "/api/sync"'),
-      configRoutesSource.indexOf('url.pathname === "/api/update/check"'),
+      configRoutesSource.indexOf("async function handlePostSync("),
+      configRoutesSource.indexOf("async function handleGetUpdateCheck("),
     );
     expect(syncHandler).toContain("attachStaleAppServerHint(result)");
     expect(syncHandler).not.toContain("listCodexAppServerProcesses");

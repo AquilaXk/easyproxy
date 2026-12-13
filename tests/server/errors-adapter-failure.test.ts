@@ -270,8 +270,11 @@ describe("xAI policy-refusal 403", () => {
     const { readFile } = await import("node:fs/promises");
     const dispatch = await readFile(repoPath("src/server/responses/adapter-dispatch.ts"), "utf8");
     const passthrough = await readFile(repoPath("src/server/responses/passthrough-delivery.ts"), "utf8");
-    for (const source of [dispatch, passthrough]) {
-      const overflow = source.indexOf("if (upstreamResponse.status === 413)");
+    for (const [source, marker] of [
+      [dispatch, "if (rt.responseRef.current.status === 413)"],
+      [passthrough, "if (upstreamResponse.status === 413)"],
+    ] as const) {
+      const overflow = source.indexOf(marker);
       const rewrite = source.indexOf("rewriteUpstreamPolicyRefusal({", overflow);
       expect(overflow).toBeGreaterThan(-1);
       expect(rewrite).toBeGreaterThan(overflow);
