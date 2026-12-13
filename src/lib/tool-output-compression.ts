@@ -51,28 +51,38 @@ const SAFE_CALL_ID_RE = /^[A-Za-z0-9_.:-]{1,128}$/;
 const DEDUP_MARKER_PREFIX = "[easyproxy deduplicated tool output:";
 const COMPRESSED_MARKER_FRAGMENT = "...[easyproxy compressed ";
 
-const HAZARD_SUBSTRINGS = [
-  "error",
-  "err!",
-  "warn",
-  "fail",
-  "panic",
-  "exception",
-  "assert",
-  "traceback",
-  "fatal",
-  "undefined reference",
-  "symbol(s) not found",
-  "unresolved",
-  "cannot find",
-  "collect2:",
-  "segfault",
-  "segmentation fault",
-  "killed",
-  "aborted",
-  "permission denied",
-  "non-zero",
-] as const;
+// WHY: single compiled linear-time case-insensitive matcher avoids per-line `.toLowerCase()` allocation and 23 sequential scans in hasHazardSignal.
+const HAZARD_SIGNAL_RE = /error|err!|warn|fail|panic|exception|assert|traceback|fatal|undefined reference|symbol\(s\) not found|unresolved|cannot find|collect2:|segfault|segmentation fault|killed|aborted|permission denied|non-zero|(?:^|[ \t\r\n])ld:|exit status[ \t\r\n]+[1-9]|exit code[ \t\r\n]*(?:[:=][ \t\r\n]*)?[1-9]/i;
+
+const CHAR_MASK_DIGIT = 1 << 0;
+const CHAR_MASK_HEX = 1 << 1;
+const CHAR_MASK_HORIZ_WS = 1 << 2;
+const CHAR_MASK_ANY_WS = 1 << 3;
+const CHAR_MASK_WORD = 1 << 4;
+const CHAR_MASK_CARGO_TARGET = 1 << 5;
+
+// WHY: pack all ASCII character-class checks (digit, hex, horizontal/any whitespace, word, Cargo target) into one 128-byte LUT.
+const ASCII_CHAR_MASK = /* @__PURE__ */ (() => {
+  const table = new Uint8Array(128);
+  for (let c = 0x30; c <= 0x39; c += 1) {
+    table[c] = CHAR_MASK_DIGIT | CHAR_MASK_HEX | CHAR_MASK_WORD | CHAR_MASK_CARGO_TARGET;
+  }
+  for (let c = 0x41; c <= 0x5a; c += 1) {
+    table[c] = CHAR_MASK_WORD | CHAR_MASK_CARGO_TARGET | (c <= 0x46 ? CHAR_MASK_HEX : 0);
+  }
+  for (let c = 0x61; c <= 0x7a; c += 1) {
+    table[c] = CHAR_MASK_WORD | CHAR_MASK_CARGO_TARGET | (c <= 0x66 ? CHAR_MASK_HEX : 0);
+  }
+  table[0x5f] = CHAR_MASK_WORD | CHAR_MASK_CARGO_TARGET; // '_'
+  table[0x20] = CHAR_MASK_HORIZ_WS | CHAR_MASK_ANY_WS; // ' '
+  table[0x09] = CHAR_MASK_HORIZ_WS | CHAR_MASK_ANY_WS; // '\t'
+  table[0x0a] = CHAR_MASK_ANY_WS; // '\n'
+  table[0x0d] = CHAR_MASK_ANY_WS; // '\r'
+  for (const ch of [0x3a, 0x3c, 0x3e, 0x2e, 0x2c, 0x2f, 0x2d]) {
+    table[ch] |= CHAR_MASK_CARGO_TARGET;
+  }
+  return table;
+})();
 
 const BUILD_STEP_VERBS = new Set([
   "compiling",
@@ -281,16 +291,12 @@ export function normalizeToolLogText(input: string, stripAnsi: boolean): string 
   return text.indexOf("\n\n\n\n") === -1 ? text : text.replace(/\n{4,}/g, "\n\n\n");
 }
 
-function isJsonWs(ch: number): boolean {
-  return ch === 0x20 || ch === 0x09 || ch === 0x0a || ch === 0x0d;
-}
-
 function isHexChar(ch: number): boolean {
-  return (ch >= 0x30 && ch <= 0x39) || (ch >= 0x41 && ch <= 0x46) || (ch >= 0x61 && ch <= 0x66);
+  return (ch & ~127) === 0 && (ASCII_CHAR_MASK[ch]! & CHAR_MASK_HEX) !== 0;
 }
 
 function skipWs(src: string, idx: number): number {
-  while (idx < src.length && isJsonWs(src.charCodeAt(idx))) idx += 1;
+  while (idx < src.length && isAnyWsChar(src.charCodeAt(idx))) idx += 1;
   return idx;
 }
 
@@ -565,37 +571,23 @@ function hasUnifiedDiffMarkers(text: string): boolean {
 }
 
 function isAsciiDigit(ch: number): boolean {
-  return ch >= 0x30 && ch <= 0x39;
+  return (ch & ~127) === 0 && (ASCII_CHAR_MASK[ch]! & CHAR_MASK_DIGIT) !== 0;
 }
 
 function isSpaceOrTab(ch: number): boolean {
-  return ch === 0x20 || ch === 0x09;
+  return (ch & ~127) === 0 && (ASCII_CHAR_MASK[ch]! & CHAR_MASK_HORIZ_WS) !== 0;
 }
 
 function isAnyWsChar(ch: number): boolean {
-  return ch === 0x20 || ch === 0x09 || ch === 0x0a || ch === 0x0d;
+  return (ch & ~127) === 0 && (ASCII_CHAR_MASK[ch]! & CHAR_MASK_ANY_WS) !== 0;
 }
 
 function isAsciiWordChar(ch: number): boolean {
-  return (
-    (ch >= 0x30 && ch <= 0x39)
-    || (ch >= 0x41 && ch <= 0x5a)
-    || (ch >= 0x61 && ch <= 0x7a)
-    || ch === 0x5f
-  );
+  return (ch & ~127) === 0 && (ASCII_CHAR_MASK[ch]! & CHAR_MASK_WORD) !== 0;
 }
 
 function isCargoTargetChar(ch: number): boolean {
-  return (
-    isAsciiWordChar(ch)
-    || ch === 0x3a
-    || ch === 0x3c
-    || ch === 0x3e
-    || ch === 0x2e
-    || ch === 0x2c
-    || ch === 0x2f
-    || ch === 0x2d
-  );
+  return (ch & ~127) === 0 && (ASCII_CHAR_MASK[ch]! & CHAR_MASK_CARGO_TARGET) !== 0;
 }
 
 function skipHorizWs(text: string, idx: number): number {
@@ -611,42 +603,8 @@ function skipAnyWs(text: string, idx: number): number {
 }
 
 function hasHazardSignal(raw: string): boolean {
-  const lower = (raw.length > 4_096 ? raw.slice(0, 4_096) : raw).toLowerCase();
-  for (const token of HAZARD_SUBSTRINGS) {
-    if (lower.includes(token)) return true;
-  }
-
-  let ldIdx = lower.indexOf("ld:");
-  while (ldIdx !== -1) {
-    if (ldIdx === 0 || isAnyWsChar(lower.charCodeAt(ldIdx - 1))) return true;
-    ldIdx = lower.indexOf("ld:", ldIdx + 3);
-  }
-
-  let statusIdx = lower.indexOf("exit status");
-  while (statusIdx !== -1) {
-    let cursor = statusIdx + 11;
-    const afterWs = skipAnyWs(lower, cursor);
-    if (afterWs > cursor && afterWs < lower.length) {
-      const code = lower.charCodeAt(afterWs);
-      if (code >= 0x31 && code <= 0x39) return true;
-    }
-    statusIdx = lower.indexOf("exit status", statusIdx + 11);
-  }
-
-  let codeIdx = lower.indexOf("exit code");
-  while (codeIdx !== -1) {
-    let cursor = skipAnyWs(lower, codeIdx + 9);
-    if (cursor < lower.length && (lower.charCodeAt(cursor) === 0x3a || lower.charCodeAt(cursor) === 0x3d)) {
-      cursor = skipAnyWs(lower, cursor + 1);
-    }
-    if (cursor < lower.length) {
-      const ch = lower.charCodeAt(cursor);
-      if (ch >= 0x31 && ch <= 0x39) return true;
-    }
-    codeIdx = lower.indexOf("exit code", codeIdx + 9);
-  }
-
-  return false;
+  const sample = raw.length > 4_096 ? raw.slice(0, 4_096) : raw;
+  return HAZARD_SIGNAL_RE.test(sample);
 }
 
 function isStackTraceLine(line: string): boolean {

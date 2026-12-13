@@ -19,6 +19,7 @@
  * in that module's header and applies here unchanged.
  */
 
+import { ObjectRingBuffer } from "./ring-buffer";
 import {
   sharedSpendLedger,
   spendCeilingsConfigured,
@@ -323,7 +324,7 @@ export interface WorkflowBudgetEvent {
  */
 export const WORKFLOW_EVENT_CAPACITY = 64;
 
-const budgetEvents: WorkflowBudgetEvent[] = [];
+const budgetEvents = new ObjectRingBuffer<WorkflowBudgetEvent>(WORKFLOW_EVENT_CAPACITY);
 
 /**
  * Record a local budget decision.
@@ -336,7 +337,6 @@ const budgetEvents: WorkflowBudgetEvent[] = [];
  */
 function recordBudgetEvent(event: WorkflowBudgetEvent): void {
   budgetEvents.push(event);
-  while (budgetEvents.length > WORKFLOW_EVENT_CAPACITY) budgetEvents.shift();
 }
 
 /** Newest first. `limit` is clamped to what is actually kept. */
@@ -344,8 +344,13 @@ export function listWorkflowBudgetEvents(limit: number = WORKFLOW_EVENT_CAPACITY
   const wanted = Number.isFinite(limit) && limit > 0
     ? Math.min(Math.floor(limit), WORKFLOW_EVENT_CAPACITY)
     : 0;
-  if (wanted === 0) return [];
-  return budgetEvents.slice(-wanted).reverse();
+  const count = Math.min(wanted, budgetEvents.length);
+  if (count === 0) return [];
+  const out = new Array<WorkflowBudgetEvent>(count);
+  for (let i = 0; i < count; i += 1) {
+    out[i] = budgetEvents.at(budgetEvents.length - 1 - i)!;
+  }
+  return out;
 }
 
 /**
@@ -891,5 +896,5 @@ export function clearWorkflowBudgetForRoot(
 /** Test seam. Production never clears a live ledger: that would reset a spent budget. */
 export function resetWorkflowBudgetsForTest(): void {
   roots.clear();
-  budgetEvents.length = 0;
+  budgetEvents.clear();
 }

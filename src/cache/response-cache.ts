@@ -35,8 +35,11 @@ export const MAX_RESPONSE_CACHE_KEY_INPUT_BYTES = 4 * 1024 * 1024;
 
 const RESPONSE_CACHE_FILENAME = "response-cache.sqlite";
 const MAX_CANONICAL_DEPTH = 64;
+// WHY: throttle per-hit LRU timestamp writes and per-write prune queries to avoid write amplification on hot cache hits.
+const LAST_HIT_UPDATE_INTERVAL_MS = 10_000;
+const PRUNE_EVERY_N_WRITES = 16;
 
-let cachedDb: { path: string; db: Database } | null = null;
+let cachedDb: { path: string; db: Database; writesSincePrune: number; estimatedRows: number } | null = null;
 let shutdownHookRegistered = false;
 
 function clampInt(value: number | undefined, fallback: number, min: number, max: number): number {
@@ -65,21 +68,53 @@ export function parseResponseCacheDirective(headers: Headers): ResponseCacheDire
   return "default";
 }
 
-function canonicalJson(value: unknown, depth = 0): string {
+function hashCanonicalJson(
+  value: unknown,
+  hasher: ReturnType<typeof createHash>,
+  budget: { bytes: number },
+  depth = 0,
+): void {
   if (depth > MAX_CANONICAL_DEPTH) throw new Error("canonical cache key depth exceeded");
-  if (value === null || typeof value !== "object") return JSON.stringify(value);
+  const emit = (chunk: string): void => {
+    budget.bytes += Buffer.byteLength(chunk, "utf8");
+    if (budget.bytes > MAX_RESPONSE_CACHE_KEY_INPUT_BYTES) {
+      throw new Error("canonical cache key input exceeded");
+    }
+    hasher.update(chunk);
+  };
+  if (value === null || typeof value !== "object") {
+    const encoded = JSON.stringify(value);
+    if (encoded === undefined) {
+      if (depth === 0) throw new Error("canonical cache key payload is not JSON-serializable");
+      return;
+    }
+    emit(encoded);
+    return;
+  }
   if (Array.isArray(value)) {
-    return `[${value.map(item => canonicalJson(item, depth + 1)).join(",")}]`;
+    emit("[");
+    for (let i = 0; i < value.length; i += 1) {
+      if (i > 0) emit(",");
+      hashCanonicalJson(value[i], hasher, budget, depth + 1);
+    }
+    emit("]");
+    return;
   }
   const record = value as Record<string, unknown>;
   const keys = Object.keys(record).sort();
-  const parts: string[] = [];
-  for (const key of keys) {
+  emit("{");
+  let first = true;
+  for (let i = 0; i < keys.length; i += 1) {
+    const key = keys[i]!;
     const val = record[key];
     if (val === undefined) continue;
-    parts.push(`${JSON.stringify(key)}:${canonicalJson(val, depth + 1)}`);
+    if (!first) emit(",");
+    first = false;
+    emit(JSON.stringify(key));
+    emit(":");
+    hashCanonicalJson(val, hasher, budget, depth + 1);
   }
-  return `{${parts.join(",")}}`;
+  emit("}");
 }
 
 /**
@@ -96,10 +131,6 @@ export function computeResponseCacheKey(params: {
   payload: unknown;
 }): string | null {
   try {
-    const payloadText = canonicalJson(params.payload);
-    if (Buffer.byteLength(payloadText, "utf8") > MAX_RESPONSE_CACHE_KEY_INPUT_BYTES) {
-      return null;
-    }
     const credHash = params.credentialMaterial
       ? createHash("sha256").update(params.credentialMaterial).digest("hex")
       : "none";
@@ -117,7 +148,7 @@ export function computeResponseCacheKey(params: {
     hasher.update("\0");
     hasher.update(params.modelId);
     hasher.update("\0");
-    hasher.update(payloadText);
+    hashCanonicalJson(params.payload, hasher, { bytes: 0 }, 0);
     return hasher.digest("hex");
   } catch {
     return null;
@@ -156,6 +187,7 @@ function openCacheDb(): Database | null {
       try { chmodSync(dbPath, 0o600); } catch { /* best effort */ }
     }
     db.exec("PRAGMA journal_mode = WAL;");
+    db.exec("PRAGMA synchronous = NORMAL;");
     db.exec("PRAGMA busy_timeout = 250;");
     if (process.platform !== "win32") {
       for (const sidecar of [`${dbPath}-wal`, `${dbPath}-shm`]) {
@@ -176,7 +208,8 @@ function openCacheDb(): Database | null {
       CREATE INDEX IF NOT EXISTS idx_response_cache_lru ON response_cache(last_hit_at);
       CREATE INDEX IF NOT EXISTS idx_response_cache_exp ON response_cache(expires_at);
     `);
-    cachedDb = { path: dbPath, db };
+    const initialCount = db.query<{ cnt: number }, []>("SELECT COUNT(*) AS cnt FROM response_cache").get()?.cnt ?? 0;
+    cachedDb = { path: dbPath, db, writesSincePrune: 0, estimatedRows: initialCount };
     if (!shutdownHookRegistered) {
       shutdownHookRegistered = true;
       registerOptionalShutdownHook("response-cache-close", () => closeResponseCache());
@@ -206,18 +239,22 @@ export function getCachedGatewayResponse(
       body: Uint8Array;
       created_at: number;
       expires_at: number;
+      last_hit_at: number;
     }, [string]>(
-      "SELECT status, content_type, body, created_at, expires_at FROM response_cache WHERE cache_key = ?",
+      "SELECT status, content_type, body, created_at, expires_at, last_hit_at FROM response_cache WHERE cache_key = ?",
     ).get(cacheKey);
     if (!row) return null;
     if (row.expires_at <= now) {
       db.query("DELETE FROM response_cache WHERE cache_key = ?").run(cacheKey);
+      if (cachedDb && cachedDb.estimatedRows > 0) cachedDb.estimatedRows -= 1;
       return null;
     }
-    db.query("UPDATE response_cache SET last_hit_at = ? WHERE cache_key = ?").run(now, cacheKey);
-    const rawBody = row.body instanceof Uint8Array ? row.body : new Uint8Array(row.body);
-    const body = new Uint8Array(rawBody.byteLength);
-    body.set(rawBody);
+    if (now - row.last_hit_at >= LAST_HIT_UPDATE_INTERVAL_MS) {
+      db.query("UPDATE response_cache SET last_hit_at = ? WHERE cache_key = ?").run(now, cacheKey);
+    }
+    const body = row.body instanceof Uint8Array
+      ? (row.body as Uint8Array<ArrayBuffer>)
+      : new Uint8Array(row.body);
     return {
       status: row.status,
       contentType: row.content_type,
@@ -241,7 +278,7 @@ export function putCachedGatewayResponse(
   if (entry.status !== 200) return false;
   if (entry.body.byteLength === 0 || entry.body.byteLength > policy.maxEntryBytes) return false;
   const db = openCacheDb();
-  if (!db) return false;
+  if (!db || !cachedDb) return false;
   try {
     const expiresAt = now + policy.ttlMs;
     db.query(
@@ -257,14 +294,22 @@ export function putCachedGatewayResponse(
          last_hit_at = excluded.last_hit_at`,
     ).run(cacheKey, entry.status, entry.contentType, entry.body, entry.body.byteLength, now, expiresAt, now);
 
-    // Opportunistically prune expired entries and enforce bounded LRU entry count.
-    db.query("DELETE FROM response_cache WHERE expires_at <= ?").run(now);
-    const countRow = db.query<{ cnt: number }, []>("SELECT COUNT(*) AS cnt FROM response_cache").get();
-    const excess = (countRow?.cnt ?? 0) - policy.maxEntries;
-    if (excess > 0) {
-      db.query(
-        "DELETE FROM response_cache WHERE cache_key IN (SELECT cache_key FROM response_cache ORDER BY last_hit_at ASC LIMIT ?)",
-      ).run(excess);
+    cachedDb.writesSincePrune += 1;
+    cachedDb.estimatedRows += 1;
+    if (cachedDb.writesSincePrune >= PRUNE_EVERY_N_WRITES || cachedDb.estimatedRows > policy.maxEntries) {
+      cachedDb.writesSincePrune = 0;
+      db.query("DELETE FROM response_cache WHERE expires_at <= ?").run(now);
+      const countRow = db.query<{ cnt: number }, []>("SELECT COUNT(*) AS cnt FROM response_cache").get();
+      const count = countRow?.cnt ?? 0;
+      const excess = count - policy.maxEntries;
+      if (excess > 0) {
+        db.query(
+          "DELETE FROM response_cache WHERE cache_key IN (SELECT cache_key FROM response_cache ORDER BY last_hit_at ASC LIMIT ?)",
+        ).run(excess);
+        cachedDb.estimatedRows = policy.maxEntries;
+      } else {
+        cachedDb.estimatedRows = count;
+      }
     }
     return true;
   } catch {

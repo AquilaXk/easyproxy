@@ -128,6 +128,40 @@ const OTHER_FRAMED_CREDENTIALS: Array<[RegExp, string]> = [
   ],
 ];
 
+interface FoldView {
+  folded: string;
+  map: number[];
+}
+
+class FoldCache {
+  private value: string;
+  private decodedView: FoldView | undefined;
+  private plainView: FoldView | undefined;
+
+  constructor(initial: string) {
+    this.value = initial;
+  }
+
+  get current(): string {
+    return this.value;
+  }
+
+  update(next: string): void {
+    if (next !== this.value) {
+      this.value = next;
+      this.decodedView = undefined;
+      this.plainView = undefined;
+    }
+  }
+
+  view(decodeEscapes: boolean): FoldView {
+    if (decodeEscapes) {
+      return (this.decodedView ??= foldForMatching(this.value, true));
+    }
+    return (this.plainView ??= foldForMatching(this.value, false));
+  }
+}
+
 /**
  * These run over the FOLDED view too, then map back to the original string.
  *
@@ -137,13 +171,13 @@ const OTHER_FRAMED_CREDENTIALS: Array<[RegExp, string]> = [
  * The fold already decodes those, so the grammars are applied there and the
  * mask is written back at the corresponding original offsets.
  */
-function maskOtherFramings(value: string): string {
+function maskOtherFramings(cache: FoldCache): void {
   // Same union rule as the header pass: decoding may add coverage, never
   // remove it.
-  const decoded = maskOtherFramingsOnce(value, true);
-  const decodedXml = maskXmlIdentifyingAttribute(decoded, true);
-  const plain = maskOtherFramingsOnce(decodedXml, false);
-  return maskXmlIdentifyingAttribute(plain, false);
+  maskOtherFramingsOnce(cache, true);
+  maskXmlIdentifyingAttribute(cache, true);
+  maskOtherFramingsOnce(cache, false);
+  maskXmlIdentifyingAttribute(cache, false);
 }
 
 const XML_TAG_NAME = /<[^\S\r\n]*(?:[A-Za-z_][\w.-]*:)?[A-Za-z_][\w:.-]*/y;
@@ -169,13 +203,14 @@ function findXmlTagClose(text: string, from: number): number {
 }
 
 /** Scan each tag once; a suffix-searching lookahead here makes unterminated tags quadratic. */
-function maskXmlIdentifyingAttribute(value: string, decodeEscapes: boolean): string {
-  const view = foldForMatching(value, decodeEscapes);
+function maskXmlIdentifyingAttribute(cache: FoldCache, decodeEscapes: boolean): void {
+  const value = cache.current;
+  const view = cache.view(decodeEscapes);
   const { folded } = view;
   let searchFrom = 0;
   while (searchFrom < folded.length) {
     const relativeStart = folded.indexOf("<", searchFrom);
-    if (relativeStart === -1) return value;
+    if (relativeStart === -1) return;
     const tagStart = relativeStart;
     XML_TAG_NAME.lastIndex = tagStart;
     const tagName = XML_TAG_NAME.exec(folded);
@@ -189,22 +224,22 @@ function maskXmlIdentifyingAttribute(value: string, decodeEscapes: boolean): str
     if (XML_CREDENTIAL_ATTRIBUTE.test(attributes)) {
       const start = view.map[tagStart] ?? value.length;
       const headEnd = view.map[tagStart + tagName[0].length] ?? value.length;
-      return value.slice(0, start) + value.slice(start, headEnd) + REDACTED_SECRET;
+      cache.update(value.slice(0, start) + value.slice(start, headEnd) + REDACTED_SECRET);
+      return;
     }
-    if (close === -1) return value;
+    if (close === -1) return;
     searchFrom = tagEnd;
   }
-  return value;
 }
 
-function maskOtherFramingsOnce(value: string, decodeEscapes: boolean): string {
-  let current = value;
+function maskOtherFramingsOnce(cache: FoldCache, decodeEscapes: boolean): void {
   for (const [pattern, kind] of OTHER_FRAMED_CREDENTIALS) {
     if (kind === "multipart") {
-      current = maskMultipartOnce(current, decodeEscapes, pattern);
+      maskMultipartOnce(cache, decodeEscapes, pattern);
       continue;
     }
-    const view = foldForMatching(current, decodeEscapes);
+    const current = cache.current;
+    const view = cache.view(decodeEscapes);
     const { folded } = view;
     pattern.lastIndex = 0;
     let out = "";
@@ -214,25 +249,24 @@ function maskOtherFramingsOnce(value: string, decodeEscapes: boolean): string {
       const start = view.map[match.index] ?? current.length;
       const end = view.map[match.index + match[0].length] ?? current.length;
       if (start < cursor) continue;
-      const head = (() => {
-        if (kind === "=") {
-          const eq = match[0].indexOf("=");
-          const headEnd = view.map[match.index + eq + 1] ?? end;
-          return current.slice(start, headEnd);
-        }
+      let head: string;
+      if (kind === "=") {
+        const eq = match[0].indexOf("=");
+        const headEnd = view.map[match.index + eq + 1] ?? end;
+        head = current.slice(start, headEnd);
+      } else {
         const captured = match[1] ?? "";
         const headEnd = view.map[match.index + captured.length] ?? end;
-        return current.slice(start, headEnd);
-      })();
-      const body = current.slice(start + head.length, end);
-      if (kind === "multipart" && !body.trim()) continue;
+        head = current.slice(start, headEnd);
+      }
       out += current.slice(cursor, start) + head + REDACTED_SECRET;
       cursor = end;
       if (pattern.lastIndex === match.index) pattern.lastIndex += 1;
     }
-    current = out + current.slice(cursor);
+    if (cursor > 0) {
+      cache.update(out + current.slice(cursor));
+    }
   }
-  return current;
 }
 
 /**
@@ -242,8 +276,9 @@ function maskOtherFramingsOnce(value: string, decodeEscapes: boolean): string {
  * candidate's line has no usable terminator, every later candidate on that line fails the same way,
  * so the search resumes past the line instead of rescanning it from each candidate.
  */
-function maskMultipartOnce(current: string, decodeEscapes: boolean, partHeader: RegExp): string {
-  const view = foldForMatching(current, decodeEscapes);
+function maskMultipartOnce(cache: FoldCache, decodeEscapes: boolean, partHeader: RegExp): void {
+  const current = cache.current;
+  const view = cache.view(decodeEscapes);
   const { folded } = view;
   partHeader.lastIndex = 0;
   let lineEnd = -1;
@@ -264,12 +299,17 @@ function maskMultipartOnce(current: string, decodeEscapes: boolean, partHeader: 
     const start = view.map[match.index] ?? current.length;
     const end = view.map[folded.length] ?? current.length;
     const head = current.slice(start, view.map[headEnd] ?? end);
-    if (!current.slice(start + head.length, end).trim()) return current;
-    return current.slice(0, start) + head + REDACTED_SECRET;
+    if (!current.slice(start + head.length, end).trim()) return;
+    cache.update(current.slice(0, start) + head + REDACTED_SECRET);
+    return;
   }
-  return current;
 }
 
+
+const LEADING_HORIZ_WS_RE = /^[^\S\r\n]*/;
+const TRAILING_COLON_RE = /[^\S\r\n]*:$/;
+const AUTH_HEADER_LABEL_RE = /^(?:proxy-)?authorization$/i;
+const BEARER_SCHEME_PREFIX_RE = /^[^\S\r\n]*Bearer[^\S\r\n]/i;
 
 /**
  * Run the header rule over BOTH matching views and take the union.
@@ -280,13 +320,14 @@ function maskMultipartOnce(current: string, decodeEscapes: boolean, partHeader: 
  * view masked LESS than the plain view did. Running both and masking whatever
  * either one finds makes the direction of the change one-way.
  */
-function maskCredentialHeaders(value: string): string {
-  const decoded = maskCredentialHeadersOnce(value, true);
-  return maskCredentialHeadersOnce(decoded, false);
+function maskCredentialHeaders(cache: FoldCache): void {
+  maskCredentialHeadersOnce(cache, true);
+  maskCredentialHeadersOnce(cache, false);
 }
 
-function maskCredentialHeadersOnce(value: string, decodeEscapes: boolean): string {
-  const view = foldForMatching(value, decodeEscapes);
+function maskCredentialHeadersOnce(cache: FoldCache, decodeEscapes: boolean): void {
+  const value = cache.current;
+  const view = cache.view(decodeEscapes);
   const { folded } = view;
   COLON_LABELLED_CREDENTIAL.lastIndex = 0;
   let out = "";
@@ -296,10 +337,12 @@ function maskCredentialHeadersOnce(value: string, decodeEscapes: boolean): strin
     const start = view.map[match.index] ?? value.length;
     const afterLabel = view.map[match.index + match[0].length] ?? value.length;
     if (start < cursor) continue;
-    const lineEnd = (() => {
-      const nl = value.slice(afterLabel).search(/[\r\n]/);
-      return nl === -1 ? value.length : afterLabel + nl;
-    })();
+    let lineEnd = afterLabel;
+    while (lineEnd < value.length) {
+      const ch = value.charCodeAt(lineEnd);
+      if (ch === 10 || ch === 13) break;
+      lineEnd += 1;
+    }
     // THE VALUE ALWAYS RUNS TO END-OF-LINE. There is no early termination and
     // no attempt to preserve sibling fields.
     //
@@ -320,19 +363,20 @@ function maskCredentialHeadersOnce(value: string, decodeEscapes: boolean): strin
     if (!rawValue.trim()) continue;
     // Keep the original separator spacing so a diagnostic still reads as
     // `header: [REDACTED]` rather than `header:[REDACTED]`.
-    const gap = /^[^\S\r\n]*/.exec(rawValue)?.[0] ?? "";
-    const quote = "";
+    const gap = LEADING_HORIZ_WS_RE.exec(rawValue)?.[0] ?? "";
     // `Bearer` is a fixed prefix, reproduced from a literal — never copied from
     // the input — and only where an auth scheme is meaningful.
-    const label = match[0].replace(/[^\S\r\n]*:$/, "").trim();
-    const isAuthHeader = /^(?:proxy-)?authorization$/i.test(label);
-    const prefix = isAuthHeader && new RegExp(`^[^\\S\\r\\n]*${quote}?Bearer[^\\S\\r\\n]`, "i").test(rawValue)
+    const label = match[0].replace(TRAILING_COLON_RE, "").trim();
+    const isAuthHeader = AUTH_HEADER_LABEL_RE.test(label);
+    const prefix = isAuthHeader && BEARER_SCHEME_PREFIX_RE.test(rawValue)
       ? "Bearer "
       : "";
-    out += value.slice(cursor, afterLabel) + gap + quote + prefix + REDACTED_SECRET + quote;
+    out += value.slice(cursor, afterLabel) + gap + prefix + REDACTED_SECRET;
     cursor = valueEnd;
   }
-  return out + value.slice(cursor);
+  if (cursor > 0) {
+    cache.update(out + value.slice(cursor));
+  }
 }
 
 const SECRET_VALUE_PATTERNS: Array<[RegExp, string] | ((value: string) => string)> = [
@@ -369,12 +413,28 @@ const SECRET_VALUE_PATTERNS: Array<[RegExp, string] | ((value: string) => string
  * dot after it rescanned the rest of the run: quadratic. Here a candidate that fails skips past the
  * run, because every later candidate in it ends the same run and fails the same way.
  */
+// WHY: 128-byte ASCII LUT for JWT base64url segment characters ([A-Za-z0-9_-]) avoids per-char regex calls in maskJwts.
+const JWT_SEGMENT_CHAR_LUT = /* @__PURE__ */ (() => {
+  const table = new Uint8Array(128);
+  for (let c = 48; c <= 57; c += 1) table[c] = 1; // 0-9
+  for (let c = 65; c <= 90; c += 1) table[c] = 1; // A-Z
+  for (let c = 97; c <= 122; c += 1) table[c] = 1; // a-z
+  table[45] = 1; // -
+  table[95] = 1; // _
+  return table;
+})();
+
 function maskJwts(value: string): string {
   if (!value.includes("eyJ")) return value;
   const start = /\beyJ/g;
+  const len = value.length;
   const runEnd = (from: number): number => {
     let at = from;
-    while (at < value.length && JWT_SEGMENT_CHAR.test(value[at]!)) at++;
+    while (at < len) {
+      const code = value.charCodeAt(at);
+      if (code >= 128 || JWT_SEGMENT_CHAR_LUT[code] === 0) break;
+      at += 1;
+    }
     return at;
   };
   let out = "";
@@ -383,8 +443,8 @@ function maskJwts(value: string): string {
     const first = match.index + 3;
     const firstEnd = runEnd(first);
     const second = firstEnd + 1;
-    const secondEnd = value[firstEnd] === "." && firstEnd - first >= 8 ? runEnd(second) : -1;
-    if (secondEnd < 0 || secondEnd - second < 8 || value[secondEnd] !== ".") {
+    const secondEnd = value.charCodeAt(firstEnd) === 46 && firstEnd - first >= 8 ? runEnd(second) : -1;
+    if (secondEnd < 0 || secondEnd - second < 8 || value.charCodeAt(secondEnd) !== 46) {
       start.lastIndex = Math.max(firstEnd, secondEnd);
       continue;
     }
@@ -395,8 +455,6 @@ function maskJwts(value: string): string {
   }
   return cursor === 0 ? value : out + value.slice(cursor);
 }
-
-const JWT_SEGMENT_CHAR = /[A-Za-z0-9_-]/;
 
 type HeaderRecord = Record<string, string | string[] | undefined>;
 
@@ -414,8 +472,14 @@ export function redactSecretString(value: string): string {
   // Every labelled grammar needs ':', '=' or '<'. Only literal ASCII without escape introducers
   // can rule those out before folding; encoded or Unicode aliases must keep both matching views.
   // Minted EasyProxy credentials need no label, so their mask runs on both paths.
-  let redacted = redactEasyProxyCredentials(/[<:=\\%&]|[^\x00-\x7f]/.test(value)
-    ? maskOtherFramings(maskCredentialHeaders(value)) : value);
+  let framed = value;
+  if (/[<:=\\%&]|[^\x00-\x7f]/.test(value)) {
+    const cache = new FoldCache(value);
+    maskCredentialHeaders(cache);
+    maskOtherFramings(cache);
+    framed = cache.current;
+  }
+  let redacted = redactEasyProxyCredentials(framed);
   for (const rule of SECRET_VALUE_PATTERNS) {
     redacted = typeof rule === "function" ? rule(redacted) : redacted.replace(rule[0], rule[1]);
   }

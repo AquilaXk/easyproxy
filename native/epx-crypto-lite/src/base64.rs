@@ -64,37 +64,38 @@ fn encode_with_alphabet(input: &[u8], alphabet: &[u8; 64], pad: bool) -> String 
         };
         full.saturating_add(rem)
     };
-    let mut out = String::with_capacity(out_len);
+    let mut out = Vec::with_capacity(out_len);
     let (chunks, rem) = input.as_chunks::<3>();
     for chunk in chunks {
         let n = ((chunk[0] as usize) << 16) | ((chunk[1] as usize) << 8) | (chunk[2] as usize);
-        out.push(alphabet[(n >> 18) & 0x3f] as char);
-        out.push(alphabet[(n >> 12) & 0x3f] as char);
-        out.push(alphabet[(n >> 6) & 0x3f] as char);
-        out.push(alphabet[n & 0x3f] as char);
+        out.extend_from_slice(&[
+            alphabet[(n >> 18) & 0x3f],
+            alphabet[(n >> 12) & 0x3f],
+            alphabet[(n >> 6) & 0x3f],
+            alphabet[n & 0x3f],
+        ]);
     }
     match rem.len() {
         1 => {
             let n = (rem[0] as usize) << 16;
-            out.push(alphabet[(n >> 18) & 0x3f] as char);
-            out.push(alphabet[(n >> 12) & 0x3f] as char);
+            out.push(alphabet[(n >> 18) & 0x3f]);
+            out.push(alphabet[(n >> 12) & 0x3f]);
             if pad {
-                out.push('=');
-                out.push('=');
+                out.extend_from_slice(b"==");
             }
         }
         2 => {
             let n = ((rem[0] as usize) << 16) | ((rem[1] as usize) << 8);
-            out.push(alphabet[(n >> 18) & 0x3f] as char);
-            out.push(alphabet[(n >> 12) & 0x3f] as char);
-            out.push(alphabet[(n >> 6) & 0x3f] as char);
+            out.push(alphabet[(n >> 18) & 0x3f]);
+            out.push(alphabet[(n >> 12) & 0x3f]);
+            out.push(alphabet[(n >> 6) & 0x3f]);
             if pad {
-                out.push('=');
+                out.push(b'=');
             }
         }
         _ => {}
     }
-    out
+    String::from_utf8(out).expect("base64 alphabet is ASCII")
 }
 
 pub fn encode_standard(input: &[u8]) -> String {
@@ -118,51 +119,71 @@ pub fn decode_standard_bytes(input: &[u8]) -> Result<Vec<u8>, DecodeError> {
     }
     let max_out = (input.len() / 4).saturating_mul(3);
     let mut out = Vec::with_capacity(max_out);
-    let num_quartets = input.len() / 4;
     let (quartets, _) = input.as_chunks::<4>();
-    for (qi, chunk) in quartets.iter().enumerate() {
-        let base_offset = qi * 4;
-        let is_last = qi + 1 == num_quartets;
-        let d0 = decode_data_byte(chunk[0], &STANDARD_DECODE, base_offset)?;
-        let d1 = decode_data_byte(chunk[1], &STANDARD_DECODE, base_offset + 1)?;
+    let Some((last, head)) = quartets.split_last() else {
+        return Ok(out);
+    };
+    for (qi, chunk) in head.iter().enumerate() {
+        let d0 = STANDARD_DECODE[chunk[0] as usize];
+        let d1 = STANDARD_DECODE[chunk[1] as usize];
         let d2 = STANDARD_DECODE[chunk[2] as usize];
         let d3 = STANDARD_DECODE[chunk[3] as usize];
+        if (d0 | d1 | d2 | d3) >= 64 {
+            let base_offset = qi * 4;
+            decode_data_byte(chunk[0], &STANDARD_DECODE, base_offset)?;
+            decode_data_byte(chunk[1], &STANDARD_DECODE, base_offset + 1)?;
+            if d2 == INVALID {
+                return Err(DecodeError::InvalidByte {
+                    offset: base_offset + 2,
+                    byte: chunk[2],
+                });
+            }
+            if d3 == INVALID {
+                return Err(DecodeError::InvalidByte {
+                    offset: base_offset + 3,
+                    byte: chunk[3],
+                });
+            }
+            return Err(DecodeError::InvalidPadding);
+        }
+        out.extend_from_slice(&[(d0 << 2) | (d1 >> 4), (d1 << 4) | (d2 >> 2), (d2 << 6) | d3]);
+    }
 
-        if d2 == INVALID {
-            return Err(DecodeError::InvalidByte {
-                offset: base_offset + 2,
-                byte: chunk[2],
-            });
-        }
-        if d3 == INVALID {
-            return Err(DecodeError::InvalidByte {
-                offset: base_offset + 3,
-                byte: chunk[3],
-            });
-        }
+    let base_offset = head.len() * 4;
+    let d0 = decode_data_byte(last[0], &STANDARD_DECODE, base_offset)?;
+    let d1 = decode_data_byte(last[1], &STANDARD_DECODE, base_offset + 1)?;
+    let d2 = STANDARD_DECODE[last[2] as usize];
+    let d3 = STANDARD_DECODE[last[3] as usize];
 
-        if d2 == PAD {
-            if !is_last || d3 != PAD {
-                return Err(DecodeError::InvalidPadding);
-            }
-            if d1 & 0x0f != 0 {
-                return Err(DecodeError::NonCanonicalTrailingBits);
-            }
-            out.push((d0 << 2) | (d1 >> 4));
-        } else if d3 == PAD {
-            if !is_last {
-                return Err(DecodeError::InvalidPadding);
-            }
-            if d2 & 0x03 != 0 {
-                return Err(DecodeError::NonCanonicalTrailingBits);
-            }
-            out.push((d0 << 2) | (d1 >> 4));
-            out.push((d1 << 4) | (d2 >> 2));
-        } else {
-            out.push((d0 << 2) | (d1 >> 4));
-            out.push((d1 << 4) | (d2 >> 2));
-            out.push((d2 << 6) | d3);
+    if d2 == INVALID {
+        return Err(DecodeError::InvalidByte {
+            offset: base_offset + 2,
+            byte: last[2],
+        });
+    }
+    if d3 == INVALID {
+        return Err(DecodeError::InvalidByte {
+            offset: base_offset + 3,
+            byte: last[3],
+        });
+    }
+
+    if d2 == PAD {
+        if d3 != PAD {
+            return Err(DecodeError::InvalidPadding);
         }
+        if d1 & 0x0f != 0 {
+            return Err(DecodeError::NonCanonicalTrailingBits);
+        }
+        out.push((d0 << 2) | (d1 >> 4));
+    } else if d3 == PAD {
+        if d2 & 0x03 != 0 {
+            return Err(DecodeError::NonCanonicalTrailingBits);
+        }
+        out.push((d0 << 2) | (d1 >> 4));
+        out.push((d1 << 4) | (d2 >> 2));
+    } else {
+        out.extend_from_slice(&[(d0 << 2) | (d1 >> 4), (d1 << 4) | (d2 >> 2), (d2 << 6) | d3]);
     }
     Ok(out)
 }
@@ -189,14 +210,18 @@ pub fn decode_url_safe_no_pad_bytes(input: &[u8]) -> Result<Vec<u8>, DecodeError
     let mut out = Vec::with_capacity(out_len);
     let (quartets, _) = input[..full_len].as_chunks::<4>();
     for (qi, chunk) in quartets.iter().enumerate() {
-        let base_offset = qi * 4;
-        let d0 = decode_data_byte(chunk[0], &URL_SAFE_DECODE, base_offset)?;
-        let d1 = decode_data_byte(chunk[1], &URL_SAFE_DECODE, base_offset + 1)?;
-        let d2 = decode_data_byte(chunk[2], &URL_SAFE_DECODE, base_offset + 2)?;
-        let d3 = decode_data_byte(chunk[3], &URL_SAFE_DECODE, base_offset + 3)?;
-        out.push((d0 << 2) | (d1 >> 4));
-        out.push((d1 << 4) | (d2 >> 2));
-        out.push((d2 << 6) | d3);
+        let d0 = URL_SAFE_DECODE[chunk[0] as usize];
+        let d1 = URL_SAFE_DECODE[chunk[1] as usize];
+        let d2 = URL_SAFE_DECODE[chunk[2] as usize];
+        let d3 = URL_SAFE_DECODE[chunk[3] as usize];
+        if (d0 | d1 | d2 | d3) >= 64 {
+            let base_offset = qi * 4;
+            decode_data_byte(chunk[0], &URL_SAFE_DECODE, base_offset)?;
+            decode_data_byte(chunk[1], &URL_SAFE_DECODE, base_offset + 1)?;
+            decode_data_byte(chunk[2], &URL_SAFE_DECODE, base_offset + 2)?;
+            decode_data_byte(chunk[3], &URL_SAFE_DECODE, base_offset + 3)?;
+        }
+        out.extend_from_slice(&[(d0 << 2) | (d1 >> 4), (d1 << 4) | (d2 >> 2), (d2 << 6) | d3]);
     }
     match rem {
         2 => {

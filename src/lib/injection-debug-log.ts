@@ -8,10 +8,11 @@
 import type { DebugLogEntry } from "./debug-log-buffer";
 import { retainedUtf8Bytes, truncateRetainedUtf8 } from "./admission";
 import { enforceAppOwnedMemoryBudget } from "./app-owned-memory";
+import { ObjectRingBuffer } from "./ring-buffer";
 
 const MAX_LINES = 2_000;
 const MAX_DEBUG_LINE_BYTES = 16 * 1024;
-const buffer: DebugLogEntry[] = [];
+const buffer = new ObjectRingBuffer<DebugLogEntry>(MAX_LINES);
 let nextSeq = 1;
 let bufferBytes = 0;
 
@@ -37,13 +38,30 @@ export function injectionDebugLog(line: string): void {
 export function getInjectionDebugLogEntries(options?: { after?: number; limit?: number }): DebugLogEntry[] {
   const after = options?.after ?? 0;
   const limit = options?.limit ?? 500;
-  const filtered = after > 0 ? buffer.filter(entry => entry.seq > after) : buffer;
-  if (filtered.length <= limit) return filtered;
-  return filtered.slice(-limit);
+  const count = buffer.length;
+  let start = 0;
+  if (after > 0) {
+    let lo = 0;
+    let hi = count;
+    while (lo < hi) {
+      const mid = (lo + hi) >>> 1;
+      if (buffer.at(mid)!.seq <= after) lo = mid + 1;
+      else hi = mid;
+    }
+    start = lo;
+  }
+  const available = count - start;
+  if (available <= 0) return [];
+  const takeFrom = limit > 0 && available > limit ? count - limit : start;
+  const out = new Array<DebugLogEntry>(count - takeFrom);
+  for (let i = takeFrom; i < count; i += 1) {
+    out[i - takeFrom] = buffer.at(i)!;
+  }
+  return out;
 }
 
 export function injectionBufferMetrics(): { entries: number; bytes: number; oldestAt: number | null } {
-  return { entries: buffer.length, bytes: bufferBytes, oldestAt: buffer[0]?.at ?? null };
+  return { entries: buffer.length, bytes: bufferBytes, oldestAt: buffer.peek()?.at ?? null };
 }
 
 export function evictOldestInjectionEntryForBudget(): number {
@@ -52,7 +70,7 @@ export function evictOldestInjectionEntryForBudget(): number {
 
 /** Test isolation. */
 export function resetInjectionDebugLogBufferForTests(): void {
-  buffer.length = 0;
+  buffer.clear();
   bufferBytes = 0;
   nextSeq = 1;
 }

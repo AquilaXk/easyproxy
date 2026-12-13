@@ -99,8 +99,9 @@ export type JsonRpcMessage =
 
 const utf8Fatal = new TextDecoder("utf-8", { fatal: true });
 const utf8Lossy = new TextDecoder("utf-8", { fatal: false });
-const utf8Encoder = new TextEncoder();
 const CONTROL_CHARS_RE = /[\u0000-\u001f\u007f]/;
+const SSE_FIELD_DATA_BYTES = [0x64, 0x61, 0x74, 0x61] as const;
+const SSE_FIELD_EVENT_BYTES = [0x65, 0x76, 0x65, 0x6e, 0x74] as const;
 
 export function isPlainRecord(value: unknown): value is Record<string, unknown> {
   if (value === null || typeof value !== "object" || Array.isArray(value)) return false;
@@ -451,6 +452,43 @@ export async function readBoundedErrorSnippet(response: Response, signal?: Abort
   }
 }
 
+function matchSseFieldBytes(input: Uint8Array, prefix: readonly number[]): number {
+  const plen = prefix.length;
+  if (input.byteLength < plen) return -1;
+  for (let i = 0; i < plen; i += 1) {
+    if (input[i] !== prefix[i]) return -1;
+  }
+  if (input.byteLength === plen) return plen;
+  if (input[plen] !== 0x3a) return -1;
+  let valueStart = plen + 1;
+  if (valueStart < input.byteLength && input[valueStart] === 0x20) valueStart += 1;
+  return valueStart;
+}
+
+function isAllAsciiWhitespace(bytes: Uint8Array): boolean {
+  for (let i = 0; i < bytes.byteLength; i += 1) {
+    const b = bytes[i]!;
+    if (b !== 0x20 && b !== 0x09 && b !== 0x0a && b !== 0x0d) return false;
+  }
+  return true;
+}
+
+function joinDataChunksWithLf(chunks: Uint8Array[], totalBytes: number): Uint8Array {
+  if (chunks.length === 1) return chunks[0]!;
+  const out = new Uint8Array(totalBytes);
+  let offset = 0;
+  for (let i = 0; i < chunks.length; i += 1) {
+    if (i > 0) {
+      out[offset] = 0x0a;
+      offset += 1;
+    }
+    const chunk = chunks[i]!;
+    out.set(chunk, offset);
+    offset += chunk.byteLength;
+  }
+  return out;
+}
+
 export async function consumeSseStream(
   body: ReadableStream<Uint8Array>,
   options: {
@@ -474,7 +512,7 @@ export async function consumeSseStream(
   let skipNextLf = false;
   let isFirstLine = true;
   let eventName: string | undefined;
-  let dataLines: string[] = [];
+  let dataChunks: Uint8Array[] = [];
   let dataBytes = 0;
   let streamBytes = 0;
   let completed = false;
@@ -483,25 +521,53 @@ export async function consumeSseStream(
     lineChunks = [];
     lineBytes = 0;
     eventName = undefined;
-    dataLines = [];
+    dataChunks = [];
     dataBytes = 0;
   };
 
   const dispatchEvent = (): void => {
-    if (dataLines.length === 0) {
+    if (dataChunks.length === 0) {
       eventName = undefined;
       return;
     }
     const name = eventName;
-    const joined = dataLines.join("\n");
+    const chunks = dataChunks;
+    const totalBytes = dataBytes;
     eventName = undefined;
-    dataLines = [];
+    dataChunks = [];
     dataBytes = 0;
-    if (name !== undefined && name !== "" && name !== "message") return;
-    if (joined.trim().length === 0) return;
-    const payload = utf8Encoder.encode(joined);
-    const message = parseJsonRpcBytes(payload, maxEventBytes, maxJsonDepth);
-    onMessage(message);
+    const payload = joinDataChunksWithLf(chunks, totalBytes);
+    if (name !== undefined && name !== "" && name !== "message") {
+      try {
+        utf8Fatal.decode(payload);
+      } catch {
+        throw new McpError(ErrorCode.ParseError, "Invalid UTF-8 in SSE stream");
+      }
+      return;
+    }
+    if (isAllAsciiWhitespace(payload)) return;
+    if (payload.byteLength > maxEventBytes) {
+      throw new McpError(ErrorCode.InvalidRequest, `MCP payload exceeds ${maxEventBytes} bytes`);
+    }
+    let text: string;
+    try {
+      text = utf8Fatal.decode(payload);
+    } catch {
+      throw new McpError(ErrorCode.ParseError, "Invalid UTF-8 in SSE stream");
+    }
+    if (text.trim().length === 0) return;
+    try {
+      assertJsonNestingDepth(payload, maxJsonDepth);
+    } catch (err) {
+      throw new McpError(ErrorCode.InvalidRequest, err instanceof Error ? err.message : "JSON nesting depth exceeded");
+    }
+    let parsed: unknown;
+    try {
+      parsed = JSON.parse(text);
+    } catch {
+      throw new McpError(ErrorCode.ParseError, "Malformed JSON in MCP payload");
+    }
+    onMessage(parseJsonRpcMessage(parsed));
   };
 
   const processLine = (rawLine: Uint8Array): void => {
@@ -516,34 +582,45 @@ export async function consumeSseStream(
       dispatchEvent();
       return;
     }
-    let line: string;
-    try {
-      line = utf8Fatal.decode(input);
-    } catch {
-      throw new McpError(ErrorCode.ParseError, "Invalid UTF-8 in SSE stream");
-    }
-    if (line.startsWith(":")) return;
-    const colon = line.indexOf(":");
-    const field = colon === -1 ? line : line.slice(0, colon);
-    let valueStart = colon === -1 ? line.length : colon + 1;
-    if (line[valueStart] === " ") valueStart += 1;
-    const value = line.slice(valueStart);
-    if (field === "event") {
-      if (utf8Encoder.encode(value).byteLength > maxBufferBytes) {
-        throw new McpError(ErrorCode.InvalidRequest, `SSE event name exceeds ${maxBufferBytes} bytes`);
+    if (input[0] === 0x3a) {
+      try {
+        utf8Fatal.decode(input);
+      } catch {
+        throw new McpError(ErrorCode.ParseError, "Invalid UTF-8 in SSE stream");
       }
-      eventName = value;
-    } else if (field === "data") {
-      if (dataLines.length >= MCP_PROTOCOL_LIMITS.maxSseDataLines) {
+      return;
+    }
+    const dataValueStart = matchSseFieldBytes(input, SSE_FIELD_DATA_BYTES);
+    if (dataValueStart >= 0) {
+      if (dataChunks.length >= MCP_PROTOCOL_LIMITS.maxSseDataLines) {
         throw new McpError(ErrorCode.InvalidRequest, `SSE event exceeds ${MCP_PROTOCOL_LIMITS.maxSseDataLines} lines`);
       }
-      const valueBytes = utf8Encoder.encode(value).byteLength;
-      const nextEventBytes = dataBytes + valueBytes + (dataLines.length > 0 ? 1 : 0);
+      const valueBytes = input.byteLength - dataValueStart;
+      const nextEventBytes = dataBytes + valueBytes + (dataChunks.length > 0 ? 1 : 0);
       if (nextEventBytes > maxEventBytes || nextEventBytes > maxBufferBytes) {
         throw new McpError(ErrorCode.InvalidRequest, `SSE event exceeds ${Math.min(maxEventBytes, maxBufferBytes)} bytes`);
       }
-      dataLines.push(value);
+      dataChunks.push(input.subarray(dataValueStart));
       dataBytes = nextEventBytes;
+      return;
+    }
+    const eventValueStart = matchSseFieldBytes(input, SSE_FIELD_EVENT_BYTES);
+    if (eventValueStart >= 0) {
+      const valueBytes = input.byteLength - eventValueStart;
+      if (valueBytes > maxBufferBytes) {
+        throw new McpError(ErrorCode.InvalidRequest, `SSE event name exceeds ${maxBufferBytes} bytes`);
+      }
+      try {
+        eventName = utf8Fatal.decode(input.subarray(eventValueStart));
+      } catch {
+        throw new McpError(ErrorCode.ParseError, "Invalid UTF-8 in SSE stream");
+      }
+      return;
+    }
+    try {
+      utf8Fatal.decode(input);
+    } catch {
+      throw new McpError(ErrorCode.ParseError, "Invalid UTF-8 in SSE stream");
     }
   };
 

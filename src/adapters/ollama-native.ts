@@ -1,5 +1,7 @@
 import type { AdapterRequest, IncomingMeta, ProviderAdapter } from "./base";
 import { randomUUID } from "node:crypto";
+
+const OLLAMA_UTF8_FATAL_DECODER = new TextDecoder("utf-8", { fatal: true });
 import type {
   AdapterEvent,
   EpxAssistantMessage,
@@ -687,7 +689,7 @@ function nativeMessageEvents(message: JsonRecord, state: NativeStreamState, budg
       }
       const fn = rawCall.function;
       if (typeof fn.name !== "string" || !fn.name.trim()) throw new Error("ollama-native response tool call had no name");
-      const nameBytes = new TextEncoder().encode(fn.name).byteLength;
+      const nameBytes = Buffer.byteLength(fn.name);
       if (nameBytes > NATIVE_TOOL_NAME_MAX_BYTES) {
         throw new Error(`ollama-native response tool call name exceeded ${NATIVE_TOOL_NAME_MAX_BYTES} bytes`);
       }
@@ -776,7 +778,7 @@ function replaceNativeToolArguments(
   args: Record<string, unknown>,
   budget: TranslatorBudget,
 ): void {
-  const nextBytes = new TextEncoder().encode(JSON.stringify(args)).byteLength;
+  const nextBytes = Buffer.byteLength(JSON.stringify(args));
   if (nextBytes > TRANSLATOR_MAX_SSE_EVENT_BYTES) {
     throw new TranslatorBudgetExceededError("tool_args", TRANSLATOR_MAX_SSE_EVENT_BYTES);
   }
@@ -1185,7 +1187,7 @@ async function parseOllamaNativeResponse(
   if (bounded.oversized) return [malformedNativeEvent("Ollama native response exceeded the safe body limit")];
   let payload: unknown;
   try {
-    payload = JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(bounded.bytes));
+    payload = JSON.parse(OLLAMA_UTF8_FATAL_DECODER.decode(bounded.bytes));
   } catch {
     return [malformedNativeEvent("Ollama native response was not valid JSON")];
   }
@@ -1266,7 +1268,7 @@ export function createOllamaNativeAdapter(provider: EpxProviderConfig): Provider
         messageCount: messages.length,
         toolCount: tools?.length ?? 0,
         hasCredential,
-        bodyBytes: new TextEncoder().encode(bodyJson).byteLength,
+        bodyBytes: Buffer.byteLength(bodyJson),
         thinkingRequested: parsed.options.reasoning !== undefined,
       });
       return { url, method: "POST", headers, body: bodyJson };

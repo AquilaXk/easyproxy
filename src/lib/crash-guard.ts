@@ -6,6 +6,7 @@ import { redactSecretString, redactUrlForLog } from "./redact";
 import { sidecarBreadcrumb, activityBreadcrumb } from "./sidecar-tracker";
 import { retainedUtf8Bytes, truncateRetainedUtf8 } from "./admission";
 import { enforceAppOwnedMemoryBudget } from "./app-owned-memory";
+import { ObjectRingBuffer } from "./ring-buffer";
 
 /**
  * Process-level safety net for the long-running proxy daemon.
@@ -248,7 +249,7 @@ function record(kind: string, err: unknown, promise?: unknown): void {
 interface FetchTrace { url: string; at: number; origin: string; settled: boolean; rejected?: string }
 const FETCH_RING_MAX = 12;
 const MAX_DIAGNOSTIC_VALUE_BYTES = 8 * 1024;
-const fetchRing: FetchTrace[] = [];
+const fetchRing = new ObjectRingBuffer<FetchTrace>(FETCH_RING_MAX);
 let fetchInstrumented = false;
 let fetchRingBytes = 0;
 
@@ -322,7 +323,7 @@ function instrumentFetch(): void {
 }
 
 export function crashRingMetrics(): { entries: number; bytes: number; oldestAt: number | null } {
-  return { entries: fetchRing.length, bytes: fetchRingBytes, oldestAt: fetchRing[0]?.at ?? null };
+  return { entries: fetchRing.length, bytes: fetchRingBytes, oldestAt: fetchRing.peek()?.at ?? null };
 }
 
 export function evictOldestCrashTraceForBudget(): number {
@@ -338,11 +339,15 @@ export function appendCrashTraceForTests(url: string, origin: string, rejected?:
 }
 
 export function crashRingEntriesForTests(): readonly Readonly<FetchTrace>[] {
-  return fetchRing.map(trace => ({ ...trace }));
+  const out = new Array<FetchTrace>(fetchRing.length);
+  for (let i = 0; i < fetchRing.length; i += 1) {
+    out[i] = { ...fetchRing.at(i)! };
+  }
+  return out;
 }
 
 export function resetCrashRingForTests(): void {
-  fetchRing.length = 0;
+  fetchRing.clear();
   fetchRingBytes = 0;
 }
 
@@ -361,10 +366,13 @@ function recentFetches(): string {
   try {
     if (fetchRing.length === 0) return "";
     const now = Date.now();
-    const rows = fetchRing.slice(-6).map(f => {
+    const start = Math.max(0, fetchRing.length - 6);
+    const rows: string[] = [];
+    for (let i = start; i < fetchRing.length; i += 1) {
+      const f = fetchRing.at(i)!;
       const state = !f.settled ? "PENDING" : f.rejected ? `REJECTED(${f.rejected})` : "ok";
-      return `    [${state}] ${f.url} ageMs=${now - f.at}${!f.settled ? ` origin=${f.origin}` : ""}`;
-    });
+      rows.push(`    [${state}] ${f.url} ageMs=${now - f.at}${!f.settled ? ` origin=${f.origin}` : ""}`);
+    }
     return `  fetches:\n${rows.join("\n")}`;
   } catch {
     return "";

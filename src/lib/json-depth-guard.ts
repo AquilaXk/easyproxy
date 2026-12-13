@@ -27,24 +27,30 @@ export function assertJsonNestingDepth(
   if (!Number.isSafeInteger(maxDepth) || maxDepth < 1) {
     throw new RangeError("maxDepth must be a positive safe integer");
   }
+  const len = bytes.length;
   let depth = 0;
-  let inString = false;
-  let escaped = false;
-  for (let i = 0; i < bytes.length; i += 1) {
+  for (let i = 0; i < len; i += 1) {
     const b = bytes[i]!;
-    if (inString) {
-      if (escaped) {
-        escaped = false;
-      } else if (b === 0x5c) {
-        escaped = true;
-      } else if (b === 0x22) {
-        inString = false;
+    if (b === 0x22) {
+      let pos = i + 1;
+      for (;;) {
+        const close = bytes.indexOf(0x22, pos);
+        if (close === -1) return;
+        let backslashes = 0;
+        let k = close - 1;
+        while (k >= pos && bytes[k] === 0x5c) {
+          backslashes += 1;
+          k -= 1;
+        }
+        if ((backslashes & 1) === 0) {
+          i = close;
+          break;
+        }
+        pos = close + 1;
       }
       continue;
     }
-    if (b === 0x22) {
-      inString = true;
-    } else if (b === 0x7b || b === 0x5b) {
+    if (b === 0x7b || b === 0x5b) {
       depth += 1;
       if (depth > maxDepth) {
         throw new JsonNestingDepthExceededError(depth, maxDepth);

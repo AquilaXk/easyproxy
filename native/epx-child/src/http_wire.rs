@@ -256,31 +256,28 @@ pub fn validate_and_sanitize_request_headers(
 
     let mut content_lengths: Vec<&str> = Vec::new();
     let mut transfer_encodings: Vec<&str> = Vec::new();
-    let mut connection_named: HashSet<String> = HashSet::new();
+    let mut connection_named: Option<HashSet<String>> = None;
 
     for (name, value) in raw_headers {
-        let lower = name.to_ascii_lowercase();
-        match lower.as_str() {
-            "upgrade" => return Err(FramingError::Smuggling),
-            "content-length" => {
-                let trimmed = value.trim();
-                if trimmed.is_empty() || !trimmed.bytes().all(|b| b.is_ascii_digit()) {
-                    return Err(FramingError::Smuggling);
-                }
-                content_lengths.push(trimmed);
+        if name.eq_ignore_ascii_case("upgrade") {
+            return Err(FramingError::Smuggling);
+        } else if name.eq_ignore_ascii_case("content-length") {
+            let trimmed = value.trim();
+            if trimmed.is_empty() || !trimmed.bytes().all(|b| b.is_ascii_digit()) {
+                return Err(FramingError::Smuggling);
             }
-            "transfer-encoding" => {
-                transfer_encodings.push(value.trim());
-            }
-            "connection" => {
-                for token in value.split(',') {
-                    let t = token.trim().to_ascii_lowercase();
-                    if !t.is_empty() {
-                        connection_named.insert(t);
-                    }
+            content_lengths.push(trimmed);
+        } else if name.eq_ignore_ascii_case("transfer-encoding") {
+            transfer_encodings.push(value.trim());
+        } else if name.eq_ignore_ascii_case("connection") {
+            for token in value.split(',') {
+                let t = token.trim();
+                if !t.is_empty() {
+                    connection_named
+                        .get_or_insert_with(HashSet::new)
+                        .insert(t.to_ascii_lowercase());
                 }
             }
-            _ => {}
         }
     }
 
@@ -302,13 +299,15 @@ pub fn validate_and_sanitize_request_headers(
         BodyFraming::None
     };
 
-    let mut sanitized = Vec::new();
+    let mut sanitized = Vec::with_capacity(raw_headers.len());
     for (name, value) in raw_headers {
         let lower = name.to_ascii_lowercase();
         if HOP_BY_HOP_HEADERS.contains(&lower.as_str())
             || REQUEST_OMITTED_HEADERS.contains(&lower.as_str())
             || CALLER_CREDENTIAL_HEADERS.contains(&lower.as_str())
-            || connection_named.contains(&lower)
+            || connection_named
+                .as_ref()
+                .is_some_and(|set| set.contains(&lower))
         {
             continue;
         }
@@ -319,23 +318,27 @@ pub fn validate_and_sanitize_request_headers(
 }
 
 pub fn sanitize_response_headers(raw_headers: &[(String, String)]) -> Vec<(String, String)> {
-    let mut connection_named: HashSet<String> = HashSet::new();
+    let mut connection_named: Option<HashSet<String>> = None;
     for (name, value) in raw_headers {
         if name.eq_ignore_ascii_case("connection") {
             for token in value.split(',') {
-                let t = token.trim().to_ascii_lowercase();
+                let t = token.trim();
                 if !t.is_empty() {
-                    connection_named.insert(t);
+                    connection_named
+                        .get_or_insert_with(HashSet::new)
+                        .insert(t.to_ascii_lowercase());
                 }
             }
         }
     }
-    let mut out = Vec::new();
+    let mut out = Vec::with_capacity(raw_headers.len());
     for (name, value) in raw_headers {
         let lower = name.to_ascii_lowercase();
         if HOP_BY_HOP_HEADERS.contains(&lower.as_str())
             || RESPONSE_OMITTED_HEADERS.contains(&lower.as_str())
-            || connection_named.contains(&lower)
+            || connection_named
+                .as_ref()
+                .is_some_and(|set| set.contains(&lower))
         {
             continue;
         }

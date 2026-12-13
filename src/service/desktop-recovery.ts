@@ -49,10 +49,13 @@ function openRecoverySession(endpoint: RecoveryEndpoint, timeoutMs: number): Pro
   return new Promise((resolveSession, rejectSession) => {
     const socket: Socket = connect({ host: "127.0.0.1", port: endpoint.port, localAddress: "127.0.0.1", family: 4 });
     let pending: { resolve(text: string): void; reject(error: Error): void } | undefined;
-    let data = Buffer.alloc(0);
+    const chunks: Buffer[] = [];
+    let dataLen = 0;
     let failed = false;
     const fail = () => {
       failed = true;
+      chunks.length = 0;
+      dataLen = 0;
       const error = new Error("native recovery connection unavailable");
       pending?.reject(error); pending = undefined; rejectSession(error); socket.destroy();
     };
@@ -62,13 +65,23 @@ function openRecoverySession(endpoint: RecoveryEndpoint, timeoutMs: number): Pro
     socket.on("close", () => { clearTimeout(timer); if (pending) fail(); });
     socket.on("data", bytes => {
       const chunk = typeof bytes === "string" ? Buffer.from(bytes) : bytes;
-      if (!pending || data.length + chunk.length > MAX_RESPONSE_BYTES) { fail(); return; }
-      data = Buffer.concat([data, chunk]);
-      const end = data.indexOf(10);
-      if (end < 0) return;
-      if (end !== data.length - 1) { fail(); return; }
+      if (!pending || dataLen + chunk.length > MAX_RESPONSE_BYTES) { fail(); return; }
+      const nl = chunk.indexOf(10);
+      if (nl < 0) {
+        if (chunk.length > 0) {
+          chunks.push(chunk);
+          dataLen += chunk.length;
+        }
+        return;
+      }
+      if (nl !== chunk.length - 1) { fail(); return; }
+      chunks.push(chunk);
+      dataLen += chunk.length;
+      const payload = chunks.length === 1 ? chunks[0]! : Buffer.concat(chunks, dataLen);
+      chunks.length = 0;
+      dataLen = 0;
       const request = pending; pending = undefined;
-      request.resolve(data.toString("utf8")); data = Buffer.alloc(0);
+      request.resolve(payload.toString("utf8"));
     });
     socket.once("connect", () => {
       if (socket.localAddress !== "127.0.0.1" || socket.remoteAddress !== "127.0.0.1" || !socket.localPort) { fail(); return; }

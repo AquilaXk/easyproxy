@@ -206,13 +206,13 @@ export async function* decodeServerSentEvents(
         releaseLine();
         return dispatch();
       }
-      if (line.startsWith(":")) {
+      if (line.charCodeAt(0) === 0x3a) {
         if (!includeComments) {
           releaseLine();
           return undefined;
         }
-        const commentStart = line[1] === " " ? 2 : 1;
-        const commentBytes = utf8SliceBytes(line, commentStart, line.length);
+        const commentStart = line.charCodeAt(1) === 0x20 ? 2 : 1;
+        const commentBytes = Math.max(0, retainedLineBytes - commentStart);
         translatorBudget.chargeRetained(commentBytes, scope);
         try {
           const comment = line.slice(commentStart);
@@ -224,60 +224,47 @@ export async function* decodeServerSentEvents(
         }
       }
 
-      const colon = line.indexOf(":");
-      const fieldEnd = colon < 0 ? line.length : colon;
-      const fieldBytes = utf8SliceBytes(line, 0, fieldEnd);
-      const fieldReservation = translatorBudget.reserveTransient(fieldBytes, scope);
-      let field = "";
-      try {
-        field = line.slice(0, fieldEnd);
-        fieldReservation.commitRetained();
-      } catch (error) {
-        fieldReservation.release();
-        throw error;
-      }
-      try {
-        let valueStart = colon < 0 ? line.length : colon + 1;
-        if (line[valueStart] === " ") valueStart += 1;
-        const valueBytes = utf8SliceBytes(line, valueStart, line.length);
-
-        if (field === "event") {
-          const reservation = translatorBudget.reserveTransient(valueBytes, scope);
-          try {
-            const value = line.slice(valueStart);
-            reservation.commitRetained();
-            translatorBudget.releaseRetained(eventBytes, scope);
-            event = value;
-            eventBytes = valueBytes;
-            releaseLine();
-          } catch (error) {
-            reservation.release();
-            throw error;
-          }
+      const dataValueStart = sseFieldOffset(line, 0, line.length, "data");
+      if (dataValueStart >= 0) {
+        const valueBytes = Math.max(0, retainedLineBytes - dataValueStart);
+        const nextEventBytes = dataLinesBytes + valueBytes + dataLines.length;
+        if (nextEventBytes > TRANSLATOR_MAX_SSE_EVENT_BYTES) {
+          throw new TranslatorBudgetExceededError("live_transient", TRANSLATOR_MAX_SSE_EVENT_BYTES);
         }
-        else if (field === "data") {
-          const nextEventBytes = dataLinesBytes + valueBytes + dataLines.length;
-          if (nextEventBytes > TRANSLATOR_MAX_SSE_EVENT_BYTES) {
-            throw new TranslatorBudgetExceededError("live_transient", TRANSLATOR_MAX_SSE_EVENT_BYTES);
-          }
-          // The extracted value is a distinct retained allocation while the source line is still
-          // live. Admit that insertion before slicing/pushing, then release the source owner.
-          translatorBudget.chargeRetained(valueBytes, scope);
-          try {
-            const value = line.slice(valueStart);
-            dataLines.push(value);
-            dataLinesBytes += valueBytes;
-            releaseLine();
-          } catch (error) {
-            translatorBudget.releaseRetained(valueBytes, scope);
-            throw error;
-          }
-        } else {
+        // The extracted value is a distinct retained allocation while the source line is still
+        // live. Admit that insertion before slicing/pushing, then release the source owner.
+        translatorBudget.chargeRetained(valueBytes, scope);
+        try {
+          const value = line.slice(dataValueStart);
+          dataLines.push(value);
+          dataLinesBytes += valueBytes;
           releaseLine();
+        } catch (error) {
+          translatorBudget.releaseRetained(valueBytes, scope);
+          throw error;
         }
-      } finally {
-        translatorBudget.releaseRetained(fieldBytes, scope);
+        return undefined;
       }
+
+      const eventValueStart = sseFieldOffset(line, 0, line.length, "event");
+      if (eventValueStart >= 0) {
+        const valueBytes = Math.max(0, retainedLineBytes - eventValueStart);
+        const reservation = translatorBudget.reserveTransient(valueBytes, scope);
+        try {
+          const value = line.slice(eventValueStart);
+          reservation.commitRetained();
+          translatorBudget.releaseRetained(eventBytes, scope);
+          event = value;
+          eventBytes = valueBytes;
+          releaseLine();
+        } catch (error) {
+          reservation.release();
+          throw error;
+        }
+        return undefined;
+      }
+
+      releaseLine();
       return undefined;
     } catch (error) {
       releaseLine();
@@ -285,64 +272,63 @@ export async function* decodeServerSentEvents(
     }
   };
 
-  const consumeDecoded = async function* (
-    decoded: string,
-  ): AsyncGenerator<ServerSentEvent | SseRecord> {
-    let offset = 0;
-    // Cached positions of the next CR and LF at or after `offset`, found with the native search so
-    // every stream keeps linear scanning. -1 means this decoded string has none left; it is never
-    // searched again, which keeps LF-only and CR-only chunks linear too.
-    let nextCr = decoded.indexOf("\r");
-    let nextLf = decoded.indexOf("\n");
-    while (offset < decoded.length) {
-      if (skipLineFeed) {
-        skipLineFeed = false;
-        if (decoded[offset] === "\n") {
-          offset++;
-          continue;
-        }
-      }
-      if (nextCr >= 0 && nextCr < offset) nextCr = decoded.indexOf("\r", offset);
-      if (nextLf >= 0 && nextLf < offset) nextLf = decoded.indexOf("\n", offset);
-      const newline = nextCr < 0 ? nextLf : nextLf < 0 ? nextCr : Math.min(nextCr, nextLf);
-      if (newline < 0) {
-        appendLine(decoded, offset, decoded.length);
-        return;
-      }
-      appendLine(decoded, offset, newline);
-      skipLineFeed = decoded[newline] === "\r";
-      const accepted = acceptLine();
-      if (accepted) {
-        try {
-          yield accepted.record;
-        } finally {
-          translatorBudget.releaseRetained(accepted.bytes, scope);
-        }
-      }
-      offset = newline + 1;
-    }
-  };
-
   try {
     while (true) {
       const { done, value } = await reader.read();
-      if (value) {
-        const sourceBytes = value.byteLength;
-        const sourceReservation = translatorBudget.reserveTransient(sourceBytes, scope);
-        let sourceCommitted = false;
-        try {
-          const decoded = decoder.decode(value, { stream: !done });
+      const hasValue = value !== undefined;
+      const sourceBytes = hasValue ? value.byteLength : 0;
+      let sourceReservation: ReturnType<TranslatorBudget["reserveTransient"]> | undefined;
+      let sourceCommitted = false;
+      try {
+        let decoded = "";
+        if (hasValue) {
+          sourceReservation = translatorBudget.reserveTransient(sourceBytes, scope);
+          decoded = decoder.decode(value, { stream: !done });
           sourceReservation.commitRetained();
           sourceCommitted = true;
-          yield* consumeDecoded(decoded);
-        } finally {
-          if (sourceCommitted) translatorBudget.releaseRetained(sourceBytes, scope);
-          else sourceReservation.release();
+        } else if (done) {
+          decoded = decoder.decode();
         }
+        if (decoded.length > 0) {
+          let offset = 0;
+          // Cached positions of the next CR and LF at or after `offset`, found with the native search so
+          // every stream keeps linear scanning. -1 means this decoded string has none left; it is never
+          // searched again, which keeps LF-only and CR-only chunks linear too.
+          let nextCr = decoded.indexOf("\r");
+          let nextLf = decoded.indexOf("\n");
+          while (offset < decoded.length) {
+            if (skipLineFeed) {
+              skipLineFeed = false;
+              if (decoded.charCodeAt(offset) === 10) {
+                offset += 1;
+                continue;
+              }
+            }
+            if (nextCr >= 0 && nextCr < offset) nextCr = decoded.indexOf("\r", offset);
+            if (nextLf >= 0 && nextLf < offset) nextLf = decoded.indexOf("\n", offset);
+            const newline = nextCr < 0 ? nextLf : nextLf < 0 ? nextCr : Math.min(nextCr, nextLf);
+            if (newline < 0) {
+              appendLine(decoded, offset, decoded.length);
+              break;
+            }
+            appendLine(decoded, offset, newline);
+            skipLineFeed = decoded.charCodeAt(newline) === 13;
+            const accepted = acceptLine();
+            if (accepted) {
+              try {
+                yield accepted.record;
+              } finally {
+                translatorBudget.releaseRetained(accepted.bytes, scope);
+              }
+            }
+            offset = newline + 1;
+          }
+        }
+      } finally {
+        if (sourceCommitted) translatorBudget.releaseRetained(sourceBytes, scope);
+        else sourceReservation?.release();
       }
       if (!done) continue;
-      const finalDecoded = decoder.decode();
-      yield* consumeDecoded(finalDecoded);
       if (lineBuffer.length > 0) {
         const accepted = acceptLine();
         if (accepted) {

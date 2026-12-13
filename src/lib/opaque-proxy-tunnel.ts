@@ -171,8 +171,54 @@ async function connectSocks(authority: string, proxy: OpaqueProxyRoute, { signal
   if (signal?.aborted) throw aborted();
   const socket = net.createConnection({ host: proxy.host, port: proxy.port, allowHalfOpen: true });
   socket.on('error', () => {});
-  let buffer: Buffer = Buffer.alloc(0), failure: Error | undefined;
+  const chunks: Buffer[] = [];
+  let chunkHead = 0;
+  let bufferedLen = 0;
+  let failure: Error | undefined;
   let waiting: { length: number; resolve: () => void; reject: (error: Error) => void } | undefined;
+  const shiftExact = (length: number): Buffer => {
+    if (length === 0) return Buffer.alloc(0);
+    const first = chunks[chunkHead]!;
+    if (first.length > length) {
+      chunks[chunkHead] = first.subarray(length);
+      bufferedLen -= length;
+      return first.subarray(0, length);
+    }
+    if (first.length === length) {
+      chunkHead += 1;
+      if (chunkHead >= chunks.length) { chunks.length = 0; chunkHead = 0; }
+      bufferedLen -= length;
+      return first;
+    }
+    const parts: Buffer[] = [];
+    let remaining = length;
+    while (remaining > 0 && chunkHead < chunks.length) {
+      const head = chunks[chunkHead]!;
+      if (head.length <= remaining) {
+        parts.push(head);
+        remaining -= head.length;
+        chunkHead += 1;
+      } else {
+        parts.push(head.subarray(0, remaining));
+        chunks[chunkHead] = head.subarray(remaining);
+        remaining = 0;
+      }
+    }
+    if (chunkHead >= chunks.length) { chunks.length = 0; chunkHead = 0; }
+    bufferedLen -= length;
+    return Buffer.concat(parts, length);
+  };
+  const drainBuffered = (): Buffer => {
+    if (bufferedLen === 0) return Buffer.alloc(0);
+    const active = chunks.length - chunkHead;
+    const out = active === 1
+      ? chunks[chunkHead]!
+      : Buffer.concat(chunkHead === 0 ? chunks : chunks.slice(chunkHead), bufferedLen);
+    chunks.length = 0;
+    chunkHead = 0;
+    bufferedLen = 0;
+    return out;
+  };
   const fail = (error: Error) => { if (failure) return; failure = error; const current = waiting; waiting = undefined; current?.reject(error); socket.destroy(); };
   const transportError = (code: string, message: string) => fail(new TunnelError(code, message));
   const onData = (chunk: Buffer) => {
@@ -180,8 +226,11 @@ async function connectSocks(authority: string, proxy: OpaqueProxyRoute, { signal
     // A valid CONNECT reply can share a packet with arbitrary early target data;
     // that remainder is not a malformed/oversized handshake and must survive.
     socket.pause();
-    buffer = Buffer.concat([buffer, chunk]);
-    if (waiting && buffer.length >= waiting.length) { const current = waiting; waiting = undefined; current.resolve(); }
+    if (chunk.length > 0) {
+      chunks.push(chunk);
+      bufferedLen += chunk.length;
+    }
+    if (waiting && bufferedLen >= waiting.length) { const current = waiting; waiting = undefined; current.resolve(); }
     else if (waiting) socket.resume();
   };
   const onError = () => transportError('TRANSPORT', 'SOCKS proxy connection failed');
@@ -196,13 +245,13 @@ async function connectSocks(authority: string, proxy: OpaqueProxyRoute, { signal
     async readExact(length: number): Promise<Buffer> {
       if (failure) throw failure;
       if (!Number.isSafeInteger(length) || length < 0 || length > 1024) throw new TunnelError('PROTOCOL', 'Invalid handshake read size');
-      if (buffer.length < length) await new Promise<void>((resolve, reject) => {
+      if (bufferedLen < length) await new Promise<void>((resolve, reject) => {
         if (waiting) { reject(new TunnelError('PROTOCOL', 'Concurrent handshake read')); return; }
         waiting = { length, resolve, reject };
         socket.resume();
       });
       if (failure) throw failure;
-      const result = buffer.subarray(0, length); buffer = buffer.subarray(length); return result;
+      return shiftExact(length);
     },
   };
   try {
@@ -213,7 +262,8 @@ async function connectSocks(authority: string, proxy: OpaqueProxyRoute, { signal
     await socks5Handshake(reader, target, socks5Credentials(credentialsUrl), signal);
     if (failure) throw failure;
     if (signal?.aborted || socket.destroyed) throw aborted();
-    socket.pause(); if (buffer.length) socket.unshift(buffer); buffer = Buffer.alloc(0);
+    socket.pause();
+    if (bufferedLen > 0) socket.unshift(drainBuffered());
     return socket;
   } catch (error) {
     socket.destroy();

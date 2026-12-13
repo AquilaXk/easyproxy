@@ -1,5 +1,8 @@
 import type { EpxProviderOpaqueToolCallMetadata } from "../../types";
 import { markProxyError, isProxyError } from "../../lib/client-error-body";
+import { RingDeque } from "../../lib/ring-buffer";
+
+const ADAPTER_EVENTS_TEXT_ENCODER = new TextEncoder();
 /**
  * AdapterEvent -> client wire, without the internal Responses SSE (PF-09).
  *
@@ -195,7 +198,7 @@ export function encodeAdapterEventStream(
   const setTimer = options.timers?.setInterval ?? ((handler: () => void, ms: number) => setInterval(handler, ms));
   const clearTimer = options.timers?.clearInterval ?? ((id: unknown) => clearInterval(id as ReturnType<typeof setInterval>));
   let localUpstream = options.localUpstream;
-  const textEncoder = new TextEncoder();
+  const textEncoder = ADAPTER_EVENTS_TEXT_ENCODER;
 
   let controller!: ReadableStreamDefaultController<Uint8Array>;
   let closed = false;
@@ -210,7 +213,8 @@ export function encodeAdapterEventStream(
   let stallTicks = 0;
   let beat: unknown;
   let keepalive: unknown;
-  const queuedFrameBytes: number[] = [];
+  const queuedFrameBytes = new RingDeque<number>();
+  const liveTransientScope = { kind: "live_transient" } as const;
 
   const relayed = (observation?: RelayedEventObservation) => {
     try { hooks.onRelayed?.(observation ?? {}); } catch { /* counters never break the stream */ }
@@ -219,7 +223,7 @@ export function encodeAdapterEventStream(
     if (closed) return;
     const frame = textEncoder.encode(text);
     const admittedBytes = admissionText === text ? frame.byteLength : Buffer.byteLength(admissionText);
-    const reservation = budget.reserveTransient(admittedBytes, { kind: "live_transient" });
+    const reservation = budget.reserveTransient(admittedBytes, liveTransientScope);
     try {
       controller.enqueue(frame);
     } catch {
@@ -245,7 +249,7 @@ export function encodeAdapterEventStream(
       try {
         for (const { text, observation } of frames) {
           const frame = textEncoder.encode(text);
-          staged.push({ frame, reservation: budget.reserveTransient(frame.byteLength, { kind: "live_transient" }), ...(observation ? { observation } : {}) });
+          staged.push({ frame, reservation: budget.reserveTransient(frame.byteLength, liveTransientScope), ...(observation ? { observation } : {}) });
         }
       } catch (error) {
         for (const entry of staged) entry.reservation.release();
@@ -285,7 +289,7 @@ export function encodeAdapterEventStream(
 
   const releaseDeliveredFrame = () => {
     const bytes = queuedFrameBytes.shift();
-    if (bytes !== undefined) budget.releaseRetained(bytes, { kind: "live_transient" });
+    if (bytes !== undefined) budget.releaseRetained(bytes, liveTransientScope);
   };
   const stopTimers = () => {
     if (beat !== undefined) clearTimer(beat);

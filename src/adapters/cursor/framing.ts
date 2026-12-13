@@ -69,10 +69,13 @@ export function encodeConnectFrame(
   if (options.compressed) flags |= CONNECT_FLAG_COMPRESSED;
   if (options.endStream) flags |= CONNECT_FLAG_END_STREAM;
 
-  const frame = new Uint8Array(CONNECT_FRAME_HEADER_BYTES + payload.length);
+  const len = payload.length;
+  const frame = new Uint8Array(CONNECT_FRAME_HEADER_BYTES + len);
   frame[0] = flags;
-  new DataView(frame.buffer, frame.byteOffset, frame.byteLength)
-    .setUint32(1, payload.length, false);
+  frame[1] = (len >>> 24) & 0xff;
+  frame[2] = (len >>> 16) & 0xff;
+  frame[3] = (len >>> 8) & 0xff;
+  frame[4] = len & 0xff;
   frame.set(payload, CONNECT_FRAME_HEADER_BYTES);
   return frame;
 }
@@ -207,15 +210,18 @@ export function consumeConnectFrames(
   return { frames, consumedBytes: offset };
 }
 
+function readUint32BE(input: Uint8Array, offset: number): number {
+  return (((input[offset]! << 24) | (input[offset + 1]! << 16) | (input[offset + 2]! << 8) | input[offset + 3]!) >>> 0);
+}
+
 function inspectConnectFrame(
   input: Uint8Array,
   offset: number,
   maxPayloadBytes: number,
 ): InspectedConnectFrame | null {
   if (input.length - offset < CONNECT_FRAME_HEADER_BYTES) return null;
-  const view = new DataView(input.buffer, input.byteOffset + offset, input.byteLength - offset);
-  const flags = view.getUint8(0);
-  const length = view.getUint32(1, false);
+  const flags = input[offset]!;
+  const length = readUint32BE(input, offset + 1);
   if (length > maxPayloadBytes) {
     throw new ConnectFrameError("payload_too_large", `Connect frame payload too large: ${length}`);
   }
@@ -228,7 +234,7 @@ function bufferedPayloadBytes(input: Uint8Array, start: number): number {
   let offset = start;
   let payloadBytes = 0;
   while (input.byteLength - offset >= CONNECT_FRAME_HEADER_BYTES) {
-    const length = new DataView(input.buffer, input.byteOffset + offset, input.byteLength - offset).getUint32(1, false);
+    const length = readUint32BE(input, offset + 1);
     const available = Math.min(length, input.byteLength - offset - CONNECT_FRAME_HEADER_BYTES);
     payloadBytes += available;
     if (available < length) break;

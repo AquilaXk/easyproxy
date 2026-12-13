@@ -92,6 +92,7 @@ function connectSocket(hostname: string, port: number, signal?: AbortSignal): Pr
 
 class SocketReader {
   private chunks: Buffer[] = [];
+  private chunkHead = 0;
   private bufferedBytes = 0;
   private ended = false;
   private failure: Error | undefined;
@@ -130,36 +131,55 @@ class SocketReader {
 
   private prependChunk(chunk: Buffer): void {
     if (chunk.byteLength === 0) return;
-    this.chunks.unshift(chunk);
+    if (this.chunkHead > 0) {
+      this.chunkHead -= 1;
+      this.chunks[this.chunkHead] = chunk;
+    } else {
+      this.chunks.unshift(chunk);
+    }
     this.bufferedBytes += chunk.byteLength;
+  }
+
+  private popHeadChunk(): Buffer | undefined {
+    if (this.chunkHead >= this.chunks.length) return undefined;
+    const head = this.chunks[this.chunkHead]!;
+    this.chunkHead += 1;
+    if (this.chunkHead >= this.chunks.length) {
+      this.chunks.length = 0;
+      this.chunkHead = 0;
+    } else if (this.chunkHead >= 32 && this.chunkHead * 2 >= this.chunks.length) {
+      this.chunks = this.chunks.slice(this.chunkHead);
+      this.chunkHead = 0;
+    }
+    return head;
   }
 
   private shiftBytes(length: number): Buffer {
     if (length <= 0) return Buffer.alloc(0);
-    const first = this.chunks[0];
+    const first = this.chunks[this.chunkHead];
     if (!first) return Buffer.alloc(0);
     if (first.byteLength > length) {
       const value = first.subarray(0, length);
-      this.chunks[0] = first.subarray(length);
+      this.chunks[this.chunkHead] = first.subarray(length);
       this.bufferedBytes -= length;
       return value;
     }
     if (first.byteLength === length) {
-      this.chunks.shift();
+      this.popHeadChunk();
       this.bufferedBytes -= length;
       return first;
     }
     const parts: Buffer[] = [];
     let remaining = length;
-    while (remaining > 0 && this.chunks.length > 0) {
-      const head = this.chunks[0]!;
+    while (remaining > 0 && this.chunkHead < this.chunks.length) {
+      const head = this.chunks[this.chunkHead]!;
       if (head.byteLength <= remaining) {
-        this.chunks.shift();
+        this.popHeadChunk();
         parts.push(head);
         remaining -= head.byteLength;
       } else {
         parts.push(head.subarray(0, remaining));
-        this.chunks[0] = head.subarray(remaining);
+        this.chunks[this.chunkHead] = head.subarray(remaining);
         remaining = 0;
       }
     }
@@ -170,8 +190,12 @@ class SocketReader {
 
   private takeAllBuffered(): Buffer {
     if (this.bufferedBytes === 0) return Buffer.alloc(0);
-    const combined = this.chunks.length === 1 ? this.chunks[0]! : Buffer.concat(this.chunks, this.bufferedBytes);
-    this.chunks = [];
+    const count = this.chunks.length - this.chunkHead;
+    const combined = count === 1
+      ? this.chunks[this.chunkHead]!
+      : Buffer.concat(this.chunkHead === 0 ? this.chunks : this.chunks.slice(this.chunkHead), this.bufferedBytes);
+    this.chunks.length = 0;
+    this.chunkHead = 0;
     this.bufferedBytes = 0;
     return combined;
   }

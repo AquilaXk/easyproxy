@@ -1,5 +1,5 @@
 import { randomBytes } from "node:crypto";
-import { encodeMessage, encodeString, encodeTimestampBody, encodeVarintField } from "./wire.js";
+import { encodeTimestampBody, ProtoWriter } from "./wire.js";
 
 const DEFAULT_CORE_CLIENT_VERSION = "3.9.19";
 const DEFAULT_CHAT_CLIENT_VERSION = "2026.8.18";
@@ -44,20 +44,19 @@ export function buildMetadata(input: MetadataInput): Buffer {
       input.windsurfVersion?.trim() ||
       process.env.EASYPROXY_DEVIN_CHAT_CLIENT_VERSION?.trim() ||
       DEFAULT_CHAT_CLIENT_VERSION;
-    const fields: Buffer[] = [
-      encodeString(1, "chisel"),
-      encodeString(2, clientVersion),
-      encodeString(3, normalizedKey),
-      encodeString(4, "en"),
-      encodeString(5, input.osName ?? "windows"),
-      encodeString(7, clientVersion),
-      encodeString(12, "chisel"),
-    ];
+    const w = new ProtoWriter(1024);
+    w.string(1, "chisel")
+      .string(2, clientVersion)
+      .string(3, normalizedKey)
+      .string(4, "en")
+      .string(5, input.osName ?? "windows")
+      .string(7, clientVersion)
+      .string(12, "chisel");
     if (input.userJwt) {
-      fields.push(encodeString(21, input.userJwt));
+      w.string(21, input.userJwt);
     }
-    fields.push(encodeString(31, input.deviceHex ?? randomBytes(366).toString("hex")));
-    return Buffer.concat(fields);
+    w.string(31, input.deviceHex ?? randomBytes(366).toString("hex"));
+    return w.finish();
   }
 
   const clientVersion =
@@ -65,23 +64,22 @@ export function buildMetadata(input: MetadataInput): Buffer {
     process.env.EASYPROXY_DEVIN_CLIENT_VERSION?.trim() ||
     DEFAULT_CORE_CLIENT_VERSION;
 
-  const fields: Buffer[] = [
-    encodeString(1, "windsurf"),
-    encodeString(2, clientVersion),
-    encodeString(3, normalizedKey),
-    encodeString(4, "en"),
-    encodeString(5, input.osName ?? defaultOsName()),
-    encodeString(7, clientVersion),
-    encodeVarintField(9, input.requestId),
-    encodeString(10, input.sessionId),
-    encodeString(12, "windsurf"),
-    encodeMessage(16, encodeTimestampBody()),
-    encodeString(25, input.triggerId),
-    encodeString(26, "Unset"),
-    encodeString(28, "windsurf"),
-  ];
+  const w = new ProtoWriter(512);
+  w.string(1, "windsurf")
+    .string(2, clientVersion)
+    .string(3, normalizedKey)
+    .string(4, "en")
+    .string(5, input.osName ?? defaultOsName())
+    .string(7, clientVersion)
+    .varint(9, input.requestId)
+    .string(10, input.sessionId)
+    .string(12, "windsurf")
+    .bytes(16, encodeTimestampBody())
+    .string(25, input.triggerId)
+    .string(26, "Unset")
+    .string(28, "windsurf");
   if (input.userJwt) {
-    fields.push(encodeString(21, input.userJwt));
+    w.string(21, input.userJwt);
   }
-  return Buffer.concat(fields);
+  return w.finish();
 }

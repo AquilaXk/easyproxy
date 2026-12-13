@@ -1,6 +1,9 @@
 import { CodexInstallationIdUnavailableError } from "../codex/installation-id";
 import { isolateCodexPoolClientMetadata, mergeCodexSelectedHeaders } from "../codex/forward-transport-headers";
 import { codexCompatibleUrl } from "../codex/context-compat";
+
+const LIVE_TEXT_ENCODER = new TextEncoder();
+const LIVE_TEXT_DECODER = new TextDecoder();
 /**
  * /v1/live and /v1/realtime/calls relay (issue #371).
  *
@@ -183,11 +186,11 @@ export function logLiveSidebandFrame(dir: "c2u" | "u2c", data: unknown): void {
       fffd = data.includes("\uFFFD");
     } else if (data instanceof ArrayBuffer) {
       bytes = data.byteLength;
-      fffd = new TextDecoder().decode(new Uint8Array(data)).includes("\uFFFD");
+      fffd = LIVE_TEXT_DECODER.decode(new Uint8Array(data)).includes("\uFFFD");
     } else if (ArrayBuffer.isView(data)) {
       const view = new Uint8Array(data.buffer, data.byteOffset, data.byteLength);
       bytes = data.byteLength;
-      fffd = new TextDecoder().decode(view).includes("\uFFFD");
+      fffd = LIVE_TEXT_DECODER.decode(view).includes("\uFFFD");
     } else {
       return;
     }
@@ -529,7 +532,7 @@ export async function backendJsonBodyFromApiMultipart(
     }
   }
   const payload = session === undefined ? { sdp } : { sdp, session };
-  const encoded = new TextEncoder().encode(JSON.stringify(payload));
+  const encoded = LIVE_TEXT_ENCODER.encode(JSON.stringify(payload));
   return { body: encoded, contentType: "application/json" };
 }
 
@@ -654,7 +657,7 @@ export async function liveCallCreateModel(body: ArrayBuffer, contentType: string
       const raw = form.get("session");
       session = typeof raw === "string" ? JSON.parse(raw) : undefined;
     } else {
-      session = (JSON.parse(new TextDecoder().decode(body)) as { session?: unknown } | null)?.session;
+      session = (JSON.parse(LIVE_TEXT_DECODER.decode(body)) as { session?: unknown } | null)?.session;
     }
     const model = (session as { model?: unknown } | null | undefined)?.model;
     return typeof model === "string" && model.trim() ? model.trim() : undefined;
@@ -885,7 +888,7 @@ export async function handleLive(
   try {
     if (relay.authContext?.kind === "pool") {
       let parsed: unknown;
-      try { parsed = JSON.parse(new TextDecoder().decode(outboundBody)); } catch { /* Upstream owns invalid JSON. */ }
+      try { parsed = JSON.parse(LIVE_TEXT_DECODER.decode(outboundBody)); } catch { /* Upstream owns invalid JSON. */ }
       const accountId = relay.authContext.chatgptAccountId;
       let isolated = isolateCodexPoolClientMetadata(parsed, accountId);
       if (isolated && typeof isolated === "object" && !Array.isArray(isolated)) {
@@ -893,7 +896,7 @@ export async function handleLive(
         const session = isolateCodexPoolClientMetadata(record.session, accountId);
         if (session !== record.session) isolated = { ...record, session };
       }
-      if (isolated !== parsed) outboundBody = new TextEncoder().encode(JSON.stringify(isolated)).buffer as ArrayBuffer;
+      if (isolated !== parsed) outboundBody = LIVE_TEXT_ENCODER.encode(JSON.stringify(isolated)).buffer as ArrayBuffer;
     }
     const upstreamResponse = await fetch(url, {
       method: "POST",

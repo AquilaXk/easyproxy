@@ -3,6 +3,10 @@ import http2 from "node:http2";
 import { create, fromBinary, toBinary } from "@bufbuild/protobuf";
 import { namespacedToolName, type EpxProviderConfig, type EpxUsage } from "../../types";
 import { CONNECT_FLAG_END_STREAM, ConnectFrameError, consumeConnectFrames, encodeConnectFrame } from "./framing";
+import { RingDeque } from "../../lib/ring-buffer";
+
+const CURSOR_TEXT_ENCODER = new TextEncoder();
+const CURSOR_TEXT_DECODER = new TextDecoder();
 import {
   CURSOR_MAX_EFFECTIVE_CONNECT_PAYLOAD_BYTES,
   CURSOR_MAX_CONNECT_FRAME_BYTES,
@@ -222,7 +226,7 @@ export function resolveCursorToken(provider: EpxProviderConfig, headers?: Header
  */
 export function parseConnectEndStreamError(payload: Uint8Array): Error | null {
   try {
-    const parsed = JSON.parse(new TextDecoder().decode(payload)) as { error?: { code?: string; message?: string } };
+    const parsed = JSON.parse(CURSOR_TEXT_DECODER.decode(payload)) as { error?: { code?: string; message?: string } };
     if (parsed?.error) {
       const explanation = cursorPolicyErrorExplanation(parsed.error);
       return new Error(`Cursor Connect error ${parsed.error.code ?? "unknown"}: ${explanation ?? parsed.error.message ?? "Unknown error"}`);
@@ -592,7 +596,7 @@ class LiveCursorTransport implements CursorTransport {
           this.releaseMcpObservation?.();
           this.releaseMcpObservation = this.translatorBudget.observeExternallyCapped(
             "mcp_payload",
-            new TextEncoder().encode(JSON.stringify(mcpToolDefs)).byteLength,
+            Buffer.byteLength(JSON.stringify(mcpToolDefs)),
           );
           this.execContext = {
             ...this.desktopDeps,
@@ -615,7 +619,7 @@ class LiveCursorTransport implements CursorTransport {
 
   async *run(request: CursorRunRequest, signal?: AbortSignal): AsyncIterable<CursorServerMessage> {
     this.requestSignal = signal;
-    const queue: Array<{ message: CursorServerMessage; bytes: number }> = [];
+    const queue = new RingDeque<{ message: CursorServerMessage; bytes: number }>();
     let notify: (() => void) | undefined;
     let done = false;
     let failure: Error | undefined;
@@ -664,7 +668,7 @@ class LiveCursorTransport implements CursorTransport {
     };
 
     const push = (message: CursorServerMessage) => {
-      const bytes = new TextEncoder().encode(JSON.stringify(message)).byteLength;
+      const bytes = Buffer.byteLength(JSON.stringify(message));
       this.reserveTransportBytes(bytes);
       if (message.type === "done" || message.type === "error") this.emittedTerminal = true;
       queue.push({ message, bytes });
@@ -1376,7 +1380,7 @@ class LiveCursorTransport implements CursorTransport {
         this.firstFrameAt = Date.now();
         debugProviderDiagnostic("cursor", "first-frame", { latencyMs: this.firstFrameAt - this.turnStartedAt });
       }
-      const bytes = typeof chunk === "string" ? new TextEncoder().encode(chunk) : new Uint8Array(chunk.buffer, chunk.byteOffset, chunk.byteLength);
+      const bytes = typeof chunk === "string" ? CURSOR_TEXT_ENCODER.encode(chunk) : new Uint8Array(chunk.buffer, chunk.byteOffset, chunk.byteLength);
       let charged = false;
       let appended = false;
       try {
@@ -1777,7 +1781,7 @@ function redactCursorForLog(message: string): string {
  * diagnostics. Returns undefined when the payload is not the expected Connect error shape. */
 function cursorConnectErrorCode(payload: Uint8Array): string | undefined {
   try {
-    const parsed = JSON.parse(new TextDecoder().decode(payload)) as { error?: { code?: string } };
+    const parsed = JSON.parse(CURSOR_TEXT_DECODER.decode(payload)) as { error?: { code?: string } };
     return parsed?.error?.code;
   } catch {
     return undefined;

@@ -1,5 +1,9 @@
 /** In-memory ring buffer of debug log lines for `epx debug logs` / GUI tailing. */
 
+import { createAdmissionGate, ResourceAdmissionError, retainedUtf8Bytes, truncateRetainedUtf8, type AdmissionLease, type AdmissionMetrics } from "./admission";
+import { enforceAppOwnedMemoryBudget } from "./app-owned-memory";
+import { ObjectRingBuffer } from "./ring-buffer";
+
 export interface DebugLogEntry {
   /** Monotonic cursor for pagination; survives same-millisecond bursts. */
   seq: number;
@@ -15,7 +19,7 @@ const MAX_DEBUG_SUBSCRIBERS = 64;
  * parseable while its retained prefix still reads as complete.
  */
 export const MAX_DEBUG_LINE_BYTES = 16 * 1024;
-const buffer: DebugLogEntry[] = [];
+const buffer = new ObjectRingBuffer<DebugLogEntry>(MAX_LINES);
 interface DebugSubscriberRegistration { lease: AdmissionLease }
 const listeners = new Map<(entry: DebugLogEntry) => void, DebugSubscriberRegistration>();
 const subscriberGate = createAdmissionGate("debug_subscribers", MAX_DEBUG_SUBSCRIBERS);
@@ -45,9 +49,26 @@ export function appendDebugLogLine(line: string): void {
 export function getDebugLogEntries(options?: { after?: number; limit?: number }): DebugLogEntry[] {
   const after = options?.after ?? 0;
   const limit = options?.limit ?? 500;
-  const filtered = after > 0 ? buffer.filter(entry => entry.seq > after) : buffer;
-  if (filtered.length <= limit) return filtered;
-  return filtered.slice(-limit);
+  const count = buffer.length;
+  let start = 0;
+  if (after > 0) {
+    let lo = 0;
+    let hi = count;
+    while (lo < hi) {
+      const mid = (lo + hi) >>> 1;
+      if (buffer.at(mid)!.seq <= after) lo = mid + 1;
+      else hi = mid;
+    }
+    start = lo;
+  }
+  const available = count - start;
+  if (available <= 0) return [];
+  const takeFrom = limit > 0 && available > limit ? count - limit : start;
+  const out = new Array<DebugLogEntry>(count - takeFrom);
+  for (let i = takeFrom; i < count; i += 1) {
+    out[i - takeFrom] = buffer.at(i)!;
+  }
+  return out;
 }
 
 export function subscribeDebugLogEntries(listener: (entry: DebugLogEntry) => void): () => void {
@@ -69,7 +90,7 @@ export function subscribeDebugLogEntries(listener: (entry: DebugLogEntry) => voi
 }
 
 export function debugBufferMetrics(): { entries: number; bytes: number; subscribers: AdmissionMetrics; oldestAt: number | null } {
-  return { entries: buffer.length, bytes: bufferBytes, subscribers: subscriberGate.metrics(), oldestAt: buffer[0]?.at ?? null };
+  return { entries: buffer.length, bytes: bufferBytes, subscribers: subscriberGate.metrics(), oldestAt: buffer.peek()?.at ?? null };
 }
 
 export function evictOldestDebugEntryForBudget(): number {
@@ -78,11 +99,9 @@ export function evictOldestDebugEntryForBudget(): number {
 
 /** Test isolation. */
 export function resetDebugLogBufferForTests(): void {
-  buffer.length = 0;
+  buffer.clear();
   bufferBytes = 0;
   for (const registration of listeners.values()) registration.lease.release();
   listeners.clear();
   nextSeq = 1;
 }
-import { createAdmissionGate, ResourceAdmissionError, retainedUtf8Bytes, truncateRetainedUtf8, type AdmissionLease, type AdmissionMetrics } from "./admission";
-import { enforceAppOwnedMemoryBudget } from "./app-owned-memory";

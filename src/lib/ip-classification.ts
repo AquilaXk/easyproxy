@@ -20,11 +20,10 @@ export interface IpDestinationAssessment {
   detail: string;
 }
 
-const BLOCKED_METADATA_IPV4 = new Set([
-  "100.100.100.200",
-  "169.254.169.254",
-  "169.254.170.2",
-]);
+// WHY: packed big-endian uint32 constants for blocked cloud metadata IPv4 endpoints (100.100.100.200, 169.254.169.254, 169.254.170.2).
+const IPV4_META_ALIBABA = 0x646464c8;
+const IPV4_META_IMDS = 0xa9fea9fe;
+const IPV4_META_ECS = 0xa9feaa02;
 
 const BLOCKED_METADATA_IPV6_HEXTETS: readonly (readonly number[])[] = [
   // fd00:ec2::254 (AWS IPv6 IMDS)
@@ -49,44 +48,70 @@ export function stripIpv6Zone(hostname: string): { bare: string; hasZone: boolea
   return { bare: hostname.slice(0, idx), hasZone: true };
 }
 
-export function parseIpv4Octets(hostname: string): [number, number, number, number] | null {
-  const parts = hostname.split(".");
-  if (parts.length !== 4) return null;
-  const octets: number[] = [];
-  for (const part of parts) {
-    if (!/^\d{1,3}$/.test(part) || (part.length > 1 && part.startsWith("0"))) return null;
-    const value = Number(part);
-    if (value < 0 || value > 255) return null;
-    octets.push(value);
+function parseIpv4Uint32(hostname: string): number {
+  const len = hostname.length;
+  if (len < 7 || len > 15) return -1;
+  let ip = 0;
+  let octet = 0;
+  let digits = 0;
+  let dots = 0;
+  for (let i = 0; i < len; i += 1) {
+    const ch = hostname.charCodeAt(i);
+    if (ch === 46) {
+      if (digits === 0 || dots === 3) return -1;
+      ip = ((ip << 8) | octet) >>> 0;
+      octet = 0;
+      digits = 0;
+      dots += 1;
+    } else {
+      const d = ch - 48;
+      if (d < 0 || d > 9) return -1;
+      if (digits === 1 && octet === 0) return -1;
+      octet = octet * 10 + d;
+      digits += 1;
+      if (digits > 3 || octet > 255) return -1;
+    }
   }
-  return octets as [number, number, number, number];
+  if (dots !== 3 || digits === 0) return -1;
+  return ((ip << 8) | octet) >>> 0;
 }
 
-export function classifyIpv4Octets(a: number, b: number, c: number, d: number): IpDestinationAssessment {
-  if (BLOCKED_METADATA_IPV4.has(`${a}.${b}.${c}.${d}`)) {
+export function parseIpv4Octets(hostname: string): [number, number, number, number] | null {
+  const ip = parseIpv4Uint32(hostname);
+  if (ip < 0) return null;
+  return [(ip >>> 24) & 0xff, (ip >>> 16) & 0xff, (ip >>> 8) & 0xff, ip & 0xff];
+}
+
+function classifyIpv4Uint32(ip: number): IpDestinationAssessment {
+  if (ip === IPV4_META_ALIBABA || ip === IPV4_META_IMDS || ip === IPV4_META_ECS) {
     return { kind: "metadata", detail: "blocked metadata endpoint" };
   }
-  if (a === 127) return { kind: "loopback", detail: "loopback address" };
-  if (a === 10 || (a === 172 && b >= 16 && b <= 31) || (a === 192 && b === 168) || (a === 100 && b >= 64 && b <= 127)) {
+  const first = ip >>> 24;
+  if (first === 127) return { kind: "loopback", detail: "loopback address" };
+  // 10.0.0.0/8, 172.16.0.0/12, 192.168.0.0/16, 100.64.0.0/10 (CGNAT)
+  if (first === 10 || (ip >>> 20) === 0xac1 || (ip >>> 16) === 0xc0a8 || (ip >>> 22) === 0x191) {
     return { kind: "private", detail: "private-network address" };
   }
-  if (a === 169 && b === 254) return { kind: "link-local", detail: "link-local address" };
-  if (a === 0) return { kind: "unspecified", detail: "unspecified address" };
+  if ((ip >>> 16) === 0xa9fe) return { kind: "link-local", detail: "link-local address" };
+  if (first === 0) return { kind: "unspecified", detail: "unspecified address" };
   // Reserved / non-public ranges: protocol-assignment, documentation, benchmark, multicast, future.
-  if (a === 192 && b === 0 && (c === 0 || c === 2)) return { kind: "private", detail: "reserved address" };
-  if (a === 198 && (b === 18 || b === 19)) return { kind: "private", detail: "benchmark address" };
-  if (a === 198 && b === 51 && c === 100) return { kind: "private", detail: "documentation address" };
-  if (a === 203 && b === 0 && c === 113) return { kind: "private", detail: "documentation address" };
-  if (a >= 224) return { kind: "private", detail: "multicast/reserved address" };
+  const top24 = ip >>> 8;
+  if (top24 === 0xc00000 || top24 === 0xc00002) return { kind: "private", detail: "reserved address" };
+  if ((ip >>> 17) === 0x6309) return { kind: "private", detail: "benchmark address" };
+  if (top24 === 0xc63364 || top24 === 0xcb0071) return { kind: "private", detail: "documentation address" };
+  if (first >= 224) return { kind: "private", detail: "multicast/reserved address" };
   return { kind: "public", detail: "public IP" };
 }
 
+export function classifyIpv4Octets(a: number, b: number, c: number, d: number): IpDestinationAssessment {
+  const ip = (((a & 0xff) << 24) | ((b & 0xff) << 16) | ((c & 0xff) << 8) | (d & 0xff)) >>> 0;
+  return classifyIpv4Uint32(ip);
+}
+
 export function classifyIpv4Address(hostname: string): IpDestinationAssessment {
-  const normalized = normalizeIpHost(hostname);
-  if (BLOCKED_METADATA_IPV4.has(normalized)) return { kind: "metadata", detail: "blocked metadata endpoint" };
-  const octets = parseIpv4Octets(normalized);
-  if (!octets) return { kind: "private", detail: "non-global address" };
-  return classifyIpv4Octets(octets[0], octets[1], octets[2], octets[3]);
+  const ip = parseIpv4Uint32(normalizeIpHost(hostname));
+  if (ip < 0) return { kind: "private", detail: "non-global address" };
+  return classifyIpv4Uint32(ip);
 }
 
 /** Expand an IPv6 literal (without brackets or `%zone`) into its eight 16-bit hextets. */
@@ -102,9 +127,9 @@ export function parseIpv6Hextets(hostname: string): number[] | null {
       const piece = pieces[i]!;
       if (piece.includes(".")) {
         if (!allowDottedTail || i !== pieces.length - 1) return null;
-        const octets = parseIpv4Octets(piece);
-        if (!octets) return null;
-        out.push((octets[0] << 8) | octets[1], (octets[2] << 8) | octets[3]);
+        const ip = parseIpv4Uint32(piece);
+        if (ip < 0) return null;
+        out.push((ip >>> 16) & 0xffff, ip & 0xffff);
       } else if (/^[0-9a-f]{1,4}$/i.test(piece)) {
         out.push(Number.parseInt(piece, 16));
       } else {
@@ -131,7 +156,7 @@ function hextetsMatchPrefix(hextets: readonly number[], prefix: readonly number[
 }
 
 function classifyEmbeddedIpv4(hi: number, lo: number): IpDestinationAssessment {
-  return classifyIpv4Octets((hi >> 8) & 255, hi & 255, (lo >> 8) & 255, lo & 255);
+  return classifyIpv4Uint32((((hi & 0xffff) << 16) | (lo & 0xffff)) >>> 0);
 }
 
 function finalizeZoneScoped(assessment: IpDestinationAssessment, hasZone: boolean): IpDestinationAssessment {
@@ -141,13 +166,7 @@ function finalizeZoneScoped(assessment: IpDestinationAssessment, hasZone: boolea
   return assessment;
 }
 
-export function classifyIpv6Address(hostname: string): IpDestinationAssessment {
-  // Normalize brackets/case and strip any `%zone` before hextet expansion so expanded, mixed,
-  // or zone-scoped forms (`0:0:0:0:0:ffff:7f00:1`, `fd00:0ec2::254`, `fe80::1%en0`) cannot bypass checks.
-  const { bare, hasZone } = stripIpv6Zone(normalizeIpHost(hostname));
-  const hextets = parseIpv6Hextets(bare);
-  if (!hextets) return { kind: "private", detail: "non-global address" };
-
+function classifyIpv6Hextets(hextets: readonly number[], hasZone: boolean): IpDestinationAssessment {
   if (BLOCKED_METADATA_IPV6_HEXTETS.some(blocked => hextetsMatchPrefix(hextets, blocked))) {
     return { kind: "metadata", detail: "blocked metadata endpoint" };
   }
@@ -212,13 +231,23 @@ export function classifyIpv6Address(hostname: string): IpDestinationAssessment {
   return { kind: "private", detail: "non-global address" };
 }
 
+export function classifyIpv6Address(hostname: string): IpDestinationAssessment {
+  // Normalize brackets/case and strip any `%zone` before hextet expansion so expanded, mixed,
+  // or zone-scoped forms (`0:0:0:0:0:ffff:7f00:1`, `fd00:0ec2::254`, `fe80::1%en0`) cannot bypass checks.
+  const { bare, hasZone } = stripIpv6Zone(normalizeIpHost(hostname));
+  const hextets = parseIpv6Hextets(bare);
+  if (!hextets) return { kind: "private", detail: "non-global address" };
+  return classifyIpv6Hextets(hextets, hasZone);
+}
+
 /** Classify a literal IPv4/IPv6 string (including optional brackets or IPv6 `%zone`), or return null for hostnames. */
 export function classifyIpLiteral(host: string): IpDestinationAssessment | null {
   const normalized = normalizeIpHost(host);
   if (!normalized) return null;
-  const ipv4 = parseIpv4Octets(normalized);
-  if (ipv4) return classifyIpv4Octets(ipv4[0], ipv4[1], ipv4[2], ipv4[3]);
-  const { bare } = stripIpv6Zone(normalized);
-  if (parseIpv6Hextets(bare)) return classifyIpv6Address(normalized);
+  const ipv4 = parseIpv4Uint32(normalized);
+  if (ipv4 >= 0) return classifyIpv4Uint32(ipv4);
+  const { bare, hasZone } = stripIpv6Zone(normalized);
+  const hextets = parseIpv6Hextets(bare);
+  if (hextets) return classifyIpv6Hextets(hextets, hasZone);
   return null;
 }

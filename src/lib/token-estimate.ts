@@ -96,8 +96,46 @@ const CJK_CHARS_PER_TOKEN = 1.5;
 const DENSE_SCRIPT_CHARS_PER_TOKEN = 1.5;
 const MEDIUM_SCRIPT_CHARS_PER_TOKEN = 2.0;
 
-// Reuse a sticky Unicode matcher so astral Han needs no substring or per-character regex.
-const SUPPLEMENTARY_HAN = /\p{Script=Han}/uy;
+const BMP_MEDIUM = 1;
+const BMP_DENSE_NON_CJK = 2;
+const BMP_DENSE_CJK = 3;
+
+// WHY: 2-bit packed 16 KiB lookup table for all 65,536 BMP code units (0=sparse, 1=medium, 2=dense non-CJK, 3=dense CJK) replaces 21 range branches per char.
+const BMP_SCRIPT_TABLE = /* @__PURE__ */ (() => {
+  const table = new Uint32Array(4096);
+  const fillRange = (start: number, end: number, cls: number) => {
+    for (let c = start; c <= end; c += 1) {
+      const shift = (c & 15) << 1;
+      table[c >>> 4] = (table[c >>> 4]! & ~(3 << shift)) | (cls << shift);
+    }
+  };
+  // Medium multilingual: Greek, Cyrillic, Armenian, Hebrew, Arabic, Syriac, Thaana, NKo, Samaritan, Mandaic,
+  // Georgian, Ethiopic, Cyrillic/Georgian Extended, Hebrew/Arabic Presentation Forms.
+  fillRange(0x0370, 0x08ff, BMP_MEDIUM);
+  fillRange(0x10a0, 0x10ff, BMP_MEDIUM);
+  fillRange(0x1200, 0x137f, BMP_MEDIUM);
+  fillRange(0x1c80, 0x1cbf, BMP_MEDIUM);
+  fillRange(0x2de0, 0x2dff, BMP_MEDIUM);
+  fillRange(0xa640, 0xa69f, BMP_MEDIUM);
+  fillRange(0xfb1d, 0xfdff, BMP_MEDIUM);
+  fillRange(0xfe70, 0xfeff, BMP_MEDIUM);
+  // Dense non-CJK: Indic / Tibetan / Thai / Lao / Myanmar / Khmer + non-Han BMP emoji/pictographs.
+  fillRange(0x0900, 0x109f, BMP_DENSE_NON_CJK);
+  fillRange(0x1780, 0x17ff, BMP_DENSE_NON_CJK);
+  fillRange(0x231a, 0x231b, BMP_DENSE_NON_CJK);
+  fillRange(0x23e9, 0x23fa, BMP_DENSE_NON_CJK);
+  fillRange(0x2600, 0x27bf, BMP_DENSE_NON_CJK);
+  fillRange(0x2b50, 0x2b50, BMP_DENSE_NON_CJK);
+  fillRange(0x2b55, 0x2b55, BMP_DENSE_NON_CJK);
+  // Dense CJK: Hangul jamo/syllables, Hiragana/Katakana, CJK Extension A, CJK Unified Ideographs.
+  fillRange(0x1100, 0x11ff, BMP_DENSE_CJK);
+  fillRange(0x3040, 0x30ff, BMP_DENSE_CJK);
+  fillRange(0x3130, 0x318f, BMP_DENSE_CJK);
+  fillRange(0x3400, 0x4dbf, BMP_DENSE_CJK);
+  fillRange(0x4e00, 0x9fff, BMP_DENSE_CJK);
+  fillRange(0xac00, 0xd7a3, BMP_DENSE_CJK);
+  return table;
+})();
 
 function isAstralHanCodePoint(cp: number): boolean {
   return (
@@ -115,49 +153,6 @@ function isAstralEmojiCodePoint(cp: number): boolean {
   return cp >= 0x1f000 && cp <= 0x1faff;
 }
 
-function isBmpCjkCodeUnit(c: number): boolean {
-  return (
-    (c >= 0xac00 && c <= 0xd7a3)
-    || (c >= 0x1100 && c <= 0x11ff)
-    || (c >= 0x3130 && c <= 0x318f)
-    || (c >= 0x4e00 && c <= 0x9fff)
-    || (c >= 0x3400 && c <= 0x4dbf)
-    || (c >= 0x3040 && c <= 0x30ff)
-  );
-}
-
-function isBmpDenseMultilingualOrEmoji(c: number): boolean {
-  return (
-    isBmpCjkCodeUnit(c)
-    // Indic / Tibetan / Thai / Lao / Myanmar scripts tokenize at CJK-like character density in BPE.
-    || (c >= 0x0900 && c <= 0x109f)
-    || (c >= 0x1780 && c <= 0x17ff)
-    // Non-Han BMP emoji and pictograph blocks (watch, hourglass, media symbols, misc symbols, dingbats).
-    || (c >= 0x231a && c <= 0x231b)
-    || (c >= 0x23e9 && c <= 0x23fa)
-    || (c >= 0x2600 && c <= 0x27bf)
-    || c === 0x2b50
-    || c === 0x2b55
-  );
-}
-
-function isBmpMediumMultilingual(c: number): boolean {
-  return (
-    // Greek, Cyrillic, Armenian, Hebrew, Arabic, Syriac, Thaana, NKo, Samaritan, Mandaic
-    (c >= 0x0370 && c <= 0x08ff)
-    // Georgian and Ethiopic
-    || (c >= 0x10a0 && c <= 0x10ff)
-    || (c >= 0x1200 && c <= 0x137f)
-    // Cyrillic / Georgian Extended ranges
-    || (c >= 0x1c80 && c <= 0x1cbf)
-    || (c >= 0x2de0 && c <= 0x2dff)
-    || (c >= 0xa640 && c <= 0xa69f)
-    // Hebrew / Arabic Presentation Forms (disjoint from UTF-16 surrogates)
-    || (c >= 0xfb1d && c <= 0xfdff)
-    || (c >= 0xfe70 && c <= 0xfeff)
-  );
-}
-
 /**
  * Count CJK characters exactly, in one pass, with no allocation and no regex object per char.
  *
@@ -167,17 +162,24 @@ function isBmpMediumMultilingual(c: number): boolean {
  */
 export function countCjk(text: string): number {
   let cjk = 0;
-  for (let i = 0; i < text.length; i++) {
+  const len = text.length;
+  for (let i = 0; i < len; i += 1) {
     const c = text.charCodeAt(i);
+    if (c < 0x1100) continue;
     if (c >= 0xd800 && c <= 0xdbff) {
-      SUPPLEMENTARY_HAN.lastIndex = i;
-      if (SUPPLEMENTARY_HAN.test(text)) {
-        cjk += 2;
-        i++;
-        continue;
+      if (i + 1 < len) {
+        const lo = text.charCodeAt(i + 1);
+        if (lo >= 0xdc00 && lo <= 0xdfff) {
+          const cp = 0x10000 + (((c - 0xd800) << 10) | (lo - 0xdc00));
+          i += 1;
+          if (isAstralHanCodePoint(cp)) cjk += 2;
+        }
       }
+      continue;
     }
-    if (isBmpCjkCodeUnit(c)) cjk++;
+    if (((BMP_SCRIPT_TABLE[c >>> 4]! >>> ((c & 15) << 1)) & 3) === BMP_DENSE_CJK) {
+      cjk += 1;
+    }
   }
   return cjk;
 }
@@ -210,7 +212,7 @@ export function estimateTokens(text: string, modelId?: string, contextWindow?: n
 
   let dense = 0;
   let medium = 0;
-  for (let i = 0; i < len; i++) {
+  for (let i = 0; i < len; i += 1) {
     const c = text.charCodeAt(i);
     if (c < 0x0370) continue;
     if (c >= 0xd800 && c <= 0xdbff) {
@@ -218,15 +220,15 @@ export function estimateTokens(text: string, modelId?: string, contextWindow?: n
         const lo = text.charCodeAt(i + 1);
         if (lo >= 0xdc00 && lo <= 0xdfff) {
           const cp = 0x10000 + (((c - 0xd800) << 10) | (lo - 0xdc00));
-          i++;
+          i += 1;
           if (isAstralHanCodePoint(cp) || isAstralEmojiCodePoint(cp)) dense += 2;
         }
       }
       continue;
     }
-    if (c >= 0xdc00 && c <= 0xdfff) continue;
-    if (isBmpDenseMultilingualOrEmoji(c)) dense++;
-    else if (isBmpMediumMultilingual(c)) medium++;
+    const cls = (BMP_SCRIPT_TABLE[c >>> 4]! >>> ((c & 15) << 1)) & 3;
+    if (cls >= BMP_DENSE_NON_CJK) dense += 1;
+    else if (cls === BMP_MEDIUM) medium += 1;
   }
 
   const sparse = len - dense - medium;

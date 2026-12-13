@@ -333,6 +333,37 @@ export function isSafeLinearSecretPattern(pattern: string): boolean {
   return stack.length === 1;
 }
 
+// WHY: bounded memoization avoids re-validating and recompiling custom secret regexes on every request.
+const MAX_COMPILED_CUSTOM_RULE_CACHE = 256;
+const compiledCustomRuleCache = new Map<string, CompiledCustomRule | null>();
+
+function getOrCompileCustomRule(rawKind: string, rawPattern: string): CompiledCustomRule | null {
+  const cacheKey = `${rawKind}\0${rawPattern}`;
+  const cached = compiledCustomRuleCache.get(cacheKey);
+  if (cached !== undefined) return cached;
+
+  let compiled: CompiledCustomRule | null = null;
+  const kind = rawKind.trim().toLowerCase();
+  if (CUSTOM_RULE_KIND_RE.test(kind) && isSafeLinearSecretPattern(rawPattern)) {
+    try {
+      const pattern = new RegExp(rawPattern, "g");
+      // Reject patterns that can match the empty string (infinite loop / false-positive hazard).
+      if (!pattern.test("")) {
+        pattern.lastIndex = 0;
+        compiled = { kind: `custom:${kind}`, pattern };
+      }
+    } catch {
+      // Malformed regex is ignored fail-closed at compile time.
+    }
+  }
+  if (compiledCustomRuleCache.size >= MAX_COMPILED_CUSTOM_RULE_CACHE) {
+    const oldest = compiledCustomRuleCache.keys().next().value;
+    if (oldest !== undefined) compiledCustomRuleCache.delete(oldest);
+  }
+  compiledCustomRuleCache.set(cacheKey, compiled);
+  return compiled;
+}
+
 function compileCustomSecretRules(rawRules: readonly OutboundSecretCustomRule[] | undefined): CompiledCustomRule[] {
   if (!Array.isArray(rawRules) || rawRules.length === 0) return [];
   const compiled: CompiledCustomRule[] = [];
@@ -340,18 +371,8 @@ function compileCustomSecretRules(rawRules: readonly OutboundSecretCustomRule[] 
   for (let i = 0; i < limit; i += 1) {
     const entry = rawRules[i];
     if (!entry || typeof entry.kind !== "string" || typeof entry.pattern !== "string") continue;
-    const kind = entry.kind.trim().toLowerCase();
-    if (!CUSTOM_RULE_KIND_RE.test(kind)) continue;
-    if (!isSafeLinearSecretPattern(entry.pattern)) continue;
-    try {
-      const pattern = new RegExp(entry.pattern, "g");
-      // Reject patterns that can match the empty string (infinite loop / false-positive hazard).
-      if (pattern.test("")) continue;
-      pattern.lastIndex = 0;
-      compiled.push({ kind: `custom:${kind}`, pattern });
-    } catch {
-      // Malformed regex is ignored fail-closed at compile time.
-    }
+    const rule = getOrCompileCustomRule(entry.kind, entry.pattern);
+    if (rule !== null) compiled.push(rule);
   }
   return compiled;
 }
@@ -659,29 +680,40 @@ function scanAndTransformString(
 
   const applyRegexRule = (kind: string, pattern: RegExp): void => {
     pattern.lastIndex = 0;
-    if (!pattern.test(current)) return;
+    let m = pattern.exec(current);
+    if (m === null) return;
+    let ruleMatched = false;
     if (redact) {
-      pattern.lastIndex = 0;
-      let ruleMatched = false;
-      current = current.replace(pattern, (matched) => {
-        if (allowlist.length > 0 && isAllowlistedMatch(matched, allowlist)) return matched;
-        ruleMatched = true;
-        matches += 1;
-        redactions += 1;
-        return `[REDACTED:${kind}]`;
-      });
-      if (ruleMatched) findings.add(kind);
-    } else {
-      pattern.lastIndex = 0;
-      let ruleMatched = false;
-      let m: RegExpExecArray | null;
-      while ((m = pattern.exec(current)) !== null) {
-        if (allowlist.length > 0 && isAllowlistedMatch(m[0], allowlist)) continue;
-        ruleMatched = true;
-        matches += 1;
+      let out = "";
+      let cursor = 0;
+      let redactedAny = false;
+      const replacement = `[REDACTED:${kind}]`;
+      while (m !== null) {
+        const matched = m[0];
+        if (allowlist.length === 0 || !isAllowlistedMatch(matched, allowlist)) {
+          ruleMatched = true;
+          matches += 1;
+          redactions += 1;
+          out += current.slice(cursor, m.index) + replacement;
+          cursor = m.index + matched.length;
+          redactedAny = true;
+        }
+        if (matched.length === 0) pattern.lastIndex += 1;
+        m = pattern.exec(current);
       }
-      if (ruleMatched) findings.add(kind);
+      if (redactedAny) current = out + current.slice(cursor);
+    } else {
+      while (m !== null) {
+        const matched = m[0];
+        if (allowlist.length === 0 || !isAllowlistedMatch(matched, allowlist)) {
+          ruleMatched = true;
+          matches += 1;
+        }
+        if (matched.length === 0) pattern.lastIndex += 1;
+        m = pattern.exec(current);
+      }
     }
+    if (ruleMatched) findings.add(kind);
   };
 
   for (const rule of SECRET_RULES) {

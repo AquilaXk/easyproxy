@@ -1,5 +1,8 @@
 import { UNDECLARED_TOOL_CALL_MESSAGE, isProxyError, rememberProxyIncomplete, rememberPausedTurn, carryProxyIncompleteContext } from "../lib/client-error-body";
+import { jsonUtf8Bytes } from "../lib/json-byte-size";
 import { anthropicProgressItems } from "../responses/anthropic-progress";
+
+const SSE_TEXT_ENCODER = new TextEncoder();
 import type {
   AdapterEvent,
   AnthropicServerBlocks,
@@ -207,7 +210,7 @@ export function bridgeToResponsesSSE(
   const parseArgsObj = (args: string): Record<string, unknown> => {
     try { const o = JSON.parse(args); return o && typeof o === "object" ? o : {}; } catch { return {}; }
   };
-  const encoder = new TextEncoder();
+  const encoder = SSE_TEXT_ENCODER;
   // Default-budget safety net: omission is SAFE (default turn limits), never
   // unbounded. Production callers always pass one; an owned default is disposed
   // at terminal/cancel below.
@@ -287,7 +290,7 @@ export function bridgeToResponsesSSE(
     return nextBytes;
   };
   const chargeValue = (value: unknown, kind: TranslatorBufferKind): number => {
-    const bytes = bytesOf(JSON.stringify(value));
+    const bytes = jsonUtf8Bytes(value, Number.MAX_SAFE_INTEGER);
     budget?.chargeRetained(bytes, { kind });
     return bytes;
   };

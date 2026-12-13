@@ -493,9 +493,28 @@ export async function startPickerListener(options: PickerListenerOptions): Promi
     // An absolute deadline: trickled bytes cannot hold an unfinished ClientHello open.
     const deadline = setTimeout(() => client.destroy(), CLIENT_HELLO_TIMEOUT_MS);
     client.once("close", () => clearTimeout(deadline));
-    let head: Buffer = Buffer.alloc(0);
+    let headBuf: Buffer = Buffer.alloc(0);
+    let headLen = 0;
+    let headOwned = false;
     const onData = (chunk: Buffer) => {
-      head = head.length === 0 ? chunk : Buffer.concat([head, chunk]);
+      if (headLen === 0) {
+        headBuf = chunk;
+        headLen = chunk.length;
+        headOwned = false;
+      } else if (chunk.length > 0) {
+        const nextLen = headLen + chunk.length;
+        if (!headOwned || nextLen > headBuf.length) {
+          let nextCap = Math.max(512, headBuf.length << 1);
+          while (nextCap < nextLen) nextCap <<= 1;
+          const grown = Buffer.allocUnsafe(nextCap);
+          headBuf.copy(grown, 0, 0, headLen);
+          headBuf = grown;
+          headOwned = true;
+        }
+        chunk.copy(headBuf, headLen);
+        headLen = nextLen;
+      }
+      const head = headBuf.subarray(0, headLen);
       const offersH2 = clientHelloOffersH2(head);
       if (offersH2 === null) return;
       client.off("data", onData);

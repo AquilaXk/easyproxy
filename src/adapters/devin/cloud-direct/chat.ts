@@ -8,12 +8,10 @@ import { getCachedCatalog, ModelNotAvailableError, type CacheEntry } from "./cat
 import { buildMetadata } from "./metadata.js";
 import { normalizeDevinToolParameters } from "./tool-schema.js";
 import {
-  encodeFixed64Field,
-  encodeMessage,
-  encodeString,
   encodeVarintField,
   frameConnectStream,
   iterFields,
+  ProtoWriter,
 } from "./wire.js";
 
 const CLOUD_STREAM_IDLE_MS = 120_000;
@@ -309,20 +307,18 @@ function collapseSystemIntoUser(messages: ChatHistoryItem[]): ChatHistoryItem[] 
 }
 
 function encodeImageData(img: { mimeType: string; base64Data: string; caption?: string }): Buffer {
-  const parts: Buffer[] = [
-    encodeString(1, img.base64Data),
-    encodeString(2, img.mimeType),
-  ];
-  if (img.caption) parts.push(encodeString(3, img.caption));
-  return Buffer.concat(parts);
+  const w = new ProtoWriter(img.base64Data.length + img.mimeType.length + 32);
+  w.string(1, img.base64Data).string(2, img.mimeType);
+  if (img.caption) w.string(3, img.caption);
+  return w.finish();
 }
 
 function encodeChatToolCall(tc: { id: string; name: string; arguments: string }): Buffer {
-  return Buffer.concat([
-    encodeString(1, tc.id),
-    encodeString(2, tc.name),
-    encodeString(3, tc.arguments),
-  ]);
+  return new ProtoWriter(tc.id.length + tc.name.length + tc.arguments.length + 16)
+    .string(1, tc.id)
+    .string(2, tc.name)
+    .string(3, tc.arguments)
+    .finish();
 }
 
 function encodeChatMessagePrompt(
@@ -348,49 +344,41 @@ function encodeChatMessagePrompt(
     else imageParts.push(part);
   }
 
-  const fields: Buffer[] = [
-    encodeString(1, randomUUID()),
-    encodeVarintField(2, source),
-    encodeString(3, maybeSanitize(textParts.join("\n"))),
-  ];
+  const w = new ProtoWriter(256);
+  w.string(1, randomUUID())
+    .varint(2, source)
+    .string(3, maybeSanitize(textParts.join("\n")));
 
   if (opts?.toolCallId) {
-    fields.push(encodeString(7, opts.toolCallId));
+    w.string(7, opts.toolCallId);
   }
   if (opts?.isError) {
-    fields.push(encodeVarintField(9, 1));
+    w.varint(9, 1);
   }
   if (opts?.toolCalls && opts.toolCalls.length > 0) {
     for (const tc of opts.toolCalls) {
-      fields.push(
-        encodeMessage(
-          6,
-          encodeChatToolCall({ ...tc, arguments: maybeSanitize(tc.arguments) }),
-        ),
-      );
+      w.bytes(6, encodeChatToolCall({ ...tc, arguments: maybeSanitize(tc.arguments) }));
     }
   }
   for (const img of imageParts) {
-    fields.push(
-      encodeMessage(
-        10,
-        encodeImageData({
-          ...img,
-          caption: img.caption === undefined ? undefined : maybeSanitize(img.caption),
-        }),
-      ),
+    w.bytes(
+      10,
+      encodeImageData({
+        ...img,
+        caption: img.caption === undefined ? undefined : maybeSanitize(img.caption),
+      }),
     );
   }
 
   const thinking = opts?.thinking === undefined ? undefined : maybeSanitize(opts.thinking);
   if (thinking) {
-    fields.push(encodeString(11, thinking));
+    w.string(11, thinking);
   }
   if (thinking === opts?.thinking) {
-    if (opts?.signature) fields.push(encodeString(12, opts.signature));
-    if (opts?.signatureType) fields.push(encodeString(18, opts.signatureType));
+    if (opts?.signature) w.string(12, opts.signature);
+    if (opts?.signatureType) w.string(18, opts.signatureType);
   }
-  return Buffer.concat(fields);
+  return w.finish();
 }
 
 function safeTemperature(value: number | undefined): number {
@@ -404,23 +392,24 @@ function encodeCompletionConfiguration(opts: {
   topK?: number;
   topP?: number;
 }): Buffer {
-  return Buffer.concat([
-    encodeVarintField(1, 1),
-    encodeVarintField(2, opts.maxOutputTokens ?? DEFAULT_MAX_OUTPUT_TOKENS),
-    encodeVarintField(3, MAX_NEWLINES),
-    encodeFixed64Field(5, safeTemperature(opts.temperature)),
-    encodeVarintField(7, opts.topK ?? 40),
-    encodeFixed64Field(8, opts.topP ?? 1.0),
-  ]);
+  return new ProtoWriter(64)
+    .varint(1, 1)
+    .varint(2, opts.maxOutputTokens ?? DEFAULT_MAX_OUTPUT_TOKENS)
+    .varint(3, MAX_NEWLINES)
+    .fixed64(5, safeTemperature(opts.temperature))
+    .varint(7, opts.topK ?? 40)
+    .fixed64(8, opts.topP ?? 1.0)
+    .finish();
 }
 
 function encodeToolDef(tool: ToolDef, modelUid: string): Buffer {
   const desc = prepareToolDescriptionForCognition(tool.description ?? "");
-  return Buffer.concat([
-    encodeString(1, tool.name),
-    encodeString(2, desc),
-    encodeString(3, JSON.stringify(normalizeDevinToolParameters(modelUid, tool.parameters ?? {}))),
-  ]);
+  const paramsJson = JSON.stringify(normalizeDevinToolParameters(modelUid, tool.parameters ?? {}));
+  return new ProtoWriter(tool.name.length + desc.length + paramsJson.length + 24)
+    .string(1, tool.name)
+    .string(2, desc)
+    .string(3, paramsJson)
+    .finish();
 }
 
 function buildGetChatMessageRequest(args: BuildArgs): Buffer {
@@ -443,8 +432,11 @@ function buildGetChatMessageRequest(args: BuildArgs): Buffer {
   const sanitizedSystemPrompt = sanitizeTextForCognition(systemLines.join("\n\n"));
   const collapsed = collapseSystemIntoUser(args.messages.slice(leadingSystem.length));
 
-  const promptBuffers = collapsed.map((m) =>
-    encodeMessage(
+  const w = new ProtoWriter(2048);
+  w.bytes(1, metadata).string(2, sanitizedSystemPrompt);
+
+  for (const m of collapsed) {
+    w.bytes(
       3,
       encodeChatMessagePrompt(
         normalizeContent(m.content),
@@ -459,32 +451,29 @@ function buildGetChatMessageRequest(args: BuildArgs): Buffer {
           sanitizeDataSurfaces: args.sanitizeDataSurfaces,
         },
       ),
-    ),
-  );
+    );
+  }
 
-  const completion = encodeCompletionConfiguration(args.completionOpts ?? {});
-  const toolBuffers = (args.tools ?? []).map((t) =>
-    encodeMessage(10, encodeToolDef(t, args.modelUid)),
-  );
-  const trajectory = Buffer.concat([
-    encodeString(1, args.trajectoryId ?? randomUUID()),
-    encodeVarintField(2, 1),
-    encodeVarintField(3, 4),
-  ]);
+  w.varint(7, args.requestType ?? 5)
+    .bytes(8, encodeCompletionConfiguration(args.completionOpts ?? {}));
 
-  return Buffer.concat([
-    encodeMessage(1, metadata),
-    encodeString(2, sanitizedSystemPrompt),
-    ...promptBuffers,
-    encodeVarintField(7, args.requestType ?? 5),
-    encodeMessage(8, completion),
-    ...toolBuffers,
-    encodeMessage(13, encodeVarintField(1, PROMPT_CACHE_EPHEMERAL)),
-    encodeMessage(15, trajectory),
-    encodeString(16, args.cascadeId),
-    encodeVarintField(20, 1),
-    encodeString(21, args.modelUid),
-  ]);
+  for (const t of args.tools ?? []) {
+    w.bytes(10, encodeToolDef(t, args.modelUid));
+  }
+
+  const trajectory = new ProtoWriter(64)
+    .string(1, args.trajectoryId ?? randomUUID())
+    .varint(2, 1)
+    .varint(3, 4)
+    .finish();
+
+  w.bytes(13, encodeVarintField(1, PROMPT_CACHE_EPHEMERAL))
+    .bytes(15, trajectory)
+    .string(16, args.cascadeId)
+    .varint(20, 1)
+    .string(21, args.modelUid);
+
+  return w.finish();
 }
 
 export function buildGetChatMessageRequestForTests(args: BuildArgs): Buffer {

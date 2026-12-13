@@ -5,93 +5,129 @@
  * identity on valid strict JSON, so no strict-parse probe is ever needed.
  */
 
+function isAsciiWhitespace(code: number): boolean {
+  return code === 0x20 || (code >= 0x09 && code <= 0x0d);
+}
+
+/**
+ * Locate the closing quote index for a JSON string literal starting at `openQuote`,
+ * returning `text.length - 1` if unterminated. Checks trailing backslash parity so
+ * escaped quotes never end the string early.
+ */
+function findStringEnd(text: string, openQuote: number): number {
+  let pos = openQuote + 1;
+  for (;;) {
+    const close = text.indexOf('"', pos);
+    if (close === -1) return text.length - 1;
+    let backslashes = 0;
+    let k = close - 1;
+    while (k >= pos && text.charCodeAt(k) === 0x5c) {
+      backslashes += 1;
+      k -= 1;
+    }
+    if ((backslashes & 1) === 0) return close;
+    pos = close + 1;
+  }
+}
+
 /**
  * Strip `//` and block comments outside string literals. Escape-aware so a quote inside
  * an escaped sequence cannot flip string state and expose config text to the stripper.
  */
 function stripJsonComments(text: string): string {
+  if (!text.includes("/")) return text;
+  const len = text.length;
   let out = "";
-  let inString = false;
-  let inLine = false;
-  let inBlock = false;
-  for (let i = 0; i < text.length; i++) {
-    const ch = text[i]!;
-    const next = text[i + 1];
-    if (inLine) {
-      if (ch === "\n" || ch === "\r") {
-        inLine = false;
-        out += ch;
-      }
+  let lastCopy = 0;
+  let changed = false;
+  for (let i = 0; i < len; i += 1) {
+    const ch = text.charCodeAt(i);
+    if (ch === 0x22) {
+      i = findStringEnd(text, i);
       continue;
     }
-    if (inBlock) {
-      // Newlines are preserved so JSON.parse error positions stay meaningful.
-      if (ch === "\n") out += ch;
-      else if (ch === "*" && next === "/") {
-        // Emit a separator, not nothing: a block comment between two digits is
-        // two tokens and must not collapse into one, which would silently
-        // change a malformed value into a different valid one. Whitespace is
-        // legal wherever a comment was, so this is identity for valid JSONC.
-        out += " ";
-        inBlock = false;
-        i++;
-      }
-      continue;
-    }
-    if (inString) {
-      out += ch;
-      if (ch === "\\") {
-        const escaped = text[i + 1];
-        if (escaped !== undefined) { out += escaped; i++; }
+    if (ch === 0x2f) {
+      const next = text.charCodeAt(i + 1);
+      if (next === 0x2f) {
+        out += text.slice(lastCopy, i);
+        changed = true;
+        let j = i + 2;
+        while (j < len) {
+          const c = text.charCodeAt(j);
+          if (c === 0x0a || c === 0x0d) break;
+          j += 1;
+        }
+        lastCopy = j;
+        i = j;
         continue;
       }
-      if (ch === "\"") inString = false;
-      continue;
+      if (next === 0x2a) {
+        out += text.slice(lastCopy, i);
+        changed = true;
+        let j = i + 2;
+        let closed = false;
+        while (j < len) {
+          const c = text.charCodeAt(j);
+          // Newlines are preserved so JSON.parse error positions stay meaningful.
+          if (c === 0x0a) {
+            out += "\n";
+          } else if (c === 0x2a && text.charCodeAt(j + 1) === 0x2f) {
+            // Emit a separator, not nothing: a block comment between two digits is
+            // two tokens and must not collapse into one, which would silently
+            // change a malformed value into a different valid one. Whitespace is
+            // legal wherever a comment was, so this is identity for valid JSONC.
+            out += " ";
+            lastCopy = j + 2;
+            i = j + 1;
+            closed = true;
+            break;
+          }
+          j += 1;
+        }
+        /*
+         * An unterminated block comment means the remainder of the document was
+         * comment text. Returning it stripped would let a trailing `/*` delete an
+         * arbitrary malformed tail, so the caller sees a parse failure instead.
+         */
+        if (!closed) throw new SyntaxError("Unterminated block comment");
+        continue;
+      }
     }
-    if (ch === "\"") { inString = true; out += ch; continue; }
-    if (ch === "/" && next === "/") { inLine = true; i++; continue; }
-    if (ch === "/" && next === "*") { inBlock = true; i++; continue; }
-    out += ch;
   }
-  /*
-   * An unterminated block comment means the remainder of the document was
-   * comment text. Returning it stripped would let a trailing `/*` delete an
-   * arbitrary malformed tail, so the caller sees a parse failure instead.
-   */
-  if (inBlock) throw new SyntaxError("Unterminated block comment");
-  return out;
+  return changed ? out + text.slice(lastCopy) : text;
 }
 
 /** Drop commas that sit directly before `}` or `]`, ignoring string contents. */
 function stripTrailingCommas(text: string): string {
+  if (!text.includes(",")) return text;
+  const len = text.length;
   let out = "";
-  let inString = false;
-  for (let i = 0; i < text.length; i++) {
-    const ch = text[i]!;
-    if (inString) {
-      out += ch;
-      if (ch === "\\") {
-        const escaped = text[i + 1];
-        if (escaped !== undefined) { out += escaped; i++; }
-        continue;
-      }
-      if (ch === "\"") inString = false;
+  let lastCopy = 0;
+  let changed = false;
+  for (let i = 0; i < len; i += 1) {
+    const ch = text.charCodeAt(i);
+    if (ch === 0x22) {
+      i = findStringEnd(text, i);
       continue;
     }
-    if (ch === "\"") { inString = true; out += ch; continue; }
-    if (ch === ",") {
+    if (ch === 0x2c) {
       let j = i + 1;
-      while (j < text.length && /\s/.test(text[j]!)) j++;
-      if (text[j] === "}" || text[j] === "]") {
+      while (j < len && isAsciiWhitespace(text.charCodeAt(j))) j += 1;
+      const closing = j < len ? text.charCodeAt(j) : -1;
+      if (closing === 0x7d || closing === 0x5d) {
         let previous = i - 1;
-        while (previous >= 0 && /\s/.test(text[previous]!)) previous--;
+        while (previous >= 0 && isAsciiWhitespace(text.charCodeAt(previous))) previous -= 1;
+        const prevCode = previous >= 0 ? text.charCodeAt(previous) : -1;
         // A comma without a preceding member is malformed, not a trailing comma.
-        if (text[previous] !== "[" && text[previous] !== "{") continue;
+        if (prevCode !== 0x5b && prevCode !== 0x7b) {
+          out += text.slice(lastCopy, i);
+          lastCopy = i + 1;
+          changed = true;
+        }
       }
     }
-    out += ch;
   }
-  return out;
+  return changed ? out + text.slice(lastCopy) : text;
 }
 
 /**
@@ -122,9 +158,18 @@ export function parseJsonc(text: string): unknown {
  * An unterminated block comment counts as a comment.
  */
 export function hasJsoncComments(text: string): boolean {
-  try {
-    return stripJsonComments(text) !== text;
-  } catch {
-    return true;
+  if (!text.includes("/")) return false;
+  const len = text.length;
+  for (let i = 0; i < len; i += 1) {
+    const ch = text.charCodeAt(i);
+    if (ch === 0x22) {
+      i = findStringEnd(text, i);
+      continue;
+    }
+    if (ch === 0x2f) {
+      const next = text.charCodeAt(i + 1);
+      if (next === 0x2f || next === 0x2a) return true;
+    }
   }
+  return false;
 }

@@ -46,24 +46,53 @@ export interface PiiMaskTurnContext {
   dispose(): void;
 }
 
+const MASK_DIGIT = 1 << 0;
+const MASK_ALPHA = 1 << 1;
+const MASK_WORD = 1 << 2;
+const MASK_EMAIL_LOCAL = 1 << 3;
+const MASK_EMAIL_DOMAIN = 1 << 4;
+
+// WHY: pack all five PII ASCII character-class predicates into a single 128-byte L1-resident LUT.
+const ASCII_CLASS = /* @__PURE__ */ (() => {
+  const table = new Uint8Array(128);
+  for (let c = 48; c <= 57; c += 1) {
+    table[c] = MASK_DIGIT | MASK_WORD | MASK_EMAIL_LOCAL | MASK_EMAIL_DOMAIN;
+  }
+  for (let c = 65; c <= 90; c += 1) {
+    table[c] = MASK_ALPHA | MASK_WORD | MASK_EMAIL_LOCAL | MASK_EMAIL_DOMAIN;
+  }
+  for (let c = 97; c <= 122; c += 1) {
+    table[c] = MASK_ALPHA | MASK_WORD | MASK_EMAIL_LOCAL | MASK_EMAIL_DOMAIN;
+  }
+  table[95] = MASK_WORD | MASK_EMAIL_LOCAL; // '_'
+  table[46] = MASK_EMAIL_LOCAL | MASK_EMAIL_DOMAIN; // '.'
+  table[45] = MASK_EMAIL_LOCAL | MASK_EMAIL_DOMAIN; // '-'
+  table[37] = MASK_EMAIL_LOCAL; // '%'
+  table[43] = MASK_EMAIL_LOCAL; // '+'
+  return table;
+})();
+
+// WHY: reusable 32-byte digit scratch buffer avoids per-digit string concatenation in sync card/phone scanners (max 21 card / 25 phone digits).
+const DIGIT_BUF = new Uint8Array(32);
+
 function isAsciiDigit(code: number): boolean {
-  return code >= 48 && code <= 57;
+  return (code & ~127) === 0 && (ASCII_CLASS[code]! & MASK_DIGIT) !== 0;
 }
 
 function isAsciiAlpha(code: number): boolean {
-  return (code >= 65 && code <= 90) || (code >= 97 && code <= 122);
+  return (code & ~127) === 0 && (ASCII_CLASS[code]! & MASK_ALPHA) !== 0;
 }
 
 function isWordChar(code: number): boolean {
-  return isAsciiAlpha(code) || isAsciiDigit(code) || code === 95;
+  return (code & ~127) === 0 && (ASCII_CLASS[code]! & MASK_WORD) !== 0;
 }
 
 function isEmailLocalChar(code: number): boolean {
-  return isAsciiAlpha(code) || isAsciiDigit(code) || code === 46 || code === 95 || code === 37 || code === 43 || code === 45;
+  return (code & ~127) === 0 && (ASCII_CLASS[code]! & MASK_EMAIL_LOCAL) !== 0;
 }
 
 function isEmailDomainChar(code: number): boolean {
-  return isAsciiAlpha(code) || isAsciiDigit(code) || code === 46 || code === 45;
+  return (code & ~127) === 0 && (ASCII_CLASS[code]! & MASK_EMAIL_DOMAIN) !== 0;
 }
 
 /** Standard Luhn checksum for payment card validation. */
@@ -85,9 +114,23 @@ export function passesLuhnCheck(digits: string): boolean {
   return sum % 10 === 0;
 }
 
-function hasKnownCardPrefixAndLength(digits: string): boolean {
-  const len = digits.length;
-  const first = digits.charCodeAt(0) - 48;
+function passesLuhnDigits(digits: Uint8Array, len: number): boolean {
+  if (len < 13 || len > 19) return false;
+  let sum = 0;
+  let shouldDouble = false;
+  for (let i = len - 1; i >= 0; i -= 1) {
+    let val = digits[i]!;
+    if (shouldDouble) {
+      val *= 2;
+      if (val > 9) val -= 9;
+    }
+    sum += val;
+    shouldDouble = !shouldDouble;
+  }
+  return sum % 10 === 0;
+}
+
+function hasKnownCardPrefixAndLengthDigits(first: number, len: number): boolean {
   if (first === 4) return len === 13 || len === 16 || len === 19; // Visa
   if (first === 5 || first === 2) return len === 16; // Mastercard
   if (first === 3) return len === 14 || len === 15 || len === 16; // Amex / Diners / JCB
@@ -119,37 +162,63 @@ function scanEmails(text: string, out: RawMatch[]): void {
     while (domainEnd > idx + 1 && (text.charCodeAt(domainEnd - 1) === 46 || text.charCodeAt(domainEnd - 1) === 45)) {
       domainEnd -= 1;
     }
-    const local = text.slice(localStart, idx);
-    const domain = text.slice(idx + 1, domainEnd);
-    const prevCode = localStart > 0 ? text.charCodeAt(localStart - 1) : -1;
-    const nextCode = domainEnd < len ? text.charCodeAt(domainEnd) : -1;
-    const lastDot = domain.lastIndexOf(".");
-    const tld = lastDot > 0 ? domain.slice(lastDot + 1) : "";
-    let tldValid = tld.length >= 2 && tld.length <= 24;
-    if (tldValid) {
-      for (let i = 0; i < tld.length; i += 1) {
-        if (!isAsciiAlpha(tld.charCodeAt(i))) {
-          tldValid = false;
-          break;
+    const localLen = idx - localStart;
+    const domainStart = idx + 1;
+    const domainLen = domainEnd - domainStart;
+    if (localLen >= 1 && localLen <= 64 && domainLen >= 4) {
+      const prevCode = localStart > 0 ? text.charCodeAt(localStart - 1) : -1;
+      const nextCode = domainEnd < len ? text.charCodeAt(domainEnd) : -1;
+      if (
+        (prevCode === -1 || !isWordChar(prevCode))
+        && (nextCode === -1 || !isWordChar(nextCode))
+        && text.charCodeAt(localStart) !== 46
+        && text.charCodeAt(idx - 1) !== 46
+        && text.charCodeAt(domainStart) !== 46
+        && text.charCodeAt(domainStart) !== 45
+      ) {
+        let localValid = true;
+        for (let k = localStart + 1; k < idx; k += 1) {
+          if (text.charCodeAt(k) === 46 && text.charCodeAt(k - 1) === 46) {
+            localValid = false;
+            break;
+          }
+        }
+        if (localValid) {
+          let lastDot = -1;
+          let prevDot = false;
+          let domainHasDoubleDot = false;
+          for (let k = domainStart; k < domainEnd; k += 1) {
+            if (text.charCodeAt(k) === 46) {
+              if (prevDot) {
+                domainHasDoubleDot = true;
+                break;
+              }
+              prevDot = true;
+              lastDot = k;
+            } else {
+              prevDot = false;
+            }
+          }
+          if (!domainHasDoubleDot && lastDot > domainStart) {
+            const tldStart = lastDot + 1;
+            const tldLen = domainEnd - tldStart;
+            if (tldLen >= 2 && tldLen <= 24) {
+              let tldValid = true;
+              for (let k = tldStart; k < domainEnd; k += 1) {
+                if (!isAsciiAlpha(text.charCodeAt(k))) {
+                  tldValid = false;
+                  break;
+                }
+              }
+              if (tldValid) {
+                out.push({ start: localStart, end: domainEnd, kind: "email" });
+                idx = text.indexOf("@", domainEnd);
+                continue;
+              }
+            }
+          }
         }
       }
-    }
-    const localValid = local.length >= 1
-      && local.length <= 64
-      && !local.startsWith(".")
-      && !local.endsWith(".")
-      && !local.includes("..");
-    const domainValid = domain.length >= 4
-      && !domain.startsWith(".")
-      && !domain.startsWith("-")
-      && !domain.includes("..")
-      && tldValid;
-    const boundaryOk = (prevCode === -1 || !isWordChar(prevCode))
-      && (nextCode === -1 || !isWordChar(nextCode));
-    if (localValid && domainValid && boundaryOk) {
-      out.push({ start: localStart, end: domainEnd, kind: "email" });
-      idx = text.indexOf("@", domainEnd);
-      continue;
     }
     idx = text.indexOf("@", idx + 1);
   }
@@ -168,16 +237,17 @@ function scanCards(text: string, out: RawMatch[]): void {
       continue;
     }
     let j = i;
-    let digits = "";
+    let digitCount = 0;
     let lastWasSep = false;
     let firstSepEnd = -1;
-    while (j < len && digits.length <= 20) {
+    while (j < len && digitCount <= 20) {
       const code = text.charCodeAt(j);
       if (isAsciiDigit(code)) {
-        digits += text[j];
+        DIGIT_BUF[digitCount] = code - 48;
+        digitCount += 1;
         lastWasSep = false;
         j += 1;
-      } else if ((code === 32 || code === 45) && !lastWasSep && digits.length > 0 && j + 1 < len && isAsciiDigit(text.charCodeAt(j + 1))) {
+      } else if ((code === 32 || code === 45) && !lastWasSep && digitCount > 0 && j + 1 < len && isAsciiDigit(text.charCodeAt(j + 1))) {
         lastWasSep = true;
         if (firstSepEnd === -1) firstSepEnd = j + 1;
         j += 1;
@@ -188,9 +258,10 @@ function scanCards(text: string, out: RawMatch[]): void {
     const end = j;
     const nextCode = end < len ? text.charCodeAt(end) : -1;
     if (
-      (nextCode === -1 || !isWordChar(nextCode))
-      && hasKnownCardPrefixAndLength(digits)
-      && passesLuhnCheck(digits)
+      digitCount >= 13
+      && (nextCode === -1 || !isWordChar(nextCode))
+      && hasKnownCardPrefixAndLengthDigits(DIGIT_BUF[0]!, digitCount)
+      && passesLuhnDigits(DIGIT_BUF, digitCount)
     ) {
       out.push({ start: i, end, kind: "card" });
       i = end;
@@ -202,14 +273,19 @@ function scanCards(text: string, out: RawMatch[]): void {
   }
 }
 
-function isIsoDateOrTimestampLike(raw: string): boolean {
-  if (raw.length < 10) return false;
-  if ((raw[4] === "-" && raw[7] === "-") || (raw[4] === "/" && raw[7] === "/")) {
-    const year = Number(raw.slice(0, 4));
-    const month = Number(raw.slice(5, 7));
-    const day = Number(raw.slice(8, 10));
+function isIsoDateOrTimestampLikeAt(text: string, start: number, end: number): boolean {
+  const rawLen = end - start;
+  if (rawLen < 10) return false;
+  const s4 = text.charCodeAt(start + 4);
+  const s7 = text.charCodeAt(start + 7);
+  if ((s4 === 45 && s7 === 45) || (s4 === 47 && s7 === 47)) {
+    const year = Number(text.slice(start, start + 4));
+    const month = Number(text.slice(start + 5, start + 7));
+    const day = Number(text.slice(start + 8, start + 10));
     if (year >= 1900 && year <= 2199 && month >= 1 && month <= 12 && day >= 1 && day <= 31) {
-      return raw.length === 10 || raw[10] === " " || raw[10] === "T" || raw[10] === "-";
+      if (rawLen === 10) return true;
+      const c10 = text.charCodeAt(start + 10);
+      return c10 === 32 || c10 === 84 || c10 === 45; // ' ', 'T', '-'
     }
   }
   return false;
@@ -233,14 +309,15 @@ function scanPhones(text: string, out: RawMatch[]): void {
       continue;
     }
     let j = i;
-    let digits = "";
+    let digitCount = 0;
     let separatorCount = 0;
     let openParens = 0;
     let dotCount = 0;
     while (j < len && j - i <= 24) {
       const code = text.charCodeAt(j);
       if (isAsciiDigit(code)) {
-        digits += text[j];
+        DIGIT_BUF[digitCount] = code - 48;
+        digitCount += 1;
         j += 1;
       } else if (j === i && code === 43) {
         j += 1;
@@ -264,7 +341,6 @@ function scanPhones(text: string, out: RawMatch[]): void {
     while (end > i && !isAsciiDigit(text.charCodeAt(end - 1))) {
       end -= 1;
     }
-    const raw = text.slice(i, end);
     const nextCode = end < len ? text.charCodeAt(end) : -1;
     // Reject trailing ':' as well so timestamps like "2026-12-13 15:07:30" never match as phones.
     const validBoundary = nextCode === -1 || (!isWordChar(nextCode) && nextCode !== 46 && nextCode !== 45 && nextCode !== 58);
@@ -274,9 +350,9 @@ function scanPhones(text: string, out: RawMatch[]): void {
       validBoundary
       && validParens
       && hasExplicitPhoneFormat
-      && digits.length >= 10
-      && digits.length <= 15
-      && !isIsoDateOrTimestampLike(raw)
+      && digitCount >= 10
+      && digitCount <= 15
+      && !isIsoDateOrTimestampLikeAt(text, i, end)
     ) {
       out.push({ start: i, end, kind: "phone" });
       i = end;

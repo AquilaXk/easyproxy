@@ -24,6 +24,36 @@
 /// Largest control-frame payload.
 pub const MAX_CONTROL_PAYLOAD: usize = 125;
 
+// WHY: RFC 6455 valid opcodes (0, 1, 2, 8, 9, 10) packed into a u16 bitmask for single-cycle validation.
+const VALID_OPCODE_MASK: u16 = 0x0707;
+
+/// Stack-allocated RFC 6455 frame header (2..=14 bytes) avoiding heap allocation per frame.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct FrameHeader {
+    buf: [u8; 14],
+    len: u8,
+}
+
+impl FrameHeader {
+    pub fn as_slice(&self) -> &[u8] {
+        &self.buf[..self.len as usize]
+    }
+}
+
+impl std::ops::Deref for FrameHeader {
+    type Target = [u8];
+
+    fn deref(&self) -> &Self::Target {
+        self.as_slice()
+    }
+}
+
+impl AsRef<[u8]> for FrameHeader {
+    fn as_ref(&self) -> &[u8] {
+        self.as_slice()
+    }
+}
+
 /// Which peer the bytes come from.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Role {
@@ -173,14 +203,11 @@ impl FrameReader {
                 &mut frame.own
             };
             match frame.mask {
-                Some(mask) => {
-                    let base = frame.filled;
-                    target.extend(
-                        chunk
-                            .iter()
-                            .enumerate()
-                            .map(|(i, b)| b ^ mask[(base + i) & 3]),
-                    );
+                Some(mut mask) => {
+                    let start = target.len();
+                    target.extend_from_slice(chunk);
+                    mask.rotate_left(frame.filled & 3);
+                    mask_in_place(&mut target[start..], mask);
                 }
                 None => target.extend_from_slice(chunk),
             }
@@ -203,7 +230,7 @@ impl FrameReader {
         let opcode = b0 & 0x0f;
         let masked = b1 & 0x80 != 0;
         let len7 = b1 & 0x7f;
-        if b0 & 0x70 != 0 || ![0, 1, 2, 8, 9, 10].contains(&opcode) {
+        if b0 & 0x70 != 0 || (VALID_OPCODE_MASK & (1u16 << opcode)) == 0 {
             return Err(ProtocolFault::Protocol);
         }
         if masked != (self.role == Role::FromClient) {
@@ -354,29 +381,49 @@ fn payload_buffer(capacity: usize) -> Result<Vec<u8>, ProtocolFault> {
     Ok(buffer)
 }
 
+/// Stack-allocated header of one final frame of `len` payload bytes; with a mask, the caller
+/// masks the payload (`mask_in_place`) before writing it after this header.
+pub fn frame_header_bytes(opcode: u8, len: usize, mask: Option<[u8; 4]>) -> FrameHeader {
+    let mut buf = [0u8; 14];
+    buf[0] = 0x80 | opcode;
+    let mask_bit = if mask.is_some() { 0x80 } else { 0 };
+    let mut pos = 2usize;
+    if len < 126 {
+        buf[1] = mask_bit | len as u8;
+    } else if len <= 0xffff {
+        buf[1] = mask_bit | 126;
+        buf[2..4].copy_from_slice(&(len as u16).to_be_bytes());
+        pos = 4;
+    } else {
+        buf[1] = mask_bit | 127;
+        buf[2..10].copy_from_slice(&(len as u64).to_be_bytes());
+        pos = 10;
+    }
+    if let Some(m) = mask {
+        buf[pos..pos + 4].copy_from_slice(&m);
+        pos += 4;
+    }
+    FrameHeader {
+        buf,
+        len: pos as u8,
+    }
+}
+
 /// The header of one final frame of `len` payload bytes; with a mask, the caller masks the payload
 /// (mask_in_place) before writing it after this header.
 pub fn frame_header(opcode: u8, len: usize, mask: Option<[u8; 4]>) -> Vec<u8> {
-    let mut out = Vec::with_capacity(14);
-    out.push(0x80 | opcode);
-    let mask_bit = if mask.is_some() { 0x80 } else { 0 };
-    if len < 126 {
-        out.push(mask_bit | len as u8);
-    } else if len <= 0xffff {
-        out.push(mask_bit | 126);
-        out.extend_from_slice(&(len as u16).to_be_bytes());
-    } else {
-        out.push(mask_bit | 127);
-        out.extend_from_slice(&(len as u64).to_be_bytes());
-    }
-    if let Some(m) = mask {
-        out.extend_from_slice(&m);
-    }
-    out
+    frame_header_bytes(opcode, len, mask).to_vec()
 }
 
 pub fn mask_in_place(payload: &mut [u8], mask: [u8; 4]) {
-    for (i, b) in payload.iter_mut().enumerate() {
+    let mask64 = u64::from_ne_bytes([
+        mask[0], mask[1], mask[2], mask[3], mask[0], mask[1], mask[2], mask[3],
+    ]);
+    let (chunks, rem) = payload.as_chunks_mut::<8>();
+    for chunk in chunks {
+        *chunk = (u64::from_ne_bytes(*chunk) ^ mask64).to_ne_bytes();
+    }
+    for (i, b) in rem.iter_mut().enumerate() {
         *b ^= mask[i & 3];
     }
 }
@@ -384,7 +431,9 @@ pub fn mask_in_place(payload: &mut [u8], mask: [u8; 4]) {
 /// A whole control frame (at most 125 bytes of payload), masked when a mask is given.
 pub fn control_frame(opcode: u8, payload: &[u8], mask: Option<[u8; 4]>) -> Vec<u8> {
     let payload = &payload[..payload.len().min(MAX_CONTROL_PAYLOAD)];
-    let mut out = frame_header(opcode, payload.len(), mask);
+    let header = frame_header_bytes(opcode, payload.len(), mask);
+    let mut out = Vec::with_capacity(header.len() + payload.len());
+    out.extend_from_slice(&header);
     let start = out.len();
     out.extend_from_slice(payload);
     if let Some(m) = mask {

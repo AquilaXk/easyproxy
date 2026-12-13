@@ -31,8 +31,8 @@ use crate::http_wire::{
     read_response_head, write_json_response,
 };
 use crate::link_ws_frame::{
-    FrameEvent, FrameReader, Role, close_payload, control_frame, frame_header, is_wire_close_code,
-    mask_in_place,
+    FrameEvent, FrameReader, Role, close_payload, control_frame, frame_header_bytes,
+    is_wire_close_code, mask_in_place,
 };
 use crate::platform::fill_random_bytes;
 use crate::relay::{
@@ -774,7 +774,7 @@ fn write_frame(
                 deadline,
             )?;
         } else {
-            let header = frame_header(opcode, payload.len(), mask);
+            let header = frame_header_bytes(opcode, payload.len(), mask);
             write_leg_all(shared, leg, &header, deadline)?;
             if let Some(m) = mask {
                 mask_in_place(&mut payload, m);
@@ -1994,11 +1994,19 @@ mod tests {
         let mask = [9, 8, 7, 6];
         let mut body = payload.to_vec();
         mask_in_place(&mut body, mask);
-        [frame_header(opcode, payload.len(), Some(mask)), body].concat()
+        [
+            frame_header_bytes(opcode, payload.len(), Some(mask)).as_slice(),
+            body.as_slice(),
+        ]
+        .concat()
     }
 
     fn server_frame(opcode: u8, payload: &[u8]) -> Vec<u8> {
-        [frame_header(opcode, payload.len(), None), payload.to_vec()].concat()
+        [
+            frame_header_bytes(opcode, payload.len(), None).as_slice(),
+            payload,
+        ]
+        .concat()
     }
 
     struct Session {

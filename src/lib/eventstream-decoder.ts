@@ -26,6 +26,59 @@ const MIN_MESSAGE_LEN = HEADER_BLOCK_OFFSET + MESSAGE_CRC_LEN;
 const MAX_MESSAGE_LEN = 16 * 1024 * 1024;
 const MAX_HEADERS_LEN = 128 * 1024;
 
+const UTF8_DECODER = new TextDecoder();
+const UTF8_ENCODER = new TextEncoder();
+
+// WHY: 256-entry hex byte LUT avoids per-byte toString/padStart/array/join allocations when formatting UUID headers.
+const HEX_BYTE_LUT: readonly string[] = /* @__PURE__ */ Array.from(
+	{ length: 256 },
+	(_, i) => i.toString(16).padStart(2, "0"),
+);
+
+// WHY: reusable 8-byte scratch buffer + DataView reads big-endian int64 headers via getBigInt64 with zero per-frame allocation.
+const I64_SCRATCH_BYTES = new Uint8Array(8);
+const I64_SCRATCH_VIEW = new DataView(I64_SCRATCH_BYTES.buffer);
+
+function readUint16BE(buf: Uint8Array, offset: number): number {
+	return (buf[offset]! << 8) | buf[offset + 1]!;
+}
+
+function readInt16BE(buf: Uint8Array, offset: number): number {
+	return (((buf[offset]! << 8) | buf[offset + 1]!) << 16) >> 16;
+}
+
+function readUint32BE(buf: Uint8Array, offset: number): number {
+	return (((buf[offset]! << 24) | (buf[offset + 1]! << 16) | (buf[offset + 2]! << 8) | buf[offset + 3]!) >>> 0);
+}
+
+function readInt32BE(buf: Uint8Array, offset: number): number {
+	return (buf[offset]! << 24) | (buf[offset + 1]! << 16) | (buf[offset + 2]! << 8) | buf[offset + 3]!;
+}
+
+function readInt64BE(buf: Uint8Array, offset: number): bigint {
+	I64_SCRATCH_BYTES[0] = buf[offset]!;
+	I64_SCRATCH_BYTES[1] = buf[offset + 1]!;
+	I64_SCRATCH_BYTES[2] = buf[offset + 2]!;
+	I64_SCRATCH_BYTES[3] = buf[offset + 3]!;
+	I64_SCRATCH_BYTES[4] = buf[offset + 4]!;
+	I64_SCRATCH_BYTES[5] = buf[offset + 5]!;
+	I64_SCRATCH_BYTES[6] = buf[offset + 6]!;
+	I64_SCRATCH_BYTES[7] = buf[offset + 7]!;
+	return I64_SCRATCH_VIEW.getBigInt64(0, false);
+}
+
+function writeUint16BE(buf: Uint8Array, offset: number, value: number): void {
+	buf[offset] = (value >>> 8) & 0xff;
+	buf[offset + 1] = value & 0xff;
+}
+
+function writeUint32BE(buf: Uint8Array, offset: number, value: number): void {
+	buf[offset] = (value >>> 24) & 0xff;
+	buf[offset + 1] = (value >>> 16) & 0xff;
+	buf[offset + 2] = (value >>> 8) & 0xff;
+	buf[offset + 3] = value & 0xff;
+}
+
 export interface EventStreamMessage {
 	/** Header casing is preserved verbatim (e.g. `:event-type`, `:message-type`). */
 	headers: Record<string, string>;
@@ -37,23 +90,8 @@ export function crc32(bytes: Uint8Array, seed = 0): number {
 	return Bun.hash.crc32(bytes, seed >>> 0);
 }
 
-/**
- * Decode a single, fully buffered eventstream message. Throws if the framing is
- * malformed or either CRC mismatches.
- */
-export function decodeMessage(frame: Uint8Array): EventStreamMessage {
-	if (frame.length < MIN_MESSAGE_LEN) throw new Error("eventstream: frame too short");
-	const view = new DataView(frame.buffer, frame.byteOffset, frame.byteLength);
-	const total = view.getUint32(0, false);
-	if (total !== frame.length) throw new Error(`eventstream: framed length ${total} != buffer ${frame.length}`);
-	if (total > MAX_MESSAGE_LEN) throw new Error(`eventstream: total length ${total} exceeds maximum`);
-	const headersLen = view.getUint32(4, false);
-	const preludeCrc = view.getUint32(8, false);
-	const computedPreludeCrc = crc32(frame.subarray(0, PRELUDE_LEN));
-	if (computedPreludeCrc !== preludeCrc) throw new Error("eventstream: prelude CRC mismatch");
-	if (headersLen > MAX_HEADERS_LEN) throw new Error(`eventstream: headers length ${headersLen} exceeds maximum`);
-	if (headersLen > total - MIN_MESSAGE_LEN) throw new Error("eventstream: headers length exceeds frame payload");
-	const msgCrc = view.getUint32(total - MESSAGE_CRC_LEN, false);
+function decodeValidatedMessage(frame: Uint8Array, total: number, headersLen: number): EventStreamMessage {
+	const msgCrc = readUint32BE(frame, total - MESSAGE_CRC_LEN);
 	const computedMsgCrc = crc32(frame.subarray(0, total - MESSAGE_CRC_LEN));
 	if (computedMsgCrc !== msgCrc) throw new Error("eventstream: message CRC mismatch");
 
@@ -62,23 +100,34 @@ export function decodeMessage(frame: Uint8Array): EventStreamMessage {
 	return { headers: parseHeaders(headersBytes), payload };
 }
 
+/**
+ * Decode a single, fully buffered eventstream message. Throws if the framing is
+ * malformed or either CRC mismatches.
+ */
+export function decodeMessage(frame: Uint8Array): EventStreamMessage {
+	if (frame.length < MIN_MESSAGE_LEN) throw new Error("eventstream: frame too short");
+	const total = readUint32BE(frame, 0);
+	if (total !== frame.length) throw new Error(`eventstream: framed length ${total} != buffer ${frame.length}`);
+	if (total > MAX_MESSAGE_LEN) throw new Error(`eventstream: total length ${total} exceeds maximum`);
+	const headersLen = validatePrelude(frame, total);
+	return decodeValidatedMessage(frame, total, headersLen);
+}
+
 function parseHeaders(buf: Uint8Array): Record<string, string> {
 	const out: Record<string, string> = {};
-	const view = new DataView(buf.buffer, buf.byteOffset, buf.byteLength);
-	const decoder = new TextDecoder();
 	let p = 0;
 	const need = (n: number, label: string) => {
 		if (p + n > buf.length) throw new Error(`eventstream: truncated header ${label}`);
 	};
 	while (p < buf.length) {
 		need(1, "name length");
-		const nameLen = view.getUint8(p);
+		const nameLen = buf[p]!;
 		p += 1;
 		need(nameLen, "name");
-		const name = decoder.decode(buf.subarray(p, p + nameLen));
+		const name = UTF8_DECODER.decode(buf.subarray(p, p + nameLen));
 		p += nameLen;
 		need(1, "type");
-		const type = view.getUint8(p);
+		const type = buf[p]!;
 		p += 1;
 		switch (type) {
 			case 0: // bool true
@@ -89,28 +138,28 @@ function parseHeaders(buf: Uint8Array): Record<string, string> {
 				break;
 			case 2: // byte
 				need(1, "byte value");
-				out[name] = String(view.getInt8(p));
+				out[name] = String((buf[p]! << 24) >> 24);
 				p += 1;
 				break;
 			case 3: // short
 				need(2, "short value");
-				out[name] = String(view.getInt16(p, false));
+				out[name] = String(readInt16BE(buf, p));
 				p += 2;
 				break;
 			case 4: // integer
 				need(4, "integer value");
-				out[name] = String(view.getInt32(p, false));
+				out[name] = String(readInt32BE(buf, p));
 				p += 4;
 				break;
 			case 5: // long — decimal string to avoid precision loss
 				need(8, "long value");
-				out[name] = bigIntFromBytes(buf.subarray(p, p + 8)).toString();
+				out[name] = readInt64BE(buf, p).toString();
 				p += 8;
 				break;
 			case 6: {
 				// byte array — base64 for safe transport
 				need(2, "byte-array length");
-				const len = view.getUint16(p, false);
+				const len = readUint16BE(buf, p);
 				p += 2;
 				need(len, "byte-array value");
 				out[name] = Buffer.from(buf.buffer, buf.byteOffset + p, len).toString("base64");
@@ -120,26 +169,23 @@ function parseHeaders(buf: Uint8Array): Record<string, string> {
 			case 7: {
 				// string
 				need(2, "string length");
-				const len = view.getUint16(p, false);
+				const len = readUint16BE(buf, p);
 				p += 2;
 				need(len, "string value");
-				out[name] = decoder.decode(buf.subarray(p, p + len));
+				out[name] = UTF8_DECODER.decode(buf.subarray(p, p + len));
 				p += len;
 				break;
 			}
 			case 8: // timestamp (ms since epoch as i64)
 				need(8, "timestamp value");
-				out[name] = new Date(Number(bigIntFromBytes(buf.subarray(p, p + 8)))).toISOString();
+				out[name] = new Date(Number(readInt64BE(buf, p))).toISOString();
 				p += 8;
 				break;
 			case 9: {
 				// uuid
 				need(16, "uuid value");
-				const u = buf.subarray(p, p + 16);
-				const hex: string[] = [];
-				for (let i = 0; i < 16; i++) hex.push(u[i].toString(16).padStart(2, "0"));
 				out[name] =
-					`${hex.slice(0, 4).join("")}-${hex.slice(4, 6).join("")}-${hex.slice(6, 8).join("")}-${hex.slice(8, 10).join("")}-${hex.slice(10, 16).join("")}`;
+					`${HEX_BYTE_LUT[buf[p]!]!}${HEX_BYTE_LUT[buf[p + 1]!]!}${HEX_BYTE_LUT[buf[p + 2]!]!}${HEX_BYTE_LUT[buf[p + 3]!]!}-${HEX_BYTE_LUT[buf[p + 4]!]!}${HEX_BYTE_LUT[buf[p + 5]!]!}-${HEX_BYTE_LUT[buf[p + 6]!]!}${HEX_BYTE_LUT[buf[p + 7]!]!}-${HEX_BYTE_LUT[buf[p + 8]!]!}${HEX_BYTE_LUT[buf[p + 9]!]!}-${HEX_BYTE_LUT[buf[p + 10]!]!}${HEX_BYTE_LUT[buf[p + 11]!]!}${HEX_BYTE_LUT[buf[p + 12]!]!}${HEX_BYTE_LUT[buf[p + 13]!]!}${HEX_BYTE_LUT[buf[p + 14]!]!}${HEX_BYTE_LUT[buf[p + 15]!]!}`;
 				p += 16;
 				break;
 			}
@@ -150,29 +196,21 @@ function parseHeaders(buf: Uint8Array): Record<string, string> {
 	return out;
 }
 
-function bigIntFromBytes(b: Uint8Array): bigint {
-	let v = 0n;
-	for (let i = 0; i < b.length; i++) v = (v << 8n) | BigInt(b[i]);
-	// sign-extend (two's complement)
-	if (b.length === 8 && b[0] & 0x80) v -= 1n << 64n;
-	return v;
-}
-
 function frameLength(bytes: Uint8Array): number {
-	const total = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength).getUint32(0, false);
+	const total = readUint32BE(bytes, 0);
 	if (total < MIN_MESSAGE_LEN) throw new Error(`eventstream: total length ${total} below minimum`);
 	if (total > MAX_MESSAGE_LEN) throw new Error(`eventstream: total length ${total} exceeds maximum`);
 	return total;
 }
 
-function validatePrelude(bytes: Uint8Array, total: number): void {
-	const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
-	const headersLen = view.getUint32(4, false);
-	if (crc32(bytes.subarray(0, PRELUDE_LEN)) !== view.getUint32(8, false)) {
+function validatePrelude(bytes: Uint8Array, total: number): number {
+	const headersLen = readUint32BE(bytes, 4);
+	if (crc32(bytes.subarray(0, PRELUDE_LEN)) !== readUint32BE(bytes, 8)) {
 		throw new Error("eventstream: prelude CRC mismatch");
 	}
 	if (headersLen > MAX_HEADERS_LEN) throw new Error(`eventstream: headers length ${headersLen} exceeds maximum`);
 	if (headersLen > total - MIN_MESSAGE_LEN) throw new Error("eventstream: headers length exceeds frame payload");
+	return headersLen;
 }
 
 /**
@@ -185,6 +223,7 @@ export async function* decodeEventStream(source: ReadableStream<Uint8Array>): As
 	let carry: Uint8Array = empty;
 	let used = 0;
 	let total = 0;
+	let headersLen = 0;
 	const append = (bytes: Uint8Array): void => {
 		if (bytes.length === 0) return;
 		const required = used + bytes.length;
@@ -207,12 +246,15 @@ export async function* decodeEventStream(source: ReadableStream<Uint8Array>): As
 				if (used === 0 && value.length - offset >= HEADER_BLOCK_OFFSET) {
 					const remaining = value.subarray(offset);
 					total = frameLength(remaining);
-					validatePrelude(remaining, total);
+					headersLen = validatePrelude(remaining, total);
 					if (remaining.length >= total) {
 						// Complete frames borrow the source chunk without a working copy.
-						yield decodeMessage(remaining.subarray(0, total));
-						offset += total;
+						const frameTotal = total;
+						const frameHeadersLen = headersLen;
 						total = 0;
+						headersLen = 0;
+						yield decodeValidatedMessage(remaining.subarray(0, frameTotal), frameTotal, frameHeadersLen);
+						offset += frameTotal;
 						continue;
 					}
 					append(remaining);
@@ -231,18 +273,21 @@ export async function* decodeEventStream(source: ReadableStream<Uint8Array>): As
 					append(value.subarray(offset, end));
 					offset = end;
 					if (used < HEADER_BLOCK_OFFSET) continue;
-					validatePrelude(carry, total);
+					headersLen = validatePrelude(carry, total);
 				}
 				const end = Math.min(value.length, offset + total - used);
 				append(value.subarray(offset, end));
 				offset = end;
 				if (used === total) {
 					const frame = carry.subarray(0, used);
+					const frameTotal = total;
+					const frameHeadersLen = headersLen;
 					// A yielded payload owns this allocation; never overwrite it for a later frame.
 					carry = empty;
 					used = 0;
 					total = 0;
-					yield decodeMessage(frame);
+					headersLen = 0;
+					yield decodeValidatedMessage(frame, frameTotal, frameHeadersLen);
 				}
 			}
 			if (done) break;
@@ -271,28 +316,25 @@ export async function* decodeEventStream(source: ReadableStream<Uint8Array>): As
 
 /** Build a single eventstream frame (string headers only) — used by tests and fixtures. */
 export function encodeMessage(headers: Record<string, string>, payload: Uint8Array): Uint8Array {
-	const enc = new TextEncoder();
 	const headerParts: Uint8Array[] = [];
 	for (const [name, value] of Object.entries(headers)) {
-		const nameBytes = enc.encode(name);
-		const valueBytes = enc.encode(value);
+		const nameBytes = UTF8_ENCODER.encode(name);
+		const valueBytes = UTF8_ENCODER.encode(value);
 		const head = new Uint8Array(1 + nameBytes.length + 1 + 2);
-		const hv = new DataView(head.buffer);
-		hv.setUint8(0, nameBytes.length);
+		head[0] = nameBytes.length;
 		head.set(nameBytes, 1);
-		hv.setUint8(1 + nameBytes.length, 7); // string type
-		hv.setUint16(1 + nameBytes.length + 1, valueBytes.length, false);
+		head[1 + nameBytes.length] = 7; // string type
+		writeUint16BE(head, 1 + nameBytes.length + 1, valueBytes.length);
 		headerParts.push(head, valueBytes);
 	}
 	const headersBytes = Buffer.concat(headerParts.map(p => Buffer.from(p)));
 	const total = HEADER_BLOCK_OFFSET + headersBytes.length + payload.length + MESSAGE_CRC_LEN;
 	const frame = new Uint8Array(total);
-	const dv = new DataView(frame.buffer);
-	dv.setUint32(0, total, false);
-	dv.setUint32(4, headersBytes.length, false);
-	dv.setUint32(8, crc32(frame.subarray(0, PRELUDE_LEN)), false);
+	writeUint32BE(frame, 0, total);
+	writeUint32BE(frame, 4, headersBytes.length);
+	writeUint32BE(frame, 8, crc32(frame.subarray(0, PRELUDE_LEN)));
 	frame.set(headersBytes, HEADER_BLOCK_OFFSET);
 	frame.set(payload, HEADER_BLOCK_OFFSET + headersBytes.length);
-	dv.setUint32(total - MESSAGE_CRC_LEN, crc32(frame.subarray(0, total - MESSAGE_CRC_LEN)), false);
+	writeUint32BE(frame, total - MESSAGE_CRC_LEN, crc32(frame.subarray(0, total - MESSAGE_CRC_LEN)));
 	return frame;
 }

@@ -102,59 +102,68 @@ export function foldForMatching(value: string, decodeEscapes = true): { folded: 
   // per escape, with the whole escape mapped back to its start) so
   // `author\u0069zation`, `author%69zation`, and `author&#105;zation` are the
   // label they claim to be.
-  const decodeEscape = (at: number): { ch: string; width: number } | null => {
-    // JSON `\uXXXX`, INCLUDING a surrogate pair. Decoding the halves
-    // independently left `\uD835\uDD69` as two lone surrogates, so the
-    // mathematical letter they spell was never normalized as one code point.
-    const json = /^\\u([0-9a-fA-F]{4})/.exec(value.slice(at, at + 6));
-    if (json) {
-      const high = parseInt(json[1]!, 16);
-      if (high >= 0xd800 && high <= 0xdbff) {
-        const low = /^\\u([0-9a-fA-F]{4})/.exec(value.slice(at + 6, at + 12));
-        const lowCode = low ? parseInt(low[1]!, 16) : NaN;
-        if (lowCode >= 0xdc00 && lowCode <= 0xdfff) {
-          return { ch: String.fromCharCode(high, lowCode), width: 12 };
+  const decodeEscape = (at: number, firstCode: number): { ch: string; width: number } | null => {
+    if (firstCode === 0x5c) {
+      // JSON `\uXXXX`, INCLUDING a surrogate pair. Decoding the halves
+      // independently left `\uD835\uDD69` as two lone surrogates, so the
+      // mathematical letter they spell was never normalized as one code point.
+      const json = /^\\u([0-9a-fA-F]{4})/.exec(value.slice(at, at + 6));
+      if (json) {
+        const high = parseInt(json[1]!, 16);
+        if (high >= 0xd800 && high <= 0xdbff) {
+          const low = /^\\u([0-9a-fA-F]{4})/.exec(value.slice(at + 6, at + 12));
+          const lowCode = low ? parseInt(low[1]!, 16) : NaN;
+          if (lowCode >= 0xdc00 && lowCode <= 0xdfff) {
+            return { ch: String.fromCharCode(high, lowCode), width: 12 };
+          }
+        }
+        return { ch: String.fromCharCode(high), width: 6 };
+      }
+      return null;
+    }
+    if (firstCode === 0x25) {
+      // Percent encoding is UTF-8: consecutive `%XX` bytes form ONE character.
+      // Decoding each byte on its own turned `%D0%B5` into two unrelated
+      // Latin-1 characters instead of the Cyrillic `е` the fold would have
+      // recognized.
+      const pct = /^(?:%[0-9a-fA-F]{2})+/.exec(value.slice(at, at + 24));
+      if (pct) {
+        try {
+          const decoded = decodeURIComponent(pct[0]);
+          if (decoded.length >= 1) {
+            // Consume only the bytes that produced the FIRST character, so the
+            // rest of the sequence is decoded on the next iteration.
+            const cp = decoded.codePointAt(0)!;
+            const first = String.fromCodePoint(cp);
+            const bytes = cp <= 0x7f ? 1 : cp <= 0x7ff ? 2 : cp <= 0xffff ? 3 : 4;
+            return { ch: first, width: bytes * 3 };
+          }
+        } catch {
+          const single = parseInt(pct[0].slice(1, 3), 16);
+          return { ch: String.fromCharCode(single), width: 3 };
         }
       }
-      return { ch: String.fromCharCode(high), width: 6 };
+      return null;
     }
-    // Percent encoding is UTF-8: consecutive `%XX` bytes form ONE character.
-    // Decoding each byte on its own turned `%D0%B5` into two unrelated
-    // Latin-1 characters instead of the Cyrillic `е` the fold would have
-    // recognized.
-    const pct = /^(?:%[0-9a-fA-F]{2})+/.exec(value.slice(at, at + 24));
-    if (pct) {
-      try {
-        const decoded = decodeURIComponent(pct[0]);
-        if (decoded.length >= 1) {
-          // Consume only the bytes that produced the FIRST character, so the
-          // rest of the sequence is decoded on the next iteration.
-          const first = String.fromCodePoint(decoded.codePointAt(0)!);
-          const bytes = new TextEncoder().encode(first).length;
-          return { ch: first, width: bytes * 3 };
+    if (firstCode === 0x26) {
+      const xml = /^&#(x[0-9a-fA-F]{1,6}|[0-9]{1,7});/.exec(value.slice(at, at + 11));
+      if (xml) {
+        const raw = xml[1]!;
+        const code = raw[0] === "x" || raw[0] === "X"
+          ? parseInt(raw.slice(1), 16)
+          : parseInt(raw, 10);
+        if (Number.isFinite(code) && code > 0 && code <= 0x10ffff) {
+          return { ch: String.fromCodePoint(code), width: xml[0].length };
         }
-      } catch {
-        const single = parseInt(pct[0].slice(1, 3), 16);
-        return { ch: String.fromCharCode(single), width: 3 };
       }
-    }
-    const xml = /^&#(x[0-9a-fA-F]{1,6}|[0-9]{1,7});/.exec(value.slice(at, at + 11));
-    if (xml) {
-      const raw = xml[1]!;
-      const code = raw[0] === "x" || raw[0] === "X"
-        ? parseInt(raw.slice(1), 16)
-        : parseInt(raw, 10);
-      if (Number.isFinite(code) && code > 0 && code <= 0x10ffff) {
-        return { ch: String.fromCodePoint(code), width: xml[0].length };
+      // HTML named references. `&colon;` and the other separator names are
+      // resolved exactly; anything else folds to the opaque placeholder so the
+      // label still matches without pretending to know the character.
+      const named = /^&([A-Za-z][A-Za-z0-9]{1,31});/.exec(value.slice(at, at + 34));
+      if (named) {
+        const separator = SEPARATOR_ENTITIES.get(named[1]!.toLowerCase());
+        return { ch: separator ?? NAMED_ENTITY_PLACEHOLDER, width: named[0].length };
       }
-    }
-    // HTML named references. `&colon;` and the other separator names are
-    // resolved exactly; anything else folds to the opaque placeholder so the
-    // label still matches without pretending to know the character.
-    const named = /^&([A-Za-z][A-Za-z0-9]{1,31});/.exec(value.slice(at, at + 34));
-    if (named) {
-      const separator = SEPARATOR_ENTITIES.get(named[1]!.toLowerCase());
-      return { ch: separator ?? NAMED_ENTITY_PLACEHOLDER, width: named[0].length };
     }
     return null;
   };
@@ -164,31 +173,60 @@ export function foldForMatching(value: string, decodeEscapes = true): { folded: 
   // neither half matches anything. `𝕩-api-key` and a U+E0100 inside a label
   // both walked straight past the fold that way.
   let i = 0;
-  while (i < value.length) {
-    const escaped = decodeEscapes ? decodeEscape(i) : null;
+  const len = value.length;
+  while (i < len) {
+    const rawCode = value.charCodeAt(i);
+    if (
+      rawCode < 0x80
+      && (!decodeEscapes || (rawCode !== 0x5c && rawCode !== 0x25 && rawCode !== 0x26))
+    ) {
+      const runStart = i;
+      i += 1;
+      while (i < len) {
+        const c = value.charCodeAt(i);
+        if (c >= 0x80 || (decodeEscapes && (c === 0x5c || c === 0x25 || c === 0x26))) break;
+        i += 1;
+      }
+      folded += value.slice(runStart, i);
+      for (let pos = runStart; pos < i; pos += 1) map.push(pos);
+      continue;
+    }
+    const escaped = decodeEscapes ? decodeEscape(i, rawCode) : null;
+    if (escaped === null && rawCode < 0x80) {
+      folded += value[i]!;
+      map.push(i);
+      i += 1;
+      continue;
+    }
     const ch = escaped ? escaped.ch : String.fromCodePoint(value.codePointAt(i)!);
     const width = escaped ? escaped.width : ch.length;
+    if (ch.length === 1 && ch.charCodeAt(0) < 0x80) {
+      folded += ch;
+      map.push(i);
+      i += width;
+      continue;
+    }
     if (INVISIBLE_FORMAT.test(ch)) {
       i += width;
       continue;
     }
-    const mapped = COLON_CONFUSABLES.has(ch)
-      ? ":"
-      : LETTER_CONFUSABLES.get(ch.toLowerCase())
-        // NFKD collapses fullwidth, circled, and mathematical letter variants
-        // onto their ASCII base.
-        ?? (ch.normalize("NFKD").length === 1 ? ch.normalize("NFKD") : ch);
+    let mapped = COLON_CONFUSABLES.has(ch) ? ":" : LETTER_CONFUSABLES.get(ch.toLowerCase());
+    if (mapped === undefined) {
+      // NFKD collapses fullwidth, circled, and mathematical letter variants onto their ASCII base.
+      const nfkd = ch.normalize("NFKD");
+      mapped = nfkd.length === 1 ? nfkd : ch;
+    }
     // One folded unit per source code point keeps the offset map aligned; a
     // multi-unit fold would desynchronize it, so those keep the original.
-    folded += mapped.length === 1 ? mapped : ch;
     // One map entry per EMITTED UTF-16 unit. An escaped supplementary
     // character emits two units, and giving it one entry desynchronized every
     // later offset — the mask then landed mid-token and left part of the
     // credential behind.
     const emittedText = mapped.length === 1 ? mapped : ch;
+    folded += emittedText;
     for (let k = 0; k < emittedText.length; k += 1) map.push(i);
     i += width;
   }
-  map.push(value.length);
+  map.push(len);
   return { folded, map };
 }

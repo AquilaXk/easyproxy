@@ -1,5 +1,6 @@
 import type { AdapterEvent } from "../types";
 import { truncationReasonFor } from "../responses/truncated-stop-reason";
+import { RingDeque } from "../lib/ring-buffer";
 
 type QueueReader = (result: IteratorResult<AdapterEvent>) => void;
 
@@ -359,7 +360,7 @@ export function createAdapterEventQueue(opts?: {
   maxEventCodeUnits?: number;
   onBacklogExceeded?: () => void;
 }): AdapterEventQueue {
-  const queued: AdapterEvent[] = [];
+  const queued = new RingDeque<AdapterEvent>();
   /**
    * What each queued item was charged, in lockstep with `queued`. Releasing the
    * recorded charge rather than re-measuring is what makes the accounting exact
@@ -367,8 +368,8 @@ export function createAdapterEventQueue(opts?: {
    * plain event all give back precisely what they took, so the counter cannot
    * drift positive (a leak) or negative (a budget the next turn gets for free).
    */
-  const charged: number[] = [];
-  const readers: QueueReader[] = [];
+  const charged = new RingDeque<number>();
+  const readers = new RingDeque<QueueReader>();
   const maxBacklog = opts?.maxBacklog ?? 1_024;
   const maxBacklogCodeUnits = positiveBudget(opts?.maxBacklogCodeUnits, DEFAULT_MAX_BACKLOG_CODE_UNITS, "maxBacklogCodeUnits");
   const maxEventCodeUnits = positiveBudget(opts?.maxEventCodeUnits, DEFAULT_MAX_EVENT_CODE_UNITS, "maxEventCodeUnits");
@@ -437,7 +438,7 @@ export function createAdapterEventQueue(opts?: {
       reader({ done: false, value: event });
       return false;
     }
-    const tail = queued[queued.length - 1];
+    const tail = queued.peekLast();
     const merged = tail ? planTailMerge(tail, event) : null;
     if (merged && tail) {
       const replacement = retainedEventCodeUnits(merged);
@@ -445,10 +446,10 @@ export function createAdapterEventQueue(opts?: {
       // Charge only what the backlog actually gains. A merge keeps the tail's
       // own fields, so the incoming event's duplicated phase is never retained
       // twice and an unchanged tail costs nothing at all.
-      const delta = replacement - charged[charged.length - 1]!;
+      const delta = replacement - charged.peekLast()!;
       if (delta > maxBacklogCodeUnits - retained) return abortWith(BACKLOG_EXCEEDED_MESSAGE);
-      queued[queued.length - 1] = merged;
-      charged[charged.length - 1] = replacement;
+      queued.setLast(merged);
+      charged.setLast(replacement);
       retained += delta;
       return true;
     }

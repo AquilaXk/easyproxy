@@ -185,13 +185,13 @@ export function buildToolBridgeMaps(parsed: EpxParsedRequest, budget?: Translato
   for (const t of authorizedTools) {
     // Upstream output is untrusted: only restore calls for tools the caller authorized.
     const wireName = namespacedToolName(t.namespace, t.name);
-    budget?.chargeRetained(new TextEncoder().encode(wireName).byteLength, { kind: "retained_collectors" });
+    budget?.chargeRetained(Buffer.byteLength(wireName), { kind: "retained_collectors" });
     declaredToolNames.add(wireName);
     // Retained by reference (the schema is already resident in parsed.context.tools),
     // so this adds a map entry rather than a copy of every tool's parameters.
     if (t.parameters && typeof t.parameters === "object") toolParameterSchemas.set(wireName, t.parameters);
     if (t.namespace) {
-      budget?.chargeRetained(new TextEncoder().encode(JSON.stringify([wireName, t.namespace, t.name])).byteLength, { kind: "retained_collectors" });
+      budget?.chargeRetained(Buffer.byteLength(JSON.stringify([wireName, t.namespace, t.name])), { kind: "retained_collectors" });
       toolNsMap.set(wireName, { namespace: t.namespace, name: t.name, ...(t.freeform ? { freeform: true } : {}) });
       // Dotted echo alias (`ns.name`, #3402): same tool identity as the flattened wire name,
       // so a provider that echoes the dotted spelling still restores against this entry.
@@ -199,9 +199,9 @@ export function buildToolBridgeMaps(parsed: EpxParsedRequest, budget?: Translato
       // Ambiguous aliases were resolved to null above; skipping them falls back to the
       // unambiguous `ns__name` form, which every provider can still echo.
       if (dottedAliasOwners.get(dottedName) !== null && dottedName !== wireName) {
-        budget?.chargeRetained(new TextEncoder().encode(dottedName).byteLength, { kind: "retained_collectors" });
+        budget?.chargeRetained(Buffer.byteLength(dottedName), { kind: "retained_collectors" });
         declaredToolNames.add(dottedName);
-        budget?.chargeRetained(new TextEncoder().encode(JSON.stringify([dottedName, t.namespace, t.name])).byteLength, { kind: "retained_collectors" });
+        budget?.chargeRetained(Buffer.byteLength(JSON.stringify([dottedName, t.namespace, t.name])), { kind: "retained_collectors" });
         toolNsMap.set(dottedName, { namespace: t.namespace, name: t.name, ...(t.freeform ? { freeform: true } : {}) });
         if (t.parameters && typeof t.parameters === "object") toolParameterSchemas.set(dottedName, t.parameters);
       }
@@ -223,18 +223,18 @@ export function buildToolBridgeMaps(parsed: EpxParsedRequest, budget?: Translato
         bareAliasOwners.get(t.name) === JSON.stringify([t.namespace, t.name])
         && !NAMESPACED_BARE_ALIAS_EXCLUDED_NAMES.has(t.name)
       ) {
-        budget?.chargeRetained(new TextEncoder().encode(t.name).byteLength, { kind: "retained_collectors" });
+        budget?.chargeRetained(Buffer.byteLength(t.name), { kind: "retained_collectors" });
         declaredToolNames.add(t.name);
-        budget?.chargeRetained(new TextEncoder().encode(JSON.stringify([t.name, t.namespace, t.name])).byteLength, { kind: "retained_collectors" });
+        budget?.chargeRetained(Buffer.byteLength(JSON.stringify([t.name, t.namespace, t.name])), { kind: "retained_collectors" });
         toolNsMap.set(t.name, { namespace: t.namespace, name: t.name, ...(t.freeform ? { freeform: true } : {}) });
         if (t.parameters && typeof t.parameters === "object") toolParameterSchemas.set(t.name, t.parameters);
       }
     }
     if (t.freeform) {
-      budget?.chargeRetained(new TextEncoder().encode(t.name).byteLength, { kind: "retained_collectors" });
+      budget?.chargeRetained(Buffer.byteLength(t.name), { kind: "retained_collectors" });
       freeformToolNames.add(t.name);
       if (!t.namespace || t.namespace === "functions") {
-        budget?.chargeRetained(new TextEncoder().encode(t.name).byteLength, { kind: "retained_collectors" });
+        budget?.chargeRetained(Buffer.byteLength(t.name), { kind: "retained_collectors" });
         bareCustomToolNames.add(t.name);
       }
     } else if (
@@ -244,11 +244,11 @@ export function buildToolBridgeMaps(parsed: EpxParsedRequest, budget?: Translato
       && !t.videoGeneration
       && (!t.namespace || t.namespace === "functions")
     ) {
-      budget?.chargeRetained(new TextEncoder().encode(t.name).byteLength, { kind: "retained_collectors" });
+      budget?.chargeRetained(Buffer.byteLength(t.name), { kind: "retained_collectors" });
       bareFunctionToolNames.add(t.name);
     }
     if (t.toolSearch) {
-      budget?.chargeRetained(new TextEncoder().encode(t.name).byteLength, { kind: "retained_collectors" });
+      budget?.chargeRetained(Buffer.byteLength(t.name), { kind: "retained_collectors" });
       toolSearchToolNames.add(t.name);
     }
   }
@@ -283,10 +283,10 @@ export function buildToolBridgeMaps(parsed: EpxParsedRequest, budget?: Translato
     if (!t.namespace || !bareChoiceNames.has(t.name) || bareNameCounts.get(t.name) !== 1 || declaredToolNames.has(t.name)) continue;
     // Restore the identity; declare the name only when it is not a helper spelling.
     if (!NAMESPACED_BARE_ALIAS_EXCLUDED_NAMES.has(t.name)) {
-      budget?.chargeRetained(new TextEncoder().encode(t.name).byteLength, { kind: "retained_collectors" });
+      budget?.chargeRetained(Buffer.byteLength(t.name), { kind: "retained_collectors" });
       declaredToolNames.add(t.name);
     }
-    budget?.chargeRetained(new TextEncoder().encode(JSON.stringify([t.name, t.namespace, t.name])).byteLength, { kind: "retained_collectors" });
+    budget?.chargeRetained(Buffer.byteLength(JSON.stringify([t.name, t.namespace, t.name])), { kind: "retained_collectors" });
     toolNsMap.set(t.name, { namespace: t.namespace, name: t.name, ...(t.freeform ? { freeform: true } : {}) });
     if (t.parameters && typeof t.parameters === "object") {
       toolParameterSchemas.set(t.name, t.parameters);

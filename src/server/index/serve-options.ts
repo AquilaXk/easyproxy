@@ -291,19 +291,19 @@ export function createServeOptions(ctx: ServeOptionsContext) {
       error(): Response {
         return formatErrorResponse(500, "internal_error", "internal server error");
       },
-      async fetch(req: Request, requestServer: Server<WsData>): Promise<Response> {
+      async fetch(req: Request, requestServer: Server<WsData>, parsedUrl?: URL): Promise<Response> {
       const ingress = ingressForServer(requestServer);
       // Bind management-origin trust to the actual Bun listener object resolved above.
       // Neither Host nor any X-Forwarded-* header can manufacture this process-local mark.
       if (ingress === "hub-management" && config.runtimeRole === "hub") markTrustedHubManagementRequest(req);
       // #8338: the kernel-observed peer, so the configured standalone dashboard proxy can be verified.
       else if (ingress === "public" && config.dashboardTrustedProxy !== undefined) markDashboardProxyPeer(req, requestServer.requestIP(req)?.address);
-      const requestUrl = codexCompatibleUrl(req.url);
+      const requestUrl = parsedUrl ?? codexCompatibleUrl(req.url);
       const linkPolicyView = ingress === "hub-link" ? linkPolicy() : undefined;
       // The unauthenticated loopback listener (#1102) serves a fixed allowlist and nothing
       // else. Rejecting here, before any handler runs, is what keeps the surface from growing
       // silently when a route is added below.
-      if (ingress === "unauthenticated-loopback" && !loopbackRouteAllowed(codexCompatibleUrl(req.url), req)) {
+      if (ingress === "unauthenticated-loopback" && !loopbackRouteAllowed(requestUrl, req)) {
         return withCors(
           formatErrorResponse(404, "not_found", messagesUnknownEndpointMessage(req)),
           req,
@@ -319,14 +319,14 @@ export function createServeOptions(ctx: ServeOptionsContext) {
       }
       // Tailscale Serve terminates only on this separately bound loopback socket. Reject before
       // dispatch so no data, readiness, health, WebSocket, or unknown-static handler can run.
-      if (ingress === "hub-management" && !managementIngressRouteAllowed(codexCompatibleUrl(req.url), req)) {
+      if (ingress === "hub-management" && !managementIngressRouteAllowed(requestUrl, req)) {
         return withCors(
           formatErrorResponse(404, "not_found", messagesUnknownEndpointMessage(req)),
           req,
           config,
         );
       }
-      if (ingress === "claude-intercept" && !claudeInterceptRouteAllowed(codexCompatibleUrl(req.url), req)) {
+      if (ingress === "claude-intercept" && !claudeInterceptRouteAllowed(requestUrl, req)) {
         return withCors(
           formatErrorResponse(404, "not_found", messagesUnknownEndpointMessage(req)),
           req,
@@ -1991,6 +1991,5 @@ export function createServeOptions(ctx: ServeOptionsContext) {
   // Each request runs with its own caller slot, which admission fills for turn-state handle binding.
   // Each request also carries its peer snapshot (listener + kernel-observed address), read by local-only providers.
   return { ...serveOptions, fetch: (req: Request, requestServer: Server<WsData>): Promise<Response> => runWithRequestPeer(
-    classifyRequestPeer(ingressForServer(requestServer), requestServer.requestIP?.(req)?.address, config.dashboardTrustedProxy, req.headers), () => runTurnStateCallerScope(async () =>
-      stampServedBy(req.method, codexCompatibleUrl(req.url).pathname, await routeFetch(req, requestServer)))) } as const;
+    classifyRequestPeer(ingressForServer(requestServer), requestServer.requestIP?.(req)?.address, config.dashboardTrustedProxy, req.headers), () => runTurnStateCallerScope(async () => { const requestUrl = codexCompatibleUrl(req.url); return stampServedBy(req.method, requestUrl.pathname, await routeFetch(req, requestServer, requestUrl)); })) } as const;
 }

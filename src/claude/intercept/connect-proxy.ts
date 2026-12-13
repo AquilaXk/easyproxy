@@ -158,16 +158,37 @@ function proxyAuthorized(head: string, token: string): boolean {
 }
 
 function handleConnection(socket: Socket, options: ResolvedConnectProxyOptions): void {
-  let head: Buffer = Buffer.alloc(0);
+  let headBuf: Buffer = Buffer.alloc(0);
+  let headLen = 0;
+  let headOwned = false;
   socket.on("error", () => socket.destroy());
   socket.setTimeout(HEAD_TIMEOUT_MS, () => respond(socket, 408, "Request Timeout"));
 
   const onData = (chunk: Buffer) => {
-    head = head.length === 0 ? chunk : Buffer.concat([head, chunk]);
-    const end = head.indexOf("\r\n\r\n");
+    const prevLen = headLen;
+    if (prevLen === 0) {
+      headBuf = chunk;
+      headLen = chunk.length;
+      headOwned = false;
+    } else if (chunk.length > 0) {
+      const nextLen = prevLen + chunk.length;
+      if (!headOwned || nextLen > headBuf.length) {
+        let nextCap = Math.max(256, headBuf.length << 1);
+        while (nextCap < nextLen) nextCap <<= 1;
+        const grown = Buffer.allocUnsafe(nextCap);
+        headBuf.copy(grown, 0, 0, prevLen);
+        headBuf = grown;
+        headOwned = true;
+      }
+      chunk.copy(headBuf, prevLen);
+      headLen = nextLen;
+    }
+    const head = headBuf.subarray(0, headLen);
+    const searchFrom = Math.max(0, prevLen - 3);
+    const end = head.indexOf("\r\n\r\n", searchFrom);
     // The cap holds however the head arrives: across reads or in one oversized read.
     if (end === -1 || end + 4 > MAX_HEAD_BYTES) {
-      if (head.length > MAX_HEAD_BYTES) {
+      if (headLen > MAX_HEAD_BYTES) {
         socket.off("data", onData);
         respond(socket, 431, "Request Header Fields Too Large");
       }
@@ -178,7 +199,9 @@ function handleConnection(socket: Socket, options: ResolvedConnectProxyOptions):
     const requestHead = head.subarray(0, end).toString("latin1");
     const target = parseConnectRequestLine(requestHead);
     // Bytes after the head belong to the tunnel (a client may pipeline its TLS ClientHello).
-    let pending = head.subarray(end + 4);
+    const initialPending = head.subarray(end + 4);
+    const pendingChunks: Buffer[] = initialPending.length > 0 ? [initialPending] : [];
+    let pendingLen = initialPending.length;
     if (!target) {
       respond(socket, 405, "Method Not Allowed", { Allow: "CONNECT" }, CONNECT_ONLY_BODY);
       return;
@@ -202,6 +225,11 @@ function handleConnection(socket: Socket, options: ResolvedConnectProxyOptions):
     }
     const dialFor = (selected: TunnelDecision | null): void => {
       if (socket.destroyed) return;
+      const pending = pendingChunks.length === 0
+        ? Buffer.alloc(0)
+        : pendingChunks.length === 1
+          ? pendingChunks[0]!
+          : Buffer.concat(pendingChunks, pendingLen);
       const choice = selected ?? (target.port === 443 && options.interceptHosts.includes(target.host)
         ? { kind: "intercept" as const, port: options.interceptPort }
         : { kind: "blind" as const });
@@ -237,7 +265,7 @@ function handleConnection(socket: Socket, options: ResolvedConnectProxyOptions):
     }
     let decision: ReturnType<NonNullable<ConnectProxyOptions["selectTunnel"]>>;
     try {
-      decision = options.selectTunnel(target.host, target.port, connectRequestInfo(head.subarray(0, end).toString("latin1")));
+      decision = options.selectTunnel(target.host, target.port, connectRequestInfo(requestHead));
     } catch {
       dialFor({ kind: "blind" });
       return;
@@ -251,11 +279,14 @@ function handleConnection(socket: Socket, options: ResolvedConnectProxyOptions):
     const onPendingReadable = () => {
       let chunk: Buffer | null;
       while ((chunk = socket.read() as Buffer | null) !== null) {
-        if (pending.length + chunk.length > MAX_PENDING_BYTES) {
+        if (pendingLen + chunk.length > MAX_PENDING_BYTES) {
           socket.destroy();
           return;
         }
-        pending = Buffer.concat([pending, chunk]);
+        if (chunk.length > 0) {
+          pendingChunks.push(chunk);
+          pendingLen += chunk.length;
+        }
       }
     };
     const onPendingEnd = () => socket.destroy();

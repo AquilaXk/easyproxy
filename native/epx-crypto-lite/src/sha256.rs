@@ -119,17 +119,14 @@ impl Sha256 {
             }
         }
 
-        while offset + 64 <= data.len() {
-            let mut block = [0u8; 64];
-            block.copy_from_slice(&data[offset..offset + 64]);
-            compress(&mut self.state, &block);
-            offset += 64;
+        let (blocks, rem) = data[offset..].as_chunks::<64>();
+        for block in blocks {
+            compress(&mut self.state, block);
         }
 
-        if offset < data.len() {
-            let rem = data.len() - offset;
-            self.buffer[..rem].copy_from_slice(&data[offset..]);
-            self.buf_len = rem;
+        if !rem.is_empty() {
+            self.buffer[..rem.len()].copy_from_slice(rem);
+            self.buf_len = rem.len();
         }
     }
 
@@ -188,12 +185,11 @@ impl Sha256 {
 
 pub fn encode_hex(bytes: &[u8]) -> String {
     const HEX: &[u8; 16] = b"0123456789abcdef";
-    let mut out = String::with_capacity(bytes.len() * 2);
+    let mut out = Vec::with_capacity(bytes.len() * 2);
     for &b in bytes {
-        out.push(HEX[(b >> 4) as usize] as char);
-        out.push(HEX[(b & 0x0f) as usize] as char);
+        out.extend_from_slice(&[HEX[(b >> 4) as usize], HEX[(b & 0x0f) as usize]]);
     }
-    out
+    String::from_utf8(out).expect("hex alphabet is ASCII")
 }
 
 fn compress(state: &mut [u32; 8], block: &[u8; 64]) {
