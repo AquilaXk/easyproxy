@@ -586,9 +586,11 @@ describe("Desktop CLI start and restart guidance", () => {
 
   test("CLI entrypoint binds both duplicate refusals and restart to Desktop guidance", () => {
     const source = readFileSync(repoPath("src", "cli", "index.ts"), "utf8");
+    const restartSource = readFileSync(repoPath("src", "cli", "commands", "restart.ts"), "utf8");
     expect(source).toContain("console.error(duplicateRuntimeMessage(holder?.pid, preferred))");
     expect(source).toContain("console.error(duplicateRuntimeMessage(owner.live.pid ?? owner.pidSnapshot, owner.live.port))");
-    expect(source).toContain("const result = await runDesktopAwareProxyRestart({");
+    expect(source).toContain("return runProxyRestartCommand(");
+    expect(restartSource).toContain("const result = await runDesktopAwareProxyRestart({");
   });
 });
 

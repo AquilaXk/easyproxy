@@ -39,24 +39,26 @@ describe("full uninstall command", () => {
 
     expect(dispatch).toContain("uninstall: async");
     const cli = await readText("src/cli/index.ts");
+    const uninstall = await readText("src/cli/commands/uninstall.ts");
     expect(cli).toContain("async function handleUninstall()");
-    expect(cli).toContain("uninstallServiceIfInstalled");
-    expect(cli).toContain("uninstallCodexShim");
-    expect(cli).toContain("restoreNativeCodex");
-    expect(cli).toContain("await removeOwnedConfigAfterDesktopCleanup(observed)");
-    expect(cli).not.toContain("removeOwnedConfigState(getConfigDir())");
-    expect(cli).not.toContain("rmSync(getConfigDir()");
+    expect(cli).toContain("return runUninstallCommand();");
+    expect(uninstall).toContain("uninstallServiceDetailed");
+    expect(uninstall).toContain("uninstallCodexShimAsync");
+    expect(uninstall).toContain("restoreNativeCodexAsync");
+    expect(uninstall).toContain("await removeOwnedConfigAfterDesktopCleanup(observed)");
+    expect(uninstall).not.toContain("removeOwnedConfigState(getConfigDir())");
+    expect(uninstall).not.toContain("rmSync(getConfigDir()");
   });
 
   test("an elevated-run refusal exits before the first teardown step", async () => {
-    const cli = await readText("src/cli/index.ts");
-    const body = cli.slice(cli.indexOf("async function handleUninstall()"));
+    const uninstall = await readText("src/cli/commands/uninstall.ts");
+    const body = uninstall.slice(uninstall.indexOf("export async function runUninstallCommand()"));
     const refusal = body.indexOf("const privilegeRefusal = uninstallPrivilegeRefusal(getConfigDir());");
     const exit = body.indexOf("if (privilegeRefusal) { console.error(`❌ ${privilegeRefusal}`); process.exit(1); }");
     expect(refusal).toBeGreaterThan(0);
     expect(exit).toBeGreaterThan(refusal);
     // Nothing before the check: every step that stops, removes or rewrites anything comes after the exit.
-    expect(body.slice(0, refusal).split("\n").filter(line => line.trim() && !line.trim().startsWith("//"))).toEqual(["async function handleUninstall() {"]);
+    expect(body.slice(0, refusal).split("\n").filter(line => line.trim() && !line.trim().startsWith("//"))).toEqual(["export async function runUninstallCommand() {"]);
     for (const step of ["await runStep(", "stopServiceForUninstall", "uninstallServiceDetailed", "restoreNativeCodexAsync", "revertSystemEnv", "uninstallCodexShimAsync", "removeOwnedConfigAfterDesktopCleanup"]) {
       expect(body.indexOf(step)).toBeGreaterThan(exit);
     }
@@ -65,16 +67,18 @@ describe("full uninstall command", () => {
   test("CLI exposes explicit legacy history recovery command", async () => {
     const dispatch = await readText("src/cli/dispatch.ts");
     const cli = await readText("src/cli/index.ts");
+    const recover = await readText("src/cli/commands/recover-history.ts");
 
     expect(dispatch).toContain('"recover-history": async');
-    expect(cli).toContain("epx recover-history --legacy-openai");
     expect(cli).toContain("async function handleRecoverHistory()");
+    expect(cli).toContain("return runRecoverHistoryCommand(args);");
+    expect(recover).toContain("epx recover-history --legacy-openai");
     // The command still performs legacy recovery, but through the serialized
     // history job rather than by calling the writer inline — the operation name
     // is what keeps it distinct from a generic restore, which must not touch the
     // backup manifest this one deliberately leaves alone.
-    expect(cli).toContain("recover-legacy-openai");
-    expect(cli).toContain("runCodexHistoryJob");
+    expect(recover).toContain("recover-legacy-openai");
+    expect(recover).toContain("runCodexHistoryJob");
   });
 
   test("service cleanup has a quiet best-effort helper", async () => {
@@ -210,8 +214,8 @@ describe("full uninstall command", () => {
   });
 
   test("full uninstall kills the tracked proxy before deleting service assets", async () => {
-    const cli = await readText("src/cli/index.ts");
-    const uninstallBody = cli.slice(cli.indexOf("async function handleUninstall()"), cli.indexOf("type HealthCheck"));
+    const uninstall = await readText("src/cli/commands/uninstall.ts");
+    const uninstallBody = uninstall.slice(uninstall.indexOf("export async function runUninstallCommand()"));
 
     expect(uninstallBody).toContain('runStep("service stopped"');
     expect(uninstallBody).toContain('runStep("proxy stopped"');
@@ -227,8 +231,8 @@ describe("full uninstall command", () => {
   });
 
   test("Windows uninstall leaves the port wait to Part B instead of stopProxy's legacy 15 s", async () => {
-    const cli = await readText("src/cli/index.ts");
-    const uninstallBody = cli.slice(cli.indexOf("async function handleUninstall()"), cli.indexOf("type HealthCheck"));
+    const uninstall = await readText("src/cli/commands/uninstall.ts");
+    const uninstallBody = uninstall.slice(uninstall.indexOf("export async function runUninstallCommand()"));
     // #7771: after a stopped Part A on Windows the respawn-window step IS Part B, which
     // owns the port wait; running stopProxy's 15 s waitForStoppedPort on top of it spends
     // the stop budget twice. Both tracked and orphan stops pass the port-wait predicate
@@ -344,10 +348,10 @@ describe("uninstall gates shared teardown on a proven service stop", () => {
   });
 
   async function uninstallFn(): Promise<string> {
-    const cli = await readText("src/cli/index.ts");
-    const at = cli.indexOf("async function handleUninstall(");
+    const uninstall = await readText("src/cli/commands/uninstall.ts");
+    const at = uninstall.indexOf("export async function runUninstallCommand(");
     expect(at).toBeGreaterThan(-1);
-    return cli.slice(at, at + 9000);
+    return uninstall.slice(at);
   }
 
   test("Windows removal is gated on a Part A that ended stopped or absent", async () => {
@@ -464,9 +468,9 @@ describe("uninstall gates shared teardown on a proven service stop", () => {
   });
 
   test("the respawn window is verified by evidence, not by a silent poll", async () => {
-    const cli = await readText("src/cli/index.ts");
-    const at = cli.indexOf("async function handleUninstall(");
-    const fn = cli.slice(at, at + 9000);
+    const uninstall = await readText("src/cli/commands/uninstall.ts");
+    const at = uninstall.indexOf("export async function runUninstallCommand(");
+    const fn = uninstall.slice(at);
     // proxyStillLiveAfterStop returns null on a timeout as well as on a genuinely dead
     // endpoint, so a respawned-but-unresponsive proxy looked verified-down.
     const windowStep = fn.slice(fn.indexOf('runStep("respawn window verified"'), fn.indexOf('runStep("respawn window verified"') + 900);

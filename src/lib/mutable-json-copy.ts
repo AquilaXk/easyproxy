@@ -145,11 +145,15 @@ export function cloneJsonNormalized<T>(
   const maxNodes = options?.maxNodes ?? DEFAULT_MAX_CLONE_NODES;
   const maxDepth = options?.maxDepth ?? DEFAULT_MAX_CLONE_DEPTH;
 
-  const unwrapJsonValue = (val: unknown): unknown => {
-    if (val !== null && typeof val === "object" && typeof (val as { toJSON?: unknown }).toJSON === "function") {
-      return (val as { toJSON: () => unknown }).toJSON();
+  const unwrapJsonValue = (val: unknown, key: string): unknown => {
+    let current = val;
+    if (current !== null && typeof current === "object" && typeof (current as { toJSON?: unknown }).toJSON === "function") {
+      current = (current as { toJSON: (k: string) => unknown }).toJSON(key);
     }
-    return val;
+    if (current instanceof Number || current instanceof String || current instanceof Boolean) {
+      return current.valueOf();
+    }
+    return current;
   };
 
   const normalizeLeaf = (val: unknown, inArray: boolean): { skip: boolean; value: unknown } => {
@@ -159,69 +163,85 @@ export function cloneJsonNormalized<T>(
     if (typeof val === "number") {
       return { skip: false, value: Number.isFinite(val) ? val : null };
     }
+    if (typeof val === "bigint") {
+      throw new TypeError("Do not know how to serialize a BigInt");
+    }
     if (val === undefined || typeof val === "function" || typeof val === "symbol") {
       return inArray ? { skip: false, value: null } : { skip: true, value: undefined };
     }
     return { skip: false, value: val };
   };
 
-  const unwrappedRoot = unwrapJsonValue(root);
+  const unwrappedRoot = unwrapJsonValue(root, "");
   if (typeof unwrappedRoot !== "object" || unwrappedRoot === null) {
     return normalizeLeaf(unwrappedRoot, false).value as T;
   }
 
   const makeContainer = (src: object): object => (Array.isArray(src) ? new Array<unknown>(src.length) : {});
   const clonedRoot = makeContainer(unwrappedRoot);
-  const stack: Array<{ src: object; dst: object; depth: number; ancestors: Set<object> }> = [
-    { src: unwrappedRoot, dst: clonedRoot, depth: 0, ancestors: new Set([unwrappedRoot]) },
-  ];
+  type StackFrame =
+    | { readonly kind: "enter"; readonly src: object; readonly dst: object; readonly depth: number }
+    | { readonly kind: "exit"; readonly src: object };
+  const activeAncestors = new Set<object>();
+  const stack: StackFrame[] = [{ kind: "enter", src: unwrappedRoot, dst: clonedRoot, depth: 0 }];
   let nodes = 1;
 
   while (stack.length > 0) {
-    const { src, dst, depth, ancestors } = stack.pop()!;
+    const frame = stack.pop()!;
+    if (frame.kind === "exit") {
+      activeAncestors.delete(frame.src);
+      continue;
+    }
+    const { src, dst, depth } = frame;
     if (depth > maxDepth) {
       throw new RangeError(`JSON clone depth exceeded ${maxDepth}`);
     }
+    if (activeAncestors.has(src)) {
+      throw new TypeError("Converting circular structure to JSON");
+    }
+    activeAncestors.add(src);
+    stack.push({ kind: "exit", src });
+
     if (Array.isArray(src)) {
       const dstArr = dst as unknown[];
+      const pendingChildren: StackFrame[] = [];
       for (let i = 0; i < src.length; i += 1) {
         nodes += 1;
         if (nodes > maxNodes) throw new RangeError(`JSON clone node limit exceeded ${maxNodes}`);
-        const child = unwrapJsonValue(src[i]);
+        const child = unwrapJsonValue(src[i], String(i));
         if (typeof child === "object" && child !== null) {
-          if (ancestors.has(child)) throw new TypeError("Converting circular structure to JSON");
+          if (activeAncestors.has(child)) throw new TypeError("Converting circular structure to JSON");
           if (depth + 1 > maxDepth) throw new RangeError(`JSON clone depth exceeded ${maxDepth}`);
           const nextDst = makeContainer(child);
-          const nextAncestors = new Set(ancestors);
-          nextAncestors.add(child);
-          stack.push({ src: child, dst: nextDst, depth: depth + 1, ancestors: nextAncestors });
+          pendingChildren.push({ kind: "enter", src: child, dst: nextDst, depth: depth + 1 });
           dstArr[i] = nextDst;
         } else {
           dstArr[i] = normalizeLeaf(child, true).value;
         }
       }
+      for (let i = pendingChildren.length - 1; i >= 0; i -= 1) stack.push(pendingChildren[i]!);
       continue;
     }
 
     const srcRec = src as Record<string, unknown>;
     const dstRec = dst as Record<string, unknown>;
+    const pendingChildren: StackFrame[] = [];
     for (const key of Object.keys(srcRec)) {
       nodes += 1;
       if (nodes > maxNodes) throw new RangeError(`JSON clone node limit exceeded ${maxNodes}`);
-      const child = unwrapJsonValue(srcRec[key]);
+      const child = unwrapJsonValue(srcRec[key], key);
       if (typeof child === "object" && child !== null) {
-        if (ancestors.has(child)) throw new TypeError("Converting circular structure to JSON");
+        if (activeAncestors.has(child)) throw new TypeError("Converting circular structure to JSON");
         if (depth + 1 > maxDepth) throw new RangeError(`JSON clone depth exceeded ${maxDepth}`);
         const nextDst = makeContainer(child);
-        const nextAncestors = new Set(ancestors);
-        nextAncestors.add(child);
-        stack.push({ src: child, dst: nextDst, depth: depth + 1, ancestors: nextAncestors });
+        pendingChildren.push({ kind: "enter", src: child, dst: nextDst, depth: depth + 1 });
         writePropertySafe(dstRec, key, nextDst);
       } else {
         const leaf = normalizeLeaf(child, false);
         if (!leaf.skip) writePropertySafe(dstRec, key, leaf.value);
       }
     }
+    for (let i = pendingChildren.length - 1; i >= 0; i -= 1) stack.push(pendingChildren[i]!);
   }
 
   return clonedRoot as T;

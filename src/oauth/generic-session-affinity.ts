@@ -1,7 +1,7 @@
 /** Request-local conversation ownership for opt-in generic OAuth pools. No credentials are retained. */
 import { createHash } from "node:crypto";
 import { getConfigDir } from "../config/paths";
-import { loadBoundedAffinityJson, saveBoundedAffinityJson } from "../lib/bounded-affinity-store";
+import { loadBoundedAffinityJson, removeBoundedAffinityFile, saveBoundedAffinityJson } from "../lib/bounded-affinity-store";
 import { subscribeAccountSelections } from "../lib/account-selection-events";
 import type { EpxConfig } from "../types";
 import { eligibleFailoverAccounts, isGenericFailoverProvider, preferKiroModelSupport, preferredInitialAccount } from "./generic-account-failover";
@@ -27,10 +27,14 @@ function flushGenericAffinityNow(dir: string): void {
       if (scopedEntries.length >= MAX_ENTRIES) break;
     }
   }
+  if (scopedEntries.length === 0) {
+    removeBoundedAffinityFile(GENERIC_AFFINITY_FILENAME, dir);
+    return;
+  }
   // Keep the most recent tail within MAX_GENERIC_AFFINITY_BYTES so high-cardinality maps
   // still persist bounded state instead of failing the whole write.
   let start = 0;
-  let bytes = 24;
+  const bytes = 24;
   const serializedLengths = scopedEntries.map(row => Buffer.byteLength(JSON.stringify(row), "utf8") + 1);
   let total = bytes;
   for (const len of serializedLengths) total += len;
@@ -70,6 +74,12 @@ function schedulePersistGenericAffinity(immediate = false): void {
 function ensureGenericAffinityHydrated(): void {
   const dir = getConfigDir();
   if (hydratedConfigDir === dir) return;
+  if (pendingPersistDir !== null) {
+    const dirtyDir = pendingPersistDir;
+    pendingPersistDir = null;
+    persistScheduled = false;
+    flushGenericAffinityNow(dirtyDir);
+  }
   hydratedConfigDir = dir;
   const persisted = loadBoundedAffinityJson<{
     v?: number;

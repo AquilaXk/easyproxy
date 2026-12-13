@@ -13,8 +13,6 @@ import { expect, test } from "bun:test";
  * devlog/_plan/260904_codex_set_head_and_logo/030_live_verification_record.md.
  * What this file guards is the declaration that produced it.
  */
-const cssUrl = new URL("../src/styles.css", import.meta.url);
-
 /** Strip comments so no assertion can pass on prose that quotes a value. */
 function withoutComments(css: string): string {
   return css.replace(/\/\*[\s\S]*?\*\//g, "");

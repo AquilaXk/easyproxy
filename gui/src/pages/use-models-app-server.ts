@@ -1,15 +1,18 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { createBoundedFetch, type BoundedFetch } from "../bounded-fetch";
 import { fetchCodexAppServerState, type AppServerStateOutcome } from "../codex-app-server-state";
 import { useCodexRestart } from "../use-codex-restart";
 import type { NoticeTone } from "../ui";
 
-export function useModelsAppServer(params: {
+export function useModelsAppServer({
+  apiBase,
+  restartEpoch,
+  reportRestart,
+}: {
   apiBase: string;
   restartEpoch: number;
   reportRestart: (message: string, tone: NoticeTone) => void;
 }) {
-  const { apiBase, restartEpoch, reportRestart } = params;
   // Codex app-server staleness (devlog/_fin/260815_gui_codex_restart). Named
   // appServerState, not catalogState: Models already binds that name to the
   // model-catalog resource state, which is an unrelated concept.
@@ -30,6 +33,10 @@ export function useModelsAppServer(params: {
   const appServerRead = useRef<BoundedFetch | null>(null);
   const appServerReadGeneration = useRef(0);
   const appServerReadBase = useRef(apiBase);
+  const scopeKeyRef = useRef(scopeKey);
+  useLayoutEffect(() => {
+    scopeKeyRef.current = scopeKey;
+  }, [scopeKey]);
 
   const cancelAppServerRead = useCallback(() => {
     appServerReadGeneration.current++;
@@ -42,19 +49,21 @@ export function useModelsAppServer(params: {
     if (!appServerMounted.current || appServerReadBase.current !== apiBase) return;
     cancelAppServerRead();
     const generation = appServerReadGeneration.current;
+    const targetScopeKey = scopeKeyRef.current;
     const bounded = createBoundedFetch(15_000);
     appServerRead.current = bounded;
     try {
       const outcome = await fetchCodexAppServerState(apiBase, { signal: bounded.signal });
       if (bounded.signal.aborted || !appServerMounted.current
-        || appServerReadBase.current !== apiBase || generation !== appServerReadGeneration.current
+        || appServerReadBase.current !== apiBase || scopeKeyRef.current !== targetScopeKey
+        || generation !== appServerReadGeneration.current
         || appServerRead.current !== bounded) return;
-      setAppServerEntry({ key: scopeKey, state: outcome.state });
+      setAppServerEntry({ key: targetScopeKey, state: outcome.state });
     } finally {
       bounded.clear();
       if (appServerRead.current === bounded) appServerRead.current = null;
     }
-  }, [apiBase, cancelAppServerRead, scopeKey]);
+  }, [apiBase, cancelAppServerRead]);
 
   const { restarting: codexRestarting, restart: handleCodexRestart } = useCodexRestart(apiBase, {
     onSettled: () => { void reloadAppServerState(); },
@@ -66,6 +75,7 @@ export function useModelsAppServer(params: {
 
   useEffect(() => {
     appServerReadBase.current = apiBase;
+    scopeKeyRef.current = `${apiBase}:${restartEpoch}`;
     void reloadAppServerState();
     return cancelAppServerRead;
   }, [apiBase, cancelAppServerRead, reloadAppServerState, restartEpoch]);

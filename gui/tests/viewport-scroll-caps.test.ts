@@ -1,6 +1,6 @@
 import { readCoreStylesCss } from "./helpers/read-styles-css";
 import { expect, test } from "bun:test";
-import { allRuleBodies, effectiveDeclaration, ruleBodies, withoutComments } from "./helpers/css-declarations";
+import { allRuleBodies, effectiveDeclaration, withoutComments } from "./helpers/css-declarations";
 
 /**
  * Viewport-dependent sizing contracts in the shared stylesheet.
@@ -10,8 +10,6 @@ import { allRuleBodies, effectiveDeclaration, ruleBodies, withoutComments } from
  * browser via CDP while fixing these two rules; this file's job is to stop the specific
  * shapes that caused the defects from coming back silently.
  */
-
-const cssUrl = new URL("../src/styles.css", import.meta.url);
 
 test("ordinary pages keep one document scroller and the mobile drawer locks it", async () => {
   const css = withoutComments(readCoreStylesCss());

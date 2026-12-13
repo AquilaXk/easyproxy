@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, expect, test } from "bun:test";
-import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { admitGenericSessionAccount, bindGenericSessionAccount, clearGenericSessionAffinity,
@@ -183,4 +183,23 @@ test("a held Kiro capacity lease cannot invalidate its own affinity or dispatch 
     if (priorDiscovery === undefined) delete process.env.EASYPROXY_KIRO_MODEL_DISCOVERY;
     else process.env.EASYPROXY_KIRO_MODEL_DISCOVERY = priorDiscovery;
   }
+});
+
+test("switching EASYPROXY_HOME flushes pending deletes before re-hydrating and clear does not create missing homes", async () => {
+  const clock = now();
+  bindGenericSessionAccount(cfg, "xai", "ephemeral", ids[1]!, undefined, clock);
+  await Promise.resolve();
+  expect(existsSync(join(home, "generic-session-affinity.json"))).toBe(true);
+
+  expect(genericSessionAccount(cfg, "xai", "ephemeral", undefined, clock + 24 * 60 * 60_000)).toBeNull();
+  const missingHome = join(home, "never-created-home");
+  process.env.EASYPROXY_HOME = missingHome;
+  expect(genericSessionAccount(cfg, "xai", "ephemeral", undefined, clock)).toBeNull();
+  process.env.EASYPROXY_HOME = home;
+  expect(genericSessionAccount(cfg, "xai", "ephemeral", undefined, clock)).toBeNull();
+
+  process.env.EASYPROXY_HOME = missingHome;
+  clearGenericSessionAffinity();
+  expect(existsSync(missingHome)).toBe(false);
+  process.env.EASYPROXY_HOME = home;
 });

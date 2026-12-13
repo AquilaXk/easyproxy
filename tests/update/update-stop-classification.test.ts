@@ -415,21 +415,23 @@ describe("stop failure classification (#3008)", () => {
 
   test("handleStop emits the code only for a history-only failure and still returns", () => {
     const cli = read("src/cli/index.ts");
+    expect(cli).toContain("return runStopCommand(args, approval);");
+    const stop = read("src/cli/commands/stop.ts");
     // Ordinary failure wins: it is the stronger signal.
-    expect(cli).toMatch(/if \(stopFailed\) process\.exitCode = 1;\s*\n\s*else if \(historyOnlyFailure\) process\.exitCode = STOP_HISTORY_INCOMPLETE_EXIT_CODE;/);
+    expect(stop).toMatch(/if \(stopFailed\) process\.exitCode = 1;\s*\n\s*else if \(historyOnlyFailure\) process\.exitCode = STOP_HISTORY_INCOMPLETE_EXIT_CODE;/);
     // The code is set rather than exited inline so the dispatcher still receives the
     // return value and decides what happens next. The deferred code (#4718) sits between
     // them and obeys the same rule, so the function still ends by returning. The return
     // is a structured outcome since the stop summary landed: ok preserves the old
     // boolean exactly, and the summary derives from the same signals.
-    expect(cli).toMatch(/process\.exitCode = STOP_HISTORY_INCOMPLETE_EXIT_CODE;[\s\S]*?\n\s*return \{ ok: !stopFailed, summary \};\n\}/);
+    expect(stop).toMatch(/process\.exitCode = STOP_HISTORY_INCOMPLETE_EXIT_CODE;[\s\S]*?\n\s*return \{ ok: !stopFailed, summary \};\n\}/);
     // The deferred code never outranks an ordinary failure, and it is only reachable when
     // this run can still prove the obligations left behind are the ones it chose to keep.
-    expect(cli).toMatch(/else if \(historyDeferredNonces\) \{/);
-    expect(cli).toMatch(/pendingTeardownsAreExactly\(historyDeferredNonces\)\s*\n?\s*\? STOP_HISTORY_DEFERRED_EXIT_CODE\s*\n?\s*: 1;/);
+    expect(stop).toMatch(/else if \(historyDeferredNonces\) \{/);
+    expect(stop).toMatch(/pendingTeardownsAreExactly\(historyDeferredNonces\)\s*\n?\s*\? STOP_HISTORY_DEFERRED_EXIT_CODE\s*\n?\s*: 1;/);
     // Config and catalog failures are real teardown failures: a client reads those. The
     // classification lives in the restore helper handleStop calls.
-    expect(cli).toContain("restoreSharedClientStateAfterStop(");
+    expect(stop).toContain("restoreSharedClientStateAfterStop(");
     expect(read("src/cli/stop-restore.ts")).toMatch(/artifacts\.config\.state === "failed" \|\| artifacts\.catalog\.state === "failed"/);
   });
 });

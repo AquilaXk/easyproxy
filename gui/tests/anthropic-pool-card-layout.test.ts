@@ -11,7 +11,6 @@ import { expect, test } from "bun:test";
  * while the warning box and the threshold input sat at 1px.
  */
 
-const cssUrl = new URL("../src/styles.css", import.meta.url);
 const tsxUrl = new URL(
   "../src/components/provider-workspace/AnthropicAccountPoolSettings.tsx",
   import.meta.url,

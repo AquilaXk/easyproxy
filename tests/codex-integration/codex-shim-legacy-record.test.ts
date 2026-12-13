@@ -514,7 +514,9 @@ describe("on-disk checks (every OS, host filesystem)", () => {
 describe("epx uninstall keeps the config when the shim needs manual restore", () => {
   test("a refused shim step counts as a failure before config removal", () => {
     const cli = fs.readFileSync(repoPath("src/cli/index.ts"), "utf8");
-    const body = cli.slice(cli.indexOf("async function handleUninstall()"));
+    expect(cli).toContain("return runUninstallCommand();");
+    const uninstall = fs.readFileSync(repoPath("src/cli/commands/uninstall.ts"), "utf8");
+    const body = uninstall.slice(uninstall.indexOf("export async function runUninstallCommand()"));
     const shimStep = body.indexOf("const r = await uninstallCodexShimAsync();");
     const refusal = body.indexOf('if (r.refused) {', shimStep);
     const failure = body.indexOf('failures.push("Codex autostart shim removed");', refusal);

@@ -174,7 +174,9 @@ describe("CLI update restart transaction", () => {
     } finally { errors.mockRestore(); }
   });
   test("the CLI sends update restart failures to the reporting function", () => {
-    const source = readFileSync(repoPath("src", "cli", "index.ts"), "utf8");
+    const cli = readFileSync(repoPath("src", "cli", "index.ts"), "utf8");
+    const source = readFileSync(repoPath("src", "cli", "commands", "restart.ts"), "utf8");
+    expect(cli).toContain("return runProxyRestartCommand(");
     expect(source).toContain("else reportUpdateRestartFailure(update);");
   });
   test.each([["127.0.0.1", "127.0.0.1"], ["localhost", "127.0.0.1"], ["::1", "::1"], ["0.0.0.0", "0.0.0.0"], ["::", "::"], ["[::]", "[::]"], ["*", "*"]])("preserves bind %s in the transaction with injected eligibility", async (hostname, expectedHost) => {

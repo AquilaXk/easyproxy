@@ -128,7 +128,7 @@ describe("Models page wiring", () => {
   test("reads the state once on mount, not on a timer", () => {
     const effect = appServerReadEffect(src);
     const cancel = sourceSection(src, "const cancelAppServerRead = useCallback(", "}, []);");
-    const read = sourceSection(src, "const reloadAppServerState = useCallback(", "}, [apiBase, cancelAppServerRead, scopeKey]);");
+    const read = sourceSection(src, "const reloadAppServerState = useCallback(", "}, [apiBase, cancelAppServerRead]);");
     expect(effect.match(/reloadAppServerState\(\)/g)).toHaveLength(1);
     expect(effect).toContain("return cancelAppServerRead;");
     expect(cancel).toContain("appServerReadGeneration.current++");

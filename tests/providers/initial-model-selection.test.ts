@@ -429,5 +429,27 @@ describe("cloneJsonNormalized bounds and normalization", () => {
     const protoSafe = cloneJsonNormalized(JSON.parse('{"__proto__":{"polluted":true},"ok":1}')) as Record<string, unknown>;
     expect(({} as Record<string, unknown>).polluted).toBeUndefined();
     expect(Object.getOwnPropertyDescriptor(protoSafe, "__proto__")?.value).toEqual({ polluted: true });
+
+    expect(() => cloneJsonNormalized({ count: 1n })).toThrow(TypeError);
+
+    const shared = { x: 1 };
+    const dag = cloneJsonNormalized([shared, shared]) as Array<{ x: number }>;
+    expect(dag).toEqual([{ x: 1 }, { x: 1 }]);
+    expect(dag[0]).not.toBe(dag[1]);
+
+    const seenKeys: string[] = [];
+    const keyed = cloneJsonNormalized({
+      nested: {
+        toJSON(key: string) {
+          seenKeys.push(key);
+          return `key:${key}`;
+        },
+      },
+      boxedStr: new String("hello"),
+      boxedNum: new Number(42),
+      boxedBool: new Boolean(true),
+    });
+    expect(seenKeys).toEqual(["nested"]);
+    expect(keyed).toEqual({ nested: "key:nested", boxedStr: "hello", boxedNum: 42, boxedBool: true });
   });
 });

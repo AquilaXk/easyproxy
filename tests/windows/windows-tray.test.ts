@@ -347,6 +347,7 @@ describe("Windows tray packaging and command safety", () => {
     const typescript = readFileSync(repoPath("src", "tray", "windows.ts"), "utf8");
     const source = readFileSync(repoPath("src", "tray", "windows-tray.ps1"), "utf8");
     const cli = readFileSync(repoPath("src", "cli", "index.ts"), "utf8");
+    const restartCmd = readFileSync(repoPath("src", "cli", "commands", "restart.ts"), "utf8");
     const restart = readFileSync(repoPath("src", "cli", "tray-proxy.ts"), "utf8");
     expect(typescript).not.toContain("\u0000");
     expect(typescript).toContain("EPX_TRAY_ENTRY_B64");
@@ -377,16 +378,18 @@ describe("Windows tray packaging and command safety", () => {
     expect(Number(restartBudget![1]) * 1000).toBeGreaterThanOrEqual(
       MEMORY_DRAIN_RESTART_MS + REPLACEMENT_READY_TIMEOUT_MS + 30_000,
     );
-    expect(cli).toContain("requestBoundSystemRestart(previous, deadlineAt)");
-    expect(cli).toContain("Date.now() + PROXY_RESTART_OBSERVE_MS");
-    expect(cli).toContain("discoverStableProxyForRestart");
+    expect(cli).toContain("return runProxyRestartCommand(");
+    expect(restartCmd).toContain("requestBoundSystemRestart(previous, deadlineAt)");
+    expect(restartCmd).toContain("Date.now() + PROXY_RESTART_OBSERVE_MS");
+    expect(restartCmd).toContain("discoverStableProxyForRestart");
     expect(restart).toContain("isProxyReplacement(previous, live)");
-    expect(cli).toContain("process.exitCode = result.ok ? 0 : 1");
-    expect(cli).toContain("waitForProxy(40_000)");
+    expect(restartCmd).toContain("process.exitCode = result.ok ? 0 : 1");
+    expect(restartCmd).toContain("waitForProxy(40_000)");
     expect(cli).toContain("await handleProxyRestart(async () => (await handleTrayProxyStart(false))");
     expect(cli).toContain("function detachedStartEnvironment()");
     expect(cli).toContain("delete env.EPX_SERVICE");
     expect(cli).not.toContain("EPX_KEEP_ROUTING");
+    expect(restartCmd).not.toContain("EPX_KEEP_ROUTING");
     expect(source).toContain('Load-TrayIcon "easyproxy-tray-online.ico"');
     expect(source).toContain('Load-TrayIcon "easyproxy-tray-warning.ico"');
     expect(source).toContain('Load-TrayIcon "easyproxy-tray-offline.ico"');
