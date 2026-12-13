@@ -217,6 +217,27 @@ export function scanRoutes(file: string): ScannedRoute[] {
         continue;
       }
       routes.push({ path, method, line: i + 1, form });
+    } else if (/\{\s*(?:method:\s*"[A-Z]+"|methods:\s*\[[^\]]+\])\s*,\s*path:\s*"(\/api\/[^"]+)"/.test(line)) {
+      // Declarative typed route table entry: `{ method: "GET", path: "/api/...", handle: ... }`
+      // or `{ methods: ["PUT", "PATCH"], path: "/api/...", handle: ... }`.
+      const pathToken = /path:\s*"(\/api\/[^"]+)"/.exec(line)!;
+      const single = /method:\s*"([A-Z]+)"/.exec(line);
+      const multi = /methods:\s*\[([^\]]+)\]/.exec(line);
+      const declaredMethods: HttpMethod[] = [];
+      if (single && METHODS.includes(single[1] as HttpMethod)) {
+        declaredMethods.push(single[1] as HttpMethod);
+      } else if (multi) {
+        for (const match of multi[1]!.matchAll(/"([A-Z]+)"/g)) {
+          if (METHODS.includes(match[1] as HttpMethod)) declaredMethods.push(match[1] as HttpMethod);
+        }
+      }
+      if (declaredMethods.length === 0) {
+        routes.push({ path: pathToken[1]!, method: null, line: i + 1, form: "equality" });
+      } else {
+        for (const m of declaredMethods) {
+          routes.push({ path: pathToken[1]!, method: m, line: i + 1, form: "equality" });
+        }
+      }
     } else {
       // `if (req.method !== "GET") return null;` narrows everything after it.
       const negated = /method\s*!==\s*"([A-Z]+)"/.exec(line);
