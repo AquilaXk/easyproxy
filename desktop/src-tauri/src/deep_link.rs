@@ -9,6 +9,10 @@ const HEX_UPPER: &[u8; 16] = b"0123456789ABCDEF";
 enum TargetKind {
     Provider,
     Import,
+    Mcp,
+    Skill,
+    Combo,
+    Preset,
 }
 
 impl TargetKind {
@@ -16,6 +20,10 @@ impl TargetKind {
         match self {
             Self::Provider => "providers?import=epx%3A%2F%2Fprovider",
             Self::Import => "providers?import=epx%3A%2F%2Fimport",
+            Self::Mcp => "integrations/sync?import=epx%3A%2F%2Fmcp",
+            Self::Skill => "integrations/sync?import=epx%3A%2F%2Fskill",
+            Self::Combo => "models/combos?import=epx%3A%2F%2Fcombo",
+            Self::Preset => "providers?import=epx%3A%2F%2Fpreset",
         }
     }
 
@@ -23,6 +31,10 @@ impl TargetKind {
         match self {
             Self::Provider => "epx://provider",
             Self::Import => "epx://import",
+            Self::Mcp => "epx://mcp",
+            Self::Skill => "epx://skill",
+            Self::Combo => "epx://combo",
+            Self::Preset => "epx://preset",
         }
     }
 }
@@ -70,6 +82,14 @@ fn parse_target(bytes: &[u8]) -> Option<(TargetKind, &[u8])> {
             (TargetKind::Provider, &after_scheme[8..])
         } else if after_scheme.len() >= 6 && after_scheme[..6].eq_ignore_ascii_case(b"import") {
             (TargetKind::Import, &after_scheme[6..])
+        } else if after_scheme.len() >= 6 && after_scheme[..6].eq_ignore_ascii_case(b"preset") {
+            (TargetKind::Preset, &after_scheme[6..])
+        } else if after_scheme.len() >= 5 && after_scheme[..5].eq_ignore_ascii_case(b"skill") {
+            (TargetKind::Skill, &after_scheme[5..])
+        } else if after_scheme.len() >= 5 && after_scheme[..5].eq_ignore_ascii_case(b"combo") {
+            (TargetKind::Combo, &after_scheme[5..])
+        } else if after_scheme.len() >= 3 && after_scheme[..3].eq_ignore_ascii_case(b"mcp") {
+            (TargetKind::Mcp, &after_scheme[3..])
         } else {
             return None;
         };
@@ -276,6 +296,22 @@ mod tests {
             parse_deep_link("Epx://Import#step1").as_deref(),
             Some("providers?import=epx%3A%2F%2Fimport%23step1")
         );
+        assert_eq!(
+            parse_deep_link("epx://mcp?name=github&cmd=npx").as_deref(),
+            Some("integrations/sync?import=epx%3A%2F%2Fmcp%3Fname%3Dgithub%26cmd%3Dnpx")
+        );
+        assert_eq!(
+            parse_deep_link("EPX://SKILL/code-review?source=claude").as_deref(),
+            Some("integrations/sync?import=epx%3A%2F%2Fskill%2Fcode-review%3Fsource%3Dclaude")
+        );
+        assert_eq!(
+            parse_deep_link("epx://combo?id=fast&strategy=lowest-cost").as_deref(),
+            Some("models/combos?import=epx%3A%2F%2Fcombo%3Fid%3Dfast%26strategy%3Dlowest-cost")
+        );
+        assert_eq!(
+            parse_deep_link("epx://preset?name=anthropic-sonnet").as_deref(),
+            Some("providers?import=epx%3A%2F%2Fpreset%3Fname%3Danthropic-sonnet")
+        );
     }
 
     #[test]
@@ -313,6 +349,12 @@ mod tests {
             "epx://settings",
             "epx://providers",
             "epx://imported",
+            "epx://mcp2?a=1",
+            "epx://skills?a=1",
+            "epx://combos?a=1",
+            "epx://presets?a=1",
+            "epx://mcp\n?a=1",
+            "epx://combo.evil.com?a=1",
             "epx://provider.evil.com?a=1",
             "epx://provider:8080/foo",
             "epx://provider@evil.com/foo",
@@ -376,6 +418,22 @@ mod tests {
         assert!(!redacted_import.contains("fragsecret"));
 
         assert_eq!(redact_deep_link_for_log("epx://provider"), "epx://provider");
+        assert_eq!(
+            redact_deep_link_for_log("epx://mcp?token=secret"),
+            "epx://mcp?<redacted>"
+        );
+        assert_eq!(
+            redact_deep_link_for_log("epx://skill/private?key=abc"),
+            "epx://skill/<redacted>?<redacted>"
+        );
+        assert_eq!(
+            redact_deep_link_for_log("epx://combo?id=prod#secret"),
+            "epx://combo?<redacted>#<redacted>"
+        );
+        assert_eq!(
+            redact_deep_link_for_log("epx://preset?apiKey=sk-secret"),
+            "epx://preset?<redacted>"
+        );
         assert_eq!(redact_deep_link_for_log(""), "<empty-deep-link>");
 
         let injection = "epx://provider?apiKey=secret\nFAKE LOG";

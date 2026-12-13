@@ -3,14 +3,113 @@ use crate::{
     logging, tray,
 };
 use epx_crypto_lite::uuid::Uuid;
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use serde_json::to_value;
+use std::path::Path;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::Mutex;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
-use tauri::{AppHandle, Manager};
+use tauri::{AppHandle, Manager, Url};
 use tauri_plugin_updater::{Update, UpdaterExt};
 use tokio::sync::watch;
+
+// WHY: bound persisted update-channel file reads so corrupt or adversarial files fail closed.
+const MAX_CHANNEL_FILE_BYTES: u64 = 1024;
+const CHANNEL_FILE_NAME: &str = "update-channel";
+const STABLE_UPDATER_ENDPOINT: &str =
+    "https://github.com/AquilaXk/easyproxy/releases/latest/download/latest.json";
+const BETA_UPDATER_ENDPOINT: &str =
+    "https://github.com/AquilaXk/easyproxy/releases/download/beta/latest.json";
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum UpdateChannel {
+    #[default]
+    Stable,
+    Beta,
+}
+
+impl UpdateChannel {
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::Stable => "stable",
+            Self::Beta => "beta",
+        }
+    }
+
+    pub fn parse(raw: &str) -> Option<Self> {
+        match raw.trim().to_ascii_lowercase().as_str() {
+            "stable" => Some(Self::Stable),
+            "beta" => Some(Self::Beta),
+            _ => None,
+        }
+    }
+
+    pub fn endpoint_url(self) -> Url {
+        let raw = match self {
+            Self::Stable => STABLE_UPDATER_ENDPOINT,
+            Self::Beta => BETA_UPDATER_ENDPOINT,
+        };
+        Url::parse(raw).expect("hardcoded updater endpoint URL is valid")
+    }
+}
+
+pub fn load_channel_in(directory: &Path) -> UpdateChannel {
+    let path = directory.join(CHANNEL_FILE_NAME);
+    let Ok(meta) = std::fs::symlink_metadata(&path) else {
+        return UpdateChannel::Stable;
+    };
+    if !meta.file_type().is_file() || meta.len() > MAX_CHANNEL_FILE_BYTES {
+        return UpdateChannel::Stable;
+    }
+    let Ok(raw) = std::fs::read_to_string(&path) else {
+        return UpdateChannel::Stable;
+    };
+    UpdateChannel::parse(&raw).unwrap_or(UpdateChannel::Stable)
+}
+
+pub fn save_channel_in(directory: &Path, channel: UpdateChannel) -> Result<(), String> {
+    std::fs::create_dir_all(directory)
+        .map_err(|error| format!("failed to prepare config dir: {error}"))?;
+    let path = directory.join(CHANNEL_FILE_NAME);
+    if let Ok(meta) = std::fs::symlink_metadata(&path) {
+        if meta.file_type().is_symlink() || !meta.file_type().is_file() {
+            return Err("refusing to write update channel to non-regular file".to_owned());
+        }
+    }
+    std::fs::write(&path, format!("{}\n", channel.as_str()))
+        .map_err(|error| format!("failed to save update channel: {error}"))
+}
+
+pub fn current_channel(app: &AppHandle) -> UpdateChannel {
+    app.path()
+        .app_config_dir()
+        .ok()
+        .map_or(UpdateChannel::Stable, |dir| load_channel_in(&dir))
+}
+
+pub fn set_channel(app: &AppHandle, channel: UpdateChannel) -> Result<PageUpdateStatus, String> {
+    if tray::is_installing(app) {
+        return Err("cannot switch update channel while an update is installing".to_owned());
+    }
+    let dir = app
+        .path()
+        .app_config_dir()
+        .map_err(|error| format!("failed to resolve app config dir: {error}"))?;
+    save_channel_in(&dir, channel)?;
+    // Switching channel invalidates any pending update cached from the previous channel.
+    app.state::<CheckGeneration>().inspect(|| {
+        if let Ok(mut pending) = app.state::<PendingUpdate>().0.lock() {
+            *pending = None;
+        }
+    });
+    if let Some(tray_state) = app.try_state::<tray::TrayState>() {
+        tray_state.update_pending.store(false, Ordering::Release);
+    }
+    tray::show_up_to_date(app);
+    app.state::<DesktopUpdateState>().set_channel(channel);
+    Ok(page_status(app))
+}
 
 #[derive(Clone)]
 pub enum UiProjection {
@@ -165,6 +264,9 @@ pub struct DesktopSnapshot {
     available: bool,
     checked_at_ms: Option<u64>,
     phase: &'static str,
+    // COUPLING: proxy desktop-update-snapshot wire schema accepts exactly the 6 fields above.
+    #[serde(skip)]
+    channel: UpdateChannel,
 }
 
 pub struct DesktopUpdateState {
@@ -173,7 +275,12 @@ pub struct DesktopUpdateState {
 }
 
 impl DesktopUpdateState {
+    #[cfg(test)]
     pub fn new(current_version: String) -> Self {
+        Self::with_channel(current_version, UpdateChannel::Stable)
+    }
+
+    pub fn with_channel(current_version: String, channel: UpdateChannel) -> Self {
         let session_id = Uuid::new_v4().to_string();
         let (tx, _) = watch::channel(DesktopSnapshot {
             session_id: session_id.clone(),
@@ -182,12 +289,27 @@ impl DesktopUpdateState {
             available: false,
             checked_at_ms: None,
             phase: "idle",
+            channel,
         });
         Self { session_id, tx }
     }
 
     pub fn session_id(&self) -> &str {
         &self.session_id
+    }
+
+    pub fn set_channel(&self, channel: UpdateChannel) {
+        let previous = self.tx.borrow().clone();
+        let next = DesktopSnapshot {
+            session_id: self.session_id.clone(),
+            current_version: previous.current_version,
+            available: false,
+            latest_version: None,
+            checked_at_ms: previous.checked_at_ms,
+            phase: "idle",
+            channel,
+        };
+        self.tx.send_replace(next);
     }
 
     pub fn publish(&self, phase: &'static str, latest: Option<String>, checked: Option<u64>) {
@@ -199,6 +321,7 @@ impl DesktopUpdateState {
             latest_version: latest,
             checked_at_ms: checked,
             phase,
+            channel: previous.channel,
         };
         self.tx.send_replace(next);
     }
@@ -266,6 +389,7 @@ pub struct PageUpdateStatus {
     pub available: bool,
     pub installing: bool,
     pub checking: bool,
+    pub channel: UpdateChannel,
 }
 
 pub fn page_status(app: &AppHandle) -> PageUpdateStatus {
@@ -277,13 +401,15 @@ pub fn page_status(app: &AppHandle) -> PageUpdateStatus {
             .unwrap_or_else(std::sync::PoisonError::into_inner);
         let latest_version = pending.as_ref().map(|update| update.version.clone());
         let installing = tray::is_installing(app);
-        let checking = app.state::<DesktopUpdateState>().tx.borrow().phase == "checking";
+        let snapshot = app.state::<DesktopUpdateState>().tx.borrow().clone();
+        let checking = snapshot.phase == "checking";
         PageUpdateStatus {
             current_version: env!("CARGO_PKG_VERSION").to_owned(),
             available: latest_version.is_some(),
             latest_version,
             installing,
             checking,
+            channel: snapshot.channel,
         }
     })
 }
@@ -438,7 +564,11 @@ fn configured_updater_target() -> Option<&'static str> {
 }
 
 pub async fn check(app: &AppHandle) -> Result<Option<Update>, String> {
-    let mut builder = app.updater_builder();
+    let channel = current_channel(app);
+    let mut builder = app
+        .updater_builder()
+        .endpoints(vec![channel.endpoint_url()])
+        .map_err(|error| error.to_string())?;
     if let Some(target) = configured_updater_target() {
         builder = builder.target(target);
     }
@@ -1624,5 +1754,37 @@ mod tests {
             }
             assert!(!temp_slow_path.exists());
         }
+    }
+
+    #[test]
+    fn update_channel_parses_persists_and_fails_closed() {
+        use super::{load_channel_in, save_channel_in, UpdateChannel, CHANNEL_FILE_NAME};
+
+        assert_eq!(UpdateChannel::parse("stable"), Some(UpdateChannel::Stable));
+        assert_eq!(UpdateChannel::parse("BETA\n"), Some(UpdateChannel::Beta));
+        assert_eq!(UpdateChannel::parse("nightly"), None);
+        assert!(UpdateChannel::Stable
+            .endpoint_url()
+            .as_str()
+            .ends_with("/releases/latest/download/latest.json"));
+        assert!(UpdateChannel::Beta
+            .endpoint_url()
+            .as_str()
+            .ends_with("/releases/download/beta/latest.json"));
+
+        let dir = std::env::temp_dir().join(format!(
+            "epx-update-channel-test-{}",
+            epx_crypto_lite::uuid::Uuid::new_v4()
+        ));
+        assert_eq!(load_channel_in(&dir), UpdateChannel::Stable);
+        save_channel_in(&dir, UpdateChannel::Beta).expect("save beta channel");
+        assert_eq!(load_channel_in(&dir), UpdateChannel::Beta);
+        save_channel_in(&dir, UpdateChannel::Stable).expect("save stable channel");
+        assert_eq!(load_channel_in(&dir), UpdateChannel::Stable);
+
+        // Oversized or garbage channel file fails closed to Stable.
+        std::fs::write(dir.join(CHANNEL_FILE_NAME), "x".repeat(2048)).unwrap();
+        assert_eq!(load_channel_in(&dir), UpdateChannel::Stable);
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }

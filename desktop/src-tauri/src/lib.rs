@@ -323,6 +323,18 @@ async fn update_install(
 }
 
 #[tauri::command]
+async fn update_set_channel(
+    window: tauri::WebviewWindow,
+    app: tauri::AppHandle,
+    channel: String,
+) -> Result<updater::PageUpdateStatus, String> {
+    window::require_update_page(&window)?;
+    let parsed = updater::UpdateChannel::parse(&channel)
+        .ok_or_else(|| "unsupported update channel; expected 'stable' or 'beta'".to_owned())?;
+    updater::set_channel(&app, parsed)
+}
+
+#[tauri::command]
 fn return_to_dashboard(window: tauri::WebviewWindow, app: tauri::AppHandle) -> Result<(), String> {
     window::require_local_settings_page(&window)?;
     startup::return_to_dashboard(&app)
@@ -361,14 +373,17 @@ pub fn run() {
             update_status,
             update_check,
             update_install,
+            update_set_channel,
             return_to_dashboard
         ])
         .setup(|app| {
             app.manage(AppState::new());
             app.manage(cli_command::State::default());
             app.manage(updater::PendingUpdate(Mutex::new(None)));
-            app.manage(updater::DesktopUpdateState::new(
+            let initial_channel = updater::current_channel(app.handle());
+            app.manage(updater::DesktopUpdateState::with_channel(
                 app.package_info().version.to_string(),
+                initial_channel,
             ));
             app.manage(updater::CheckGeneration::default());
             updater::start_ui_projection_worker(app.handle().clone());

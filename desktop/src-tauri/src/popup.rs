@@ -20,9 +20,22 @@ pub const VIBRANT_SURFACE: bool = true;
 #[cfg(not(any(target_os = "macos", target_os = "windows")))]
 pub const VIBRANT_SURFACE: bool = false;
 const TRAY_VIBRANCY_DATASET: &str = "document.documentElement.dataset.trayVibrancy";
+const TRAY_UPDATE_DATASET: &str = "document.documentElement.dataset.trayUpdatePending";
+/// Allowlisted dashboard fragments that the portable tray popup may open in the main window.
+/// Matches macOS `native_tray` quick-jump parity while failing closed on arbitrary fragments.
+const ALLOWED_DASHBOARD_FRAGMENTS: &[&str] = &[
+    "/usage",
+    "/usage/companion",
+    "/dashboard",
+    "/providers",
+    "/models",
+    "/models/combos",
+    "/integrations/sync",
+];
 pub const ESCAPE_INITIALIZATION_SCRIPT: &str = r#"
 (() => {
   window.__EASYPROXY_TRAY_VISIBLE__ = false;
+  window.__EASYPROXY_TRAY_UPDATE_PENDING__ = false;
   document.addEventListener("keydown", (event) => {
     if (event.key !== "Escape") return;
     event.preventDefault();
@@ -36,6 +49,7 @@ fn initialization_script() -> String {
     let tray_vibrancy = if VIBRANT_SURFACE { "on" } else { "off" };
     format!(
         r#"{TRAY_VIBRANCY_DATASET} = "{tray_vibrancy}";
+{TRAY_UPDATE_DATASET} = "false";
 {ESCAPE_INITIALIZATION_SCRIPT}"#
     )
 }
@@ -183,6 +197,14 @@ pub fn hide(app: &AppHandle) {
     }
 }
 
+/// Parity with macOS `native_tray::set_update_dot`: sync pending-update badge state into the
+/// portable tray popup webview so Windows/Linux tray surfaces reflect available updates immediately.
+pub fn set_update_dot(app: &AppHandle, show: bool) {
+    if let Some(popup) = app.get_webview_window(LABEL) {
+        set_update_pending(&popup, show);
+    }
+}
+
 fn ensure(app: &AppHandle, endpoint: ProxyEndpoint) -> tauri::Result<WebviewWindow> {
     if let Some(popup) = app.get_webview_window(LABEL) {
         return Ok(popup);
@@ -209,6 +231,11 @@ fn ensure(app: &AppHandle, endpoint: ProxyEndpoint) -> tauri::Result<WebviewWind
     .on_page_load(|popup, payload| {
         if matches!(payload.event(), PageLoadEvent::Finished) {
             set_visibility(&popup, popup.is_visible().unwrap_or(false));
+            let pending = popup
+                .app_handle()
+                .try_state::<crate::tray::TrayState>()
+                .is_some_and(|state| state.update_pending.load(Ordering::Acquire));
+            set_update_pending(&popup, pending);
         }
     });
     if VIBRANT_SURFACE {
@@ -319,12 +346,13 @@ fn is_close_url(url: &Url, endpoint: ProxyEndpoint) -> bool {
 }
 
 fn is_dashboard_url(url: &Url, endpoint: ProxyEndpoint) -> bool {
-    // The dashboard accepts the usage page and its companion view under the same query.
     let (query, _) = parts(DASHBOARD_PATH);
     same_origin(url, endpoint)
         && url.path() == "/"
         && url.query() == query
-        && matches!(url.fragment(), Some("/usage") | Some("/usage/companion"))
+        && url
+            .fragment()
+            .is_some_and(|fragment| ALLOWED_DASHBOARD_FRAGMENTS.contains(&fragment))
 }
 
 fn dashboard_destination(url: &Url, session: &str) -> Url {
@@ -340,6 +368,16 @@ fn set_visibility(popup: &WebviewWindow, visible: bool) {
         "window.__EASYPROXY_TRAY_VISIBLE__ = {visible}; window.dispatchEvent(new CustomEvent('easyproxy:tray-visibility', {{detail: {visible}}}));"
     );
     let _ = popup.eval(script);
+}
+
+fn set_update_pending_script(pending: bool) -> String {
+    format!(
+        r#"{TRAY_UPDATE_DATASET} = "{pending}"; window.__EASYPROXY_TRAY_UPDATE_PENDING__ = {pending}; window.dispatchEvent(new CustomEvent('easyproxy:tray-update-pending', {{detail: {pending}}}));"#
+    )
+}
+
+fn set_update_pending(popup: &WebviewWindow, pending: bool) {
+    let _ = popup.eval(set_update_pending_script(pending));
 }
 
 #[cfg(test)]
@@ -399,18 +437,28 @@ mod tests {
 
     #[test]
     fn dashboard_navigation_keeps_the_validated_fragment() {
-        for fragment in ["/usage", "/usage/companion"] {
+        for fragment in ALLOWED_DASHBOARD_FRAGMENTS {
             let source: Url = ENDPOINT
                 .url(&format!("/?desktop=open#{fragment}"))
                 .parse()
                 .unwrap();
-            assert!(is_dashboard_url(&source, ENDPOINT));
+            assert!(is_dashboard_url(&source, ENDPOINT), "fragment {fragment}");
             let destination = dashboard_destination(&source, "session-123");
             assert_eq!(
                 destination.as_str(),
                 ENDPOINT.url(&format!(
                     "/?desktop=open&desktop_session=session-123#{fragment}"
                 ))
+            );
+        }
+        for disallowed in ["/settings", "/usage/../evil", "/providers?import=bad", ""] {
+            let source: Url = ENDPOINT
+                .url(&format!("/?desktop=open#{disallowed}"))
+                .parse()
+                .unwrap();
+            assert!(
+                !is_dashboard_url(&source, ENDPOINT),
+                "expected rejection for {disallowed}"
             );
         }
     }
@@ -420,5 +468,7 @@ mod tests {
         let expected_value = if VIBRANT_SURFACE { "on" } else { "off" };
         let expected = format!(r#"{TRAY_VIBRANCY_DATASET} = "{expected_value}";"#);
         assert!(initialization_script().contains(&expected));
+        assert!(initialization_script().contains(&format!(r#"{TRAY_UPDATE_DATASET} = "false";"#)));
+        assert!(set_update_pending_script(true).contains("easyproxy:tray-update-pending"));
     }
 }

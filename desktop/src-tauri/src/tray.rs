@@ -55,10 +55,13 @@ fn apply_update_indicator(app: &AppHandle, pending: bool) {
     #[cfg(target_os = "macos")]
     popup::set_update_dot(app, pending);
     #[cfg(not(target_os = "macos"))]
-    if let Some(tray) = app.tray_by_id("main") {
-        let image =
-            tauri::image::Image::from_bytes(tray_icon_bytes(pending)).expect("generated tray icon");
-        let _ = tray.set_icon(Some(image));
+    {
+        popup::set_update_dot(app, pending);
+        if let Some(tray) = app.tray_by_id("main") {
+            let image = tauri::image::Image::from_bytes(tray_icon_bytes(pending))
+                .expect("generated tray icon");
+            let _ = tray.set_icon(Some(image));
+        }
     }
 }
 
