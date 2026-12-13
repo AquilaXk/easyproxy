@@ -1153,4 +1153,80 @@ describe("policy candidate fallback", () => {
     expect(response).toBe(failure);
     expect(calls).toBe(1);
   });
+
+  test("preserves turn-scoped PII masking context across policy candidate failover and restores final response", async () => {
+    const { acquireOwnedSpendHome } = await import("../helpers/owned-spend-home");
+    const releaseSpend = acquireOwnedSpendHome();
+    const config: EpxConfig = {
+      ...fixtureConfig(),
+      piiMasking: { enabled: true },
+      providers: {
+        "provider-a": { adapter: "openai-responses", authMode: "key", baseUrl: "https://a.example/v1", apiKey: "k-a", models: ["model-a"], transientRetryOn5xx: { attempts: 1 } },
+        "provider-b": { adapter: "openai-responses", authMode: "key", baseUrl: "https://b.example/v1", apiKey: "k-b", models: ["model-b"], transientRetryOn5xx: { attempts: 1 } },
+      },
+      routingProfiles: {
+        daily: {
+          strategy: "priority",
+          candidates: [
+            { provider: "provider-a", model: "model-a" },
+            { provider: "provider-b", model: "model-b" },
+          ],
+        },
+      },
+    };
+    const origFetch = globalThis.fetch;
+    const seenBodies: Array<{ url: string; body: string }> = [];
+    globalThis.fetch = (async (input: string | URL | Request, init?: RequestInit) => {
+      const url = typeof input === "string" ? input : input instanceof URL ? input.toString() : input.url;
+      const bodyText = typeof init?.body === "string" ? init.body : "";
+      seenBodies.push({ url, body: bodyText });
+      if (url.startsWith("https://a.example/")) {
+        return Response.json(
+          { error: { type: "server_error", code: "service_unavailable", message: "provider-a down" } },
+          { status: 503 },
+        );
+      }
+      return Response.json({
+        id: "resp_b",
+        object: "response",
+        status: "completed",
+        model: "model-b",
+        output: [
+          {
+            type: "message",
+            role: "assistant",
+            content: [{ type: "output_text", text: "Recovered for [PII_EMAIL_1]" }],
+          },
+        ],
+      });
+    }) as typeof fetch;
+    try {
+      const logCtx = { model: "", provider: "", attempts: [] } as unknown as RequestLogContext;
+      const req = new Request("http://localhost/v1/responses", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({
+          model: "policy/daily",
+          stream: false,
+          input: [{ role: "user", content: "Notify alice@example.com immediately" }],
+        }),
+      });
+      const response = await handleResponsesWithPolicyFallback(req, config, logCtx);
+      expect(response.status).toBe(200);
+      expect(seenBodies).toHaveLength(2);
+      // Both attempts must receive masked tokens — raw PII must never leak on retry.
+      expect(seenBodies[0]!.body).toContain("[PII_EMAIL_1]");
+      expect(seenBodies[0]!.body).not.toContain("alice@example.com");
+      expect(seenBodies[1]!.body).toContain("[PII_EMAIL_1]");
+      expect(seenBodies[1]!.body).not.toContain("alice@example.com");
+      // Final response must restore the original email instead of returning literal [PII_EMAIL_1].
+      const clientText = await response.text();
+      expect(clientText).toContain("Recovered for alice@example.com");
+      expect(clientText).not.toContain("[PII_EMAIL_1]");
+      expect(logCtx.piiMaskCtx).toBeUndefined();
+    } finally {
+      globalThis.fetch = origFetch;
+      releaseSpend();
+    }
+  });
 });

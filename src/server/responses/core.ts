@@ -9,7 +9,7 @@ import { createTranslatorBudget } from "../../lib/translator-budget";
 import { captureExplicitOpenAiCallerAuth } from "../../providers/openai-sidecar";
 import { captureCallerDirectAuth } from "../../providers/caller-authorization";
 import { createInferenceSendBudget } from "../inference/context";
-import { finalizeOwnedTranslatorBudget, finalizeAccountLease } from "./core-lifetime";
+import { finalizeOwnedTranslatorBudget, finalizeAccountLease, runWithOwnedResponsesPii } from "./core-lifetime";
 import type { TranslatorBudget } from "../../lib/translator-budget";
 import { executeComboResponses } from "./core-combo";
 import {
@@ -43,7 +43,7 @@ export async function handleResponses(
   function cancel() { accountLoad.cancelled = true; release(); }
   abortSignal.addEventListener("abort", cancel, { once: true });
   try {
-    const response = await runWithCompactionRecovery(req, config, logCtx, {
+    const response = await runWithOwnedResponsesPii(config, logCtx, !options.comboAttempt, () => runWithCompactionRecovery(req, config, logCtx, {
       ...options, abortSignal,
       plaintextV2Decision: options.plaintextV2Decision ?? isPlaintextV2AgentMessagesEnabled(config),
       advisorAdmissionPolicy: options.advisorAdmissionPolicy ?? captureAdmissionPolicy(config, options.admission, options.admissionScope),
@@ -63,7 +63,7 @@ export async function handleResponses(
       hostedAdvisorSpendScope,
       // Once at ingress, spend observer included: a combo child inherits the parent's holder.
       sendBudget: options.sendBudget ?? createInferenceSendBudget(req, logCtx, hostedAdvisorSpendScope?.ceilings),
-    }, (req, config, logCtx, options) => handleResponsesInner(req, config, logCtx, options, requestDispatchers));
+    }, (req, config, logCtx, options) => handleResponsesInner(req, config, logCtx, options, requestDispatchers)));
     const finalResponse = ownsBudget ? finalizeOwnedTranslatorBudget(response, translatorBudget, abortSignal) : response;
     if (!accountLoad.lease) { release(); return finalResponse; }
     return finalizeAccountLease(finalResponse, release);

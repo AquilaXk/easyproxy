@@ -146,6 +146,15 @@ function encodedBody(req: Request): boolean {
 
 // WHY: identity POSTs above 8 MiB can exhaust RSS across 256 concurrent turns even at the default body cap.
 export const LARGE_IDENTITY_BODY_ADMISSION_BYTES = 8 * 1024 * 1024;
+const STRICT_CONTENT_LENGTH_RE = /^\d+$/;
+
+function parseStrictContentLength(raw: string | null): number {
+  if (raw === null) return NaN;
+  const trimmed = raw.trim();
+  if (!STRICT_CONTENT_LENGTH_RE.test(trimmed)) return NaN;
+  const parsed = Number(trimmed);
+  return Number.isSafeInteger(parsed) ? parsed : Number.MAX_SAFE_INTEGER;
+}
 
 /**
  * Own one raised-limit, encoded, or large identity (> 8 MiB) HTTP request from before body reading
@@ -172,8 +181,7 @@ export async function withRaisedInboundBodyAdmission(
   // their own set: the loopback oracle checks CONFIGURABLE_JSON_BODY_ROUTES against that allowlist.
   const raised = maxBytes > MAX_DECOMPRESSED_BODY_BYTES;
   const encoded = encodedBody(req);
-  const declared = req.headers.get("content-length");
-  const declaredBytes = declared === null || declared.trim() === "" ? NaN : Number(declared);
+  const declaredBytes = parseStrictContentLength(req.headers.get("content-length"));
   const largeIdentity = !encoded && Number.isFinite(declaredBytes) && declaredBytes > LARGE_IDENTITY_BODY_ADMISSION_BYTES;
   const chunkedIdentity = !encoded
     && !Number.isFinite(declaredBytes)

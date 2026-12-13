@@ -30,7 +30,6 @@ import { responsesHasInstructionImage } from "../../adapters/claude-cli/instruct
 import { markResponseNonReplayable } from "../../lib/upstream-retry";
 import { agyAcpPreflightResponse } from "./agy-acp-preflight";
 import { commandCodeDecisionRouteRefusal } from "./command-code-decision-refusal";
-import { createPiiMaskTurnContext, wrapResponseWithPiiRestore } from "../../lib/pii-reversible-mask";
 
 /** Compose request phases while retaining the original admission-finally ownership. */
 export async function handleResponsesInner(
@@ -47,16 +46,9 @@ export async function handleResponsesInner(
   };
   let retention: ReturnType<typeof prepareCompactionRetention>;
   let releasePendingSend = () => {};
-  const ownPiiCtx = config.piiMasking?.enabled === true && !logCtx.piiMaskCtx
-    ? (logCtx.piiMaskCtx = createPiiMaskTurnContext(config.piiMasking))
-    : undefined;
-  let piiTransferred = false;
   try {
     const requestState = await prepareResponsesRequest(requestContext, admissionState, requestDispatchers);
-    if (requestState instanceof Response) {
-      piiTransferred = true;
-      return wrapResponseWithPiiRestore(requestState, ownPiiCtx);
-    }
+    if (requestState instanceof Response) return requestState;
     // #8997: refuse a Command Code decision model before transport preparation (OAuth credential
     // resolution or refresh), sidecar auth or sidecar work. Nothing is sent, so the candidate is not
     // reported as a compaction-recovery source route either.
@@ -173,15 +165,12 @@ export async function handleResponsesInner(
       );
     };
     const response = await execute();
-    const delivered = retention ? retention.deliver(response) : response;
-    piiTransferred = true;
-    return wrapResponseWithPiiRestore(delivered, ownPiiCtx);
+    return retention ? retention.deliver(response) : response;
   } catch (error) {
     retention?.dispose();
     if (error instanceof InvalidRetainedCompactionSummary) return formatErrorResponse(502, "invalid_compaction_summary", error.message);
     throw error;
   } finally {
-    if (!piiTransferred) ownPiiCtx?.dispose();
     releasePendingSend();
     if (admissionState.pendingHostAdmissionLease) {
       releaseUpstreamHostAdmission(admissionState.pendingHostAdmissionLease);

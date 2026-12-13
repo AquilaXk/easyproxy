@@ -118,7 +118,8 @@ import { isCanonicalOpenAiForwardProvider } from "../providers/openai-tiers";
 import { CODEX_RESERVE_HELPER_UNSUPPORTED_MESSAGE, isCodexReserveHelperUnsupported } from "../codex/loopback-target";
 import { applyDroidReasoningDefault, droidReasoningDefault, DROID_DEFAULT_EFFORT_HEADER } from "./droid-reasoning-default";
 import { applyOutboundPayloadHygiene, OUTBOUND_SECRET_BLOCKED_MESSAGE } from "./outbound-payload-hygiene";
-import { createPiiMaskTurnContext, wrapResponseWithPiiRestore } from "../lib/pii-reversible-mask";
+import { createPiiMaskTurnContext } from "../lib/pii-reversible-mask";
+import { finalizePiiRestoreResponse } from "./responses/core-lifetime";
 
 type Rec = Record<string, unknown>;
 
@@ -167,7 +168,8 @@ export async function handleChatCompletions(
     : undefined;
   try {
     let response = await handleChatCompletionsWithBudget(req, config, logCtx, translatorBudget, logIds);
-    response = wrapResponseWithPiiRestore(response, piiCtx);
+    if (piiCtx && logCtx.piiMaskCtx === piiCtx) delete logCtx.piiMaskCtx;
+    response = finalizePiiRestoreResponse(response, piiCtx);
     if (isInternalCallCapability(req.headers.get(ADVISOR_INTERNAL_CAPABILITY_HEADER))) response = attachAdvisorReasoning(response, logCtx);
     return finalizeTranslatorBudgetResponse(
       response,
@@ -176,6 +178,7 @@ export async function handleChatCompletions(
     );
   } catch (error) {
     piiCtx?.dispose();
+    if (piiCtx && logCtx.piiMaskCtx === piiCtx) delete logCtx.piiMaskCtx;
     translatorBudget.dispose();
     if (isTranslatorBudgetExceededError(error)) {
       if (logIds) addFinalRequestLog(logIds.requestId, logIds.start, logCtx, 502, { closeReason: "non_stream" });
@@ -417,7 +420,7 @@ async function handleChatCompletionsWithBudget(
       maxOutputTokens: logCtx.spendOutputCeilingTokens,
     });
     if (budgetHoldRefusal) {
-      if (logIds) addFinalRequestLog(logIds.requestId, logIds.start, logCtx, 429, { closeReason: "non_stream" });
+      if (logIds) addFinalRequestLog(logIds.requestId, logIds.start, logCtx, budgetHoldRefusal.status, { closeReason: "non_stream" });
       return budgetHoldRefusal;
     }
     return handleNativeChatCompletions({

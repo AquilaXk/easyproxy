@@ -1,3 +1,5 @@
+import type { EpxConfig } from "../../types";
+import type { RequestLogContext } from "../request-log";
 import { carryProxyError } from "../../lib/client-error-body";
 import type { TranslatorBudget } from "../../lib/translator-budget";
 import { carryResponseToolOwnership } from "./response-tool-ownership";
@@ -8,6 +10,13 @@ import { carryReplayRefusal, isNonReplayableResponse, markResponseNonReplayable 
 import { isVerifiedModelNotInPlanResponse, markVerifiedModelNotInPlanResponse } from "../../lib/errors";
 import { carryCodexAccountCooldownResponse } from "../../codex/account-cooldown-response";
 import { carryFormattedQuotaSource } from "../../bridge/errors";
+import {
+  createPiiMaskTurnContext,
+  wrapResponseWithPiiRestore,
+  type PiiMaskTurnContext,
+} from "../../lib/pii-reversible-mask";
+import { attachClientWireLog, clientWireLogOf, clientWireOf, markClientWire } from "../inference/client-wire";
+import { isNativeControlResponse, markNativeControlResponse } from "./native-response-control";
 import {
   isNativePassthroughSseResponse,
   markNativePassthroughSseResponse,
@@ -46,21 +55,64 @@ export const UPSTREAM_JSON_BODY_READ_OPTIONS = {
 
 
 
+/** Carry identity-keyed Response WeakSet/WeakMap markers across body-wrapping stages. */
+export function carryResponsesResponseMarkers(source: Response, target: Response): Response {
+  if (source === target) return target;
+  carryProxyError(source, target);
+  if (isNativePassthroughSseResponse(source)) markNativePassthroughSseResponse(target);
+  if (isEagerRelaySseResponse(source)) markEagerRelaySseResponse(target);
+  if (isPreinspectedJsonResponse(source)) markPreinspectedJsonResponse(target);
+  if (isNonReplayableResponse(source)) markResponseNonReplayable(target);
+  if (isVerifiedModelNotInPlanResponse(source)) markVerifiedModelNotInPlanResponse(target);
+  if (runTurnAdapterSseResponses.has(source)) runTurnAdapterSseResponses.add(target);
+  const clientWire = clientWireOf(source);
+  if (clientWire !== undefined) markClientWire(target, clientWire);
+  const clientWireLog = clientWireLogOf(source);
+  if (clientWireLog !== undefined) attachClientWireLog(target, clientWireLog);
+  if (isNativeControlResponse(source)) markNativeControlResponse(target);
+  carryCodexAccountCooldownResponse(source, target);
+  carryPolicyCandidateRefusal(source, target);
+  return carryResponseToolOwnership(source, carryReplayRefusal(source, carryFormattedQuotaSource(source, target)));
+}
+
+/** Wrap a final HTTP response with PII restoration while preserving internal Response markers. */
+export function finalizePiiRestoreResponse(
+  response: Response,
+  ctx: PiiMaskTurnContext | undefined,
+): Response {
+  return carryResponsesResponseMarkers(response, wrapResponseWithPiiRestore(response, ctx));
+}
+
+/**
+ * Own a turn-scoped PII masking context across outer retry boundaries (policy fallback,
+ * compaction recovery, combo ladders) and dispose it only after the final response settles.
+ */
+export async function runWithOwnedResponsesPii(
+  config: EpxConfig,
+  logCtx: RequestLogContext,
+  enabled: boolean,
+  run: () => Promise<Response>,
+): Promise<Response> {
+  const ownPiiCtx = enabled && config.piiMasking?.enabled === true && !logCtx.piiMaskCtx
+    ? (logCtx.piiMaskCtx = createPiiMaskTurnContext(config.piiMasking))
+    : undefined;
+  let transferred = false;
+  try {
+    const response = await run();
+    if (!ownPiiCtx) return response;
+    transferred = true;
+    if (logCtx.piiMaskCtx === ownPiiCtx) delete logCtx.piiMaskCtx;
+    return finalizePiiRestoreResponse(response, ownPiiCtx);
+  } finally {
+    if (!transferred && ownPiiCtx) {
+      ownPiiCtx.dispose();
+      if (logCtx.piiMaskCtx === ownPiiCtx) delete logCtx.piiMaskCtx;
+    }
+  }
+}
+
 export function finalizeOwnedTranslatorBudget(response: Response, budget: TranslatorBudget, signal?: AbortSignal): Response {
-  const finalizedResponse = carryProxyError(response, finalizeTranslatorBudgetResponse(response, budget, signal));
-  if (isNativePassthroughSseResponse(response)) {
-    markNativePassthroughSseResponse(finalizedResponse);
-  }
-  if (isEagerRelaySseResponse(response)) {
-    markEagerRelaySseResponse(finalizedResponse);
-  }
-  if (isPreinspectedJsonResponse(response)) markPreinspectedJsonResponse(finalizedResponse);
-  if (isNonReplayableResponse(response)) markResponseNonReplayable(finalizedResponse);
-  if (isVerifiedModelNotInPlanResponse(response)) markVerifiedModelNotInPlanResponse(finalizedResponse);
-  if (runTurnAdapterSseResponses.has(response)) runTurnAdapterSseResponses.add(finalizedResponse);
-  carryCodexAccountCooldownResponse(response, finalizedResponse);
-  carryPolicyCandidateRefusal(response, finalizedResponse);
-  return carryResponseToolOwnership(response, carryFormattedQuotaSource(response, finalizedResponse));
+  return carryResponsesResponseMarkers(response, finalizeTranslatorBudgetResponse(response, budget, signal));
 }
 
 /** Release a serving-account slot when the client body ends, errors or is cancelled. */
@@ -80,17 +132,8 @@ export function finalizeAccountLease(response: Response, release: () => void, on
     async cancel(reason) { onCancel?.(); try { await reader.cancel(reason); } finally { finish(); } },
   }, pacedQueuingStrategy(response.body)));
   const wrapped = new Response(body, { status: response.status, statusText: response.statusText, headers: response.headers });
-  carryProxyError(response, wrapped);
-  if (isNonReplayableResponse(response)) markResponseNonReplayable(wrapped);
-  if (isVerifiedModelNotInPlanResponse(response)) markVerifiedModelNotInPlanResponse(wrapped);
-  if (isNativePassthroughSseResponse(response)) markNativePassthroughSseResponse(wrapped);
-  if (isEagerRelaySseResponse(response)) markEagerRelaySseResponse(wrapped);
-  if (isPreinspectedJsonResponse(response)) markPreinspectedJsonResponse(wrapped);
-  if (runTurnAdapterSseResponses.has(response)) runTurnAdapterSseResponses.add(wrapped);
   // Retained compaction delivers through this lease wrapper; keep a local cooldown refusal local (#7850).
-  carryCodexAccountCooldownResponse(response, wrapped);
-  carryPolicyCandidateRefusal(response, wrapped);
-  return carryResponseToolOwnership(response, carryReplayRefusal(response, carryFormattedQuotaSource(response, wrapped)));
+  return carryResponsesResponseMarkers(response, wrapped);
 }
 
 

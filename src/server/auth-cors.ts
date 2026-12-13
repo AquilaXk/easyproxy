@@ -462,7 +462,7 @@ export interface LinkIngressPolicy {
   allowedKeyIds: ReadonlySet<string>;
 }
 
-export type RequestPolicyView = Pick<EpxConfig, "hostname" | "corsAllowOrigins" | "apiKeys" | "dashboardTrustedProxy" | "runtimeRole"> & {
+export type RequestPolicyView = Pick<EpxConfig, "hostname" | "corsAllowOrigins" | "apiKeys" | "dashboardTrustedProxy" | "runtimeRole" | "notifications"> & {
   linkIngress?: LinkIngressPolicy;
 };
 
@@ -484,6 +484,7 @@ export function requestPolicyView(
     ...(config.apiKeys ? { apiKeys: config.apiKeys } : {}),
     ...(config.dashboardTrustedProxy ? { dashboardTrustedProxy: config.dashboardTrustedProxy } : {}),
     ...(config.runtimeRole ? { runtimeRole: config.runtimeRole } : {}),
+    ...(config.notifications ? { notifications: config.notifications } : {}),
     ...(linkIngress ? { linkIngress } : {}),
   };
 }

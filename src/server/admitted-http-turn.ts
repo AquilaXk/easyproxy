@@ -92,8 +92,8 @@ export function createAdmittedHttpTurn(
       if (hasApiKeyBudgetLimits(entry)) {
         const budget = acquireApiKeyBudgetLease(entry);
         if (!budget.allowed) {
-          if ("notifications" in policy) {
-            notifyApiKeyBudgetExceeded(entry.id, budget.reason, (policy as { notifications?: import("../notifications/hub").NotificationSinkConfig }).notifications);
+          if (policy.notifications) {
+            notifyApiKeyBudgetExceeded(entry.id, budget.reason, policy.notifications);
           }
           return buildAdmittedKeyRefusal(
             req,

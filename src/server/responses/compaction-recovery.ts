@@ -331,13 +331,17 @@ export async function runWithCompactionRecovery(
     }
     // v1 unpacks this text through buildCompactV1Output, which already re-adds retained user
     // messages as items; embedding them here too would duplicate the same text in the output.
-    const preserved = options.compactionRecoveryKind === "compaction-v1" ? summary : (() => {
+    const preservedRaw = options.compactionRecoveryKind === "compaction-v1" ? summary : (() => {
       const usersOnly = Array.isArray(snapshot.input) ? snapshot.input.filter(item => collectReasoningTexts([item]).length === 0) : snapshot.input;
       const retained = buildCompactV1Output(extractCompactUserMessages(usersOnly), summary).slice(0, -1);
       const userText = extractCompactUserMessages(retained).map((text, index) => `User message ${index + 1}:\n${text}`).join("\n\n");
       return `${summary}\n\nRetained original user messages (verbatim; preserve their goals and constraints):\n${userText}`;
     })();
-    const encryptedContent = structured ? encodeRetainedCompaction(preserved, structured.reasoning) : encodeCompactionSummary(preserved);
+    const restorePii = (value: string) => logCtx.piiMaskCtx ? logCtx.piiMaskCtx.restoreText(value) : value;
+    const preserved = restorePii(preservedRaw);
+    const encryptedContent = structured
+      ? encodeRetainedCompaction(preserved, structured.reasoning.map(restorePii))
+      : encodeCompactionSummary(preserved);
     item!.encrypted_content = encryptedContent;
     json.model = originalModel;
     void completed.response.body?.cancel().catch(() => undefined);

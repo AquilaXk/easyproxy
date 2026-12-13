@@ -113,7 +113,8 @@ import { recordProtocolShadowPlan } from "../protocols/shadow-plan";
 import { captureAnthropicClientIdentity } from "../adapters/anthropic/client-identity";
 import { nativeMessagesDeclineReason, type NativeMessagesSelector } from "./messages-native-eligibility";
 import { applyOutboundPayloadHygiene, applyPromptCacheBreakpointsOnly, OUTBOUND_SECRET_BLOCKED_MESSAGE } from "./outbound-payload-hygiene";
-import { createPiiMaskTurnContext, wrapResponseWithPiiRestore } from "../lib/pii-reversible-mask";
+import { createPiiMaskTurnContext } from "../lib/pii-reversible-mask";
+import { finalizePiiRestoreResponse } from "./responses/core-lifetime";
 import { applyAnthropicEffortInPlace, applyAnthropicScenarioEffort } from "../routing/scenario";
 import { applyAnthropicNativeCacheTtlDefault, effectiveAnthropicCacheRetention, resolveAnthropicCacheRetention } from "../adapters/anthropic/cache-retention";
 import { rejectsOneHourCacheTtl } from "../lib/prompt-cache-injection";
@@ -639,12 +640,14 @@ export async function handleClaudeMessages(
     : undefined;
   try {
     const rawResponse = await handleClaudeMessagesWithBudget(req, config, logCtx, translatorBudget, logIds, requestPolicy, ingress);
-    const response = wrapResponseWithPiiRestore(rawResponse, piiCtx);
+    if (piiCtx && logCtx.piiMaskCtx === piiCtx) delete logCtx.piiMaskCtx;
+    const response = finalizePiiRestoreResponse(rawResponse, piiCtx);
     const finalized = carryProxyError(response, finalizeTranslatorBudgetResponse(response, translatorBudget, req.signal));
     const evidence = comboFailureEvidence(rawResponse);
     return normalizeMessagesProxyRefusal(req, evidence === undefined ? finalized : attachComboFailureEvidence(finalized, evidence));
   } catch (error) {
     piiCtx?.dispose();
+    if (piiCtx && logCtx.piiMaskCtx === piiCtx) delete logCtx.piiMaskCtx;
     translatorBudget.dispose();
     throw error;
   }
@@ -1262,7 +1265,7 @@ async function handleClaudeMessagesWithBudget(
       anthropicSurface: true,
     });
     if (budgetHoldRefusal) {
-      if (logIds) addFinalRequestLog(logIds.requestId, logIds.start, logCtx, 429, { closeReason: "non_stream" });
+      if (logIds) addFinalRequestLog(logIds.requestId, logIds.start, logCtx, budgetHoldRefusal.status, { closeReason: "non_stream" });
       return budgetHoldRefusal;
     }
     markProtocolEntry(logCtx, { inbound: "messages", lane: "native", features: messagesFeatures });

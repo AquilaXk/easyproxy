@@ -912,3 +912,38 @@ describe("raised inbound body admission at the real HTTP boundary", () => {
     }
   }, 30_000);
 });
+
+describe("strict Content-Length parsing in inbound body admission", () => {
+  beforeEach(() => { testBudget = createInboundBodyBudget(MAX_DECOMPRESSED_BODY_BYTES); });
+  afterEach(() => assert.deepEqual(testBudget.snapshot(), {
+    reservedBytes: 0, activeLeases: 0, queuedRequests: 0,
+  }));
+
+  for (const invalidLength of ["-1", "0x10", "1e7", "10.5", "+10", "Infinity"]) {
+    test(`treats malformed Content-Length=${invalidLength} as absent so encoded and chunked requests fail-closed to maxBytes`, async () => {
+      // Encoded request with malformed Content-Length must reserve full maxBytes (never negative or parsed hex/float).
+      const gzipReq = admissionRequest("/v1/responses", gzipSync("{}"), {
+        headers: { "content-encoding": "gzip", "content-length": invalidLength },
+      });
+      let observedGzipReserved = -1;
+      const gzipRes = await fixtureAdmission(gzipReq, "/v1/responses", undefined, async () => {
+        observedGzipReserved = testBudget.snapshot().reservedBytes;
+        return new Response(null, { status: 204 });
+      });
+      assert.equal(gzipRes.status, 204);
+      assert.equal(observedGzipReserved, MAX_DECOMPRESSED_BODY_BYTES);
+
+      // Chunked identity request with malformed Content-Length must still be admitted under chunkedIdentity.
+      const chunkedReq = admissionRequest("/v1/responses", "{}", {
+        headers: { "transfer-encoding": "chunked", "content-length": invalidLength },
+      });
+      let observedChunkedReserved = -1;
+      const chunkedRes = await fixtureAdmission(chunkedReq, "/v1/responses", undefined, async () => {
+        observedChunkedReserved = testBudget.snapshot().reservedBytes;
+        return new Response(null, { status: 204 });
+      });
+      assert.equal(chunkedRes.status, 204);
+      assert.equal(observedChunkedReserved, MAX_DECOMPRESSED_BODY_BYTES);
+    });
+  }
+});

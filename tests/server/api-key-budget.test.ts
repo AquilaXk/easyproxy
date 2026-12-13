@@ -681,4 +681,162 @@ describe("api-key-budget", () => {
       removeTreeWithRetry(codexHome.path);
     }
   });
+
+  test("requestPolicyView propagates notifications so admitted-http-turn budget refusal dispatches notification", async () => {
+    const { getDefaultConfig } = await import("../../src/config");
+    const { acquireApiKeyBudgetLease } = await import("../../src/server/api-key-budget");
+    const { requestPolicyView } = await import("../../src/server/auth-cors");
+    const { createAdmittedHttpTurn } = await import("../../src/server/admitted-http-turn");
+    const { resetNotificationCooldownsForTests } = await import("../../src/notifications/hub");
+    resetApiKeyBudgetsForTests();
+    resetNotificationCooldownsForTests();
+
+    const receivedPayloads: Array<Record<string, unknown>> = [];
+    let notifyResolve!: () => void;
+    const notified = new Promise<void>(resolve => { notifyResolve = resolve; });
+    const hookSrv = Bun.serve({
+      port: 0,
+      hostname: "127.0.0.1",
+      async fetch(req) {
+        receivedPayloads.push(await req.json() as Record<string, unknown>);
+        notifyResolve();
+        return new Response("ok", { status: 200 });
+      },
+    });
+    try {
+      const apiKey = "epx_data_notify_budget_key_0001";
+      const keyEntry = {
+        id: "key-notify-1",
+        name: "notify-key",
+        key: apiKey,
+        createdAt: "2026-01-01T00:00:00Z",
+        maxConcurrentRequests: 1,
+      };
+      const cfg = {
+        ...getDefaultConfig(),
+        hostname: "0.0.0.0",
+        apiKeys: [keyEntry],
+        notifications: {
+          enabled: true,
+          webhookUrl: `http://127.0.0.1:${hookSrv.port}/hook`,
+          allowPrivateNetwork: true,
+          cooldownMs: 0,
+          events: ["api_key_budget_threshold" as const],
+        },
+      };
+      const policy = requestPolicyView(cfg, "0.0.0.0");
+      expect(policy.notifications).toEqual(cfg.notifications);
+
+      // Consume the 1 RPM slot so the next admitted turn trips the budget guard.
+      const lease = acquireApiKeyBudgetLease(keyEntry);
+      expect(lease.allowed).toBe(true);
+
+      const runTurn = createAdmittedHttpTurn(() => undefined, () => new Response("busy", { status: 503 }));
+      const req = new Request("http://127.0.0.1/v1/responses", {
+        method: "POST",
+        headers: { authorization: `Bearer ${apiKey}`, "content-type": "application/json" },
+        body: "{}",
+      });
+      const refusal = await runTurn(req, policy, async () => new Response("should not run", { status: 200 }));
+      expect(refusal.status).toBe(429);
+
+      await Promise.race([
+        notified,
+        new Promise<never>((_, reject) => setTimeout(() => reject(new Error("timed out waiting for budget notification")), 3_000)),
+      ]);
+      expect(receivedPayloads).toHaveLength(1);
+      expect(receivedPayloads[0]?.type).toBe("api_key_budget_threshold");
+      expect(receivedPayloads[0]?.keyId).toBe("key-notify-1");
+      expect(receivedPayloads[0]?.metric).toBe("concurrency");
+      if (lease.allowed) lease.lease.releaseUnused();
+    } finally {
+      await hookSrv.stop(true);
+      resetApiKeyBudgetsForTests();
+      resetNotificationCooldownsForTests();
+    }
+  });
+
+  test("chat-completions, claude-messages, and embeddings log actual budgetHoldRefusal status (401 on expired key, not hardcoded 429)", async () => {
+    const { getDefaultConfig } = await import("../../src/config");
+    const { acquireApiKeyBudgetLease } = await import("../../src/server/api-key-budget");
+    const { handleChatCompletions } = await import("../../src/server/chat-completions");
+    const { handleClaudeMessages } = await import("../../src/server/claude-messages");
+    const { handleEmbeddings } = await import("../../src/server/embeddings");
+    const { clearRequestLogsForTests, getRequestLogEntries } = await import("../../src/server/request-log");
+    resetApiKeyBudgetsForTests();
+
+    const apiKey = "epx_data_expired_hold_status_0001";
+    const activeEntry = {
+      id: "key-expired-hold",
+      name: "expired-hold",
+      key: apiKey,
+      createdAt: "2026-01-01T00:00:00Z",
+      dailyCostLimitUsd: 10,
+    };
+    const expiredCfg = {
+      ...getDefaultConfig(),
+      hostname: "0.0.0.0",
+      apiKeys: [{
+        ...activeEntry,
+        expiresAt: "2020-01-01T00:00:00Z",
+      }],
+      providers: {
+        oai: { adapter: "openai-chat" as const, authMode: "key" as const, baseUrl: "https://oai.example/v1", apiKey: "k", models: ["gpt-test", "text-embedding-3-small"] },
+        anth: { adapter: "anthropic" as const, authMode: "key" as const, baseUrl: "https://anth.example/v1", apiKey: "k", models: ["claude-sonnet-4-5"] },
+      },
+    };
+    const mintLease = () => {
+      const acquired = acquireApiKeyBudgetLease(activeEntry);
+      expect(acquired.allowed).toBe(true);
+      if (!acquired.allowed) throw new Error("expected lease");
+      return acquired.lease;
+    };
+
+    // 1. Native chat completions
+    clearRequestLogsForTests();
+    const chatRes = await handleChatCompletions(
+      new Request("http://127.0.0.1/v1/chat/completions", {
+        method: "POST",
+        headers: { "content-type": "application/json", authorization: `Bearer ${apiKey}` },
+        body: JSON.stringify({ model: "oai/gpt-test", messages: [{ role: "user", content: "hi" }] }),
+      }),
+      expiredCfg,
+      { model: "unknown", provider: "unknown", admissionKind: "configured", apiKeyId: "key-expired-hold", apiKeyBudgetLease: mintLease() },
+      { requestId: "req-chat-401", start: Date.now() },
+    );
+    expect(chatRes.status).toBe(401);
+    expect(getRequestLogEntries()[0]?.status).toBe(401);
+
+    // 2. Native claude messages
+    clearRequestLogsForTests();
+    const msgRes = await handleClaudeMessages(
+      new Request("http://127.0.0.1/v1/messages", {
+        method: "POST",
+        headers: { "content-type": "application/json", "x-api-key": apiKey, "anthropic-version": "2023-06-01" },
+        body: JSON.stringify({ model: "anth/claude-sonnet-4-5", max_tokens: 32, messages: [{ role: "user", content: "hi" }] }),
+      }),
+      expiredCfg,
+      { model: "unknown", provider: "unknown", admissionKind: "configured", apiKeyId: "key-expired-hold", apiKeyBudgetLease: mintLease() },
+      { requestId: "req-msg-401", start: Date.now() },
+      expiredCfg,
+    );
+    expect(msgRes.status).toBe(401);
+    expect(getRequestLogEntries()[0]?.status).toBe(401);
+
+    // 3. Embeddings
+    clearRequestLogsForTests();
+    const embRes = await handleEmbeddings(
+      new Request("http://127.0.0.1/v1/embeddings", {
+        method: "POST",
+        headers: { "content-type": "application/json", authorization: `Bearer ${apiKey}` },
+        body: JSON.stringify({ model: "oai/text-embedding-3-small", input: "hello" }),
+      }),
+      expiredCfg,
+      { model: "unknown", provider: "unknown", admissionKind: "configured", apiKeyId: "key-expired-hold", apiKeyBudgetLease: mintLease() },
+      { requestId: "req-emb-401", start: Date.now() },
+    );
+    expect(embRes.status).toBe(401);
+    expect(getRequestLogEntries()[0]?.status).toBe(401);
+    clearRequestLogsForTests();
+  });
 });

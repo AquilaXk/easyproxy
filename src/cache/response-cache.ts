@@ -101,7 +101,7 @@ export function computeResponseCacheKey(params: {
       return null;
     }
     const credHash = params.credentialMaterial
-      ? createHash("sha256").update(params.credentialMaterial).digest("hex").slice(0, 24)
+      ? createHash("sha256").update(params.credentialMaterial).digest("hex")
       : "none";
     const hasher = createHash("sha256");
     hasher.update("epx-cache-v1\0");

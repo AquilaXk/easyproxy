@@ -10,6 +10,7 @@ import { linkRequestSessionLane } from "../request-log-conversation";
 import type { EpxConfig } from "../../types";
 import type { RouteCandidateTrace, RouteDecisionTraceV1 } from "../../routing/trace";
 import { handleResponses as handleResponsesCore } from "./core";
+import { runWithOwnedResponsesPii } from "./core-lifetime";
 import { requestPacingOverloadResponse } from "./pacing-overload";
 import { captureExplicitOpenAiCallerAuth } from "../../providers/openai-sidecar";
 import { captureCallerDirectAuth } from "../../providers/caller-authorization";
@@ -199,6 +200,7 @@ export async function handleResponsesWithPolicyFallback(
   options: CoreOptions = {},
   deps: PolicyFallbackDeps = {},
 ): Promise<Response> {
+  return runWithOwnedResponsesPii(config, logCtx, true, async () => {
   const runCore = deps.runCore ?? handleResponsesCore;
   const policyScope: PolicyRequestScope = options.policyRequestScope ?? { triedDestinations: new Set() };
   let requestBodyReadNotified = false;
@@ -362,6 +364,7 @@ export async function handleResponsesWithPolicyFallback(
   }
 
   return response;
+  });
 }
 
 export const handleResponses = handleResponsesWithPolicyFallback;

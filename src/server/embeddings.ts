@@ -410,7 +410,7 @@ export async function handleEmbeddings(
       upstreamAttempted,
     });
     if (holdRefusal) {
-      addFinalRequestLog(options.requestId, options.start, logCtx, 429, { closeReason: "non_stream" });
+      addFinalRequestLog(options.requestId, options.start, logCtx, holdRefusal.status, { closeReason: "non_stream" });
       return holdRefusal;
     }
 

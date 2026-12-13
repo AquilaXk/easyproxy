@@ -88,75 +88,199 @@ interface CompiledCustomRule {
 
 const CUSTOM_RULE_KIND_RE = /^[a-z0-9][a-z0-9_-]{0,47}$/;
 
+interface RegexGroupFrame {
+  hasQuantOrAlt: boolean;
+  branchAtomCount: number;
+  startsWithVarQuant: boolean;
+  endsWithVarQuant: boolean;
+  lastAtomVarQuant: boolean;
+}
+
+function parseQuantifierAt(
+  pattern: string,
+  pos: number,
+): { nextIndex: number; kind: "none" | "exact" | "variable" | "invalid" } {
+  const ch = pattern[pos];
+  if (ch !== "+" && ch !== "*" && ch !== "?" && ch !== "{") {
+    return { nextIndex: pos, kind: "none" };
+  }
+  let end = pos + 1;
+  let kind: "exact" | "variable" = "variable";
+  if (ch === "{") {
+    const close = pattern.indexOf("}", pos + 1);
+    if (close === -1) return { nextIndex: pos, kind: "invalid" };
+    const body = pattern.slice(pos + 1, close);
+    const match = /^(\d+)(?:,(\d*))?$/.exec(body);
+    if (!match) return { nextIndex: pos, kind: "invalid" };
+    const min = Number(match[1]);
+    if (match[2] === undefined) {
+      kind = "exact";
+    } else if (match[2] === "") {
+      kind = "variable";
+    } else {
+      const max = Number(match[2]);
+      if (max < min) return { nextIndex: pos, kind: "invalid" };
+      kind = max === min ? "exact" : "variable";
+    }
+    end = close + 1;
+  }
+  // Optional lazy modifier (`+?`, `*?`, `??`, `{1,5}?`).
+  if (pattern[end] === "?") end += 1;
+  // Consecutive stacked quantifiers (`++`, `*+`, `{1,2}+`, `+?+`) are rejected fail-closed.
+  const after = pattern[end];
+  if (after === "+" || after === "*" || after === "?" || after === "{") {
+    return { nextIndex: end, kind: "invalid" };
+  }
+  return { nextIndex: end, kind };
+}
+
 /**
- * Fail-closed static check rejecting regex constructs prone to catastrophic backtracking (ReDoS):
- * backreferences, lookarounds, and nested quantifiers or alternations inside repeating groups.
+ * Fail-closed static check rejecting regex constructs prone to catastrophic or polynomial
+ * backtracking (ReDoS): backreferences, lookarounds, nested quantifiers/alternations inside
+ * repeating groups, and adjacent variable-length quantifiers (e.g. `\w+\w+`).
  */
 export function isSafeLinearSecretPattern(pattern: string): boolean {
   if (pattern.length === 0 || pattern.length > MAX_CUSTOM_SECRET_PATTERN_CHARS) return false;
   if (/\\[1-9]/.test(pattern)) return false;
   if (/\(\?[=!<]/.test(pattern)) return false;
-  let inClass = false;
-  let escaped = false;
-  const groupHasQuantOrAlt: boolean[] = [];
+
+  const stack: RegexGroupFrame[] = [{
+    hasQuantOrAlt: false,
+    branchAtomCount: 0,
+    startsWithVarQuant: false,
+    endsWithVarQuant: false,
+    lastAtomVarQuant: false,
+  }];
+
+  const applyConsumingAtom = (
+    frame: RegexGroupFrame,
+    quantKind: "none" | "exact" | "variable" | "invalid",
+  ): boolean => {
+    if (quantKind === "invalid") return false;
+    if (quantKind === "variable") {
+      if (frame.lastAtomVarQuant) return false;
+      if (frame.branchAtomCount === 0) frame.startsWithVarQuant = true;
+      frame.branchAtomCount += 1;
+      frame.lastAtomVarQuant = true;
+      frame.hasQuantOrAlt = true;
+      return true;
+    }
+    frame.branchAtomCount += 1;
+    frame.lastAtomVarQuant = false;
+    return true;
+  };
+
   for (let i = 0; i < pattern.length; i += 1) {
     const ch = pattern[i]!;
-    if (escaped) {
-      escaped = false;
+    const frame = stack[stack.length - 1]!;
+
+    // Zero-width anchors do not separate adjacent variable quantifiers and may not be quantified.
+    if (ch === "^" || ch === "$") {
+      if (parseQuantifierAt(pattern, i + 1).kind !== "none") return false;
       continue;
     }
-    if (ch === "\\") {
-      escaped = true;
+
+    if (ch === "|") {
+      frame.hasQuantOrAlt = true;
+      frame.endsWithVarQuant ||= frame.lastAtomVarQuant;
+      frame.branchAtomCount = 0;
+      frame.lastAtomVarQuant = false;
       continue;
     }
-    if (inClass) {
-      if (ch === "]") inClass = false;
-      continue;
-    }
-    if (ch === "[") {
-      inClass = true;
-      continue;
-    }
+
     if (ch === "(") {
-      groupHasQuantOrAlt.push(false);
-      // Skip non-capturing prefix `(?:` so `?` is not treated as a quantifier.
-      if (pattern[i + 1] === "?" && pattern[i + 2] === ":") {
+      if (pattern[i + 1] === "?") {
+        if (pattern[i + 2] !== ":") return false;
         i += 2;
       }
+      stack.push({
+        hasQuantOrAlt: false,
+        branchAtomCount: 0,
+        startsWithVarQuant: false,
+        endsWithVarQuant: false,
+        lastAtomVarQuant: false,
+      });
       continue;
     }
+
     if (ch === ")") {
-      if (groupHasQuantOrAlt.length === 0) return false;
-      const innerUnsafe = groupHasQuantOrAlt.pop()!;
-      const next = pattern[i + 1];
-      const outerQuant = next === "+" || next === "*" || next === "{";
-      if (innerUnsafe && outerQuant) return false;
-      if ((innerUnsafe || outerQuant) && groupHasQuantOrAlt.length > 0) {
-        groupHasQuantOrAlt[groupHasQuantOrAlt.length - 1] = true;
+      if (stack.length <= 1) return false;
+      const closed = stack.pop()!;
+      closed.endsWithVarQuant ||= closed.lastAtomVarQuant;
+      const q = parseQuantifierAt(pattern, i + 1);
+      if (q.kind === "invalid") return false;
+      i = q.nextIndex - 1;
+      const parent = stack[stack.length - 1]!;
+      if (q.kind === "variable") {
+        if (closed.hasQuantOrAlt) return false;
+        if (!applyConsumingAtom(parent, "variable")) return false;
+      } else if (q.kind === "exact") {
+        if (closed.hasQuantOrAlt) return false;
+        applyConsumingAtom(parent, "exact");
+      } else {
+        if (parent.lastAtomVarQuant && closed.startsWithVarQuant) return false;
+        if (parent.branchAtomCount === 0 && closed.startsWithVarQuant) parent.startsWithVarQuant = true;
+        if (closed.hasQuantOrAlt) parent.hasQuantOrAlt = true;
+        parent.branchAtomCount += 1;
+        parent.lastAtomVarQuant = closed.endsWithVarQuant;
       }
       continue;
     }
-    if (ch === "|") {
-      if (groupHasQuantOrAlt.length > 0) {
-        groupHasQuantOrAlt[groupHasQuantOrAlt.length - 1] = true;
+
+    if (ch === "+" || ch === "*" || ch === "?" || ch === "{") {
+      return false;
+    }
+
+    if (ch === "[") {
+      let j = i + 1;
+      let classEscaped = false;
+      let closedClass = false;
+      while (j < pattern.length) {
+        const c = pattern[j]!;
+        if (classEscaped) {
+          classEscaped = false;
+        } else if (c === "\\") {
+          classEscaped = true;
+        } else if (c === "]") {
+          closedClass = true;
+          break;
+        }
+        j += 1;
       }
+      if (!closedClass) return false;
+      const q = parseQuantifierAt(pattern, j + 1);
+      if (!applyConsumingAtom(frame, q.kind)) return false;
+      i = q.nextIndex - 1;
       continue;
     }
-    if (ch === "+" || ch === "*" || ch === "{") {
-      const prev = i > 0 ? pattern[i - 1] : "";
-      if (prev === "+" || prev === "*" || prev === "?" || prev === "}") return false;
-      if (groupHasQuantOrAlt.length > 0) {
-        groupHasQuantOrAlt[groupHasQuantOrAlt.length - 1] = true;
+
+    if (ch === "\\") {
+      if (i + 1 >= pattern.length) return false;
+      const esc = pattern[i + 1]!;
+      if (esc >= "1" && esc <= "9") return false;
+      if (esc === "b" || esc === "B") {
+        if (parseQuantifierAt(pattern, i + 2).kind !== "none") return false;
+        i += 1;
+        continue;
       }
+      let atomEnd = i + 2;
+      if (esc === "u" && pattern[atomEnd] === "{") {
+        const close = pattern.indexOf("}", atomEnd + 1);
+        if (close === -1) return false;
+        atomEnd = close + 1;
+      }
+      const q = parseQuantifierAt(pattern, atomEnd);
+      if (!applyConsumingAtom(frame, q.kind)) return false;
+      i = q.nextIndex - 1;
       continue;
     }
-    if (ch === "?") {
-      if (groupHasQuantOrAlt.length > 0) {
-        groupHasQuantOrAlt[groupHasQuantOrAlt.length - 1] = true;
-      }
-    }
+
+    const q = parseQuantifierAt(pattern, i + 1);
+    if (!applyConsumingAtom(frame, q.kind)) return false;
+    i = q.nextIndex - 1;
   }
-  return !inClass && !escaped && groupHasQuantOrAlt.length === 0;
+
+  return stack.length === 1;
 }
 
 function compileCustomSecretRules(rawRules: readonly OutboundSecretCustomRule[] | undefined): CompiledCustomRule[] {

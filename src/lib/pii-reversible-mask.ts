@@ -11,6 +11,7 @@
  */
 
 import { canWriteProperty } from "./mutable-json-copy";
+import { carryPacedStream, pacedQueuingStrategy } from "./paced-stream";
 
 export type PiiEntityKind = "email" | "phone" | "card";
 
@@ -526,35 +527,83 @@ export function createPiiMaskTurnContext(config?: EpxPiiMaskingConfig): PiiMaskT
 
 const MAX_SSE_PII_LINE_BYTES = 4 * 1024 * 1024;
 
-function transformSseLineWithPiiRestore(
-  line: string,
+interface SseFrameRestoreState {
+  protocol: "none" | "chat" | "anthropic" | "responses";
+  lastAnthropicIndex: number;
+  lastResponsesMeta?: {
+    item_id?: unknown;
+    output_index?: unknown;
+    content_index?: unknown;
+  };
+}
+
+function formatSseFrame(lines: readonly string[], eol: "\r\n" | "\n", includeBlankLine: boolean): string {
+  const joined = lines.join(eol);
+  return includeBlankLine ? `${joined}${eol}${eol}` : `${joined}${eol}`;
+}
+
+function buildResponsesSyntheticDelta(
+  flushed: string,
+  obj: Record<string, unknown> | undefined,
+  state: SseFrameRestoreState,
+): string {
+  const payload: Record<string, unknown> = {
+    type: "response.output_text.delta",
+    delta: flushed,
+  };
+  const itemId = obj?.item_id ?? state.lastResponsesMeta?.item_id;
+  const outputIndex = obj?.output_index ?? state.lastResponsesMeta?.output_index;
+  const contentIndex = obj?.content_index ?? state.lastResponsesMeta?.content_index;
+  if (itemId !== undefined) payload.item_id = itemId;
+  if (outputIndex !== undefined) payload.output_index = outputIndex;
+  if (contentIndex !== undefined) payload.content_index = contentIndex;
+  return JSON.stringify(payload);
+}
+
+function transformSseFrameWithPiiRestore(
+  frameLines: readonly string[],
+  eol: "\r\n" | "\n",
+  includeBlankLine: boolean,
   restorer: PiiStreamRestorer,
   ctx: PiiMaskTurnContext,
+  state: SseFrameRestoreState,
 ): string {
-  const hasCr = line.endsWith("\r");
-  const clean = hasCr ? line.slice(0, -1) : line;
-  const eol = hasCr ? "\r" : "";
-  if (!clean.startsWith("data:")) return line;
-  const rawPayload = clean.slice(5).trimStart();
-  if (!rawPayload || rawPayload === "[DONE]") {
+  const nonDataLines: string[] = [];
+  const dataPayloads: string[] = [];
+  for (const line of frameLines) {
+    if (line.startsWith("data:")) {
+      dataPayloads.push(line.startsWith("data: ") ? line.slice(6) : line.slice(5));
+    } else {
+      nonDataLines.push(line);
+    }
+  }
+  if (dataPayloads.length === 0) {
+    return formatSseFrame(frameLines, eol, includeBlankLine);
+  }
+  const rawPayload = dataPayloads.join("\n");
+  const trimmedPayload = rawPayload.trimStart();
+  if (!trimmedPayload || trimmedPayload === "[DONE]") {
     const flushed = restorer.flush();
-    if (flushed.length > 0 && rawPayload === "[DONE]") {
+    const originalFrame = formatSseFrame([...nonDataLines, `data: ${rawPayload}`], eol, includeBlankLine);
+    if (flushed.length > 0 && trimmedPayload === "[DONE]") {
       const synthetic = JSON.stringify({
         object: "chat.completion.chunk",
         choices: [{ index: 0, delta: { content: flushed }, finish_reason: null }],
       });
-      return `data: ${synthetic}${eol}\n\ndata: [DONE]${eol}`;
+      return `${formatSseFrame([`data: ${synthetic}`], eol, true)}${originalFrame}`;
     }
-    return line;
+    return originalFrame;
   }
   let parsed: unknown;
   try {
-    parsed = JSON.parse(rawPayload);
+    parsed = JSON.parse(trimmedPayload);
   } catch {
-    return `${ctx.restoreText(clean)}${eol}`;
+    const restoredDataLines = dataPayloads.map(payload => `data: ${ctx.restoreText(payload)}`);
+    return formatSseFrame([...nonDataLines, ...restoredDataLines], eol, includeBlankLine);
   }
   if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
-    return `${ctx.restoreText(clean)}${eol}`;
+    const restoredDataLines = dataPayloads.map(payload => `data: ${ctx.restoreText(payload)}`);
+    return formatSseFrame([...nonDataLines, ...restoredDataLines], eol, includeBlankLine);
   }
   const obj = parsed as Record<string, unknown>;
 
@@ -562,6 +611,7 @@ function transformSseLineWithPiiRestore(
   if (Array.isArray(obj.choices) && obj.choices.length === 1) {
     const choice = obj.choices[0] as Record<string, unknown> | undefined;
     if (choice && typeof choice === "object") {
+      state.protocol = "chat";
       const delta = choice.delta as Record<string, unknown> | undefined;
       if (delta && typeof delta === "object" && typeof delta.content === "string") {
         let next = restorer.push(delta.content);
@@ -569,13 +619,13 @@ function transformSseLineWithPiiRestore(
           next += restorer.flush();
         }
         delta.content = next;
-        return `data: ${JSON.stringify(obj)}${eol}`;
+        return formatSseFrame([...nonDataLines, `data: ${JSON.stringify(obj)}`], eol, includeBlankLine);
       }
       if (choice.finish_reason !== null && choice.finish_reason !== undefined) {
         const flushed = restorer.flush();
         if (flushed.length > 0) {
           choice.delta = { ...(delta && typeof delta === "object" ? delta : {}), content: flushed };
-          return `data: ${JSON.stringify(obj)}${eol}`;
+          return formatSseFrame([...nonDataLines, `data: ${JSON.stringify(obj)}`], eol, includeBlankLine);
         }
       }
     }
@@ -585,42 +635,76 @@ function transformSseLineWithPiiRestore(
   if (obj.type === "content_block_delta" && obj.delta && typeof obj.delta === "object") {
     const delta = obj.delta as Record<string, unknown>;
     if (delta.type === "text_delta" && typeof delta.text === "string") {
+      state.protocol = "anthropic";
+      if (typeof obj.index === "number") state.lastAnthropicIndex = obj.index;
       delta.text = restorer.push(delta.text);
-      return `data: ${JSON.stringify(obj)}${eol}`;
+      return formatSseFrame([...nonDataLines, `data: ${JSON.stringify(obj)}`], eol, includeBlankLine);
     }
   }
-  if (obj.type === "content_block_stop" || obj.type === "message_delta" || obj.type === "message_stop") {
+  if (
+    obj.type === "content_block_stop"
+    || obj.type === "message_delta"
+    || obj.type === "message_stop"
+    || obj.type === "content_block_start"
+  ) {
     const flushed = restorer.flush();
+    const originalFrame = formatSseFrame(
+      [...nonDataLines, `data: ${ctx.restoreText(trimmedPayload)}`],
+      eol,
+      includeBlankLine,
+    );
     if (flushed.length > 0) {
       const synthetic = JSON.stringify({
         type: "content_block_delta",
-        index: typeof obj.index === "number" ? obj.index : 0,
+        index: typeof obj.index === "number" ? obj.index : state.lastAnthropicIndex,
         delta: { type: "text_delta", text: flushed },
       });
-      return `event: content_block_delta${eol}\ndata: ${synthetic}${eol}\n\ndata: ${ctx.restoreText(rawPayload)}${eol}`;
+      const syntheticFrame = formatSseFrame(
+        ["event: content_block_delta", `data: ${synthetic}`],
+        eol,
+        true,
+      );
+      return `${syntheticFrame}${originalFrame}`;
     }
-    return `data: ${ctx.restoreText(rawPayload)}${eol}`;
+    return originalFrame;
   }
 
   // OpenAI Responses SSE events
   if (obj.type === "response.output_text.delta" && typeof obj.delta === "string") {
+    state.protocol = "responses";
+    state.lastResponsesMeta = {
+      ...(obj.item_id !== undefined ? { item_id: obj.item_id } : {}),
+      ...(obj.output_index !== undefined ? { output_index: obj.output_index } : {}),
+      ...(obj.content_index !== undefined ? { content_index: obj.content_index } : {}),
+    };
     obj.delta = restorer.push(obj.delta);
-    return `data: ${JSON.stringify(obj)}${eol}`;
+    return formatSseFrame([...nonDataLines, `data: ${JSON.stringify(obj)}`], eol, includeBlankLine);
   }
-  if (obj.type === "response.output_text.done" || obj.type === "response.completed") {
+  if (
+    obj.type === "response.output_text.done"
+    || obj.type === "response.content_part.done"
+    || obj.type === "response.output_item.done"
+    || obj.type === "response.completed"
+    || obj.type === "response.incomplete"
+    || obj.type === "response.failed"
+  ) {
     const flushed = restorer.flush();
-    const restoredDone = ctx.restoreText(rawPayload);
+    const restoredDone = ctx.restoreText(trimmedPayload);
+    const originalFrame = formatSseFrame([...nonDataLines, `data: ${restoredDone}`], eol, includeBlankLine);
     if (flushed.length > 0) {
-      const synthetic = JSON.stringify({
-        type: "response.output_text.delta",
-        delta: flushed,
-      });
-      return `event: response.output_text.delta${eol}\ndata: ${synthetic}${eol}\n\ndata: ${restoredDone}${eol}`;
+      const synthetic = buildResponsesSyntheticDelta(flushed, obj, state);
+      const syntheticFrame = formatSseFrame(
+        ["event: response.output_text.delta", `data: ${synthetic}`],
+        eol,
+        true,
+      );
+      return `${syntheticFrame}${originalFrame}`;
     }
-    return `data: ${restoredDone}${eol}`;
+    return originalFrame;
   }
 
-  return `${ctx.restoreText(clean)}${eol}`;
+  const restoredDataLines = dataPayloads.map(payload => `data: ${ctx.restoreText(payload)}`);
+  return formatSseFrame([...nonDataLines, ...restoredDataLines], eol, includeBlankLine);
 }
 
 /**
@@ -642,51 +726,116 @@ export function wrapResponseWithPiiRestore(response: Response, ctx: PiiMaskTurnC
   const source = response.body;
   let reader: ReadableStreamDefaultReader<Uint8Array> | undefined;
   let lineBuffer = "";
+  let frameLines: string[] = [];
+  let frameBytes = 0;
+  let frameEol: "\r\n" | "\n" = "\n";
+  let lastEol: "\r\n" | "\n" = "\n";
+  const sseState: SseFrameRestoreState = { protocol: "none", lastAnthropicIndex: 0 };
   let finished = false;
   const finish = () => {
     if (finished) return;
     finished = true;
     ctx.dispose();
   };
-  const drainSseLines = (text: string, eof: boolean): string => {
+  const drainSseFrames = (text: string, eof: boolean): string => {
     lineBuffer += text;
-    if (!eof && lineBuffer.length > MAX_SSE_PII_LINE_BYTES && !lineBuffer.includes("\n")) {
-      const passthrough = restorer.push(lineBuffer);
-      lineBuffer = "";
-      return passthrough;
-    }
     let out = "";
     let nlIdx = lineBuffer.indexOf("\n");
     while (nlIdx !== -1) {
-      const line = lineBuffer.slice(0, nlIdx);
+      const rawLine = lineBuffer.slice(0, nlIdx);
       lineBuffer = lineBuffer.slice(nlIdx + 1);
-      out += `${transformSseLineWithPiiRestore(line, restorer, ctx)}\n`;
+      const hasCr = rawLine.endsWith("\r");
+      const clean = hasCr ? rawLine.slice(0, -1) : rawLine;
+      const lineEol: "\r\n" | "\n" = hasCr ? "\r\n" : "\n";
+      lastEol = lineEol;
+      if (clean.length === 0) {
+        if (frameLines.length > 0) {
+          if (hasCr) frameEol = "\r\n";
+          out += transformSseFrameWithPiiRestore(frameLines, frameEol, true, restorer, ctx, sseState);
+          frameLines = [];
+          frameBytes = 0;
+          frameEol = "\n";
+        } else {
+          out += lineEol;
+        }
+      } else {
+        if (frameLines.length === 0) frameEol = lineEol;
+        else if (hasCr) frameEol = "\r\n";
+        frameLines.push(clean);
+        frameBytes += clean.length + lineEol.length;
+        if (frameBytes > MAX_SSE_PII_LINE_BYTES) {
+          out += transformSseFrameWithPiiRestore(frameLines, frameEol, false, restorer, ctx, sseState);
+          frameLines = [];
+          frameBytes = 0;
+          frameEol = "\n";
+        }
+      }
       nlIdx = lineBuffer.indexOf("\n");
     }
-    if (eof && lineBuffer.length > 0) {
-      out += transformSseLineWithPiiRestore(lineBuffer, restorer, ctx);
+    if (!eof && lineBuffer.length > MAX_SSE_PII_LINE_BYTES) {
+      if (frameLines.length > 0) {
+        out += transformSseFrameWithPiiRestore(frameLines, frameEol, false, restorer, ctx, sseState);
+        frameLines = [];
+        frameBytes = 0;
+        frameEol = "\n";
+      }
+      out += restorer.push(lineBuffer);
       lineBuffer = "";
     }
     if (eof) {
+      if (lineBuffer.length > 0) {
+        const hasCr = lineBuffer.endsWith("\r");
+        const clean = hasCr ? lineBuffer.slice(0, -1) : lineBuffer;
+        if (hasCr) frameEol = "\r\n";
+        if (clean.length > 0) frameLines.push(clean);
+        lineBuffer = "";
+      }
+      if (frameLines.length > 0) {
+        out += transformSseFrameWithPiiRestore(frameLines, frameEol, false, restorer, ctx, sseState);
+        frameLines = [];
+        frameBytes = 0;
+      }
       const tail = restorer.flush();
-      if (tail.length > 0) out += tail;
+      if (tail.length > 0) {
+        const needsSeparator = out.length > 0 && !out.endsWith(`${lastEol}${lastEol}`);
+        const sep = needsSeparator ? (out.endsWith(lastEol) ? lastEol : `${lastEol}${lastEol}`) : "";
+        if (sseState.protocol === "anthropic") {
+          const synthetic = JSON.stringify({
+            type: "content_block_delta",
+            index: sseState.lastAnthropicIndex,
+            delta: { type: "text_delta", text: tail },
+          });
+          out += `${sep}${formatSseFrame(["event: content_block_delta", `data: ${synthetic}`], lastEol, true)}`;
+        } else if (sseState.protocol === "responses") {
+          const synthetic = buildResponsesSyntheticDelta(tail, undefined, sseState);
+          out += `${sep}${formatSseFrame(["event: response.output_text.delta", `data: ${synthetic}`], lastEol, true)}`;
+        } else if (sseState.protocol === "chat") {
+          const synthetic = JSON.stringify({
+            object: "chat.completion.chunk",
+            choices: [{ index: 0, delta: { content: tail }, finish_reason: null }],
+          });
+          out += `${sep}${formatSseFrame([`data: ${synthetic}`], lastEol, true)}`;
+        } else {
+          out += tail;
+        }
+      }
     }
     return out;
   };
-  const restoredStream = new ReadableStream<Uint8Array>({
+  const restoredStream = carryPacedStream(source, new ReadableStream<Uint8Array>({
     start() {
       reader = source.getReader();
     },
     async pull(controller) {
       try {
         // Loop until we produce output or reach EOF; returning from pull() without enqueuing
-        // stalls WHATWG ReadableStream readers indefinitely when buffering partial lines/tokens.
+        // stalls WHATWG ReadableStream readers indefinitely when buffering partial frames/tokens.
         for (;;) {
           const { done, value } = await reader!.read();
           if (done) {
             const tail = decoder.decode();
             const out = isSse
-              ? drainSseLines(tail, true)
+              ? drainSseFrames(tail, true)
               : (tail ? restorer.push(tail) : "") + restorer.flush();
             if (out.length > 0) controller.enqueue(encoder.encode(out));
             finish();
@@ -694,7 +843,7 @@ export function wrapResponseWithPiiRestore(response: Response, ctx: PiiMaskTurnC
             return;
           }
           const chunkText = decoder.decode(value, { stream: true });
-          const restored = isSse ? drainSseLines(chunkText, false) : restorer.push(chunkText);
+          const restored = isSse ? drainSseFrames(chunkText, false) : restorer.push(chunkText);
           if (restored.length > 0) {
             controller.enqueue(encoder.encode(restored));
             return;
@@ -713,7 +862,7 @@ export function wrapResponseWithPiiRestore(response: Response, ctx: PiiMaskTurnC
         // Ignore upstream cancellation errors.
       }
     },
-  });
+  }, pacedQueuingStrategy(source)));
   const headers = new Headers(response.headers);
   // Restored PII length differs from placeholder length, so any prior Content-Length is stale.
   headers.delete("content-length");
