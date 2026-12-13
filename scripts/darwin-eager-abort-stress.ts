@@ -22,7 +22,7 @@ type ChildEvent =
   | { type: "backpressure-unreachable"; id: string }
   | { type: "shutdown-ack" };
 
-type ChildExit = { code: number; signal: NodeJS.Signals | null };
+type ChildExit = { code: number; signal: NodeJS.Signals | number | null };
 
 class ChildExitedError extends Error {
   constructor(readonly childExit: ChildExit, label: string) {

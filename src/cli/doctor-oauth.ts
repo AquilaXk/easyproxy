@@ -182,15 +182,23 @@ function describeDoctorHealth(entry: OAuthHealthEntry): string {
       return health.reason === "rate_limit"
         ? `Account ${masked} is rate limited until ${health.until}`
         : `Account ${masked} is quota limited until ${health.until}`;
-    case "warning":
-      switch (health.reason) {
+    case "warning": {
+      const reason = health.reason;
+      switch (reason) {
         case "refresh_conflict":
           return `Account ${masked} has a refresh conflict`;
         case "metadata_mismatch":
           return `Account ${masked} has a metadata mismatch`;
         case "stale_credentials":
           return `Account ${masked} has incomplete credentials`;
+        case "validation_pending":
+          return `Account ${masked} is awaiting validation`;
+        default: {
+          const _exhaustive: never = reason;
+          return _exhaustive;
+        }
       }
+    }
     case "healthy":
       return `Account ${masked} is healthy`;
   }

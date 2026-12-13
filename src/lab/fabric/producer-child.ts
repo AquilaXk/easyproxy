@@ -42,13 +42,17 @@ async function runHarness(
     case "deterministic_wrong":
       return wrongPatch();
     case "infinite_sync":
-      while (true) {
-        /* terminated by parent */
-      }
+      return (() => {
+        while (true) {
+          /* terminated by parent */
+        }
+      })();
     case "never_resolve":
-      while (true) {
-        await Bun.sleep(Math.max(25, Math.min(1_000, Math.floor(inactivityTimeoutMs * 0.75))));
-      }
+      return (async () => {
+        while (true) {
+          await Bun.sleep(Math.max(25, Math.min(1_000, Math.floor(inactivityTimeoutMs * 0.75))));
+        }
+      })();
     case "mutate_after_delay": {
       await Bun.sleep(totalTimeoutMs + Math.max(250, inactivityTimeoutMs));
       const { writeFileSync, mkdirSync } = await import("node:fs");
@@ -68,15 +72,19 @@ async function runHarness(
     }
     case "activity_until_total": {
       const intervalMs = Math.max(10, Math.min(50, Math.floor(inactivityTimeoutMs * 0.25)));
-      while (true) {
-        writeLine({ type: "activity" });
-        await Bun.sleep(intervalMs);
-      }
+      return (async () => {
+        while (true) {
+          writeLine({ type: "activity" });
+          await Bun.sleep(intervalMs);
+        }
+      })();
     }
     case "flood_stdout":
-      while (true) {
-        process.stdout.write("x".repeat(4096));
-      }
+      return (() => {
+        while (true) {
+          process.stdout.write("x".repeat(4096));
+        }
+      })();
     default:
       throw new Error(`unsupported harness kind: ${kind as string}`);
   }

@@ -156,7 +156,6 @@ import { anthropicModelFamily, anthropicFamilyRejected, claimAnthropicFamilyReva
 import { recordAnthropicAccountRefusal, getAnthropicPoolRetryAfterSeconds, resolveAnthropicAccountForSession, bindAnthropicSessionAffinity, resetAnthropicRoutingForManualSelection, commitAnthropicSelectionRouting } from "../../../src/oauth/anthropic-routing";
 import { parseAnthropicRateLimitHeaders, recordAnthropicAccountQuotaFromHeaders, setCachedProviderAccountQuotaForTests, fetchProviderAccountQuotas } from "../../../src/providers/quota";
 import { accountQuotaCache, accountCacheKey, normalizeAnthropicQuota } from "../../../src/providers/quota/account-cache";
-import { saveAccountCredential } from "../../../src/oauth/store";
 
 const FABLE = "claude-fable-5-1";
 const SONNET = "claude-sonnet-4-5";

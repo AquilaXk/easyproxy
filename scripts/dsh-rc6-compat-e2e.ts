@@ -105,7 +105,7 @@ async function runCommand(
   args: string[],
   options: { cwd: string; env: StringEnv; timeoutMs: number },
 ): Promise<CommandResult> {
-  let child: ReturnType<typeof Bun.spawn>;
+  let child: Bun.Subprocess<"ignore", "pipe", "pipe">;
   try {
     child = Bun.spawn([executable, ...args], {
       cwd: options.cwd,

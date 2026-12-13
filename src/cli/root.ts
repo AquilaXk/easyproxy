@@ -98,7 +98,7 @@ export async function runCli(argv: string[]): Promise<CliHead> {
   switch (head.kind) {
     case "version":
       printVersion();
-      process.exit(0);
+      return process.exit(0);
     case "help": {
       if (head.helpAll) printFullUsage();
       else if (head.helpTarget) printSubcommandUsage(head.helpTarget, head.helpPath, {
@@ -106,7 +106,7 @@ export async function runCli(argv: string[]): Promise<CliHead> {
           && head.command !== "-h" && head.args[1] !== "help",
       });
       else printUsage();
-      process.exit(0);
+      return process.exit(0);
     }
     case "ready": {
       // Fail-closed impossible-state guard: parseCliHead already ran the

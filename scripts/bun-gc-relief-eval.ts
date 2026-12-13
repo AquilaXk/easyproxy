@@ -138,10 +138,11 @@ async function startChild(upstreamUrl: string, dir: string): Promise<ChildHandle
   let port = 0;
   let readyResolve!: () => void;
   const ready = new Promise<void>(resolve => { readyResolve = resolve; });
-  let gcWaiter: {
+  type GcWaiter = {
     resolve: (receipt: { at: number; durationMs: number }) => void;
     reject: (error: Error) => void;
-  } | null = null;
+  };
+  const gcWaiterRef: { current: GcWaiter | null } = { current: null };
 
   const reader = child.stdout.getReader();
   const drain = (async () => {
@@ -157,14 +158,16 @@ async function startChild(upstreamUrl: string, dir: string): Promise<ChildHandle
         try {
           const value = JSON.parse(line) as { type?: string; port?: number; at?: number; durationMs?: number };
           if (value.type === "ready" && value.port) { port = value.port; readyResolve(); }
-          if (value.type === "gc" && gcWaiter && typeof value.at === "number" && typeof value.durationMs === "number") {
-            const w = gcWaiter; gcWaiter = null; w.resolve({ at: value.at, durationMs: value.durationMs });
+          const currentWaiter = gcWaiterRef.current;
+          if (value.type === "gc" && currentWaiter && typeof value.at === "number" && typeof value.durationMs === "number") {
+            gcWaiterRef.current = null;
+            currentWaiter.resolve({ at: value.at, durationMs: value.durationMs });
           }
           // A collection that threw is a failed cell, not a 10s silence. Without
           // this the run reports "gc receipt timeout" and hides the real cause.
-          if (value.type === "gc-error" && gcWaiter) {
-            const w = gcWaiter; gcWaiter = null;
-            w.reject(new Error(String((value as { message?: unknown }).message ?? "gc-error")));
+          if (value.type === "gc-error" && currentWaiter) {
+            gcWaiterRef.current = null;
+            currentWaiter.reject(new Error(String((value as { message?: unknown }).message ?? "gc-error")));
           }
         } catch { /* startup noise */ }
       }
@@ -185,8 +188,13 @@ async function startChild(upstreamUrl: string, dir: string): Promise<ChildHandle
     // signal through the OS instead.
     kill: signal => process.kill(child.pid, signal),
     nextGcReceipt: () => new Promise((resolve, reject) => {
-      gcWaiter = { resolve, reject };
-      setTimeout(() => { if (gcWaiter) { gcWaiter = null; reject(new Error("gc receipt timeout")); } }, 10_000);
+      gcWaiterRef.current = { resolve, reject };
+      setTimeout(() => {
+        if (gcWaiterRef.current) {
+          gcWaiterRef.current = null;
+          reject(new Error("gc receipt timeout"));
+        }
+      }, 10_000);
     }),
     rss: () => {
       const out = Bun.spawnSync(["ps", "-o", "rss=", "-p", String(child.pid)]);

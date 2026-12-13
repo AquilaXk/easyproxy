@@ -26,8 +26,7 @@ const DEP_SECTIONS = [
   "resolutions",
 ] as const;
 
-// Intentional cross-package split: root uses TS 7 native preview while gui/ Vite + oxlint target TS 6.
-const ALLOWLISTED_SPLITS = new Set<string>(["typescript"]);
+const ALLOWLISTED_SPLITS = new Set<string>();
 
 function normalizeVersionBase(spec: string): string {
   return spec.trim().replace(/^[\^~]/, "");

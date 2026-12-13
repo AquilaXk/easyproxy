@@ -543,7 +543,7 @@ test("Windows picker carries real CONNECT+TLS end to end for browser bootstrap a
   handles.push(handle);
   try {
     await getClaudePickerController()!.enable({ persist: false, context: "server" });
-    const pickerPort = handle?.pickerProxyPort!;
+    const pickerPort = handle?.pickerProxyPort;
     expect(pickerPort).toBeGreaterThan(0);
     const browserUA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36";
     const pickerCa = readFileSync(pickerCaCertPath(root), "utf8");

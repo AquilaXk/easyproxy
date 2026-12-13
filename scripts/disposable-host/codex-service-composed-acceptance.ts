@@ -11,7 +11,6 @@ import {
   lstatSync,
   mkdirSync,
   mkdtempSync,
-  readdirSync,
   readFileSync,
   realpathSync,
   rmSync,
@@ -20,9 +19,8 @@ import {
   writeFileSync,
 } from "node:fs";
 import { homedir, tmpdir } from "node:os";
-import { join, relative, resolve } from "node:path";
+import { join, resolve } from "node:path";
 import { Database } from "bun:sqlite";
-import { compareCodeUnits } from "../../src/lib/code-unit-order.mjs";
 
 const SENTINEL = "/etc/easyproxy-disposable-service-host-v1";
 const SENTINEL_BYTES = "EASYPROXY_DISPOSABLE_SERVICE_HOST_V1\n";
@@ -99,22 +97,6 @@ async function emptyRegistrationGate(extraArtifact?: string): Promise<void> {
     if (existsSync(artifact)) fail(`service artifact exists: ${artifact}`);
   }
   console.log(`GATE empty registration (${extraArtifact ?? accountUnit})`);
-}
-
-function byteManifest(root: string): Record<string, string> {
-  const entries: Record<string, string> = {};
-  const walk = (dir: string) => {
-    for (const name of readdirSync(dir).sort(compareCodeUnits)) {
-      const path = join(dir, name);
-      const stat = lstatSync(path);
-      const key = relative(root, path);
-      if (stat.isDirectory()) walk(path);
-      else if (stat.isFile()) entries[key] = createHash("sha256").update(readFileSync(path)).digest("hex");
-      else entries[key] = `non-file:${stat.mode}`;
-    }
-  };
-  walk(root);
-  return entries;
 }
 
 function sameManifest(a: Record<string, string>, b: Record<string, string>, label: string): void {

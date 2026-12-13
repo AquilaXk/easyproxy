@@ -6,3 +6,4 @@ process.stdout.write(`${JSON.stringify({
   message: { role: "assistant", content: [{ type: "text", text }] },
 })}\n`);
 process.stdout.write(`${JSON.stringify({ type: "result", is_error: false, result: text })}\n`);
+export {};

@@ -59,6 +59,10 @@
     "test:changed": "bun scripts/test.ts --changed=main",
     "typecheck": "bun check --no-script --noEmit",
     "typecheck:tsc": "bun x tsc --noEmit",
+    "typecheck:scripts": "bun x tsc --noEmit -p tsconfig.scripts.json",
+    "typecheck:all": "bun x tsc --noEmit -p tsconfig.all.json",
+    "lint": "bun run --bun oxlint --disable-nested-config src scripts tests",
+    "lint:scripts": "bun run --bun oxlint --disable-nested-config --deny-warnings scripts",
     "hygiene": "bun scripts/check-repo-hygiene.ts",
     "typecheck:gui:if-changed": "bun scripts/typecheck-gui-if-changed.ts",
     "audit:high": "bun audit --audit-level=high && cd gui && bun audit --audit-level=high",
@@ -106,6 +110,7 @@
   },
   "devDependencies": {
     "@types/bun": "1.4.4",
+    "oxlint": "1.78.0",
     "typescript": "7.0.2"
   },
   "keywords": [

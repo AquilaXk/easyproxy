@@ -122,7 +122,6 @@ export function runRepoHygieneCheck(commitRange?: string): string[] {
     }
   }
 
-  const range = commitRange ?? "HEAD -n 1";
   const logArgs = commitRange ? ["log", "--format=%H%x09%B%x00", commitRange] : ["log", "-n", "1", "--format=%H%x09%B%x00"];
   try {
     const rawLog = git(logArgs);
