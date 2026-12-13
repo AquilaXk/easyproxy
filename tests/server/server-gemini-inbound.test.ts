@@ -320,13 +320,13 @@ describe("Gemini-compatible inbound routes", () => {
     });
   });
 
-  test("unsupported methods answer 501 and wrong HTTP methods 405", async () => {
+  test("embed methods validate request bodies and wrong HTTP methods answer 405", async () => {
     await withServer(async base => {
-      // countTokens is served (tests/server/server-gemini-inbound-fidelity.test.ts); the embed methods are not.
+      // Both embedContent and batchEmbedContents are bridged to /v1/embeddings and validate bodies fail-closed.
       for (const method of ["embedContent", "batchEmbedContents"]) {
         const res = await post(base, `/v1beta/models/fx/m1:${method}`, {});
-        expect(res.status).toBe(501);
-        expect(await res.json()).toMatchObject({ error: { code: 501, status: "UNIMPLEMENTED" } });
+        expect(res.status).toBe(400);
+        expect(await res.json()).toMatchObject({ error: { code: 400, status: "INVALID_ARGUMENT" } });
       }
       const wrong = await fetch(new URL("/v1beta/models/fx/m1:generateContent", base), { headers: googKey });
       expect(wrong.status).toBe(405);

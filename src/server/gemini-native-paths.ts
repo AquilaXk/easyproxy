@@ -77,7 +77,8 @@ export function geminiRouteAllowHeader(route: GeminiNativeRoute): string {
  */
 export function isGeminiBodyPath(pathname: string): boolean {
   const route = parseGeminiNativePath(pathname);
-  return isGeminiGenerationPath(pathname) || (route?.kind === "method" && route.method === "countTokens");
+  return isGeminiGenerationPath(pathname)
+    || (route?.kind === "method" && (route.method === "countTokens" || route.method === "embedContent" || route.method === "batchEmbedContents"));
 }
 
 /** Generation routes: a body plus a model turn (turn slot, request-timeout override). */

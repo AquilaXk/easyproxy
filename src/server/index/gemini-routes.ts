@@ -14,6 +14,7 @@ import { isDraining } from "../lifecycle";
 import { resolveGeminiApiSurface } from "../../protocols/settings";
 import { geminiRouteAllowHeader, geminiRouteAllows, parseGeminiNativePath, type GeminiNativeRoute } from "../gemini-native-paths";
 import { geminiError, handleGeminiCountTokens, handleGeminiGeneration, handleGeminiModel, handleGeminiModels, toGeminiRefusal } from "../gemini-inbound";
+import { handleGeminiEmbed } from "../gemini-embed-inbound";
 import { handleGeminiInteraction, handleGeminiInteractionResource } from "../gemini-interactions-inbound";
 import { nextRequestLogId, type RequestLogContext } from "../request-log";
 import { runAdmittedBodyWork } from "../inbound-body-admission";
@@ -68,7 +69,12 @@ async function handleGeminiRoute(route: GeminiNativeRoute, original: Request, ur
     return withCors(geminiError(403, "Gemini API is disabled"), original, policy);
   }
   const generation = route.kind === "interactions"
-    || (route.kind === "method" && (route.method === "generateContent" || route.method === "streamGenerateContent"));
+    || (route.kind === "method" && (
+      route.method === "generateContent"
+      || route.method === "streamGenerateContent"
+      || route.method === "embedContent"
+      || route.method === "batchEmbedContents"
+    ));
   if (generation) disableResponsesRequestTimeout(original, deps.requestServer);
   const req = withProxyCredential(original, url, policy);
   if (route.kind === "interaction" || route.kind === "interaction-cancel") {
@@ -120,9 +126,11 @@ async function handleGeminiRoute(route: GeminiNativeRoute, original: Request, ur
     ownsRequestLog = true;
     const ids = { requestId, start, turnAdmissionLease, admission, advisorAdmissionPolicy };
     return withCors(
-      route.kind === "method"
-        ? await handleGeminiGeneration(route.method as "generateContent" | "streamGenerateContent", route.model, sse, sessionReq, config, logCtx, ids)
-        : await handleGeminiInteraction(sessionReq, config, logCtx, ids),
+      route.kind === "method" && (route.method === "embedContent" || route.method === "batchEmbedContents")
+        ? await handleGeminiEmbed(route.method, route.model, sessionReq, config, logCtx, { requestId, start, admission })
+        : route.kind === "method"
+          ? await handleGeminiGeneration(route.method as "generateContent" | "streamGenerateContent", route.model, sse, sessionReq, config, logCtx, ids)
+          : await handleGeminiInteraction(sessionReq, config, logCtx, ids),
       original,
       policy,
     );

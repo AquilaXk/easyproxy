@@ -1,11 +1,10 @@
 /**
  * Gemini-compatible inbound API: GET /v1beta/models[/{model}] and POST
- * /v1beta|v1/models/{model}:generateContent|streamGenerateContent|countTokens (embed
- * methods answer 501).
+ * /v1beta|v1/models/{model}:generateContent|streamGenerateContent|countTokens|embedContent|batchEmbedContents.
  *
  * Like the Ollama inbound (./ollama-inbound), the catalog starts with configured
- * provider routes. Unless the native leg applies, generation is translated into an internal Chat Completions request handled by
- * the ordinary Chat path, and this handler owns the final request-log row. Errors use the Gemini
+ * provider routes. Official Google API-key/Vertex ADC targets use the direct passthrough lane
+ * (`tryGeminiDirectPassthrough`); other routes translate into an internal Chat Completions request.
  * `{ error: { code, message, status } }` body with a fixed message chosen by HTTP status.
  */
 import { GeminiCodecError, chatToGeminiResponse, consumeGeminiChatChunk, createGeminiStreamState, geminiStreamTerminal, geminiToChat } from "../protocols/codecs/gemini";
@@ -32,6 +31,7 @@ import {
   type NativeLogIds,
 } from "./native-chat-bridge";
 import { createNativeFinalLog, type NativeFinalLog } from "./native-final-log";
+import { tryGeminiDirectPassthrough } from "./native-direct-passthrough";
 import { findOllamaRoute, listOllamaRoutes, preflightOllamaRoute } from "./ollama-route-policy";
 import { DecompressedBodyTooLargeError, readJsonRequestBody, resolveInboundBodyLimitBytes } from "./request-decompress";
 import { addFinalRequestLog, type RequestLogContext } from "./request-log";
@@ -175,6 +175,17 @@ export async function handleGeminiGeneration(
     logCtx.errorCode = preflight.error.code;
     return failBeforeInner(ids, logCtx, preflight.error.status, preflight.error.message);
   }
+  const direct = await tryGeminiDirectPassthrough({
+    method,
+    sse,
+    req,
+    originalBody,
+    route: preflight.route,
+    config,
+    logCtx,
+    ids,
+  });
+  if (direct) return direct;
   const chatJson = JSON.stringify(chat);
   if (Buffer.byteLength(chatJson) > limit) return failBeforeInner(ids, logCtx, 413, "request body too large");
   const finalLog = createNativeFinalLog(ids.requestId, ids.start, logCtx);

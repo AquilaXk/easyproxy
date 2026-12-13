@@ -26,6 +26,7 @@ import {
   type NativeLogIds,
 } from "./native-chat-bridge";
 import { createNativeFinalLog, type NativeFinalLog } from "./native-final-log";
+import { tryOllamaDirectPassthrough } from "./native-direct-passthrough";
 import { findOllamaRoute, listOllamaRoutes, preflightOllamaRoute } from "./ollama-route-policy";
 import { DecompressedBodyTooLargeError, readJsonRequestBody, resolveInboundBodyLimitBytes } from "./request-decompress";
 import { addFinalRequestLog, type RequestLogContext } from "./request-log";
@@ -127,6 +128,16 @@ export async function handleOllamaGeneration(
     logCtx.errorCode = preflight.error.code;
     return failBeforeInner(ids, logCtx, preflight.error.status, preflight.error.message);
   }
+  const direct = await tryOllamaDirectPassthrough({
+    kind,
+    req,
+    originalBody,
+    route: preflight.route,
+    config,
+    logCtx,
+    ids,
+  });
+  if (direct) return direct;
   // Both Chat delivery paths already report streamed usage on their own; the body stays as a Chat caller sends it.
   const stream = chat.stream === true;
   const chatJson = JSON.stringify(chat);

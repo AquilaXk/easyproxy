@@ -147,7 +147,7 @@ describe("Gemini inbound fidelity", () => {
       }
       expect((await post(base, "/v1beta/models/fx/absent:countTokens", { contents: [] })).status).toBe(404);
       expect((await post(base, "/v1beta/models/fx/m1:countTokens", { contents: "x" })).status).toBe(400);
-      expect((await post(base, "/v1beta/models/fx/m1:embedContent", {})).status).toBe(501);
+      expect((await post(base, "/v1beta/models/fx/m1:embedContent", {})).status).toBe(400);
       expect(seen).toHaveLength(0);
     });
   });
