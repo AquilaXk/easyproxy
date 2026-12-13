@@ -23,7 +23,7 @@ const USAGE = `Usage:
   epx combo [list] [--json]
   epx combo show <id> [--json]
   epx combo set <id> [--targets <provider/model[:weight],...> | --targets-file <FILE|->]
-      [--strategy <failover|round-robin|random|least-used|reset-window|jev|ewma-latency>] [--sticky <1-100|->]
+      [--strategy <failover|round-robin|random|least-used|reset-window|jev|ewma-latency|lowest-cost>] [--sticky <1-100|->]
       [--ewma-alpha <0.01-1|->] [--ewma-half-life-ms <1000-3600000|->]
       [--ewma-min-samples <1-20|->] [--ewma-error-penalty-ms <100-600000|->]
       [--cooldown-reprobe <on|off>] [--cooldown-reprobe-interval <ms>]
@@ -47,7 +47,7 @@ const USAGE = `Usage:
   epx combo discover [--query <text>] [--json]`;
 
 type ComboRow = Record<string, unknown> & { id?: string; model?: string; strategy?: string };
-const STRATEGIES = ["failover", "round-robin", "random", "least-used", "reset-window", "jev", "ewma-latency"] as const;
+const STRATEGIES = ["failover", "round-robin", "random", "least-used", "reset-window", "jev", "ewma-latency", "lowest-cost"] as const;
 const isComboStrategy = (value: string): value is typeof STRATEGIES[number] => (STRATEGIES as readonly string[]).includes(value);
 // Combo writes print fixed messages instead of server text. When --targets kept a stored JEV
 // strategy the user did not name, a refusal of the targets or a JEV setting says so (#7579).
@@ -112,7 +112,7 @@ async function set(argv: string[], deps: RuntimeApiDeps): Promise<number> {
   const renameFrom = takeOption(args, "--rename-from");
   const replacingTargets = parsedTargets !== undefined || additional.targets !== undefined;
   const strategyRaw = takeOption(args, "--strategy");
-  if (strategyRaw !== undefined && !isComboStrategy(strategyRaw)) throw new CliUsageError("--strategy must be failover, round-robin, random, least-used, reset-window, jev, or ewma-latency", USAGE);
+  if (strategyRaw !== undefined && !isComboStrategy(strategyRaw)) throw new CliUsageError("--strategy must be failover, round-robin, random, least-used, reset-window, jev, ewma-latency, or lowest-cost", USAGE);
   const ewmaAlphaRaw = takeOption(args, "--ewma-alpha");
   const ewmaHalfLifeRaw = takeOption(args, "--ewma-half-life-ms");
   const ewmaMinSamplesRaw = takeOption(args, "--ewma-min-samples");

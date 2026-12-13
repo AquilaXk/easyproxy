@@ -237,7 +237,7 @@ async function handleChatCompletionsWithBudget(
     );
   }
   logIds?.onRequestBodyRead?.();
-  const hygiene = applyOutboundPayloadHygiene(chatBody, config, logCtx, { skipCacheBreakpoints: true });
+  const hygiene = applyOutboundPayloadHygiene(chatBody, config, logCtx, { skipCacheBreakpoints: true, requestHeaders: req.headers });
   if (hygiene.blocked) {
     if (logIds) addFinalRequestLog(logIds.requestId, logIds.start, logCtx, 400, { closeReason: "non_stream" });
     return chatCompletionsErrorResponse(400, OUTBOUND_SECRET_BLOCKED_MESSAGE, "invalid_request_error", "outbound_secret_guard");

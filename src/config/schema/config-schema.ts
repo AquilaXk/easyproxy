@@ -55,6 +55,7 @@ import {
   toolOutputCompressionSchema,
   promptCacheInjectionSchema,
   outboundSecretGuardSchema,
+  responseCacheSchema,
 } from "./leaf-validators";
 import { scenarioRoutingSchema } from "./scenario-routing";
 import { otlpConfigSchema } from "./otlp";
@@ -216,6 +217,7 @@ export const configSchema = z.object({
   // Degrade damaged configs fail-closed to `"block"` without wiping providers/apiKeys to defaults;
   // write boundaries validate strictly via validateConfigCandidate.
   outboundSecretGuard: outboundSecretGuardSchema.optional().catch({ mode: "block" as const }),
+  responseCache: responseCacheSchema.optional().catch(undefined),
   otlp: otlpConfigSchema.optional().catch(undefined),
   appOwnedMemoryBudgetMb: z.number().int()
     .min(MIN_APP_OWNED_MEMORY_BUDGET_MB)

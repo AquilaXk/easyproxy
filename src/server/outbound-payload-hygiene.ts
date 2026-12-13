@@ -75,9 +75,18 @@ export interface OutboundPayloadHygieneEvaluation {
   body: unknown;
 }
 
+export const TOKEN_SAVER_BYPASS_HEADER = "x-easyproxy-token-saver";
+
+export function isTokenSaverBypassed(headers: Headers | undefined): boolean {
+  const value = headers?.get(TOKEN_SAVER_BYPASS_HEADER)?.trim().toLowerCase();
+  return value === "off" || value === "0" || value === "false";
+}
+
 export interface OutboundPayloadHygieneOptions {
   skipCacheBreakpoints?: boolean;
   skipScannedCounter?: boolean;
+  skipToolOutputCompression?: boolean;
+  requestHeaders?: Headers;
 }
 
 /**
@@ -99,7 +108,11 @@ export function evaluateOutboundPayloadHygiene(
       body: afterSecretBody,
     };
   }
-  const compression = compressResponsesToolOutputsInPlace(afterSecretBody, config.toolOutputCompression);
+  const skipCompression = options?.skipToolOutputCompression === true
+    || isTokenSaverBypassed(options?.requestHeaders);
+  const compression = skipCompression
+    ? { compressedItems: 0, savedChars: 0, body: afterSecretBody }
+    : compressResponsesToolOutputsInPlace(afterSecretBody, config.toolOutputCompression);
   const afterCompressionBody = compression.body !== undefined ? compression.body : afterSecretBody;
   const cacheConfig = options?.skipCacheBreakpoints && config.promptCacheInjection
     ? { ...config.promptCacheInjection, enabled: false }

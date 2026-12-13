@@ -1344,6 +1344,64 @@ function isErrorLikeOutput(
   );
 }
 
+const GREP_PREFIX_RE = /^([^\s:][^:\n]{3,200}):(\d+(?::\d+)?:.*)$/;
+const MIN_GREP_GROUP_LINES = 4;
+
+/**
+ * Losslessly groups consecutive grep/rg matches that repeat the same file path prefix
+ * (`path/to/file.ts:42:match`) into a single file header (`path/to/file.ts:\n  42:match`).
+ * Skips unified diffs, stack traces, and inputs that do not save at least MIN_USEFUL_SAVINGS chars.
+ */
+export function groupGrepLikeFilePrefixes(input: string): { text: string; grouped: boolean } {
+  if (input.length < 256 || !input.includes(":")) return { text: input, grouped: false };
+  if (input.includes("\ndiff --git ") || input.startsWith("diff --git ") || input.includes("\n@@ -")) {
+    return { text: input, grouped: false };
+  }
+  const lines = input.split("\n");
+  if (lines.length < MIN_GREP_GROUP_LINES || lines.length > MAX_FOLD_LINES) {
+    return { text: input, grouped: false };
+  }
+  const out: string[] = [];
+  let groupedAny = false;
+  let i = 0;
+  while (i < lines.length) {
+    const firstMatch = GREP_PREFIX_RE.exec(lines[i]!);
+    if (!firstMatch) {
+      out.push(lines[i]!);
+      i += 1;
+      continue;
+    }
+    const file = firstMatch[1]!;
+    if (file.includes("http://") || file.includes("https://") || file.startsWith("at ")) {
+      out.push(lines[i]!);
+      i += 1;
+      continue;
+    }
+    let j = i + 1;
+    const bodies: string[] = [firstMatch[2]!];
+    while (j < lines.length) {
+      const nextMatch = GREP_PREFIX_RE.exec(lines[j]!);
+      if (!nextMatch || nextMatch[1] !== file) break;
+      bodies.push(nextMatch[2]!);
+      j += 1;
+    }
+    if (bodies.length >= MIN_GREP_GROUP_LINES) {
+      groupedAny = true;
+      out.push(`${file}:`);
+      for (const body of bodies) out.push(`  ${body}`);
+    } else {
+      for (let k = i; k < j; k += 1) out.push(lines[k]!);
+    }
+    i = j;
+  }
+  if (!groupedAny) return { text: input, grouped: false };
+  const candidate = out.join("\n");
+  if (input.length - candidate.length < MIN_USEFUL_SAVINGS) {
+    return { text: input, grouped: false };
+  }
+  return { text: candidate, grouped: true };
+}
+
 function canonicalizeOutputText(
   raw: string,
   stripAnsi: boolean,
@@ -1361,9 +1419,14 @@ function canonicalizeOutputText(
     compactedJson = res.compacted;
   }
   if (!compactedJson && foldLines && !skipFolding) {
+    const grouped = groupGrepLikeFilePrefixes(canonical);
+    if (grouped.grouped) {
+      canonical = grouped.text;
+      foldedLog = true;
+    }
     const res = foldRepetitiveLogLines(canonical);
     canonical = res.text;
-    foldedLog = res.folded;
+    foldedLog = foldedLog || res.folded;
   }
   return { canonical, compactedJson, foldedLog };
 }

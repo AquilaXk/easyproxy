@@ -954,6 +954,13 @@ export const outboundSecretGuardSchema = z.object({
   allowlist: z.array(z.string().min(4).max(256)).max(64).optional(),
 }).strict();
 
+export const responseCacheSchema = z.object({
+  enabled: z.boolean().optional(),
+  ttlSec: z.number().int().min(1).max(86_400).optional(),
+  maxEntries: z.number().int().min(16).max(16_384).optional(),
+  maxEntryBytes: z.number().int().min(1024).max(16 * 1024 * 1024).optional(),
+}).strict();
+
 /**
  * Durable per-client intent.
  *

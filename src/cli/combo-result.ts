@@ -5,7 +5,7 @@ import { parseComboTargets } from "./combo-input";
 import { printCatalogResult } from "./catalog-command-result";
 
 const ENUMS: Readonly<Record<string, readonly (string | null)[]>> = {
-  strategy: ["failover", "round-robin", "random", "least-used", "reset-window", "jev", "ewma-latency"],
+  strategy: ["failover", "round-robin", "random", "least-used", "reset-window", "jev", "ewma-latency", "lowest-cost"],
   defaultEffort: [null, "low", "medium", "high", "xhigh", "max", "ultra"],
   defaultEffortMode: ["fallback", "force"], reasoningEffortMode: ["strict", "adaptive"], jevEffortMode: ["decide", "client"],
   jevSelectionPolicy: ["argmax", "min-risk", "observe"],

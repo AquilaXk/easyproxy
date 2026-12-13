@@ -801,7 +801,7 @@ async function handleClaudeMessagesWithBudget(
         isRec(anthropicBody.metadata) ? anthropicBody.metadata : undefined,
       );
       if (claudeConversationId) logCtx.conversationId = claudeConversationId;
-      const hygiene = applyOutboundPayloadHygiene(anthropicBody, config, logCtx, { skipCacheBreakpoints: true });
+      const hygiene = applyOutboundPayloadHygiene(anthropicBody, config, logCtx, { skipCacheBreakpoints: true, requestHeaders: req.headers });
       if (hygiene.blocked) {
         if (logIds) addFinalRequestLog(logIds.requestId, logIds.start, logCtx, 400, { closeReason: "non_stream" });
         return anthropicErrorResponse(400, OUTBOUND_SECRET_BLOCKED_MESSAGE, "invalid_request_error", "outbound_secret_guard");

@@ -28,6 +28,12 @@ import {
 import { readJsonRequestBody, resolveInboundBodyLimitBytes } from "./request-decompress";
 import { addFinalRequestLog, markLocalRequestLogRefusal, type RequestLogContext } from "./request-log";
 import { applyOutboundPayloadHygiene, OUTBOUND_SECRET_BLOCKED_MESSAGE } from "./outbound-payload-hygiene";
+import {
+  computeResponseCacheKey,
+  getCachedGatewayResponse,
+  parseResponseCacheDirective,
+  putCachedGatewayResponse,
+} from "../cache/response-cache";
 
 const MAX_EMBEDDING_INPUT_ITEMS = 2_048;
 const MAX_EMBEDDING_TOTAL_CHARS = 2_000_000;
@@ -467,6 +473,35 @@ export async function handleEmbeddings(
       ...(parsed.user !== undefined ? { user: parsed.user } : {}),
     };
 
+    const cacheEnabled = config.responseCache?.enabled === true;
+    const cacheDirective = cacheEnabled ? parseResponseCacheDirective(req.headers) : "bypass";
+    const cacheKey = cacheEnabled && cacheDirective !== "bypass"
+      ? computeResponseCacheKey({
+        endpoint: "/v1/embeddings",
+        tenantId: logCtx.apiKeyId ?? "loopback",
+        credentialMaterial: headers.get("authorization") ?? headers.get("x-api-key") ?? headers.get("api-key") ?? "",
+        providerName: candidate.providerName,
+        modelId: candidate.modelId,
+        payload: upstreamPayload,
+      })
+      : null;
+    if (cacheKey && cacheDirective === "default") {
+      const hit = getCachedGatewayResponse(cacheKey);
+      if (hit) {
+        logCtx.apiKeyBudgetLease?.releaseUnused();
+        addFinalRequestLog(options.requestId, options.start, logCtx, hit.status, {
+          closeReason: "non_stream",
+        });
+        return new Response(hit.body, {
+          status: hit.status,
+          headers: {
+            "Content-Type": hit.contentType,
+            "x-epx-cache-status": "HIT",
+          },
+        });
+      }
+    }
+
     const fetchImpl = candidateTransport.fetch ?? globalThis.fetch;
     const attemptStartMs = Date.now();
     const outcome = await sendAuxiliaryUpstreamRequest({
@@ -584,9 +619,20 @@ export async function handleEmbeddings(
     addFinalRequestLog(options.requestId, options.start, logCtx, 200, {
       closeReason: "non_stream",
     });
-    return new Response(JSON.stringify(json), {
+    const serializedJson = JSON.stringify(json);
+    if (cacheKey && cacheDirective !== "bypass") {
+      putCachedGatewayResponse(
+        cacheKey,
+        { status: 200, contentType: "application/json", body: new TextEncoder().encode(serializedJson) },
+        config.responseCache,
+      );
+    }
+    return new Response(serializedJson, {
       status: 200,
-      headers: { "Content-Type": "application/json" },
+      headers: {
+        "Content-Type": "application/json",
+        ...(cacheEnabled ? { "x-epx-cache-status": cacheDirective === "bypass" ? "BYPASS" : "MISS" } : {}),
+      },
     });
   }
 

@@ -14,6 +14,7 @@ import {
 } from "../../src/combos";
 import { reconcileComboRotationState } from "../../src/combos/resolve";
 import { getCombo, comboConfigIssues } from "../../src/combos/types";
+import { dispatchOperationalNotification, resetNotificationCooldownsForTests } from "../../src/notifications/hub";
 import { getConfigPath, saveConfig } from "../../src/config";
 import { startServer } from "../../src/server";
 import type { ManagementAuthState } from "../../src/server/management-auth";
@@ -252,5 +253,68 @@ describe("EWMA latency combo load balancing", () => {
       expect(res.status).toBe(200);
     }
     expect(calls).toEqual(["slow", "fast", "fast", "fast"]);
+  });
+
+  test("lowest-cost combo strategy ranks cheapest priced target ahead of expensive and unpriced targets", () => {
+    const cfg: EpxConfig = {
+      providers: {
+        openai: { adapter: "openai-chat", baseUrl: "https://api.openai.com/v1", apiKey: "k", authMode: "key" },
+      },
+      combos: {
+        cheap: {
+          strategy: "lowest-cost",
+          targets: [
+            { provider: "openai", model: "unknown-unpriced-model-xyz" },
+            { provider: "openai", model: "gpt-4o" },
+            { provider: "openai", model: "gpt-4o-mini" },
+          ],
+        },
+      },
+    } as EpxConfig;
+    expect(comboConfigIssues("cheap", cfg.combos!.cheap, cfg.providers)).toEqual([]);
+    const first = pickComboTarget(cfg, "cheap");
+    expect(first?.target.model).toBe("gpt-4o-mini");
+
+    // When gpt-4o-mini is excluded, next cheapest priced target (gpt-4o) beats unknown-priced target.
+    const second = pickComboTarget(cfg, "cheap", { exclude: ["openai/gpt-4o-mini"] });
+    expect(second?.target.model).toBe("gpt-4o");
+
+    // Only when all priced targets are excluded does the unpriced target get picked.
+    const third = pickComboTarget(cfg, "cheap", { exclude: ["openai/gpt-4o-mini", "openai/gpt-4o"] });
+    expect(third?.target.model).toBe("unknown-unpriced-model-xyz");
+  });
+
+  test("operational notification hub enforces SSRF protection, rejects 3xx redirects, and deduplicates bursts", async () => {
+    resetNotificationCooldownsForTests();
+    const blocked = await dispatchOperationalNotification(
+      { type: "secret_guard_blocked", findings: ["openai_key"], detectedAt: 1000 },
+      { enabled: true, webhookUrl: "http://127.0.0.1:9999/hook", allowPrivateNetwork: false },
+    );
+    expect(blocked).toEqual([{ sink: "webhook", ok: false, reason: "blocked-destination" }]);
+
+    resetNotificationCooldownsForTests();
+    const redirectRes = await dispatchOperationalNotification(
+      { type: "combo_all_targets_cooled", comboId: "cheap", cooledCount: 2, detectedAt: 2000 },
+      { enabled: true, webhookUrl: "http://127.0.0.1:9999/hook", allowPrivateNetwork: true },
+      { fetchImpl: (async () => new Response(null, { status: 302, headers: { location: "http://169.254.169.254/" } })) as typeof fetch, now: 2000 },
+    );
+    expect(redirectRes).toEqual([{ sink: "webhook", ok: false, reason: "blocked-destination" }]);
+
+    resetNotificationCooldownsForTests();
+    let deliveries = 0;
+    const okFetch = (async () => { deliveries += 1; return new Response("ok", { status: 200 }); }) as typeof fetch;
+    const first = await dispatchOperationalNotification(
+      { type: "account_auto_paused", provider: "openai", accountTag: "acct1", reason: "subscription_expired", detectedAt: 3000 },
+      { enabled: true, webhookUrl: "http://127.0.0.1:9999/hook", allowPrivateNetwork: true, cooldownMs: 60_000 },
+      { fetchImpl: okFetch, now: 3000 },
+    );
+    expect(first).toEqual([{ sink: "webhook", ok: true }]);
+    const deduped = await dispatchOperationalNotification(
+      { type: "account_auto_paused", provider: "openai", accountTag: "acct1", reason: "subscription_expired", detectedAt: 3500 },
+      { enabled: true, webhookUrl: "http://127.0.0.1:9999/hook", allowPrivateNetwork: true, cooldownMs: 60_000 },
+      { fetchImpl: okFetch, now: 3500 },
+    );
+    expect(deduped).toEqual([{ sink: "webhook", ok: true, reason: "deduped" }]);
+    expect(deliveries).toBe(1);
   });
 });

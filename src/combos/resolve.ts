@@ -23,6 +23,7 @@ import {
 } from "./ewma";
 import { getCombo, resolveComboId, targetKey } from "./types";
 import type { NormalizedComboConfig, NormalizedComboTarget } from "./types";
+import { estimateRequestCost } from "../usage/cost";
 import {
   captureConfigGeneration,
   type GenerationContext,
@@ -553,6 +554,27 @@ export function pickComboTarget(
       now,
       { preview: options.preview },
     );
+  } else if (combo.strategy === "lowest-cost") {
+    // WHY: evaluate each eligible target with a canonical 1,000-input / 500-output reference turn
+    // so priced targets rank cheapest-first and unknown-priced targets rank after priced ones (never free).
+    let bestCost = Number.POSITIVE_INFINITY;
+    for (let index = 0; index < combo.targets.length; index++) {
+      const target = combo.targets[index]!;
+      if (!eligible(target)) continue;
+      const estimate = estimateRequestCost({
+        provider: target.provider,
+        model: target.model,
+        usage: { inputTokens: 1000, outputTokens: 500 },
+        usageStatus: "estimated",
+      });
+      const candidateCost = estimate && Number.isFinite(estimate.cost.total)
+        ? estimate.cost.total
+        : Number.POSITIVE_INFINITY;
+      if (targetIndex < 0 || candidateCost < bestCost) {
+        targetIndex = index;
+        bestCost = candidateCost;
+      }
+    }
   } else {
     targetIndex = combo.targets.findIndex(eligible);
   }

@@ -4,6 +4,7 @@ import {
   compressResponsesToolOutputsInPlace,
   compressToolOutputText,
   foldRepetitiveLogLines,
+  groupGrepLikeFilePrefixes,
   MAX_COMPRESSIBLE_STRING_BYTES,
   MAX_FOLD_LINES,
   MAX_JSON_COMPACT_BYTES,
@@ -565,5 +566,37 @@ describe("tool-output-compression", () => {
       text: oversizedPadded,
       compacted: false,
     });
+  });
+
+  test("groupGrepLikeFilePrefixes losslessly groups repeated file prefixes and skips unified diffs", async () => {
+    const longPath = "src/very/deep/module/subdirectory/example-handler.ts";
+    const grepLines = Array.from({ length: 8 }, (_, idx) => `${longPath}:${10 + idx}:const line${idx} = ${idx};`).join("\n");
+    const grouped = groupGrepLikeFilePrefixes(grepLines);
+    expect(grouped.grouped).toBe(true);
+    expect(grouped.text.startsWith(`${longPath}:\n  10:const line0 = 0;`)).toBe(true);
+    expect(grouped.text.length).toBeLessThan(grepLines.length);
+    for (let idx = 0; idx < 8; idx++) {
+      expect(grouped.text).toContain(`${10 + idx}:const line${idx} = ${idx};`);
+    }
+
+    const diff = `diff --git a/${longPath} b/${longPath}\n@@ -1,4 +1,4 @@\n${grepLines}`;
+    expect(groupGrepLikeFilePrefixes(diff)).toEqual({ text: diff, grouped: false });
+
+    const { evaluateOutboundPayloadHygiene, isTokenSaverBypassed } = await import("../../src/server/outbound-payload-hygiene");
+    expect(isTokenSaverBypassed(new Headers({ "X-EasyProxy-Token-Saver": "off" }))).toBe(true);
+    expect(isTokenSaverBypassed(new Headers({ "X-EasyProxy-Token-Saver": "on" }))).toBe(false);
+    const body = { input: [{ type: "function_call_output", call_id: "c1", output: grepLines }] };
+    const bypassed = evaluateOutboundPayloadHygiene(
+      body,
+      { toolOutputCompression: { enabled: true, minChars: 128 } },
+      { requestHeaders: new Headers({ "X-EasyProxy-Token-Saver": "off" }) },
+    );
+    expect(bypassed.compression.compressedItems).toBe(0);
+    const enabled = evaluateOutboundPayloadHygiene(
+      structuredClone(body),
+      { toolOutputCompression: { enabled: true, minChars: 128 } },
+    );
+    expect(enabled.compression.compressedItems).toBe(1);
+    expect(enabled.compression.savedChars).toBeGreaterThan(64);
   });
 });

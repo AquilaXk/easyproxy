@@ -13,6 +13,7 @@ import type { EpxOtlpConfig } from "./otlp";
 import type { ToolOutputCompressionConfig } from "../lib/tool-output-compression";
 import type { PromptCacheInjectionConfig } from "../lib/prompt-cache-injection";
 import type { OutboundSecretGuardConfig } from "../lib/outbound-secret-guard";
+import type { EpxResponseCacheConfig } from "../cache/response-cache";
 export type { ToolOutputCompressionConfig } from "../lib/tool-output-compression";
 export type { PromptCacheInjectionConfig, PromptCacheInjectionTtl } from "../lib/prompt-cache-injection";
 export type { OutboundSecretGuardConfig, OutboundSecretGuardMode } from "../lib/outbound-secret-guard";
@@ -1427,6 +1428,7 @@ export interface EpxConfig extends EpxLinkHomeConfig, CodexAccountLoginConfig {
   toolOutputCompression?: ToolOutputCompressionConfig;
   promptCacheInjection?: PromptCacheInjectionConfig;
   outboundSecretGuard?: OutboundSecretGuardConfig;
+  responseCache?: EpxResponseCacheConfig;
   otlp?: EpxOtlpConfig;
   /**
    * Opt-in Anthropic OAuth PROACTIVE routing (#294). Default OFF.
@@ -1490,7 +1492,7 @@ export interface EpxConfig extends EpxLinkHomeConfig, CodexAccountLoginConfig {
   fallback?: EpxFallbackConfig;
 }
 
-export type EpxComboStrategy = "failover" | "round-robin" | "random" | "least-used" | "reset-window" | "jev" | "ewma-latency";
+export type EpxComboStrategy = "failover" | "round-robin" | "random" | "least-used" | "reset-window" | "jev" | "ewma-latency" | "lowest-cost";
 export type EpxComboDefaultEffort = "low" | "medium" | "high" | "xhigh" | "max" | "ultra";
 export type EpxComboDefaultEffortMode = "fallback" | "force";
 

@@ -9,6 +9,7 @@ import { resetApiKeyBudgetsForTests, getApiKeyBudgetSnapshot } from "../../src/s
 import { handleEmbeddings, resolveEmbeddingsUrl } from "../../src/server/embeddings";
 import { clearRequestLogsForTests, getRequestLogEntries, type RequestLogContext } from "../../src/server/request-log";
 import { resetOtlpTracingForTests } from "../../src/telemetry/otlp";
+import { closeResponseCache, computeResponseCacheKey } from "../../src/cache/response-cache";
 import type { EpxConfig } from "../../src/types";
 import { removeTreeWithRetry } from "../helpers/remove-tree";
 import { settleServerAuthFixture, startManagementServerFixture } from "../helpers/server-auth-fixture";
@@ -975,5 +976,80 @@ describe("POST /v1/embeddings data-plane endpoint", () => {
       { requestId: "emb-dead-compat", start: Date.now() },
     );
     expect(res.status).toBe(400);
+  });
+
+  test("opt-in exact-match responseCache serves HITs, isolates tenants, and honors x-epx-cache bypass/refresh", async () => {
+    const home = mkdtempSync(join(tmpdir(), "epx-resp-cache-"));
+    homes.push(home);
+    process.env.EASYPROXY_HOME = home;
+    closeResponseCache();
+    let upstreamCalls = 0;
+    const provider = {
+      adapter: "openai-chat",
+      baseUrl: "https://api.example.test/v1",
+      authMode: "key",
+      apiKey: "sk-cache-test",
+      models: ["text-embedding-3-small"],
+      fetch: (async () => {
+        upstreamCalls += 1;
+        return Response.json({
+          object: "list",
+          data: [{ object: "embedding", index: 0, embedding: [upstreamCalls, 0.5] }],
+          model: "text-embedding-3-small",
+          usage: { prompt_tokens: 3, total_tokens: 3 },
+        });
+      }) as typeof fetch,
+    } as EpxProviderTransport;
+    const cfg: EpxConfig = {
+      ...getDefaultConfig(),
+      responseCache: { enabled: true, ttlSec: 60, maxEntries: 32, maxEntryBytes: 65_536 },
+      providers: { p: provider },
+    };
+    const makeReq = (headers: Record<string, string> = {}) => new Request("http://127.0.0.1/v1/embeddings", {
+      method: "POST",
+      headers: { "content-type": "application/json", ...headers },
+      body: JSON.stringify({ model: "p/text-embedding-3-small", input: "cache me" }),
+    });
+    try {
+      const miss = await handleEmbeddings(makeReq(), cfg, { model: "unknown", provider: "unknown", apiKeyId: "tenant-a" }, { requestId: "c1", start: Date.now() });
+      expect(miss.status).toBe(200);
+      expect(miss.headers.get("x-epx-cache-status")).toBe("MISS");
+      expect(upstreamCalls).toBe(1);
+
+      const hit = await handleEmbeddings(makeReq(), cfg, { model: "unknown", provider: "unknown", apiKeyId: "tenant-a" }, { requestId: "c2", start: Date.now() });
+      expect(hit.status).toBe(200);
+      expect(hit.headers.get("x-epx-cache-status")).toBe("HIT");
+      expect(upstreamCalls).toBe(1);
+
+      // Different virtual key tenant MUST NOT hit tenant-a's cached response (fail-closed isolation).
+      const tenantB = await handleEmbeddings(makeReq(), cfg, { model: "unknown", provider: "unknown", apiKeyId: "tenant-b" }, { requestId: "c3", start: Date.now() });
+      expect(tenantB.headers.get("x-epx-cache-status")).toBe("MISS");
+      expect(upstreamCalls).toBe(2);
+
+      // Bypass skips both read and write; refresh forces upstream call and updates cache.
+      const bypass = await handleEmbeddings(makeReq({ "x-epx-cache": "bypass" }), cfg, { model: "unknown", provider: "unknown", apiKeyId: "tenant-a" }, { requestId: "c4", start: Date.now() });
+      expect(bypass.headers.get("x-epx-cache-status")).toBe("BYPASS");
+      expect(upstreamCalls).toBe(3);
+
+      const refresh = await handleEmbeddings(makeReq({ "x-epx-cache": "refresh" }), cfg, { model: "unknown", provider: "unknown", apiKeyId: "tenant-a" }, { requestId: "c5", start: Date.now() });
+      expect(refresh.headers.get("x-epx-cache-status")).toBe("MISS");
+      expect(upstreamCalls).toBe(4);
+      const refreshedJson = await refresh.json() as { data: Array<{ embedding: number[] }> };
+      expect(refreshedJson.data[0]!.embedding[0]).toBe(4);
+
+      const hitAfterRefresh = await handleEmbeddings(makeReq(), cfg, { model: "unknown", provider: "unknown", apiKeyId: "tenant-a" }, { requestId: "c6", start: Date.now() });
+      expect(hitAfterRefresh.headers.get("x-epx-cache-status")).toBe("HIT");
+      expect(((await hitAfterRefresh.json()) as { data: Array<{ embedding: number[] }> }).data[0]!.embedding[0]).toBe(4);
+      expect(upstreamCalls).toBe(4);
+
+      // Canonical key ignores object key order and separates credential material.
+      const k1 = computeResponseCacheKey({ endpoint: "/v1/embeddings", tenantId: "t", credentialMaterial: "cred1", providerName: "p", modelId: "m", payload: { b: 2, a: 1 } });
+      const k2 = computeResponseCacheKey({ endpoint: "/v1/embeddings", tenantId: "t", credentialMaterial: "cred1", providerName: "p", modelId: "m", payload: { a: 1, b: 2 } });
+      const k3 = computeResponseCacheKey({ endpoint: "/v1/embeddings", tenantId: "t", credentialMaterial: "cred2", providerName: "p", modelId: "m", payload: { a: 1, b: 2 } });
+      expect(k1).toBe(k2);
+      expect(k1).not.toBe(k3);
+    } finally {
+      closeResponseCache();
+    }
   });
 });

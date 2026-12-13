@@ -221,8 +221,9 @@ export function comboConfigIssues(
     && body.strategy !== "least-used"
     && body.strategy !== "reset-window"
     && body.strategy !== "jev"
-    && body.strategy !== "ewma-latency") {
-    issues.push({ path: ["strategy"], message: 'strategy must be "failover", "round-robin", "random", "least-used", "reset-window", "jev", or "ewma-latency"' });
+    && body.strategy !== "ewma-latency"
+    && body.strategy !== "lowest-cost") {
+    issues.push({ path: ["strategy"], message: 'strategy must be "failover", "round-robin", "random", "least-used", "reset-window", "jev", "ewma-latency", or "lowest-cost"' });
   }
   if (body.ewmaLatency !== undefined) {
     if (body.strategy !== undefined && body.strategy !== "ewma-latency") {

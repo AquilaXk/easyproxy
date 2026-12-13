@@ -252,7 +252,7 @@ export async function prepareResponsesRequest(
   body = redactHostedImageDisplayPaths(body);
   let inboundHygieneDone = options.outboundPayloadHygieneApplied === true || concreteSelection;
   if (!inboundHygieneDone) {
-    const hygiene = applyOutboundPayloadHygiene(body, config, logCtx, { skipCacheBreakpoints: true });
+    const hygiene = applyOutboundPayloadHygiene(body, config, logCtx, { skipCacheBreakpoints: true, requestHeaders: req.headers });
     if (hygiene.blocked) {
       return formatErrorResponse(400, "invalid_request_error", OUTBOUND_SECRET_BLOCKED_MESSAGE);
     }

@@ -33,6 +33,12 @@ import type { EpxConfig, EpxProviderConfig } from "../types";
 import { isProxyAdmissionSecret, validateForwardAdmissionCredential } from "./auth-cors";
 import { fetchWithHeaderTimeout } from "./responses/fetch-helpers";
 import { applyOutboundPayloadHygiene, OUTBOUND_SECRET_BLOCKED_MESSAGE } from "./outbound-payload-hygiene";
+import {
+  computeResponseCacheKey,
+  getCachedGatewayResponse,
+  parseResponseCacheDirective,
+  putCachedGatewayResponse,
+} from "../cache/response-cache";
 import { readJsonRequestBody, resolveInboundBodyLimitBytes } from "./request-decompress";
 import { addFinalRequestLog, markLocalRequestLogRefusal, type RequestLogContext } from "./request-log";
 
@@ -608,11 +614,39 @@ export async function handleAuxiliaryEndpointRequest<
       return emitAuxiliaryProxyRefusal(logCtx, options, authErr.status, authErr.errorType, lastCode, lastMessage, upstreamAttempted);
     }
 
+    const upstreamPayload = spec.buildUpstreamPayload(parsed, candidate);
+    const cacheEnabled = config.responseCache?.enabled === true && spec.endpointPath === "/v1/rerank";
+    const cacheDirective = cacheEnabled ? parseResponseCacheDirective(req.headers) : "bypass";
+    const cacheKey = cacheEnabled && cacheDirective !== "bypass"
+      ? computeResponseCacheKey({
+        endpoint: spec.endpointPath,
+        tenantId: logCtx.apiKeyId ?? "loopback",
+        credentialMaterial: headerRes.headers.get("authorization") ?? headerRes.headers.get("x-api-key") ?? headerRes.headers.get("api-key") ?? "",
+        providerName: candidate.providerName,
+        modelId: candidate.modelId,
+        payload: upstreamPayload,
+      })
+      : null;
+    if (cacheKey && cacheDirective === "default") {
+      const hit = getCachedGatewayResponse(cacheKey);
+      if (hit) {
+        logCtx.apiKeyBudgetLease?.releaseUnused();
+        addFinalRequestLog(options.requestId, options.start, logCtx, hit.status, { closeReason: "non_stream" });
+        return new Response(hit.body, {
+          status: hit.status,
+          headers: {
+            "Content-Type": hit.contentType,
+            "x-epx-cache-status": "HIT",
+          },
+        });
+      }
+    }
+
     const startedMs = Date.now();
     const outcome = await sendAuxiliaryUpstreamRequest({
       url: spec.resolveUrl(candidate.provider),
       headers: headerRes.headers,
-      payload: spec.buildUpstreamPayload(parsed, candidate),
+      payload: upstreamPayload,
       reqSignal: req.signal,
       fetchImpl: transport.fetch ?? globalThis.fetch,
       config,
@@ -708,6 +742,21 @@ export async function handleAuxiliaryEndpointRequest<
     }
 
     addFinalRequestLog(options.requestId, options.start, logCtx, 200, { closeReason: "non_stream" });
+    if (cacheEnabled) {
+      if (cacheKey && cacheDirective !== "bypass" && built.response.status === 200) {
+        const clonedBytes = new Uint8Array(await built.response.clone().arrayBuffer());
+        putCachedGatewayResponse(
+          cacheKey,
+          {
+            status: built.response.status,
+            contentType: built.response.headers.get("content-type") ?? "application/json",
+            body: clonedBytes,
+          },
+          config.responseCache,
+        );
+      }
+      built.response.headers.set("x-epx-cache-status", cacheDirective === "bypass" ? "BYPASS" : "MISS");
+    }
     return built.response;
   }
 
