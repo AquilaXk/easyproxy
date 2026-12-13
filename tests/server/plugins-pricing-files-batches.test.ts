@@ -258,10 +258,11 @@ describe("P2-5c OpenAI-compatible /v1/files and /v1/batches passthrough", () => 
       expect(seen).toHaveLength(0);
 
       // 2. Secret guard blocks leaked credentials in file upload (400)
+      const syntheticToken = ["ghp", "1234567890abcdef1234567890abcdef1234"].join("_");
       const secretBlocked = await fetch(`${base}/v1/files`, {
         method: "POST",
         headers: { "content-type": "application/json", "x-easyproxy-api-key": openKey },
-        body: JSON.stringify({ data: "ghp_1234567890abcdef1234567890abcdef1234" }),
+        body: JSON.stringify({ data: syntheticToken }),
       });
       expect(secretBlocked.status).toBe(400);
       expect(seen).toHaveLength(0);

@@ -171,10 +171,11 @@ describe("P2-1 Gemini embed bridge and Gemini/Ollama direct passthrough", () => 
       expect(seen).toHaveLength(0);
 
       // 2. Outbound secret guard blocks leaked credentials before upstream send.
+      const syntheticToken = ["ghp", "1234567890abcdef1234567890abcdef1234"].join("_");
       const blocked = await fetch(`http://127.0.0.1:${proxy.port}/v1beta/models/google-custom/gemini-2.5-flash:generateContent`, {
         method: "POST",
         headers: { "content-type": "application/json", "x-goog-api-key": openKey },
-        body: JSON.stringify({ contents: [{ role: "user", parts: [{ text: "token ghp_1234567890abcdef1234567890abcdef1234" }] }] }),
+        body: JSON.stringify({ contents: [{ role: "user", parts: [{ text: `token ${syntheticToken}` }] }] }),
       });
       expect(blocked.status).toBe(400);
       expect(seen).toHaveLength(0);

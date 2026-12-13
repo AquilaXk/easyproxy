@@ -1,4 +1,5 @@
 {
+  "server-native-direct-passthrough.test.ts": "server", "circuit-breaker-hedge.test.ts": "routing", "response-cache-gateway.test.ts": "server", "mcp-gateway-and-sync.test.ts": "server", "plugins-pricing-files-batches.test.ts": "server", "affinity-quota-fanout-dx.test.ts": "server",
   "provider-upstream-deadlines.test.ts": "responses",
   "web-search-local-deadline-provenance.test.ts": "web-search", "responses-combo-unavailable-cause.test.ts": "responses", "responses-native-sse-stall.test.ts": "responses", "client-restart-sync-fence.test.ts": "clients",
   "service-scheduler-restart-respawn-refusal.test.ts": "service", "route-to-home-sync-review.test.ts": "routing", "route-intent-connect-post-commit.test.ts": "clients", "route-intent-file-originals.test.ts": "clients",

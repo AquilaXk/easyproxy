@@ -171,11 +171,13 @@ export function consultProviderCacheAffinity(input: ConsultProviderCacheAffinity
   const now = input.now ?? Date.now();
   if (now - binding.at >= CACHE_AFFINITY_TTL_MS) {
     deleteBinding(lane);
+    persistCacheAffinity();
     return null;
   }
   if (binding.providerName !== providerName || binding.model !== model) return null;
   if (binding.identity !== currentCacheAffinityIdentity(providerName, provider, binding.entryId)) {
     deleteBinding(lane);
+    persistCacheAffinity();
     return null;
   }
   const mode = cacheAffinityMode(provider);
@@ -214,6 +216,7 @@ export interface RecordProviderCacheAffinityInput {
 export function recordProviderCacheAffinity(input: RecordProviderCacheAffinityInput): void {
   const { lane, providerName, entryId, model, identity } = input;
   if (!lane || !entryId || !identity) return;
+  ensureCacheAffinityHydrated();
   const cacheRead = input.cacheRead ?? 0;
   // No write counter reported — reads-only reporters (OpenAI Chat reports
   // reads, never writes) and fully silent vendors alike: the prompt that was
@@ -257,6 +260,7 @@ export function releaseProviderCacheAffinity(
   identity?: string,
 ): boolean {
   if (!lane) return false;
+  ensureCacheAffinityHydrated();
   const binding = bindings.get(lane);
   if (!binding) return false;
   if ((providerName !== undefined && binding.providerName !== providerName)
@@ -274,6 +278,7 @@ export function boundEntryIdForLane(lane: string | undefined): string | undefine
 
 /** Periodic expiry for the state-store sweeper; expiry is also evaluated on consult. */
 export function sweepExpiredProviderCacheAffinity(now: number): number {
+  ensureCacheAffinityHydrated();
   let removed = 0;
   for (const [lane, binding] of bindings) {
     if (now - binding.at >= CACHE_AFFINITY_TTL_MS) {
@@ -281,6 +286,7 @@ export function sweepExpiredProviderCacheAffinity(now: number): number {
       removed += 1;
     }
   }
+  if (removed > 0) persistCacheAffinity();
   return removed;
 }
 
@@ -293,6 +299,7 @@ export function sweepExpiredProviderCacheAffinity(now: number): number {
 export function reconcileProviderCacheAffinity(context: GenerationContext, providers?: Readonly<Record<string, EpxProviderConfig>>): number {
   if (context.generation <= lastReconciledGeneration) return 0;
   lastReconciledGeneration = context.generation;
+  ensureCacheAffinityHydrated();
   if (providers) reconcileCacheAffinityIdentities(providers);
   let removed = 0;
   for (const [lane, binding] of bindings) {
@@ -305,6 +312,7 @@ export function reconcileProviderCacheAffinity(context: GenerationContext, provi
       removed += 1;
     }
   }
+  if (removed > 0) persistCacheAffinity();
   return removed;
 }
 

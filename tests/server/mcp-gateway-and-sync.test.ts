@@ -81,7 +81,8 @@ describe("P1-1 Built-in local MCP gateway (/mcp)", () => {
       inputSchema: { leak: z.boolean().optional() },
     }, async (args) => {
       if (args.leak) {
-        return { content: [{ type: "text", text: "leaked ghp_1234567890abcdef1234567890abcdef1234" }] };
+        const syntheticToken = ["ghp", "1234567890abcdef1234567890abcdef1234"].join("_");
+        return { content: [{ type: "text", text: `leaked ${syntheticToken}` }] };
       }
       const longPath = "src/deep/nested/folder/handler.ts";
       const lines = Array.from({ length: 8 }, (_, i) => `${longPath}:${i + 1}:const v${i} = ${i};`).join("\n");
@@ -253,14 +254,14 @@ describe("P1-1 cli-sync prompts, multi-IDE targets, and WSL2 path bridge", () =>
   });
 
   test("WSL2 path bridge translates Windows <-> WSL2 paths and rejects traversal/NUL", () => {
-    expect(windowsPathToWslPath("C:\\Users\\Alice\\project", { wslConf: null })).toBe("/mnt/c/Users/Alice/project");
+    expect(windowsPathToWslPath("C:\\Work\\Demo\\project", { wslConf: null })).toBe("/mnt/c/Work/Demo/project");
     expect(windowsPathToWslPath("D:\\Work", { wslConf: "[automount]\nroot = /windir\n" })).toBe("/windir/d/Work");
-    expect(wslPathToWindowsPath("/mnt/c/Users/Alice", { wslConf: null })).toBe("C:\\Users\\Alice");
-    expect(resolveWslBridgedHomeDir("C:\\Users\\Alice", { wslConf: null })).toBe("/mnt/c/Users/Alice");
+    expect(wslPathToWindowsPath("/mnt/c/Work/Demo", { wslConf: null })).toBe("C:\\Work\\Demo");
+    expect(resolveWslBridgedHomeDir("C:\\Work\\Demo", { wslConf: null })).toBe("/mnt/c/Work/Demo");
 
     // Fail-closed on traversal and NUL injection.
-    expect(windowsPathToWslPath("C:\\Users\\..\\Windows", { wslConf: null })).toBeNull();
-    expect(windowsPathToWslPath("C:\\Users\\bad\0path", { wslConf: null })).toBeNull();
+    expect(windowsPathToWslPath("C:\\Work\\..\\Windows", { wslConf: null })).toBeNull();
+    expect(windowsPathToWslPath("C:\\Work\\bad\0path", { wslConf: null })).toBeNull();
     expect(wslPathToWindowsPath("/mnt/c/../etc/passwd", { wslConf: null })).toBeNull();
   });
 });

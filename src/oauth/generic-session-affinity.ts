@@ -25,8 +25,6 @@ function ensureGenericAffinityHydrated(): void {
     entries?: Array<[string, { accountId: string; lastUsedAt: number; selection: OAuthAccountSelection }]>;
   }>(GENERIC_AFFINITY_FILENAME, MAX_GENERIC_AFFINITY_BYTES, dir);
   if (!persisted || persisted.v !== 1 || !Array.isArray(persisted.entries)) return;
-  const dirPrefix = `${JSON.stringify([dir, ""])}`;
-  void dirPrefix;
   let loaded = 0;
   for (const row of persisted.entries) {
     if (loaded >= MAX_ENTRIES) break;
@@ -77,6 +75,7 @@ export function clearGenericSessionAffinity(provider?: string): void {
     persistGenericAffinity();
     return;
   }
+  ensureGenericAffinityHydrated();
   const scope = prefix(provider);
   let removed = false;
   for (const id of bindings.keys()) {
@@ -89,6 +88,7 @@ export function clearGenericSessionAffinity(provider?: string): void {
 }
 
 export function clearGenericSessionAffinityForAccount(provider: string, accountId: string): void {
+  ensureGenericAffinityHydrated();
   const scope = prefix(provider);
   let removed = false;
   for (const [id, entry] of bindings) {
@@ -141,6 +141,7 @@ function readBinding(config: EpxConfig, provider: string, id: string, model: str
     || now - bound.lastUsedAt >= IDLE_TTL_MS || now < bound.lastUsedAt
     || !genericSessionAccountEligible(config, provider, bound.accountId, model, now)) {
     bindings.delete(id);
+    persistGenericAffinity();
     return null;
   }
   return bound.accountId;
@@ -186,6 +187,7 @@ export function bindGenericSessionAccount(
 ): void {
   if (!genericSessionAffinityEnabled(config, provider)
     || !genericSessionAccountEligible(config, provider, accountId, model, now)) return;
+  ensureGenericAffinityHydrated();
   for (const [id, entry] of bindings) {
     if (now - entry.lastUsedAt >= IDLE_TTL_MS || now < entry.lastUsedAt) bindings.delete(id);
   }
