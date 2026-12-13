@@ -1,3 +1,4 @@
+import { readCoreStylesCss } from "./helpers/read-styles-css";
 import { expect, test } from "bun:test";
 import { effectiveDeclaration, withoutComments } from "./helpers/css-declarations";
 
@@ -35,7 +36,7 @@ test("Switch renders its label as visible text inside the control", async () => 
 });
 
 test("a labeled switch stays one atomic flex item", async () => {
-  const css = withoutComments(await read("../src/styles.css"));
+  const css = withoutComments(readCoreStylesCss());
 
   // Without this the knob and its text become two shrinkable items inside
   // .models-provider-actions and the text collapses to a min-content column —

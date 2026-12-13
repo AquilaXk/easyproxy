@@ -33,7 +33,11 @@ test("Models workspace stacks via content-width container query before mobile dr
 });
 
 test("Models exposes provider and per-model context-window controls (#1073)", async () => {
-  const page = await Bun.file(new URL("../src/pages/Models.tsx", import.meta.url)).text();
+  const page = [
+    await Bun.file(new URL("../src/pages/Models.tsx", import.meta.url)).text(),
+    await Bun.file(new URL("../src/pages/use-models-context-modal.ts", import.meta.url)).text(),
+    await Bun.file(new URL("../src/pages/ModelsModals.tsx", import.meta.url)).text(),
+  ].join("\n");
   const groups = await Bun.file(new URL("../src/models-groups.ts", import.meta.url)).text();
 
   expect(groups).toContain("contextWindow?: number");

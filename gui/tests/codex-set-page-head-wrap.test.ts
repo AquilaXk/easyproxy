@@ -1,3 +1,4 @@
+import { readCoreStylesCss } from "./helpers/read-styles-css";
 import { expect, test } from "bun:test";
 
 /**
@@ -32,7 +33,7 @@ function ruleBody(css: string, selector: string): string {
 }
 
 test("the Codex Set page head and its action cluster both wrap", async () => {
-  const css = withoutComments(await Bun.file(cssUrl).text());
+  const css = withoutComments(readCoreStylesCss());
 
   // The head wraps so the cluster can drop below the title instead of competing
   // with it for one line.

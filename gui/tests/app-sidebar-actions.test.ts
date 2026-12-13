@@ -1,3 +1,4 @@
+import { readCoreStylesCss } from "./helpers/read-styles-css";
 /**
  * The sidebar's proxy-action row: stop and restart-Codex as paired icon controls.
  *
@@ -11,7 +12,7 @@ import { expect, test } from "bun:test";
 const raw = await Bun.file(new URL("../src/App.tsx", import.meta.url)).text();
 // Comments describe the controls by name; matching prose is not evidence about code.
 const src = raw.replace(/\/\*[\s\S]*?\*\//g, "").replace(/^\s*\/\/.*$/gm, "");
-const css = await Bun.file(new URL("../src/styles.css", import.meta.url)).text();
+const css = readCoreStylesCss();
 const proxyControls = await Bun.file(new URL("../src/components/ui-v2/proxy-controls.tsx", import.meta.url)).text();
 
 test("the sidebar foot pairs stop with restart-Codex", () => {

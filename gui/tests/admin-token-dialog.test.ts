@@ -1,3 +1,4 @@
+import { readCoreStylesCss } from "./helpers/read-styles-css";
 import { afterEach, beforeEach, expect, test } from "bun:test";
 import { Window } from "happy-dom";
 import { promptForAdminToken } from "../src/admin-token-dialog";
@@ -165,7 +166,7 @@ test("the validation alert is hidden and empty until a token is actually rejecte
  * workspace uses after the identical bug (gui/tests/combos-detail-tabs-dom.test.tsx).
  */
 test("notice display rules are scoped so a hidden notice cannot paint", async () => {
-  const css = await Bun.file(new URL("../src/styles.css", import.meta.url)).text();
+  const css = readCoreStylesCss();
 
   expect(css).toContain(".notice:not([hidden])");
   expect(css).toContain(".notice-warn:not([hidden])");

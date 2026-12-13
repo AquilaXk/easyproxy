@@ -759,7 +759,9 @@ describe("Gateway token efficiency & v2 UX surfaces", () => {
   });
 
   test("Logs responsive drawer layout avoids phantom colSpan tracks, mid-word model wrapping, TTFT clipping, and below-fold token bar", () => {
-    const logsSource = readFileSync(new URL("../src/pages/Logs.tsx", import.meta.url), "utf8");
+    const logsSource = readFileSync(new URL("../src/pages/Logs.tsx", import.meta.url), "utf8")
+      + "\n"
+      + readFileSync(new URL("../src/pages/LogsDetailDialog.tsx", import.meta.url), "utf8");
     const logsCss = readFileSync(new URL("../src/design/pages/logs.css", import.meta.url), "utf8");
 
     // Virtual spacer cells must not use colSpan > visible @container columns in table-layout: fixed.

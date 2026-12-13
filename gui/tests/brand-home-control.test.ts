@@ -1,3 +1,4 @@
+import { readCoreStylesCss } from "./helpers/read-styles-css";
 /**
  * The product brand is the "go home" affordance.
  *
@@ -15,7 +16,7 @@ import { expect, test } from "bun:test";
 const raw = await Bun.file(new URL("../src/App.tsx", import.meta.url)).text();
 // Comments describe the control by name; matching prose is not evidence about code.
 const src = raw.replace(/\/\*[\s\S]*?\*\//g, "").replace(/^\s*\/\/.*$/gm, "");
-const css = await Bun.file(new URL("../src/styles.css", import.meta.url)).text();
+const css = readCoreStylesCss();
 const en = await Bun.file(new URL("../src/i18n/en.ts", import.meta.url)).text();
 
 const brand = src.slice(src.indexOf("const brand = ("), src.indexOf("</button>", src.indexOf("const brand = (")));

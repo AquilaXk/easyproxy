@@ -1,3 +1,4 @@
+import { readCoreStylesCss } from "./helpers/read-styles-css";
 import { afterEach, beforeEach, describe, expect, jest, test } from "bun:test";
 import { Window } from "happy-dom";
 import { act } from "react";
@@ -31,7 +32,7 @@ describe("discovered model display name validation", () => {
 
 describe("discovered model display name responsive styles", () => {
   test("keeps the narrow action order aligned with keyboard navigation", async () => {
-    const styles = await Bun.file(new URL("../src/styles.css", import.meta.url)).text();
+    const styles = readCoreStylesCss();
 
     expect(styles).toContain(
       ".model-display-name-dialog .modal-actions { align-items: stretch; flex-direction: column; }",

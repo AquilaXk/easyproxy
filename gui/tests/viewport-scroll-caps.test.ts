@@ -1,3 +1,4 @@
+import { readCoreStylesCss } from "./helpers/read-styles-css";
 import { expect, test } from "bun:test";
 import { allRuleBodies, effectiveDeclaration, ruleBodies, withoutComments } from "./helpers/css-declarations";
 
@@ -13,7 +14,7 @@ import { allRuleBodies, effectiveDeclaration, ruleBodies, withoutComments } from
 const cssUrl = new URL("../src/styles.css", import.meta.url);
 
 test("ordinary pages keep one document scroller and the mobile drawer locks it", async () => {
-  const css = withoutComments(await Bun.file(cssUrl).text());
+  const css = withoutComments(readCoreStylesCss());
   // hidden on one axis computes auto on the other and creates the second body
   // scroller. The standalone built-CSS Chromium test proves the geometry.
   expect(effectiveDeclaration(css, "body", "overflow-x")).toBe("clip");
@@ -22,7 +23,7 @@ test("ordinary pages keep one document scroller and the mobile drawer locks it",
 
 
 test("the log table caps its scroll height against the dynamic viewport", async () => {
-  const css = withoutComments(await Bun.file(cssUrl).text());
+  const css = withoutComments(readCoreStylesCss());
   const wrap = allRuleBodies(css, ".logs-table-wrap");
 
   // Static `vh` resolves against the LARGE viewport, which ignores mobile browser chrome:
@@ -41,7 +42,7 @@ test("the log table caps its scroll height against the dynamic viewport", async 
 });
 
 test("the virtualized log table keeps a fixed ten-column layout", async () => {
-  const css = withoutComments(await Bun.file(cssUrl).text());
+  const css = withoutComments(readCoreStylesCss());
   const columns = [
     ["time", 12],
     ["tokens", 9],
@@ -70,7 +71,7 @@ test("the virtualized log table keeps a fixed ten-column layout", async () => {
 });
 
 test("the toast width cap outranks the later .notice rule", async () => {
-  const css = withoutComments(await Bun.file(cssUrl).text());
+  const css = withoutComments(readCoreStylesCss());
 
   // Every toast carries BOTH classes, and `.notice { max-width: var(--prose-measure) }`
   // (70ch = 542px) is declared later in this same file at equal specificity 0,1,0. Source

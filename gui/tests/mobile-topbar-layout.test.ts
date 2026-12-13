@@ -1,6 +1,7 @@
+import { readCoreStylesCss } from "./helpers/read-styles-css";
 import { expect, test } from "bun:test";
 
-const css = await Bun.file(new URL("../src/styles.css", import.meta.url)).text();
+const css = readCoreStylesCss();
 
 function block(selector: string): string {
   const start = css.indexOf(selector);

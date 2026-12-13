@@ -1,3 +1,4 @@
+import { readCoreStylesCss } from "./helpers/read-styles-css";
 import { expect, test } from "bun:test";
 import { Window } from "happy-dom";
 import { renderToStaticMarkup } from "react-dom/server";
@@ -19,7 +20,7 @@ const props: NativeMainProfilesViewProps = {
   onToggle: noop, onRefresh: noop, onLabel: noop, onRegister: noop, onSelect: noop,
   onStopped: noop, onConfirm: noop,
 };
-const css = (await Bun.file(new URL("../src/styles.css", import.meta.url)).text()).replace(/^@import .*;$/gm, "");
+const css = (readCoreStylesCss()).replace(/^@import .*;$/gm, "");
 
 test("native confirmation overrides the shared horizontal notice and permits wrapped actions", async () => {
   const window = new Window();

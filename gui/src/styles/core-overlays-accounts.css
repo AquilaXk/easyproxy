@@ -1,0 +1,669 @@
+
+/* Portaled status toast — out of document flow so Providers (etc.) do not reflow. */
+.toast-notice-host {
+  position: fixed;
+  inset: 0;
+  z-index: var(--z-modal);
+  display: flex;
+  align-items: flex-start;
+  justify-content: center;
+  padding: 12vh 16px 16px;
+  pointer-events: none;
+}
+.toast-notice {
+  pointer-events: auto;
+  margin-bottom: 0;
+  max-width: min(var(--prose-measure), calc(100vw - 32px));
+  box-shadow: var(--shadow);
+  animation: toast-notice-in var(--motion-normal) ease-out;
+}
+.toast-notice-copy { flex: 1; min-width: 0; }
+.toast-notice-dismiss {
+  flex-shrink: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  opacity: 0.7;
+  cursor: pointer;
+  font-size: 1.1rem;
+  line-height: 1;
+  padding: 0 2px;
+}
+.toast-notice-dismiss:hover { opacity: 1; }
+@keyframes toast-notice-in {
+  from { opacity: 0; transform: translateY(-8px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .toast-notice { animation: none; }
+}
+/* Tone pairs: ink is a shade of the tint (not gray-on-color), AA on both themes. */
+.notice-ok {
+  background: light-dark(#ecfdf5, color-mix(in oklab, var(--green) 18%, var(--surface)));
+  color: light-dark(#065f46, #d1fae5);
+  border: 1px solid color-mix(in srgb, var(--green) 32%, transparent);
+}
+.notice-ok svg { color: var(--green); }
+.notice-err {
+  background: light-dark(#fef2f2, color-mix(in oklab, var(--red) 18%, var(--surface)));
+  color: light-dark(#991b1b, #fee2e2);
+  border: 1px solid color-mix(in srgb, var(--red) 32%, transparent);
+}
+.notice-err svg { color: var(--red); }
+
+.h-section { font-size: var(--text-control); font-weight: var(--weight-semibold); line-height: var(--leading-ui); color: var(--text); margin: 30px 0 12px; display: flex; align-items: center; gap: 8px; }
+.h-section .count { color: var(--muted); font-weight: var(--weight-medium); font-family: var(--font-code); font-size: var(--text-label); }
+
+.spin { width: 14px; height: 14px; border: 2px solid var(--border); border-top-color: var(--accent); border-radius: var(--radius-round); display: inline-block; animation: spin 0.7s linear infinite; }
+@keyframes spin { to { transform: rotate(360deg); } }
+
+/* Shared data-surface loading primitives (WP2). Reuses .spin and the existing shimmer keyframes. */
+.data-surface-status {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: var(--control-md);
+  color: var(--muted);
+  font-size: var(--text-control);
+  line-height: var(--leading-body);
+}
+
+.data-surface-skeleton {
+  display: grid;
+  gap: var(--space-2);
+}
+
+.data-surface-skeleton__row {
+  min-height: var(--control-lg);
+}
+
+.data-surface-skeleton__block {
+  display: block;
+  min-height: var(--control-lg);
+  width: 100%;
+  border: 1px solid var(--border-soft);
+  border-radius: var(--radius-sm);
+  background: linear-gradient(90deg, var(--raised) 0%, var(--surface) 50%, var(--raised) 100%);
+  background-size: 200% 100%;
+  animation: codex-auth-skeleton-shimmer 1.2s ease-in-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) { * { transition: none !important; animation: none !important; } }
+
+/* glass fallbacks: solid surfaces when blur is unsupported or unwanted */
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  .sidebar { background: var(--rail); }
+  .lang-toggle .select-dropdown { background: var(--rail); }
+  .select-dropdown { background: var(--surface); }
+  .modal-card { background: var(--surface); }
+}
+@media (prefers-reduced-transparency: reduce) {
+  body::before { display: none; }
+  .sidebar { background: var(--rail); backdrop-filter: none; -webkit-backdrop-filter: none; }
+  .lang-toggle .select-dropdown { background: var(--rail); backdrop-filter: none; -webkit-backdrop-filter: none; }
+  .select-dropdown { background: var(--surface); backdrop-filter: none; -webkit-backdrop-filter: none; }
+  .modal-card { background: var(--surface); backdrop-filter: none; -webkit-backdrop-filter: none; }
+  .modal-overlay { backdrop-filter: none; -webkit-backdrop-filter: none; }
+}
+
+/* ---- modal ---- */
+.modal-overlay { position: fixed; inset: 0; background: light-dark(rgba(17, 19, 28, 0.56), rgba(0, 0, 0, 0.72)); backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); display: flex; align-items: flex-start; justify-content: center; padding: 8vh 16px; z-index: var(--z-modal); }
+/* Native <dialog>.showModal() UA styles (solid border + ::backdrop) stack on top of
+   .modal-overlay and produce a white frame + double dim. Reset when the dialog IS the overlay. */
+dialog.modal-overlay {
+  border: none;
+  margin: 0;
+  max-width: none;
+  max-height: none;
+  width: 100%;
+  height: 100%;
+  color: inherit;
+}
+dialog.modal-overlay::backdrop {
+  background: transparent;
+}
+.modal-card {
+  position: relative;
+  z-index: 1;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  padding: 20px;
+  width: 100%;
+  max-width: 520px;
+  /* Tight elevation with border — avoid hairline + wide soft blur (AI tell). */
+  box-shadow: var(--shadow-sm);
+  max-height: 84vh;
+  overflow-y: auto;
+}
+.modal-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 16px; }
+.modal-head h3 { font-size: var(--text-subtitle); }
+
+/* ---- codex auth page ---- */
+.card-head { display: flex; align-items: center; gap: 8px; padding: 10px 16px 4px; flex-wrap: wrap; min-width: 0; }
+.card-head strong { min-width: 0; overflow-wrap: anywhere; }
+.card-sub { font-size: var(--text-label); line-height: var(--leading-body); color: var(--muted); padding: 0 16px 8px; min-width: 0; overflow-wrap: anywhere; }
+.card-active { border-color: var(--accent-ring); }
+.card-right { margin-left: auto; display: flex; align-items: center; gap: 4px; font-size: var(--text-caption); color: var(--faint); }
+.btn-icon-danger.card-right {
+  appearance: none;
+  background: transparent;
+  border: 1px solid transparent;
+  color: var(--red);
+  cursor: pointer;
+  justify-content: center;
+}
+.btn-icon-danger.card-right:hover { background: var(--red-soft); border-color: var(--red-soft); color: var(--red); }
+.card-row { display: flex; align-items: center; justify-content: space-between; padding: 14px 16px; }
+.badge-primary { background: var(--accent-soft); color: var(--epx-highlight); }
+.dot-blue { background: var(--accent); box-shadow: 0 0 0 2px var(--accent-soft); }
+.dot-muted { background: var(--muted); }
+.dot-amber { background: var(--amber); box-shadow: 0 0 0 2px var(--amber-soft); }
+.section-sep { display: flex; align-items: center; gap: 10px; margin: 20px 0 12px; }
+.section-label { font-size: var(--text-label); color: var(--muted); font-weight: var(--weight-medium); white-space: nowrap; }
+.sep-line { flex: 1; height: 1px; background: var(--border); }
+.quota-compact { padding: 0 16px 10px; display: grid; gap: 4px; }
+/* Fixed slot so pending skeleton and real bars occupy the same vertical space.
+   Sized for one compact meter row — extra windows grow the card only after fill. */
+.codex-account-quota-slot {
+  min-height: 22px;
+  box-sizing: border-box;
+}
+/* Display:contents so main/section/empty keep the same margins as the ready tree. */
+.codex-auth-load-skeleton {
+  display: contents;
+}
+.codex-auth-load-skeleton__main {
+  border-color: var(--border);
+}
+.codex-auth-load-skeleton__line {
+  display: inline-block;
+  height: 0.9em;
+  border-radius: 4px;
+  vertical-align: middle;
+  background: linear-gradient(90deg, var(--raised) 0%, var(--surface) 50%, var(--raised) 100%);
+  background-size: 200% 100%;
+  animation: codex-auth-skeleton-shimmer 1.2s ease-in-out infinite;
+}
+.codex-auth-load-skeleton__line--sub {
+  width: 12rem;
+  position: absolute;
+  left: 16px;
+  top: 0.35em;
+}
+.codex-auth-load-skeleton__main .card-sub {
+  position: relative;
+  min-height: calc(var(--leading-body) * 1em + 10px);
+}
+.codex-auth-load-skeleton__strut {
+  visibility: hidden;
+  display: inline-block;
+  white-space: nowrap;
+}.codex-auth-load-skeleton__empty {
+  /* Same .empty padding (56px) as the ready "no accounts" box (~141px). */
+  pointer-events: none;
+}
+.codex-auth-pool-empty {
+  /* Keep .empty's 56px padding — that is the measured ready height (~141px). */
+  box-sizing: border-box;
+}
+.openai-account-mode-banner__desc {
+  margin: 6px 0 0;
+  padding-left: 0;
+  padding-right: 0;
+}
+.openai-account-mode-banner__desc--pending {
+  visibility: hidden;
+  min-height: 1.35em;
+}
+.openai-account-mode-banner__badge-slot {
+  min-width: 4.5rem;
+  justify-content: center;
+}
+.openai-account-mode-banner__badge-slot--pending {
+  visibility: hidden;
+}.codex-ticket-badge-slot {
+  visibility: hidden;
+  pointer-events: none;
+  min-width: 2.25rem;
+  justify-content: center;
+}
+/* Pending skeletons must fit the same one-row slot as ready bars — otherwise main jumps. */
+.quota-compact--pending {
+  height: 22px;
+  min-height: 22px;
+  max-height: 22px;
+  overflow: hidden;
+  box-sizing: border-box;
+}
+.quota-compact--pending .quota-row--skeleton {
+  min-height: 0;
+  height: 18px;
+}
+.quota-skel {
+  display: block;
+  height: 8px;
+  border-radius: var(--radius-2xs);
+  background: linear-gradient(90deg, var(--raised) 0%, var(--surface) 50%, var(--raised) 100%);
+  background-size: 200% 100%;
+  animation: codex-auth-skeleton-shimmer 1.2s ease-in-out infinite;
+}
+.quota-skel--label { width: 28px; }
+.quota-skel--reset { width: 34px; }
+.quota-skel--day { width: 36px; }
+.quota-skel--time { width: 34px; }
+.quota-skel--bar { width: 100%; height: 5px; align-self: center; }
+.quota-skel--val { width: 28px; justify-self: end; }
+.quota-row { display: grid; grid-template-columns: minmax(34px, max-content) max-content minmax(34px, max-content) minmax(38px, max-content) minmax(58px, 1fr) minmax(30px, max-content); align-items: center; gap: 8px; min-width: 0; }
+.quota-label { font-size: var(--text-caption); color: var(--muted); font-weight: var(--weight-semibold); }
+.quota-val { font-size: var(--text-caption); font-family: var(--font-code); color: var(--text); text-align: right; }
+.quota-reset-label { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--text-caption); color: var(--faint); }
+.quota-reset-day,
+.quota-reset-time { font-size: var(--text-caption); color: var(--muted); white-space: nowrap; }
+.quota-reset-time { font-family: var(--font-code); }
+.bar { height: 5px; background: var(--raised); border-radius: var(--radius-2xs); overflow: hidden; min-width: 0; }
+/* Full-width fill scaled on X — avoids layout thrash from animating width. */
+.bar-fill {
+  height: 100%;
+  width: 100%;
+  border-radius: var(--radius-2xs);
+  transform: scaleX(var(--bar-scale, 0));
+  transform-origin: left center;
+  transition: transform var(--motion-normal);
+}
+.bar-green { background: var(--green); }
+/* Flat, matching .bar-warn: no gradients on data bars (FE-GRADIENT-02 / AI-tell audit). */
+.bar-amber { background: var(--amber); }
+.quota-row--skeleton { min-height: 18px; }
+.quota-skel {
+  display: inline-block;
+  min-height: 8px;
+  border-radius: var(--radius-2xs);
+  background: color-mix(in srgb, var(--muted) 22%, transparent);
+}
+.quota-skel--label { width: 34px; }
+.quota-skel--reset { width: 34px; }
+.quota-skel--day { width: 36px; }
+.quota-skel--time { width: 38px; }
+.quota-skel--bar { min-height: 5px; width: 100%; }
+.quota-skel--val { width: 30px; }
+.openai-account-mode-banner__badge-slot--pending {
+  visibility: hidden;
+}
+.toggle { width: var(--toggle-w); height: var(--toggle-h); border-radius: var(--radius-pill); background: var(--toggle-off-bg); border: 1px solid var(--border); cursor: pointer; position: relative; transition: background var(--motion-normal), border-color var(--motion-normal); flex-shrink: 0; }
+.toggle.on { background: var(--toggle-on-bg); border-color: var(--toggle-on-bg); }
+.toggle-knob { width: 16px; height: 16px; background: light-dark(#ffffff, #ececec); border-radius: var(--radius-round); position: absolute; top: 50%; left: 1px; transform: translateY(-50%); transition: left var(--motion-normal), background var(--motion-normal); }
+.toggle.on .toggle-knob { left: 17px; background: var(--toggle-dot-color); }
+.toggle:disabled { cursor: not-allowed; opacity: 0.55; }
+.codex-auto-switch-card { gap: 16px; flex-wrap: wrap; }
+.codex-auto-switch-copy { flex: 1 1 auto; min-width: 0; }
+.codex-auto-switch-copy .card-sub { padding: 2px 0 0; }
+.codex-auto-switch-controls { display: flex; align-items: flex-end; gap: 12px; flex: 0 0 auto; margin-left: auto; }
+.codex-request-user-input-card { gap: 16px; flex-wrap: wrap; }
+.codex-request-user-input-copy { flex: 1 1 auto; min-width: 0; }
+.codex-request-user-input-copy .card-sub { padding: 2px 0 0; }
+.codex-request-user-input-config { display: block; margin-top: 6px; overflow-wrap: anywhere; font-size: var(--text-label); color: var(--muted); }
+.codex-request-user-input-controls { display: flex; align-items: flex-end; gap: 12px; flex: 0 0 auto; margin-left: auto; }
+.codex-request-user-input-controls > .toggle { margin-left: auto; }
+.codex-request-user-input-feedback { flex: 1 0 100%; margin-top: -8px; color: var(--muted); font-size: var(--text-label); line-height: var(--leading-body); text-align: right; }
+.codex-request-user-input-feedback.is-error { color: var(--red); }
+/* Ultra Fast opt-in: same card-row idiom as the picker and request-user-input switches. */
+.codex-ultrafast-card { gap: 16px; flex-wrap: wrap; }
+.codex-ultrafast-copy { flex: 1 1 auto; min-width: 0; }
+.codex-ultrafast-copy .card-sub { padding: 2px 0 0; }
+.codex-ultrafast-controls { display: flex; align-items: flex-end; gap: 12px; flex: 0 0 auto; margin-left: auto; }
+.codex-ultrafast-feedback { flex: 1 0 100%; margin-top: -8px; color: var(--muted); font-size: var(--text-label); line-height: var(--leading-body); text-align: right; }
+.codex-ultrafast-feedback.is-error { color: var(--red); }
+.codex-account-picker-card { gap: 16px; flex-wrap: wrap; margin-top: 16px; }
+.codex-auth-advanced { margin-top: 8px; }
+.codex-auth-advanced__toggle {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+  padding: 8px 2px;
+  border: 0;
+  background: transparent;
+  color: var(--muted);
+  font-size: var(--text-label);
+  font-weight: var(--weight-medium);
+  cursor: pointer;
+  text-align: left;
+}
+.codex-auth-advanced__toggle:hover { color: var(--text); }
+.codex-auth-advanced__chevron { transition: transform var(--motion-fast, .12s); }
+.codex-auth-advanced__chevron.is-open { transform: rotate(90deg); }
+.codex-auth-advanced__boxes { display: grid; gap: 0; }
+
+.codex-account-picker-copy { flex: 1 1 34rem; min-width: 0; }
+.codex-account-picker-copy .card-sub { padding: 4px 0 0; }
+.codex-account-picker-controls { display: flex; align-items: center; gap: 12px; flex: 0 0 auto; margin-left: auto; }
+.codex-account-picker-feedback {
+  flex: 1 0 100%;
+  margin-top: -8px;
+  font-size: var(--text-label);
+  line-height: var(--leading-body);
+  text-align: right;
+}
+.codex-account-picker-feedback.is-ok { color: var(--green); }
+.codex-account-picker-feedback.is-warn { color: var(--amber); }
+.codex-account-picker-feedback.is-err { color: var(--red); }
+/* The toggle now lives in the slot below, which carries the auto margin itself. */
+/*
+  Toggle slot: matches the height of the threshold compound so the 20px toggle centres against
+  it instead of sharing its baseline. A 20px control bottom-aligned with a ~32px one puts their
+  centres 6px apart, which is what read as a switch height bug.
+
+  The height tracks the input compound only, NOT the labelled column around it: the threshold
+  is a label stacked above the field, so stretching to the column's full height centred the
+  toggle against the label too and pushed the offset to 11px. Sizing to the field's own content
+  keeps the toggle on the field's centre line. The row stays bottom-aligned, which is what the
+  mobile breakpoint expects.
+*/
+.codex-auto-switch-toggle-slot {
+  display: inline-flex;
+  align-items: center;
+  justify-content: flex-end;
+  /* Same box model as the input compound: 1px border + padding-driven line box. */
+  min-height: var(--epx-control-h, 34px);
+  margin-left: auto;
+  flex: 0 0 auto;
+}
+.codex-auto-switch-threshold { display: flex; flex-direction: column; align-items: flex-start; margin: 0; }
+.codex-auto-switch-threshold .field-label { margin-bottom: 4px; white-space: nowrap; }
+/* Combined number field: value (+ optional unit) + inbound stepper share one border. */
+.codex-auto-switch-input-wrap {
+  display: inline-flex;
+  align-items: stretch;
+  gap: 0;
+  /* Stay compact inside grid/flex parents (grid blockifies inline-flex and would stretch). */
+  width: max-content;
+  max-width: 100%;
+  min-height: var(--epx-control-h, 34px);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+  overflow: hidden;
+}
+.codex-auto-switch-input-wrap:focus-within {
+  border-color: var(--accent-ring);
+  box-shadow: 0 0 0 1px var(--accent-ring);
+}
+.codex-auto-switch-input-wrap .input,
+.codex-auto-switch-input-wrap .codex-auto-switch-input {
+  border: none;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+  height: auto;
+  min-height: 0;
+  align-self: stretch;
+}
+.codex-auto-switch-input-wrap .input:focus {
+  border-color: transparent;
+  box-shadow: none;
+}
+.codex-auto-switch-input { width: 84px; text-align: right; font-variant-numeric: tabular-nums; }
+.codex-auto-switch-input[readonly] { cursor: progress; opacity: 0.7; }
+/* Hide native number spinners — we use .epx-stepper chevrons instead. */
+.codex-auto-switch-input::-webkit-outer-spin-button,
+.codex-auto-switch-input::-webkit-inner-spin-button { -webkit-appearance: none; margin: 0; }
+.codex-auto-switch-input[type="number"] { appearance: textfield; -moz-appearance: textfield; }
+.codex-auto-switch-unit {
+  display: inline-flex;
+  align-items: center;
+  padding-right: 8px;
+  color: var(--muted);
+  font-size: var(--text-control);
+  flex: 0 0 auto;
+}
+.codex-auto-switch-feedback { flex: 1 0 100%; margin-top: -8px; color: var(--muted); font-size: var(--text-label); line-height: var(--leading-body); text-align: right; }
+.codex-auto-switch-feedback.is-error { color: var(--red); }
+
+.epx-stepper {
+  display: inline-flex;
+  flex-direction: column;
+  gap: 2px;
+  flex: 0 0 auto;
+}
+.epx-stepper__btn {
+  appearance: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 16px;
+  padding: 0;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-2xs);
+  background: var(--raised);
+  color: var(--muted);
+  cursor: pointer;
+}
+.epx-stepper__btn:hover:not(:disabled) { color: var(--text); border-color: var(--faint); }
+.epx-stepper__btn:disabled { opacity: 0.45; cursor: not-allowed; }
+.epx-stepper__btn:focus-visible { outline: 2px solid var(--accent-ring); outline-offset: 1px; }
+.epx-stepper__btn svg { display: block; }
+
+/* Stepper flush inside the shared input chrome (inbound, not floating outside). */
+.codex-auto-switch-input-wrap .epx-stepper {
+  gap: 0;
+  border-left: 1px solid var(--border);
+  align-self: stretch;
+}
+.codex-auto-switch-input-wrap .epx-stepper__btn {
+  flex: 1 1 0;
+  width: 26px;
+  height: auto;
+  min-height: 0;
+  border: none;
+  border-radius: 0;
+  background: var(--raised);
+}
+.codex-auto-switch-input-wrap .epx-stepper__btn + .epx-stepper__btn {
+  border-top: 1px solid var(--border);
+}
+.codex-auto-switch-input-wrap .epx-stepper__btn:hover:not(:disabled) {
+  background: var(--surface);
+  border-color: transparent;
+}
+.codex-auto-switch-input-wrap .epx-stepper__btn:focus-visible {
+  outline-offset: -2px;
+  z-index: 1;
+}
+
+/* Let feedback wrap below the standalone page title when a translated message is
+   wider than the available row. Account actions use their own wrapping row below. */
+.codex-auth-page-head { align-items: flex-start; flex-wrap: wrap; row-gap: 8px; }
+.codex-auth-page-head__actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 10px;
+  min-width: 0;
+}
+/* Once the cluster owns its own line the title no longer competes for width, so it
+   takes the full row rather than wrapping "Codex Auth" onto two lines. */
+.codex-auth-page-head > .page-title { flex: 1 1 auto; }
+/* The pause/refresh pair after it moved out of the page head. Right-aligned so it still
+   reads as chrome for the account list below rather than a heading of its own, and it
+   wraps because both labels grow substantially in several locales. */
+.codex-auth-actions-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+
+.codex-quota-activation { gap: var(--space-4); flex-wrap: wrap; }
+.codex-quota-activation__copy { flex: 1 1 240px; min-width: 0; word-break: keep-all; }
+.codex-quota-activation__controls { display: flex; align-items: center; gap: var(--space-3); min-height: 44px; }
+.codex-quota-activation .is-error { color: var(--red); }
+.codex-quota-activation .toggle[aria-pressed="mixed"] .toggle-knob { transform: translateX(8px); }
+/* Account actions (pause / copy doctor / pause-exhausted): clearer hover than plain
+   btn-ghost on card surface — same raised-hover + faint border as icon/list cues. */
+.codex-auth-action-btn:hover:not(:disabled) {
+  background: var(--raised-hover);
+  border-color: var(--faint);
+  color: var(--text);
+}
+.codex-auth-action-btn.btn-primary:hover:not(:disabled) {
+  background: var(--accent-hover);
+  border-color: transparent;
+  color: var(--accent-ink);
+}
+.codex-auth-action-btn:focus-visible {
+  outline: 2px solid var(--accent-ring);
+  outline-offset: 1px;
+}
+.codex-auth-page-head__feedback {
+  min-width: 8rem;
+  max-width: 18rem;
+  min-height: calc(var(--leading-body) * 1em);
+  display: inline-flex;
+  align-items: center;
+  justify-content: flex-end;
+  text-align: right;
+  font-size: var(--text-label);
+  line-height: var(--leading-body);
+  color: var(--muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.codex-auth-page-head__feedback.is-ok { color: var(--green); }
+.codex-auth-page-head__feedback.is-warn {
+  color: var(--amber);
+  overflow: visible;
+  text-overflow: clip;
+  white-space: normal;
+}
+.codex-auth-page-head__feedback.is-err { color: var(--red); }
+.codex-auth-pause-label {
+  display: inline-block;
+  text-align: center;
+}
+@keyframes codex-auth-skeleton-shimmer {
+  0% { background-position: 100% 0; }
+  100% { background-position: -100% 0; }
+}
+
+.account-pool-strategy-card {
+  margin-top: 16px;
+  /* Match .card-row inset — .card itself has no padding; .card-sub expects 16px inset. */
+  padding: 14px 16px;
+  display: grid;
+  gap: 8px;
+}
+.account-pool-strategy-card > strong { display: block; margin: 0; }
+.account-pool-strategy-card > .card-sub,
+.account-pool-strategy-controls > .card-sub,
+.account-pool-strategy-controls .field .card-sub,
+.anthropic-pool-card__field .card-sub {
+  /* Already inside the padded card — don't double-indent like account-card subs. */
+  margin: 0;
+  padding: 0;
+}
+.account-pool-strategy-card__retry { justify-self: start; }
+.account-pool-strategy-card__error { color: var(--danger, #c44); }
+.account-pool-strategy-controls { margin: 0; display: grid; gap: 8px; }
+.account-pool-strategy-controls .field { display: grid; gap: 6px; margin: 0; }
+.account-pool-strategy-controls .field-label { margin-bottom: 0; }
+.account-pool-strategy-controls .custom-select { width: 100%; max-width: 100%; }
+.account-pool-strategy-controls .select-trigger {
+  width: 100%;
+  max-width: 100%;
+  justify-content: space-between;
+  border-radius: var(--radius-sm);
+}
+.account-pool-strategy-controls .select-trigger > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  min-width: 0;
+}
+
+/*
+ * Claude account-pool card. `.card` has no padding, so each child brings its own 16px inset.
+ * The conditions notice is quiet helper text, not a tinted alert box: it takes the inset as
+ * margin (padding zeroed) so the measure applies to the text. The field takes padding because
+ * the full-width `.input` inside it needs the inset for the whole group.
+ */
+.anthropic-pool-card { margin-top: 12px; }
+.anthropic-pool-card__notice {
+  margin: 2px 16px 0;
+  padding: 0;
+  max-width: var(--prose-measure);
+  text-wrap: pretty;
+}
+.anthropic-pool-card__details { margin: 8px 16px 12px; font-size: var(--text-label); line-height: var(--leading-body); color: var(--muted); }
+.anthropic-pool-card__details > summary { cursor: pointer; width: fit-content; color: var(--text); }
+.anthropic-pool-card__details > p { margin: 6px 0 0; max-width: var(--prose-measure); text-wrap: pretty; }
+.anthropic-pool-card__field {
+  display: block;
+  margin-top: 12px;
+  padding: 0 16px;
+}
+.anthropic-pool-card__field--quota-window { padding-bottom: var(--space-4); }
+.api-active-keys-skeleton {
+  min-height: 96px;
+  border: 1px solid var(--border-soft);
+  border-radius: var(--radius);
+  background: linear-gradient(90deg, var(--raised) 0%, var(--surface) 50%, var(--raised) 100%);
+  background-size: 200% 100%;
+  animation: codex-auth-skeleton-shimmer 1.2s ease-in-out infinite;
+}
+.notice-warn {
+  font-size: var(--text-label);
+  line-height: var(--leading-body);
+  padding: 8px 10px;
+  border-radius: var(--radius-sm);
+  background: light-dark(#fffbeb, color-mix(in oklab, var(--amber) 20%, var(--surface)));
+  color: light-dark(#92400e, #fef3c7);
+  border: 1px solid color-mix(in srgb, var(--amber) 32%, transparent);
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 12px;
+  max-width: var(--prose-measure);
+}
+/* Same UA-vs-author `[hidden]` rule as `.notice` above: `.notice-warn` is used on its own. */
+.notice-warn:not([hidden]) { display: flex; }
+.notice-warn svg { width: 14px; height: 14px; flex-shrink: 0; color: var(--amber); }
+
+/* `.card` carries no padding of its own — `.card-row` and `.card-sub` each inset themselves,
+   so a card built from plain children leaves the title and controls flush against the border
+   while the hints sit 16px in. Pad the card and flatten the hints, as the auto-switch card does. */
+.codex-pool-strategy-card { padding: 14px 16px; }
+.codex-pool-strategy-card .card-sub { padding: 0; }
+/* Inline selection-order row on an account card: label and trigger share one line, and the
+   trigger is scaled down to the card's hint text so it reads as part of the card, not a form. */
+/* Per-account ⋯: a labelled disclosure in the action row (no menu role). Its body sits on its
+   own line under the actions so the revealed controls keep DOM tab order. */
+.codex-account-more { display: inline-flex; flex-wrap: wrap; align-items: center; }
+.codex-account-more > summary { list-style: none; cursor: pointer; min-width: 28px; justify-content: center; }
+.codex-account-more > summary::-webkit-details-marker { display: none; }
+.codex-account-more-body { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; flex-basis: 100%; padding-top: 6px; }
+.codex-account-identity { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 0 16px 6px; min-width: 0; }
+.codex-account-identity-copy { font-size: var(--text-label); line-height: var(--leading-body); color: var(--muted); min-width: 0; overflow-wrap: anywhere; }
+.codex-account-priority { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; padding: 0; min-width: 0; flex: 0 0 auto; }
+.codex-account-priority-label { font-size: var(--text-label); color: var(--muted); font-weight: var(--weight-medium); white-space: nowrap; }
+.codex-account-priority .select-trigger { max-width: 100%; padding: 4px 9px; font-size: var(--text-label); }
+
+/* Message above, command+copy below. */
+.notice.notice-warn.startup-runtime-notice:not([hidden]) {
+  display: flex;
+}
+.notice.notice-warn.startup-runtime-notice {
+  flex-direction: column;
+  align-items: stretch;
+  gap: 8px;
+}
+
+@media (max-width: 700px) {
+
+}
+.modal-desc { font-size: var(--text-control); line-height: var(--leading-body); color: var(--muted); margin-bottom: 14px; max-width: var(--prose-measure); }
+.modal-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 16px; }

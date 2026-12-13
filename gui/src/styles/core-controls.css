@@ -1,0 +1,645 @@
+
+/* ---- buttons ---- */
+.btn {
+  display: inline-flex; align-items: center; justify-content: center; gap: 7px;
+  padding: 8px 16px; border-radius: var(--radius-pill);
+  font: inherit; font-size: var(--text-control); font-weight: var(--weight-medium); line-height: var(--leading-ui); cursor: pointer;
+  border: 1px solid transparent; transition: background var(--motion-fast), border-color var(--motion-fast), opacity var(--motion-fast); white-space: nowrap;
+}
+a.btn, a.btn:hover { text-decoration: none; }
+.btn svg { width: 15px; height: 15px; }
+.btn:disabled { opacity: 0.55; cursor: default; }
+.btn-primary { background: var(--accent); color: var(--accent-ink); }
+.btn-primary:hover:not(:disabled) { background: var(--accent-hover); }
+.btn-ghost { background: var(--bg); color: var(--text); border-color: var(--border); }
+.btn-ghost:hover:not(:disabled) { background: var(--raised); }
+.btn-danger { background: transparent; color: var(--red); border-color: rgba(248, 113, 113, 0.3); }
+.btn-danger:hover:not(:disabled) { background: var(--red-soft); }
+.btn-sm { padding: 4px 12px; font-size: var(--text-label); border-radius: var(--radius-pill); }
+.btn-icon {
+  appearance: none;
+  border: none;
+  background: transparent;
+  font: inherit;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  color: var(--muted);
+  border-radius: var(--radius-sm);
+  transition: background var(--motion-fast), color var(--motion-fast);
+}
+.btn-icon:hover { background: var(--raised-hover); color: var(--text); }
+.btn-icon:focus-visible { outline: 2px solid var(--accent-ring); outline-offset: 1px; }
+.btn-icon svg { width: 16px; height: 16px; display: block; }
+.btn.btn-ghost.btn-icon { width: 28px; height: 28px; padding: 0; }
+
+/* ---- cards / panels ---- */
+.card { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); min-width: 0; }
+.panel { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); padding: 18px; }
+/* Flat accent tint + token border (FE-GRADIENT-02: no gradient wash on opaque functional panels) */
+.panel-accent { border-color: color-mix(in srgb, var(--accent) 28%, var(--border)); background: color-mix(in srgb, var(--accent) 5%, var(--surface)); }
+.api-panel { display: flex; flex-direction: column; gap: 10px; overflow: hidden; }
+.api-panel .panel-title { margin: 0; }
+.api-panel .muted { margin: 0; }
+.api-panel-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  min-width: 0;
+}
+.api-panel-head .panel-title {
+  min-width: 0;
+}
+.api-panel-head .muted {
+  flex: 0 0 auto;
+  text-align: right;
+}
+.api-form-row { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.api-form-row .input { flex: 1; min-width: 0; }
+.api-code {
+  display: block;
+  min-width: 0;
+  margin: 0;
+  padding: 9px 11px;
+  overflow-x: auto;
+  color: var(--text);
+  background: var(--raised);
+  border: 1px solid var(--border-soft);
+  border-radius: var(--radius-sm);
+  font-family: var(--font-code);
+  font-size: var(--text-label);
+  line-height: var(--leading-relaxed);
+  white-space: pre;
+}
+.api-code-inline { white-space: nowrap; }
+.api-actions { display: flex; align-items: center; justify-content: flex-end; gap: 4px; }
+/* Mirror .dash-delegation-summary: one horizontal row so both tools cards share height. */
+.dash-sync-summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+}
+.dash-sync-copy {
+  min-width: 0;
+  flex: 1 1 auto;
+}
+.dash-sync-hint {
+  margin: 2px 0 0;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+}
+.maintenance-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex: 0 0 auto;
+  justify-content: flex-end;
+}
+/*
+  Focus anchor for the update dialog, not a control: the visible entry point is the sidebar
+  footer orb, which also reports whether an update is waiting. This keeps `#dashboard/update`
+  openable and gives the dialog somewhere to return focus on close, without painting a second
+  button that does the same thing.
+*/
+.maintenance-update-anchor {
+  width: 0;
+  height: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  overflow: hidden;
+}
+.maintenance-notice { margin: 14px 0 0; align-items: flex-start; }
+/*
+  Transient action feedback (sync result, model-apply confirmation, …) as a fixed toast.
+  It is out of the layout flow, so appearing or dismissing it can never shift the page the
+  way an inline notice did (that box pushed every panel below it down by its full height on
+  each action). It sits bottom-right of the viewport, clear of the content column, and
+  reuses the notice tones.
+*/
+.action-toast {
+  position: fixed;
+  right: var(--space-6);
+  bottom: var(--space-6);
+  z-index: var(--z-modal);
+  margin: 0;
+  max-width: min(480px, calc(100vw - 48px));
+  box-shadow: var(--shadow);
+  align-items: flex-start;
+  animation: sync-toast-in var(--motion-normal) ease-out;
+}
+@keyframes sync-toast-in {
+  from { opacity: 0; transform: translateY(8px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+/* Refresh icon spins while a sync is in flight (the `.spin` keyframes already exist). */
+.spin-icon { animation: spin 0.9s linear infinite; }
+/* The width cap needs two classes to beat `.notice { max-width: var(--prose-measure) }`,
+   which every toast also carries and which is declared LATER in this file. At equal
+   specificity source order won, so the toast resolved to 70ch (542px) rather than its
+   design width — visible as a toast wider than intended at desktop sizes. */
+.action-toast.notice {
+  /* Both halves of the original cap have to be restated here, not just the design width:
+     dropping the viewport term let the toast run to the screen edge at narrow widths
+     (measured left=0 at 430px, losing the 24px inset the right side keeps). */
+  max-width: min(480px, calc(100vw - 48px));
+}
+/* Toast dismiss affordance: quiet ghost button inside the notice row. */
+.action-toast-dismiss {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  align-self: flex-start;
+  /* 13px icon + 4px padding = 21px: too small to hit comfortably. Floor the hit
+     target at 24px while keeping the icon size and visual padding. */
+  min-width: 24px;
+  min-height: 24px;
+  margin: -4px -6px 0 2px;
+  padding: 4px;
+  border: none;
+  background: none;
+  border-radius: var(--radius-sm);
+  color: var(--muted);
+  cursor: pointer;
+  transition: color var(--motion-fast), background var(--motion-fast);
+}
+.action-toast-dismiss:hover { color: var(--text); background: color-mix(in srgb, var(--muted) 14%, transparent); }
+.action-toast-dismiss:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.update-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 14px; }
+.update-row .field-label { margin: 0; }
+.update-empty { padding: 18px; margin-bottom: 14px; }
+.update-box { display: flex; flex-direction: column; gap: 12px; }
+.update-command { display: flex; align-items: flex-start; gap: 6px; flex-wrap: wrap; font-size: var(--text-label); }
+.update-command .chip {
+  max-width: 100%;
+  min-width: 0;
+  flex: 1 1 auto;
+  white-space: pre-wrap;
+  word-break: break-all;
+  overflow-wrap: anywhere;
+  line-height: 1.5;
+}
+.update-recheck { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.update-recheck .btn { flex: 0 0 auto; }
+.update-recheck-reason { flex: 1 1 200px; min-width: 0; font-size: var(--text-label); color: var(--muted); }
+.update-restart { border-top: 1px solid var(--border-soft); padding-top: 12px; }
+.injection-head { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.injection-label { font-weight: var(--weight-semibold); }
+
+@media (max-width: 800px) {
+  .injection-head { gap: 8px; }
+  .injection-label { order: 1; flex: 1 0 calc(100% - 70px); }
+  .injection-head > .badge { order: 1; margin-left: auto; }
+  .injection-head > .custom-select { order: 2; }
+}
+
+/* ---- stat cards (metric tiles) ---- */
+/* Flex-wrap stat grid: items fill rows evenly. min-width forces wrap; flex-basis
+   33% means a wrap always moves ≥2 items to the next row (3+3 or 4+2, never 5+1). */
+/* Explicit column counts for balanced rows at every width */
+.stat-row { display: grid; grid-template-columns: repeat(6, 1fr); gap: 12px; margin-bottom: 28px; }
+.stat-row > .stat { min-height: 80px; display: flex; flex-direction: column; justify-content: center; }
+@container (max-width: 820px) { .stat-row { grid-template-columns: repeat(3, 1fr); } }
+@container (max-width: 480px) { .stat-row { grid-template-columns: repeat(2, 1fr); } }
+.stat { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); padding: 14px 16px; transition: border-color var(--motion-fast); }
+.stat:hover { border-color: var(--faint); }
+.stat .label { font-size: var(--text-label); color: var(--muted); margin-bottom: 6px; display: flex; align-items: center; gap: 6px; font-weight: var(--weight-medium); }
+.stat .label svg { width: 14px; height: 14px; }
+.stat .value { font-size: var(--text-title); font-weight: var(--weight-semibold); letter-spacing: 0; line-height: var(--leading-tight); }
+.stat .value.mono { font-family: var(--font-code); font-size: var(--text-subtitle); }
+
+.startup-health-bar {
+  box-sizing: border-box;
+  width: 100%;
+  min-height: var(--control-lg);
+  margin: calc(-1 * var(--space-3)) 0 var(--space-6);
+  padding: 0 var(--space-3);
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+  color: var(--muted);
+  background: var(--hover);
+  border: none;
+  border-block: 1px solid var(--border-soft);
+  text-decoration: none;
+  font: inherit;
+  font-size: var(--text-control);
+  line-height: var(--leading-ui);
+  text-align: start;
+  cursor: pointer;
+  transition: background var(--motion-fast), color var(--motion-fast);
+}
+.startup-health-bar:hover { background: var(--raised); color: var(--text); }
+.startup-health-bar:active { transform: translateY(1px); }
+.startup-health-bar:focus-visible { outline: 2px solid var(--accent-ring); outline-offset: 2px; }
+.startup-health-bar__summary { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+.startup-health-slot {
+  min-height: var(--control-lg);
+}
+
+.startup-health-bar--pending {
+  pointer-events: none;
+  color: var(--faint);
+}
+
+.dash-stat-coverage {
+  margin-top: 2px;
+  min-height: 1.25em;
+  line-height: 1.25;
+}
+
+.dash-overview-head {
+  display: flex;
+  flex-direction: column;
+  margin-bottom: 0;
+}
+
+/* ---- memory observability panel ---- */
+.mem-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  margin-bottom: 12px;
+}
+.mem-head-title { display: flex; align-items: center; gap: 8px; }
+.mem-head-actions { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.mem-inflight { display: inline-flex; align-items: baseline; gap: 6px; }
+.mem-inflight-label { font-size: var(--text-label); color: var(--muted); }
+.mem-inflight-value { font-size: var(--text-control); font-weight: var(--weight-semibold); }
+/* :empty keeps an idle panel from reserving a row for an absent status message. */
+.mem-status { margin-top: 10px; display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+.mem-status:empty { display: none; }
+/* Four scalars in the shared 6-column .stat-row left a third of the panel empty
+   and squeezed each figure into two lines. Give this row its own track count. */
+.mem-stats { grid-template-columns: repeat(4, minmax(0, 1fr)); margin-bottom: 0; }
+@container (max-width: 660px) { .mem-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@container (max-width: 380px) { .mem-stats { grid-template-columns: minmax(0, 1fr); } }
+.mem-stats .stat-sub {
+  font-size: var(--text-caption);
+  color: var(--faint);
+  margin-top: 4px;
+}
+.stat .value--warn { color: var(--amber); }
+.stat .value--danger { color: var(--red); }
+
+/* Headline gauge: observed memory against the watchdog warn threshold. */
+.mem-pressure {
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  padding: 12px 14px;
+  margin-bottom: 12px;
+  background: var(--raised);
+}
+.mem-pressure--warn { border-color: color-mix(in srgb, var(--amber) 42%, var(--border)); background: var(--amber-soft); }
+.mem-pressure--over { border-color: color-mix(in srgb, var(--red) 42%, var(--border)); background: var(--red-soft); }
+.mem-pressure-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+.mem-pressure-label {
+  font-size: var(--text-label);
+  font-weight: var(--weight-medium);
+  color: var(--muted);
+  display: inline-flex;
+  align-items: baseline;
+  gap: 6px;
+}
+.mem-pressure-metric { font-size: var(--text-caption); color: var(--faint); }
+.mem-pressure-figure {
+  font-size: var(--text-subtitle);
+  font-weight: var(--weight-semibold);
+  line-height: var(--leading-tight);
+  white-space: nowrap;
+}
+.mem-pressure-limit { color: var(--faint); font-weight: var(--weight-regular); }
+.mem-pressure-track {
+  height: 5px;
+  border-radius: var(--radius-2xs);
+  background: color-mix(in srgb, var(--muted) 20%, transparent);
+  overflow: hidden;
+  margin: 8px 0 6px;
+}
+.mem-pressure-fill {
+  display: block;
+  height: 100%;
+  width: 100%;
+  border-radius: var(--radius-2xs);
+  background: var(--green);
+  transform: scaleX(var(--mem-scale, 0));
+  transform-origin: left center;
+  transition: transform var(--motion-normal);
+}
+.mem-pressure--warn .mem-pressure-fill { background: var(--amber); }
+.mem-pressure--over .mem-pressure-fill { background: var(--red); }
+.mem-pressure-foot { font-size: var(--text-caption); color: var(--muted); }
+
+.dash-overview-head .stat-row {
+  margin-bottom: 0;
+}
+
+.dash-overview-head .startup-health-bar,
+.dash-overview-head .startup-health-bar--pending {
+  margin: var(--space-4) 0 0;
+}
+
+/* ---- dashboard model grid (grouped by provider) ---- */
+.model-group-head { display: flex; align-items: baseline; gap: 8px; margin: 0 0 8px; font-size: var(--text-control); font-weight: var(--weight-semibold); color: var(--text); }
+.model-group-head .count { font-family: var(--font-code); font-weight: var(--weight-medium); color: var(--faint); font-size: var(--text-label); }
+/* collapsible provider group header: same surface as the card body, hairline
+   separation instead of a raised slab — matches the app's flat texture */
+.group-head { padding: 10px 12px; cursor: pointer; background: var(--surface); transition: background var(--motion-fast); }
+.group-head:hover { background: var(--hover); }
+.group-head.open { border-bottom: 1px solid var(--border-soft); }
+.models-combos-card { overflow: hidden; }
+.models-combo-row {
+  min-height: var(--control-lg);
+  padding: 0 var(--space-3) 0 calc(var(--space-8) + var(--space-0-5));
+  gap: var(--space-2);
+  align-items: center;
+}
+.model-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 8px; }
+.model-card { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius-sm); padding: 10px 12px; transition: border-color var(--motion-fast), background var(--motion-fast); }
+.model-card:hover { border-color: var(--faint); background: var(--hover); }
+.model-card .id { font-family: var(--font-code); font-weight: var(--weight-semibold); font-size: var(--text-control); letter-spacing: 0; color: var(--text); }
+
+/* ---- badges / status dot ---- */
+.badge { display: inline-flex; align-items: center; gap: 5px; font-size: var(--text-caption); font-weight: var(--weight-semibold); line-height: var(--leading-ui); padding: 2px 8px; border-radius: 6px; border: 1px solid transparent; font-family: var(--font-sans, var(--font-ui)); font-variant-numeric: tabular-nums; letter-spacing: 0; }
+.badge-accent { background: var(--epx-accent-soft, var(--accent-soft)); color: var(--text); }
+.badge-green { background: var(--epx-success-soft, var(--green-soft)); color: var(--green); }
+.badge-amber { background: var(--epx-warning-soft, var(--amber-soft)); color: var(--amber); }
+.badge-red { background: var(--epx-danger-soft, var(--red-soft)); color: var(--red); }
+.badge-muted { background: var(--raised); color: var(--muted); border: 1px solid var(--border); }
+.badge-clickable { cursor: pointer; transition: filter var(--motion-fast); appearance: none; }
+.badge-clickable:hover { filter: brightness(1.1); }
+.badge-disabled { opacity: 0.5; cursor: default; }
+.card-badges { display: inline-flex; align-items: center; gap: 8px; flex-wrap: wrap; min-width: 0; }
+.card-badges .badge { flex-shrink: 0; }
+.confirm-icon { width: 44px; height: 44px; border-radius: var(--radius-round); background: var(--amber-soft); display: flex; align-items: center; justify-content: center; margin: 0 auto 12px; color: var(--amber); }
+.credit-list { display: flex; flex-direction: column; gap: 6px; }
+.credit-item { padding: 8px 10px; border: 1px solid var(--border); border-radius: var(--radius-sm); background: var(--raised); transition: border-color var(--motion-fast); }
+.credit-next { border-color: var(--amber); background: var(--amber-soft); }
+.credit-item-head { display: flex; align-items: center; gap: 6px; color: var(--text); font-size: var(--text-label); font-weight: var(--weight-semibold); margin-bottom: 3px; }
+.credit-item-head svg { color: var(--amber); flex-shrink: 0; }
+.credit-item-dates { display: flex; justify-content: space-between; font-size: var(--text-caption); font-family: var(--font-code); color: var(--muted); }
+.credit-urgent { color: var(--red); font-weight: var(--weight-semibold); }
+.dot { width: 7px; height: 7px; border-radius: var(--radius-round); flex-shrink: 0; }
+.dot-green { background: var(--green); box-shadow: 0 0 0 2px var(--green-soft); }
+.dot-red { background: var(--red); box-shadow: 0 0 0 2px var(--red-soft); }
+
+/* ---- tables ---- */
+.tbl { width: 100%; border-collapse: collapse; font-size: var(--text-control); }
+.tbl thead th { text-align: left; padding: 9px 12px; color: var(--muted); font-weight: var(--weight-medium); font-size: var(--text-label); border-bottom: 1px solid var(--border); }
+.tbl tbody td { padding: 10px 12px; border-bottom: 1px solid var(--border-soft); }
+.tbl tbody tr:last-child td { border-bottom: none; }
+.tbl tbody tr:hover td { background: var(--hover); }
+
+.checkbox { display: flex; align-items: center; gap: 8px; cursor: pointer; }
+.tbl .num { text-align: right; font-family: var(--font-code); font-variant-numeric: tabular-nums; }
+.tbl-wrap {
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  overflow-x: auto;
+  background: var(--surface);
+  /* Inset table from border+surface — shared by all table shells. */
+  padding: var(--space-3);
+}
+/* Cap the external model catalog so long lists scroll inside the panel.
+   Flat scroller — no nested tbl-wrap card. */
+.api-models-scroll {
+  margin-top: 0.75rem;
+  min-height: 0;
+  max-height: min(360px, 50vh);
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+.api-models-scroll thead th {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  background: var(--panel, var(--raised));
+}
+.api-models-panel {
+  min-height: 0;
+}
+.awi-overview-section .api-models-panel > .input,
+.awi-overview-section .api-models-panel > .api-panel-head,
+.awi-overview-section .api-models-panel > .muted {
+  flex: 0 0 auto;
+}
+/* Models panel sizing (incl. desktop fill) lives in styles-apikeys-workspace.css. */
+
+/* ---- inputs ---- */
+.input, textarea.input {
+  width: 100%; padding: 8px 11px; border-radius: var(--radius-sm);
+  background: var(--raised); border: 1px solid var(--border); color: var(--text);
+  font: inherit; font-size: var(--text-control); line-height: var(--leading-ui); transition: border-color var(--motion-fast);
+}
+.input::placeholder { color: var(--faint); }
+:is(.input, .select-sm):focus:not(:focus-visible) { outline: none; }
+:is(.input, .select-sm):focus-visible { border-color: var(--epx-highlight, var(--accent)); outline: 2px solid var(--color-ring-primary, var(--accent-ring)); outline-offset: 1px; box-shadow: 0 0 0 3px var(--accent-soft); }
+textarea.input { resize: vertical; font-family: var(--font-code); line-height: var(--leading-relaxed); }
+.field-label { font-size: var(--text-label); color: var(--muted); font-weight: var(--weight-medium); margin-bottom: 5px; display: block; }
+.select-sm {
+  padding: 6px 12px; border-radius: var(--radius-pill);
+  background: color-mix(in oklab, canvas 75%, transparent);
+  backdrop-filter: blur(12px) saturate(1.3);
+  -webkit-backdrop-filter: blur(12px) saturate(1.3);
+  border: 1px solid var(--border);
+  box-shadow: 0 2px 8px rgb(0 0 0 / 0.06);
+  color: var(--text); font: inherit; font-size: var(--text-control); line-height: var(--leading-ui); cursor: pointer;
+  transition: border-color var(--motion-fast), box-shadow var(--motion-fast);
+}
+.select-sm:hover:not(:disabled) { border-color: var(--faint); box-shadow: 0 2px 12px rgb(0 0 0 / 0.10); }
+.select-sm:disabled { opacity: 0.5; cursor: default; backdrop-filter: none; -webkit-backdrop-filter: none; }
+
+/* Custom select (replaces native <select>) */
+.select-trigger {
+  display: inline-flex; align-items: center; gap: 6px;
+  padding: 6px 12px; border-radius: var(--radius-pill);
+  background: color-mix(in oklab, canvas 75%, transparent);
+  backdrop-filter: blur(12px) saturate(1.3);
+  -webkit-backdrop-filter: blur(12px) saturate(1.3);
+  border: 1px solid var(--border);
+  box-shadow: 0 2px 8px rgb(0 0 0 / 0.06);
+  color: var(--text); font: inherit; font-size: var(--text-control); line-height: var(--leading-ui); cursor: pointer;
+  transition: border-color var(--motion-fast), box-shadow var(--motion-fast);
+  white-space: nowrap;
+}
+.select-trigger:hover:not(:disabled) { border-color: var(--faint); box-shadow: 0 2px 12px rgb(0 0 0 / 0.10); }
+.select-trigger:disabled { opacity: 0.5; cursor: default; }
+.select-dropdown {
+  position: absolute; top: calc(100% + 4px); left: 0; z-index: var(--z-popover);
+  min-width: 100%; max-height: 280px; overflow-y: auto;
+  /*
+    Opaque fill, not glass. A portaled menu opens over rows beneath its trigger
+    (Subagents → Settings: Preferred model covers the Tell Codex switch). A
+    translucent canvas mix let those controls show through and look like they
+    floated above every layer. Keep backdrop-filter for edge refraction only —
+    the fill itself must hide what sits behind the panel.
+  */
+  background: var(--surface);
+  backdrop-filter: blur(20px) saturate(1.4);
+  -webkit-backdrop-filter: blur(20px) saturate(1.4);
+  border: 1px solid var(--border); border-radius: var(--radius);
+  padding: 4px; box-shadow: 0 8px 32px rgb(0 0 0 / 0.16);
+}
+.select-dropdown-portal {
+  /* Position (top/bottom/left/right/maxHeight) comes from computeSelectMenuStyle. */
+  position: fixed;
+  top: auto;
+  left: auto;
+  right: auto;
+  bottom: auto;
+}
+.select-dropdown-right { left: auto !important; right: 0; }
+/* Beside-placement lives inside the sidebar, which establishes a containing block via
+   backdrop-filter (and a transform on the mobile drawer) — so a fixed-position fix would
+   resolve against the sidebar, not the viewport. Anchor the menu's BOTTOM to the trigger row
+   instead: the locale control sits in the footer, so the menu grows upward into empty sidebar
+   space. The height bound is what makes this count-independent — adding a locale used to push
+   the menu past the sidebar edge. */
+.select-dropdown-beside { top: auto; bottom: 0; left: calc(100% + 12px); right: auto; min-width: 10rem; max-height: min(60vh, 20rem); overflow-y: auto; }
+.select-option {
+  display: block; width: 100%; text-align: left;
+  padding: 7px 12px; border: none; border-radius: var(--radius-sm);
+  background: transparent; color: var(--text); font: inherit; font-size: var(--text-control); line-height: var(--leading-ui);
+  cursor: pointer; transition: background var(--motion-fast), box-shadow var(--motion-fast);
+  white-space: nowrap;
+}
+/* Pointer hover alone — softer than keyboard focus so the two cues stay distinct. */
+.select-option:hover:not(.select-option-active) { background: var(--hover); }
+/* Selected value (committed). */
+.select-option.active { background: var(--accent-soft); color: var(--epx-highlight, var(--accent)); font-weight: var(--weight-semibold); }
+/* Keyboard / aria-activedescendant focus — visible without relying on :hover. */
+.select-option-active {
+  background: var(--hover);
+}
+/* Selected + keyboard-highlighted: full inset ring (not a left stripe). */
+.select-option.active.select-option-active {
+  background: var(--accent-soft);
+  box-shadow: inset 0 0 0 1px var(--accent);
+}
+
+/* ---- switch ---- */
+.switch {
+  width: 34px;
+  height: 20px;
+  border-radius: var(--radius-pill);
+  border: 1px solid var(--border);
+  cursor: pointer;
+  background: var(--raised);
+  display: inline-flex;
+  align-items: center;
+  padding: 2px;
+  flex-shrink: 0;
+  line-height: 0;
+  vertical-align: middle;
+  transition: background var(--motion-normal), border-color var(--motion-normal);
+  appearance: none;
+  -webkit-appearance: none;
+}
+.switch.on { background: var(--toggle-on-bg); border-color: var(--toggle-on-bg); }
+.switch.mixed { background: var(--amber-soft); border-color: var(--amber); }
+.switch:disabled { opacity: 0.6; cursor: default; }
+/* A labeled switch is ONE atomic flex item, which is what the bare 34px button was
+   before the label existed. Without flex: 0 0 auto the knob and its text become
+   separate shrinkable items in .models-provider-actions and the text collapses to a
+   min-content column.
+
+   The label lives INSIDE the button so the visible words are clickable, which means
+   the button can no longer be the 34x20 pill: that geometry moves to the ::before
+   track and the button becomes a transparent, borderless row wrapping track + text. */
+.switch.switch-labeled {
+  width: auto;
+  height: auto;
+  border: 0;
+  background: none;
+  border-radius: var(--radius-sm);
+  padding: 0;
+  gap: var(--space-1);
+  flex: 0 0 auto;
+  line-height: normal;
+}
+.switch.switch-labeled::before {
+  content: "";
+  width: 34px;
+  height: 20px;
+  border-radius: var(--radius-pill);
+  border: 1px solid var(--border);
+  background: var(--raised);
+  flex-shrink: 0;
+  box-sizing: border-box;
+  transition: background var(--motion-normal), border-color var(--motion-normal);
+}
+.switch.switch-labeled.on::before { background: var(--toggle-on-bg); border-color: var(--toggle-on-bg); }
+.switch.switch-labeled.mixed::before { background: var(--amber-soft); border-color: var(--amber); }
+/* The knob is absolutely positioned over the ::before track rather than laid out in
+   the button's flow, because the flow now also carries the label text. */
+.switch.switch-labeled { position: relative; }
+.switch.switch-labeled .knob { position: absolute; left: 3px; }
+.switch.switch-labeled.on .knob { transform: translateX(14px); }
+.switch.switch-labeled.mixed .knob { transform: translateX(7px); }
+.switch-labeled-text { white-space: nowrap; }
+.switch .knob {
+  width: 14px;
+  height: 14px;
+  border-radius: var(--radius-round);
+  background: light-dark(#ffffff, #ececec);
+  box-shadow: 0 0 0 1px rgba(16, 24, 40, 0.08), 0 1px 1px rgba(16, 24, 40, 0.18);
+  transform: translateX(0);
+  transition: transform var(--motion-normal), background var(--motion-normal);
+}
+.switch.on .knob {
+  transform: translateX(14px);
+  /* [Decision Log]
+  - 목적: 다크 모드의 활성 트랙과 핸들이 모두 밝게 뭉개지는 문제를 없앤다.
+  - 대안 분석: 테두리만 강화하면 상태 구분이 약하고, 화면별 색상 지정은 중복되며, 공통 토글 토큰은 모든 스위치에 같은 대비 규칙을 적용한다.
+  - 선택 근거: 활성 트랙은 다크 모드 성공 색상, 핸들은 어두운 색으로 분리해 상태와 위치를 동시에 읽기 쉽다.
+  */
+  background: var(--toggle-dot-color);
+  box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.12);
+}
+.switch.mixed .knob { transform: translateX(7px); }
+
+/* ---- misc ---- */
+.muted { color: var(--muted); }
+.faint { color: var(--faint); }
+.row { display: flex; align-items: center; gap: 10px; }
+.spread { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.setting-hint { font-size: var(--text-control); line-height: var(--leading-body); margin-top: 3px; max-width: var(--prose-measure); }
+.stack { display: flex; flex-direction: column; }
+.chip { font-family: var(--font-code); font-size: var(--text-label); line-height: var(--leading-ui); background: var(--raised); border: 1px solid var(--border); padding: 1px 7px; border-radius: var(--radius-xs); color: var(--text); }
+
+.empty { text-align: center; padding: 56px 20px; border: 1px dashed var(--border); border-radius: var(--radius); color: var(--muted); }
+.empty svg { width: 30px; height: 30px; color: var(--faint); margin-bottom: 12px; }
+.empty .title { color: var(--text); font-weight: var(--weight-semibold); margin-bottom: 6px; }
+
+/*
+ `:not([hidden])`, not a bare `display: flex` — same cascade trap the combos panels hit.
+
+ The admin-token dialog mounts its error notice up front and hides it with the `hidden`
+ attribute until a token is actually rejected. `[hidden] { display: none }` is a
+ USER-AGENT rule, so an author `display: flex` here beat it and painted an empty red
+ bordered box the moment the dialog opened (#3483). Specificity never got a vote; origin
+ decided it. Scoping the display to `:not([hidden])` lets the UA rule win again.
+*/
+.notice:not([hidden]) { display: flex; }
+.notice.native-main-notice:not([hidden]) { display: block; }
+.notice { font-size: var(--text-control); line-height: var(--leading-body); padding: 9px 12px; border-radius: var(--radius-sm); margin-bottom: 14px; align-items: center; gap: 8px; max-width: var(--prose-measure); }
+.notice svg { width: 15px; height: 15px; flex-shrink: 0; }

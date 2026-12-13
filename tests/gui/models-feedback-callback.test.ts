@@ -24,11 +24,12 @@ test("publishFeedback is a stable useCallback with an empty dependency list", ()
   expect(declaration.trimEnd().endsWith("}, []);")).toBe(true);
 });
 
-test("saveDisplayName declares publishFeedback in its dependency array", () => {
-  const bodyAt = modelsSource.indexOf("const saveDisplayName = useCallback");
+test("saveDisplayName declares publishFeedback in its dependency array", async () => {
+  const displayNameHook = await Bun.file(repoPath("gui", "src", "pages", "use-models-display-name.ts")).text();
+  const bodyAt = displayNameHook.indexOf("const saveDisplayName = useCallback");
   expect(bodyAt).toBeGreaterThan(-1);
 
-  const body = modelsSource.slice(bodyAt);
+  const body = displayNameHook.slice(bodyAt);
   const deps = body.slice(body.indexOf("}, ["), body.indexOf("]);") + 3);
   expect(body.slice(0, body.indexOf("}, [")))
     .toContain("publishFeedback(true, confirmed");

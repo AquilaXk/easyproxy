@@ -1,3 +1,4 @@
+import { readCoreStylesCss } from "./helpers/read-styles-css";
 /**
  * The integrated title bar's collapse toggle: the sidebar leaves the layout and its top
  * strip — traffic lights and the toggle — stays; the answer is persisted, and Cmd/Ctrl+B
@@ -153,7 +154,7 @@ test("the traffic-light position and the CSS row stay in step", () => {
   const lib = readFileSync(new URL("../../desktop/src-tauri/src/lib.rs", import.meta.url), "utf8");
   const lights = readFileSync(new URL("../../desktop/src-tauri/src/traffic_lights.rs", import.meta.url), "utf8");
   const css = readFileSync(new URL("../src/components/app-titlebar.css", import.meta.url), "utf8");
-  const styles = readFileSync(new URL("../src/styles.css", import.meta.url), "utf8");
+  const styles = readCoreStylesCss();
   expect(lib).toMatch(/traffic_light_position\(tauri::Position::Logical\(tauri::LogicalPosition::new\(\s*traffic_lights::X,\s*traffic_lights::y_for\(traffic_lights::macos_major\(\)\),/);
   const constant = (name: string) => Number(lights.match(new RegExp(`pub const ${name}: f64 = ([\\d.]+);`))?.[1]);
   const [lightX, lightY, preTahoeY] = [constant("X"), constant("Y_TAHOE"), constant("Y_PRE_TAHOE")];

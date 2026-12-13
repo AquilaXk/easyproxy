@@ -1,3 +1,4 @@
+import { readCoreStylesCss } from "./helpers/read-styles-css";
 /**
  * Where the Codex Set account actions live.
  *
@@ -15,7 +16,7 @@ const raw = await Bun.file(new URL("../src/components/codex-account-pool-main-ca
 const src = raw.replace(/\/\*[\s\S]*?\*\//g, "").replace(/^\s*\/\/.*$/gm, "");
 const pool = (await Bun.file(new URL("../src/components/CodexAccountPool.tsx", import.meta.url)).text())
   .replace(/\/\*[\s\S]*?\*\//g, "").replace(/^\s*\/\/.*$/gm, "");
-const css = await Bun.file(new URL("../src/styles.css", import.meta.url)).text();
+const css = readCoreStylesCss();
 
 const headStart = src.indexOf("export function CodexAccountPoolPageHead");
 const head = src.slice(headStart, src.indexOf("export function CodexAccountPoolActionButtons", headStart));

@@ -1,3 +1,4 @@
+import { readCoreStylesCss } from "./helpers/read-styles-css";
 import { expect, test } from "bun:test";
 import { effectiveDeclaration, ruleBodies, withoutComments } from "./helpers/css-declarations";
 
@@ -6,7 +7,7 @@ async function readStylesheet(path: string): Promise<string> {
 }
 
 test("Models tab strips keep their full-bleed container borders aligned", async () => {
-  const baseStyles = await readStylesheet("../src/styles.css");
+  const baseStyles = withoutComments(readCoreStylesCss());
   const workspaceStyles = await readStylesheet("../src/styles-models-workspace.css");
   const compatibilityStyles = await readStylesheet("../src/styles-compatibility-matrix.css");
 

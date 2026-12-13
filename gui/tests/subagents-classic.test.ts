@@ -1,3 +1,4 @@
+import { readCoreStylesCss } from "./helpers/read-styles-css";
 import { expect, test } from "bun:test";
 
 /**
@@ -46,7 +47,7 @@ test("Subagents keeps the featured-slot contract: 5 slots, reorder, remove, auto
 });
 
 test("Subagents workspace assets and i18n keys are present", async () => {
-  const css = await Bun.file(new URL("../src/styles.css", import.meta.url)).text();
+  const css = readCoreStylesCss();
   expect(css).toContain("styles-subagents-workspace.css");
 
   const workspaceComponent = Bun.file(

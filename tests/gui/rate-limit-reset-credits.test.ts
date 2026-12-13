@@ -1,3 +1,4 @@
+import { readCoreStylesCss } from "../../gui/tests/helpers/read-styles-css";
 import { describe, it, expect } from "bun:test";
 import {
   applyAccountQuotaFromUpstreamHeaders,
@@ -289,7 +290,7 @@ describe("rate-limit reset credits", () => {
     });
 
     it("keeps clickable ticket badges from overriding visual badge colors", async () => {
-      const styles = await Bun.file("gui/src/styles.css").text();
+      const styles = readCoreStylesCss();
       const match = styles.match(/\.badge-clickable\s*\{([^}]*)\}/);
       expect(match).not.toBeNull();
       expect(match![1]).not.toContain("background:");
@@ -310,7 +311,7 @@ describe("rate-limit reset credits", () => {
       expect(source).toContain("const next = isNext(a);");
       expect(chips).toContain("{next && !planExcluded && !showReauth && !inCooldown && !validationPending && (");
       expect(source).toContain("{t(accountModeState === \"direct\" ? \"codexAuth.poolPrepared\" : \"codexAuth.nextSession\")}");
-      const styles = await Bun.file("gui/src/styles.css").text();
+      const styles = readCoreStylesCss();
       expect(styles).toContain(".card-badges { display: inline-flex; align-items: center; gap: 8px; flex-wrap: wrap; min-width: 0; }");
       expect(styles).toContain(".card-badges .badge { flex-shrink: 0; }");
     });

@@ -8,7 +8,10 @@
 import { describe, expect, test } from "bun:test";
 import { fetchCodexAppServerState } from "../src/codex-app-server-state";
 
-const MODELS_SRC = await Bun.file(new URL("../src/pages/Models.tsx", import.meta.url)).text();
+const MODELS_SRC = [
+  await Bun.file(new URL("../src/pages/Models.tsx", import.meta.url)).text(),
+  await Bun.file(new URL("../src/pages/use-models-app-server.ts", import.meta.url)).text(),
+].join("\n");
 const APP_TSX_SRC = await Bun.file(new URL("../src/App.tsx", import.meta.url)).text();
 
 function sourceSection(source: string, startMarker: string, endMarker: string): string {
@@ -125,7 +128,7 @@ describe("Models page wiring", () => {
   test("reads the state once on mount, not on a timer", () => {
     const effect = appServerReadEffect(src);
     const cancel = sourceSection(src, "const cancelAppServerRead = useCallback(", "}, []);");
-    const read = sourceSection(src, "const reloadAppServerState = useCallback(", "}, [apiBase, cancelAppServerRead]);");
+    const read = sourceSection(src, "const reloadAppServerState = useCallback(", "}, [apiBase, cancelAppServerRead, scopeKey]);");
     expect(effect.match(/reloadAppServerState\(\)/g)).toHaveLength(1);
     expect(effect).toContain("return cancelAppServerRead;");
     expect(cancel).toContain("appServerReadGeneration.current++");

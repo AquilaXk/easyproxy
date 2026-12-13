@@ -2,7 +2,9 @@ import { describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 
-const source = readFileSync(join(import.meta.dir, "../src/pages/Logs.tsx"), "utf8");
+const source = readFileSync(join(import.meta.dir, "../src/pages/Logs.tsx"), "utf8")
+  + "\n"
+  + readFileSync(join(import.meta.dir, "../src/pages/LogsDetailDialog.tsx"), "utf8");
 
 /**
  * The table's effort cell used to stack the wire field (`reasoning_effort=high`) under the

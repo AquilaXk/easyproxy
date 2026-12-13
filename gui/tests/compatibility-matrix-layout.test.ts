@@ -1,3 +1,4 @@
+import { readCoreStylesCss } from "./helpers/read-styles-css";
 import { expect, test } from "bun:test";
 
 async function readSources(): Promise<string> {
@@ -5,7 +6,7 @@ async function readSources(): Promise<string> {
   const routing = await Bun.file(new URL("../src/app-routing.ts", import.meta.url)).text();
   const tabs = await Bun.file(new URL("../src/pages/models-tab.ts", import.meta.url)).text();
   const page = await Bun.file(new URL("../src/pages/CompatibilityMatrix.tsx", import.meta.url)).text();
-  const css = await Bun.file(new URL("../src/styles.css", import.meta.url)).text();
+  const css = readCoreStylesCss();
   const styles = await Bun.file(new URL("../src/styles-compatibility-matrix.css", import.meta.url)).text();
   return `${models}\n${routing}\n${tabs}\n${page}\n${css}\n${styles}`;
 }

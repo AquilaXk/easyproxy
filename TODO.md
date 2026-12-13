@@ -14,7 +14,6 @@ One maintainer, one list. Add a line when work is found, delete it when it lands
 - [ ] Replace the four HTML mock-up GIFs in `assets/` and `docs-site/public/` (not real captures) with real recordings: VHS `.tape` files for the CLI flow (`epx init` → `epx start` → `epx claude` against an isolated `EASYPROXY_HOME`, needs a provider key from QA) and QA-recorded 15-20s Codex App / Claude Desktop clips, cropped at 2x and encoded with gifski (MP4 where GIF gets large).
 
 ## Code readability and maintainability
-- [ ] Decompose `gui/src/pages/Models.tsx` (2,602 lines, 73 `useState`, 21 `useRef`) and `gui/src/pages/use-dashboard-data.ts` (1,164 lines, 49 `useState`, 18 `useEffect`) into domain hooks / `useReducer` state machines, extract sub-views from `gui/src/pages/Logs.tsx` (1,751 lines), split `gui/src/styles.css` (2,815 lines), and consolidate the ad-hoc i18n overlay files (`lab-translations.ts`, `native-main-translations.ts`, `ux-overhaul-copy.ts`, `log-guard-labels.ts`, `slices/`) into one consistent domain-slice layout.
 - [ ] Split oversized Rust modules (`native/epx-child/src/link_ws.rs` 2,815 lines, `desktop/src-tauri/src/startup.rs` 2,725 lines, `native/epx-child/src/cli.rs` 2,285 lines, `desktop/src-tauri/src/cli_command_record.rs` 1,972 lines) into focused submodules, and add `.rs` to `SCAN_EXTENSIONS` in `scripts/file-size-ratchet.ts` with a baseline cap.
 
 ## Developer experience (DX)

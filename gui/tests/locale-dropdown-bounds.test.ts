@@ -1,7 +1,8 @@
+import { readCoreStylesCss } from "./helpers/read-styles-css";
 import { expect, test } from "bun:test";
 
 async function styles(): Promise<string> {
-  return Bun.file(new URL("../src/styles.css", import.meta.url)).text();
+  return Promise.resolve(readCoreStylesCss());
 }
 
 /**

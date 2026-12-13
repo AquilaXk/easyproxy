@@ -22,7 +22,12 @@ test("dashboard poll epochs share beginPollEpoch", () => {
 
 test("Dashboard wires a single project-config diagnostics owner outside the settings poll", async () => {
   const core = await Bun.file(new URL("../src/pages/dashboard-core-poll.ts", import.meta.url)).text();
-  const hook = await Bun.file(new URL("../src/pages/use-dashboard-data.ts", import.meta.url)).text();
+  const hook = [
+    await Bun.file(new URL("../src/pages/use-dashboard-data.ts", import.meta.url)).text(),
+    await Bun.file(new URL("../src/pages/use-dashboard-sidecars.ts", import.meta.url)).text(),
+    await Bun.file(new URL("../src/pages/use-dashboard-multi-agent.ts", import.meta.url)).text(),
+    await Bun.file(new URL("../src/pages/use-dashboard-update.ts", import.meta.url)).text(),
+  ].join("\n");
   // Diagnostics live in their own fetcher + client-resource poll, not inside core health.
   expect(core.match(/diagnostics\/project-config/g)?.length ?? 0).toBe(1);
   expect(hook).toContain("fetchProjectConfigDiagnostics");
@@ -36,7 +41,12 @@ test("Dashboard wires a single project-config diagnostics owner outside the sett
 
 test("Dashboard usage polling cannot delay core health and settings", async () => {
   const core = await Bun.file(new URL("../src/pages/dashboard-core-poll.ts", import.meta.url)).text();
-  const hook = await Bun.file(new URL("../src/pages/use-dashboard-data.ts", import.meta.url)).text();
+  const hook = [
+    await Bun.file(new URL("../src/pages/use-dashboard-data.ts", import.meta.url)).text(),
+    await Bun.file(new URL("../src/pages/use-dashboard-sidecars.ts", import.meta.url)).text(),
+    await Bun.file(new URL("../src/pages/use-dashboard-multi-agent.ts", import.meta.url)).text(),
+    await Bun.file(new URL("../src/pages/use-dashboard-update.ts", import.meta.url)).text(),
+  ].join("\n");
   const overviewFnStart = core.indexOf("export async function fetchDashboardOverview");
   const usageFnStart = core.indexOf("export async function fetchDashboardUsage");
   const sidecarsFnStart = core.indexOf("export async function fetchDashboardSidecars");
@@ -73,7 +83,12 @@ test("Dashboard interactive controls load independently of health/providers", as
 
 test("Dashboard overview status widgets do not wait on injection-model", async () => {
   const core = await Bun.file(new URL("../src/pages/dashboard-core-poll.ts", import.meta.url)).text();
-  const hook = await Bun.file(new URL("../src/pages/use-dashboard-data.ts", import.meta.url)).text();
+  const hook = [
+    await Bun.file(new URL("../src/pages/use-dashboard-data.ts", import.meta.url)).text(),
+    await Bun.file(new URL("../src/pages/use-dashboard-sidecars.ts", import.meta.url)).text(),
+    await Bun.file(new URL("../src/pages/use-dashboard-multi-agent.ts", import.meta.url)).text(),
+    await Bun.file(new URL("../src/pages/use-dashboard-update.ts", import.meta.url)).text(),
+  ].join("\n");
   const overviewStart = core.indexOf("export async function fetchDashboardOverview");
   const multiStart = core.indexOf("export async function fetchDashboardMultiAgent");
   expect(overviewStart).toBeGreaterThan(-1);
@@ -93,7 +108,12 @@ test("Dashboard overview status widgets do not wait on injection-model", async (
 
 test("Dashboard MA mode and sidecars do not wait on settings or injection", async () => {
   const core = await Bun.file(new URL("../src/pages/dashboard-core-poll.ts", import.meta.url)).text();
-  const hook = await Bun.file(new URL("../src/pages/use-dashboard-data.ts", import.meta.url)).text();
+  const hook = [
+    await Bun.file(new URL("../src/pages/use-dashboard-data.ts", import.meta.url)).text(),
+    await Bun.file(new URL("../src/pages/use-dashboard-sidecars.ts", import.meta.url)).text(),
+    await Bun.file(new URL("../src/pages/use-dashboard-multi-agent.ts", import.meta.url)).text(),
+    await Bun.file(new URL("../src/pages/use-dashboard-update.ts", import.meta.url)).text(),
+  ].join("\n");
   const maStart = core.indexOf("export async function fetchDashboardMaMode");
   const sidecarsStart = core.indexOf("export async function fetchDashboardSidecars");
   const settingsStart = core.indexOf("export async function fetchDashboardSettings");
@@ -217,7 +237,12 @@ test("dashboard health probes do not read /healthz on the management plane (#850
   const read = (path: string) => Bun.file(new URL(path, import.meta.url)).text();
   const app = await read("../src/App.tsx");
   const home = await read("../src/pages/Home.tsx");
-  const hook = await read("../src/pages/use-dashboard-data.ts");
+  const hook = [
+    await read("../src/pages/use-dashboard-data.ts"),
+    await read("../src/pages/use-dashboard-sidecars.ts"),
+    await read("../src/pages/use-dashboard-multi-agent.ts"),
+    await read("../src/pages/use-dashboard-update.ts"),
+  ].join("\n");
   const code = (source: string) => source.replace(/\/\*[\s\S]*?\*\//g, "").replace(/^\s*\/\/.*$/gm, "");
   // The sidebar picks its path by plane: /healthz only on a connected Child's machine listener.
   expect(code(app)).toContain("machineHealthPath(");

@@ -81,7 +81,7 @@ test("all three mode switches gate base and v2 but let v1 through", async () => 
   expect(body).toContain("setPendingSurface(mode);");
   expect(body).not.toContain("await putV2Setting({ multiAgentMode: mode })");
 
-  const dash = await Bun.file(new URL("../src/pages/use-dashboard-data.ts", import.meta.url)).text();
+  const dash = await Bun.file(new URL("../src/pages/use-dashboard-multi-agent.ts", import.meta.url)).text();
   const switcher = dash.slice(dash.indexOf("const switchMaMode"));
   const switcherBody = switcher.slice(0, switcher.indexOf("};"));
 
@@ -99,14 +99,14 @@ test("all three mode switches gate base and v2 but let v1 through", async () => 
 
   // A staged selection belongs to the endpoint it was staged for.
   expect(subagents).toContain("pendingSurface.apiBase === apiBase");
-  const switcher2 = await Bun.file(new URL("../src/pages/use-dashboard-data.ts", import.meta.url)).text();
+  const switcher2 = await Bun.file(new URL("../src/pages/use-dashboard-multi-agent.ts", import.meta.url)).text();
   expect(switcher2).toContain("pendingMaModeState?.apiBase === apiBase");
   expect(switcher2).toContain("maAdvisoryAnsweredFor === apiBase");
 });
 
 /** The recommended answer must not leave the notice raised on a mode it just applied. */
 test("choosing v1 from a raised advisory sends the mode and the acknowledgement together", async () => {
-  const dash = await Bun.file(new URL("../src/pages/use-dashboard-data.ts", import.meta.url)).text();
+  const dash = await Bun.file(new URL("../src/pages/use-dashboard-multi-agent.ts", import.meta.url)).text();
   const choose = dash.slice(dash.indexOf("const chooseMaV1"));
   const body = choose.slice(0, choose.indexOf("};"));
 

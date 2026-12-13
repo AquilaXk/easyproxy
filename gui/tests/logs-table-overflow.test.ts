@@ -1,8 +1,9 @@
+import { readCoreStylesCss } from "./helpers/read-styles-css";
 import { describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 
-const css = readFileSync(join(import.meta.dir, "../src/styles.css"), "utf8");
+const css = readCoreStylesCss();
 
 /** Last effective declaration of `prop` inside every `selector { ... }` block. */
 function lastDeclaration(selector: string, prop: string): string | undefined {

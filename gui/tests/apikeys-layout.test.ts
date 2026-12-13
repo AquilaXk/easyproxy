@@ -1,3 +1,4 @@
+import { readCoreStylesCss } from "./helpers/read-styles-css";
 import { expect, test } from "bun:test";
 import { DICTS, type Locale } from "../src/i18n/shared";
 
@@ -13,7 +14,7 @@ async function apiKeysSources(): Promise<string> {
 test("ApiKeys uses workspace shell (no classic layout toggle)", async () => {
   const page = await Bun.file(new URL("../src/pages/ApiKeys.tsx", import.meta.url)).text();
   const app = await Bun.file(new URL("../src/App.tsx", import.meta.url)).text();
-  const css = await Bun.file(new URL("../src/styles.css", import.meta.url)).text();
+  const css = readCoreStylesCss();
 
   expect(page).toContain("ApiKeysWorkspace");
   expect(page).not.toContain("viewMode");
@@ -181,7 +182,7 @@ test("the overview is a single column and the catalog actions no longer wrap", a
   // split across two files, and checking only `styles-apikeys-workspace.css`
   // left three live rules in `styles.css` pointing at a class the markup no
   // longer renders — dead in the served bundle and invisible to this test.
-  const shared = await Bun.file(new URL("../src/styles.css", import.meta.url)).text();
+  const shared = readCoreStylesCss();
   for (const sheet of [css, shared]) {
     expect(sheet).not.toContain(".awi-overview-left");
     expect(sheet).not.toContain(".awi-overview-right");

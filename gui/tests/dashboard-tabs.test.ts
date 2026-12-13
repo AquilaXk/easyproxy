@@ -1,3 +1,4 @@
+import { readCoreStylesCss } from "./helpers/read-styles-css";
 import { expect, test } from "bun:test";
 import { hashBelongsToPage, readPageFromHash, resolveAppHashChange, DASHBOARD_TAB_HASHES } from "../src/app-routing";
 
@@ -72,7 +73,7 @@ test("Dashboard uses the shared page-tabs strip with a tablist", async () => {
   expect(page).not.toContain("dashboard-workspace-rail");
 
   // Short tab strips wrap instead of creating a horizontal scrollbar (Q7).
-  const css = await Bun.file(new URL("../src/styles.css", import.meta.url)).text();
+  const css = readCoreStylesCss();
   // Anchor on the base rule at the start of a line. A descendant rule such as
   // `.main-inner--combos > .page-tabs {` also contains the substring ".page-tabs {" and sits
   // earlier in the file, so a bare indexOf reads the wrong block and reports the base rule as

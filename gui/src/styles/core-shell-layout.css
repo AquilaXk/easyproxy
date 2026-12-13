@@ -1,0 +1,577 @@
+:root {
+  /* default: follow the OS; [data-theme] below pins color-scheme so light-dark() obeys it */
+  color-scheme: light dark;
+
+  /* geometry: 4px base grid and remaining radii not overridden by design/bridge.css */
+  --space-0-5: 2px;
+  --space-1: 4px;
+  --space-1-5: 6px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 20px;
+  --space-6: 24px;
+  --space-8: 32px;
+  --space-10: 40px;
+  --space-12: 48px;
+  --space-16: 64px;
+
+  /* Comfortable measure for prose (notices, hints, page intros) — not data tables. */
+  --prose-measure: 70ch;
+
+  --radius-2xs: 4px;
+  --radius-round: 50%;
+  --radius-pill: 999px;
+
+  /* Keep product fonts first, then system UI fonts before CJK fallbacks that also cover Latin. */
+  --font-ui: "OpenAI Sans", "Pretendard Variable", Pretendard, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, system-ui, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Noto Sans SC", "Apple SD Gothic Neo", "Noto Sans KR", "Malgun Gothic", sans-serif;
+  --font-sans: var(--font-ui);
+  --font-code: ui-monospace, "SFMono-Regular", "Cascadia Code", "JetBrains Mono", "Noto Sans Mono CJK SC", "Noto Sans Mono CJK KR", "Noto Sans Mono CJK JP", Menlo, Consolas, monospace;
+  --font: var(--font-ui);
+  --mono: var(--font-code);
+
+  --text-micro: 12px;
+  --text-caption: 12px;
+  --text-label: 12px;
+  --text-control: 13px;
+  --text-body: 14px;
+  --text-subtitle: 16px;
+  --text-title: 20px;
+  --text-display: 24px;
+
+  --weight-regular: 400;
+  --weight-medium: 500;
+  --weight-semibold: 600;
+  --weight-bold: 700;
+
+  --leading-tight: 1.2;
+  --leading-ui: 1.35;
+  --leading-body: 1.5;
+  --leading-relaxed: 1.6;
+  --tracking-normal: 0;
+  --tracking-wide: 0.04em;
+
+  --control-sm: 28px;
+  --control-md: 34px;
+  --control-lg: 40px;
+  --control-touch: 44px;
+
+  --icon-sm: 14px; --icon-md: 16px; --icon-lg: 20px;
+  --motion-fast: 120ms; --motion-normal: 180ms;
+
+  /* stacking: sticky chrome < overlay hosts < popovers/drawers < modals */
+  --z-sticky: 20; --z-overlay: 30; --z-popover: 40; --z-modal: 50;
+
+  /* toggle switch geometry */
+  --toggle-w: 36px;
+  --toggle-h: 20px;
+  --toggle-dot: 14px;
+  --glass-blur: saturate(1.6) blur(22px);
+}
+
+/* explicit user choice pins the scheme; "system" removes the attribute and falls back to the OS */
+:root[data-theme="light"] { color-scheme: light; }
+:root[data-theme="dark"]  { color-scheme: dark; }
+
+* { box-sizing: border-box; }
+
+html, body, #root { height: 100%; }
+
+html { overflow-x: hidden; background: var(--bg); }
+
+body {
+  margin: 0;
+  overflow-x: clip; /* Keep vertical scrolling on the document, not a second body scrollport. */
+  background: transparent;
+  color: var(--text);
+  font-family: var(--font-ui);
+  font-size: var(--text-body);
+  line-height: var(--leading-body);
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  text-rendering: optimizeLegibility;
+}
+
+a { color: var(--text); text-decoration: underline; text-decoration-color: var(--faint); text-underline-offset: 2px; }
+a:hover { text-decoration-color: var(--text); }
+
+code { font-family: var(--font-code); font-size: var(--text-label); }
+.mono { font-family: var(--font-code); font-variant-numeric: tabular-nums; }
+.model-label {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+h1, h2, h3, h4 { margin: 0; font-weight: var(--weight-semibold); letter-spacing: 0; line-height: var(--leading-tight); }
+
+/* [Decision Log]
+- 목적: 화면마다 임의로 지정된 폰트 크기와 굵기를 역할 기반 타이포그래피로 통일한다.
+- 대안 분석: 태그 선택자만 사용하면 문맥별 역할이 불명확하고, 페이지별 인라인 값은 중복되며, 역할 유틸리티는 UI 의미와 토큰을 직접 연결한다.
+- 선택 근거: 8단계 타입 스케일과 4단계 굵기를 공통화하면 한글/영문/숫자 화면이 같은 위계로 렌더링되고 새 화면도 동일 규칙을 재사용할 수 있다.
+*/
+.text-micro { font-size: var(--text-micro); line-height: var(--leading-ui); }
+.text-caption { font-size: var(--text-caption); line-height: var(--leading-ui); }
+.text-label { font-size: var(--text-label); line-height: var(--leading-ui); }
+.text-control { font-size: var(--text-control); line-height: var(--leading-ui); }
+
+/* Paragraph hints/intros — measure only <p>, not toolbar spans. */
+p.muted.text-label,
+p.muted.text-control {
+  max-width: var(--prose-measure);
+}
+.text-body { font-size: var(--text-body); line-height: var(--leading-body); }
+.text-subtitle { font-size: var(--text-subtitle); line-height: var(--leading-tight); }
+.text-title { font-size: var(--text-title); line-height: var(--leading-tight); }
+.text-display { font-size: var(--text-display); line-height: var(--leading-tight); }
+.font-regular { font-weight: var(--weight-regular); }
+.font-medium { font-weight: var(--weight-medium); }
+.font-semibold { font-weight: var(--weight-semibold); }
+.font-bold { font-weight: var(--weight-bold); }
+.leading-tight { line-height: var(--leading-tight); }
+.leading-ui { line-height: var(--leading-ui); }
+.leading-body { line-height: var(--leading-body); }
+.leading-relaxed { line-height: var(--leading-relaxed); }
+
+::selection { background: var(--accent-soft); }
+
+/* native controls (checkbox/radio) follow the accent instead of browser blue */
+input[type="checkbox"], input[type="radio"] { accent-color: var(--accent); }
+
+/* scrollbars */
+*::-webkit-scrollbar { width: 10px; height: 10px; }
+*::-webkit-scrollbar-thumb { background: var(--border); border-radius: var(--radius-pill); border: 2px solid var(--bg); }
+*::-webkit-scrollbar-thumb:hover { background: var(--faint); }
+
+:focus-visible { outline: 2px solid var(--accent-ring); outline-offset: 2px; border-radius: var(--radius-2xs); }
+
+/* ---- layout shell ---- */
+.app { display: grid; grid-template-columns: 216px 1fr; min-height: 100dvh; }
+
+.sidebar {
+  position: sticky; top: 0; align-self: start; height: 100dvh;
+  z-index: var(--z-overlay);
+  display: flex; flex-direction: column; gap: 4px;
+  padding: 18px 14px;
+  border-right: 1px solid var(--border);
+  background: var(--glass-rail);
+  backdrop-filter: var(--glass-blur);
+  -webkit-backdrop-filter: var(--glass-blur);
+}
+.brand { display: flex; align-items: center; gap: 10px; padding: 6px 8px 14px; }
+/* The brand is a <button> (go home), and this stylesheet has no global button reset —
+   every control resets itself locally, the way .nav-item does. Without this the UA
+   defaults land: a grey buttonface plate, a 2px border that breaks the measured 320px
+   topbar row budget, a non-inheriting font, buttontext instead of --text on .name,
+   center text-align that shows up once .name ellipsizes, and -webkit-appearance:button
+   overriding the first two in WebKit. Layout stays with .brand; this rule only undoes
+   what the element type added. */
+.brand-home {
+  appearance: none; -webkit-appearance: none;
+  background: none; border: none;
+  font: inherit; color: inherit; text-align: left;
+  cursor: pointer;
+}
+/* Full-color brand SVG renders directly via background image on the fixed 26px mark box. */
+.brand-logo { width: 26px; height: 26px; flex-shrink: 0; background: url(/favicon.svg) center / contain no-repeat; }
+.brand .name { flex-shrink: 0; font-weight: var(--weight-semibold); font-size: var(--text-subtitle); letter-spacing: 0; line-height: 26px; }
+.brand .ver {
+  font-family: var(--font-code); font-size: var(--text-micro); color: var(--muted); line-height: var(--leading-tight);
+  background: var(--raised); border: 1px solid var(--border); padding: 2px 6px; border-radius: var(--radius-pill);
+  align-self: center;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* [Decision Log]
+- 목적: 인접한 사이드바 메뉴의 hover/active 배경이 한 덩어리처럼 보이지 않게 한다.
+- 대안 분석: 항목 margin은 클릭 영역 바깥 정렬이 복잡해지고, 구분선은 시각적 잡음이 크며, nav flex gap은 항목 구조를 유지한 채 일정한 간격을 만든다.
+- 선택 근거: 기존 sidebar-foot의 flex gap 패턴과 동일하고 메뉴별 예외 없이 작은 간격을 일관되게 적용할 수 있다.
+*/
+.sidebar nav {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.nav-item {
+  display: flex; align-items: center; gap: 10px;
+  padding: 8px 10px; border-radius: var(--radius-sm);
+  background: none; border: none; width: 100%; text-align: left; cursor: pointer;
+  color: var(--muted); font: inherit; font-size: var(--text-control); font-weight: var(--weight-medium);
+  transition: background var(--motion-fast), color var(--motion-fast);
+}
+.nav-item:hover { background: var(--accent-soft); color: var(--text); }
+.nav-item.active { background: var(--accent-soft); color: var(--text); }
+.nav-item.active { font-weight: var(--weight-semibold); }
+.nav-item svg { width: 17px; height: 17px; color: var(--faint); flex-shrink: 0; }
+.nav-item.active svg { color: var(--text); }
+
+.nav-entry { display: flex; align-items: center; min-width: 0; border-radius: var(--radius-sm); }
+.nav-entry .nav-item { flex: 1 1 auto; min-width: 0; }
+.nav-entry-claude {
+  padding-right: 4px;
+  transition: background var(--motion-fast), color var(--motion-fast);
+}
+.nav-entry-claude:hover,
+.nav-entry-claude.active { background: var(--accent-soft); color: var(--text); }
+.nav-entry-claude .nav-item,
+.nav-entry-claude .nav-item:hover,
+.nav-entry-claude .nav-item.active { width: auto; background: transparent; }
+
+.sidebar-foot { margin-top: auto; padding-top: 12px; display: flex; flex-direction: column; gap: 2px; }
+
+/* drawer header row: brand + close button (close is mobile-only) */
+.drawer-head { display: flex; align-items: flex-start; }
+.drawer-head .brand { flex: 1 1 auto; min-width: 0; }
+
+/* mobile drawer chrome: hidden on desktop, activated in the narrow-screen media block */
+.mobile-topbar { display: none; }
+.menu-toggle {
+  display: none; align-items: center; justify-content: center;
+  min-width: 44px; min-height: 44px; padding: 8px;
+  background: none; border: none; border-radius: var(--radius-sm);
+  color: var(--muted); cursor: pointer;
+  transition: background var(--motion-fast), color var(--motion-fast);
+}
+.menu-toggle:hover { background: var(--accent-soft); color: var(--text); }
+.menu-toggle svg { width: 20px; height: 20px; }
+.drawer-scrim {
+  display: none; position: fixed; inset: 0; z-index: var(--z-overlay);
+  background: light-dark(rgba(20, 20, 20, 0.32), rgba(0, 0, 0, 0.52));
+}
+
+.sidebar-link { display: flex; align-items: center; gap: 9px; padding: 8px 10px; color: var(--muted); font-size: var(--text-control); border-radius: var(--radius-sm); text-decoration: none; }
+.sidebar-link:hover { background: var(--accent-soft); color: var(--text); text-decoration: none; }
+.sidebar-link svg { width: 16px; height: 16px; }
+
+/* GitHub row: the label keeps the full-width link affordance, the two circular
+   satellites (star, update) sit at the trailing edge without shrinking the label's
+   hover target. That edge is the sidebar's 10px content inset, not the rail wall, so
+   the orbs stack under the lang chevron and the proxy orbs instead of hanging 10px
+   further out than both. The update orb only exists when an update is available, so the row
+   is one or two circles wide — never a placeholder. */
+.sidebar-github-row { display: flex; align-items: center; gap: 4px; min-width: 0; padding-right: 10px; }
+.sidebar-github-link { flex: 1 1 auto; min-width: 0; }
+.sidebar-github-actions { display: flex; align-items: center; gap: 4px; flex: 0 0 auto; }
+.sidebar-orb {
+  position: relative;
+  display: inline-flex; align-items: center; justify-content: center;
+  width: 28px; height: 28px; flex: 0 0 28px; padding: 0;
+  border: 1px solid var(--border); border-radius: var(--radius-pill);
+  background: var(--raised); color: var(--muted); cursor: pointer;
+  transition: background var(--motion-fast), color var(--motion-fast), border-color var(--motion-fast);
+}
+.sidebar-orb svg { width: 14px; height: 14px; }
+.sidebar-orb:hover:not(:disabled) { background: var(--accent-soft); color: var(--text); border-color: var(--accent-ring); }
+.sidebar-orb:focus-visible { outline: 2px solid var(--accent-ring); outline-offset: 2px; }
+/* Already starred: a settled state, not a disabled control that looks broken. */
+.sidebar-orb--starred { color: var(--amber); cursor: default; opacity: 1; }
+/* Update pending: the one blue accent in the sidebar, so a waiting release is visible
+   at a glance without shouting like an error state. */
+.sidebar-orb--update {
+  color: var(--blue);
+  border-color: var(--blue);
+  background: var(--blue-soft);
+}
+.sidebar-orb--update:hover:not(:disabled) {
+  color: var(--blue);
+  border-color: var(--blue);
+  background: var(--blue-soft);
+  filter: brightness(1.06);
+}
+/* The dot repeats the "new" signal alongside the accessible name, so the meaning is
+   not carried by color alone. */
+.sidebar-orb-dot {
+  position: absolute; top: 1px; right: 1px;
+  width: 7px; height: 7px; border-radius: 50%;
+  background: var(--blue); border: 1.5px solid var(--rail);
+}
+
+.lang-toggle { display: flex; align-items: center; gap: 9px; padding: 8px 10px; width: 100%; color: var(--muted); font-size: var(--text-control); border-radius: var(--radius-sm); transition: background var(--motion-fast), color var(--motion-fast); position: relative; }
+.lang-toggle:hover { background: var(--accent-soft); color: var(--text); }
+.lang-toggle svg { width: 16px; height: 16px; flex-shrink: 0; }
+.lang-toggle .custom-select { width: 100%; position: static !important; }
+.lang-toggle .select-trigger { width: 100%; justify-content: space-between; border: none; background: none; color: inherit; font-size: var(--text-control); padding: 0; min-height: auto; box-shadow: none; backdrop-filter: none; -webkit-backdrop-filter: none; }
+.lang-toggle .select-trigger:hover:not(:disabled) { border: none; background: none; color: inherit; box-shadow: none; }
+.lang-toggle .select-dropdown { background: var(--glass-rail); backdrop-filter: var(--glass-blur); -webkit-backdrop-filter: var(--glass-blur); border: 1px solid var(--border); box-shadow: var(--shadow-sm); }
+/* Clear the sidebar's 14px padding + 1px border so the menu's left edge sits in the
+   main pane instead of straddling the divider (trigger ends at the content edge). */
+.lang-toggle .select-dropdown-beside { top: auto; bottom: 0; left: calc(100% + 20px); right: auto; min-width: 10rem; max-height: min(60vh, 20rem); overflow-y: auto; }
+.stop-toggle { color: var(--red); }
+.stop-toggle:hover { background: var(--red-soft); color: var(--red); }
+.stop-toggle:disabled { opacity: 0.5; cursor: default; }
+/* Proxy lifecycle actions: two circular satellites (stop, restart Codex) sharing the
+   row with a quiet label. The stop control used to be a full-width button; pairing it
+   with restart as icons keeps the foot from growing a fifth stacked row and puts the
+   destructive action next to the recovery action it is most often confused with. */
+.sidebar-action-row { display: flex; align-items: center; gap: 4px; min-width: 0; padding-right: 10px; }
+/* Left padding matches .sidebar-link, plus the 16px icon + 9px gap gutter the
+   iconless label has to clear to sit in the same text column as its neighbours.
+   Owning the block padding here (rather than on the row) keeps the row the same
+   height as the other three, which the 28px orbs would otherwise inflate. */
+.sidebar-action-label { flex: 1 1 auto; min-width: 0; padding: 8px 10px 8px calc(10px + 16px + 9px); color: var(--muted); font-size: var(--text-control); }
+.sidebar-action-orbs { display: flex; align-items: center; gap: 4px; flex: 0 0 auto; }
+.sidebar-orb--danger { color: var(--red); }
+.sidebar-orb--danger:hover:not(:disabled) { background: var(--red-soft); color: var(--red); border-color: var(--red); }
+.sidebar-orb:disabled { opacity: 0.5; cursor: default; }
+
+.main { min-width: 0; }
+.main-inner { max-width: 1120px; margin: 0 auto; padding: 28px 40px 64px; container-type: inline-size; }
+.main-inner.main-inner--combos {
+  max-width: none;
+  margin: 0;
+  padding: 0;
+  min-height: 100dvh;
+  height: 100dvh;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+}
+/*
+  The combos workspace is a full-bleed 100dvh shell, so whatever owns the remaining
+  height has to be a flexible, shrinkable column.
+
+  The shell now reaches this container inside its tabpanel, one level down. That extra
+  level is exactly what breaks a plain direct-child rule, so the panel becomes the flex
+  item and the shell fills it.
+*/
+/*
+  `:not([hidden])` on the panel: panel shells stay mounted so every tab's
+  `aria-controls` resolves, and author `display: flex` would otherwise beat the UA's
+  `[hidden] { display: none }` and paint a hidden panel anyway.
+*/
+.main-inner.main-inner--combos > .models-tab-panel--fill:not([hidden]),
+.main-inner.main-inner--combos > .models-tab-panel--fill:not([hidden]) > .combos-workspace-shell {
+  flex: 1 1 auto;
+  min-height: 0;
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+}
+
+/*
+  `.main-inner--combos` zeroes the container padding, so the page chrome above the
+  workspace has to bring its own back. `flex-shrink: 0` keeps the header, tab strip,
+  and subtitle from being squeezed when the workspace wants the room.
+*/
+.main-inner.main-inner--combos > .page-head,
+.main-inner.main-inner--combos > .page-tabs,
+.main-inner.main-inner--combos > .codex-stale-banner,
+.main-inner.main-inner--combos > .page-sub {
+  flex-shrink: 0;
+  padding-inline: 36px;
+}
+.main-inner.main-inner--combos > .page-sub { margin-bottom: 10px; }
+
+/* Keep the Models tab strip border aligned with its tab buttons in the full-bleed layout. */
+.main-inner.main-inner--combos > .page-tabs {
+  margin-inline: 36px;
+  padding-inline: 0;
+}
+
+/*
+  Full-bleed is for the combos WORKSPACE grid only. Its loading and error fallbacks render
+  no `.combos-workspace-shell` (Combos.tsx returns a bare skeleton or an error notice), yet
+  `main-inner--combos` is applied on tab selection alone — so with no workspace to fill, the
+  lone subtitle/notice/retry stretched edge to edge (padding:0, max-width:none, flex column)
+  while every sibling Models tab stayed boxed. That is the "콤보만 영역이 이상해짐" report.
+
+  When no workspace shell is present, drop the full-bleed and box the page like the other
+  tabs: reset the container, its chrome inset, and the fill panel back to normal flow.
+*/
+/*
+  Each rule below is a SINGLE selector on purpose. Vite's Rolldown CSS minifier corrupts a
+  comma-separated selector list whose selectors carry `:not(:has(...))` — it emits a stray
+  `)` before the block and the browser then drops the whole rule. A single `:not(:has())`
+  selector minifies correctly, so the chrome inset is handled without a list: the container
+  drops its own horizontal padding and the page chrome keeps the 36px inline padding it
+  already gets above (`.main-inner--combos > .page-head` etc.), which the panel matches.
+*/
+.main-inner.main-inner--combos:not(:has(.combos-workspace-shell)) {
+  max-width: 1200px;
+  margin: 0 auto;
+  padding: 32px 0 64px;
+  min-height: 0;
+  height: auto;
+  overflow: visible;
+  display: block;
+}
+.main-inner.main-inner--combos:not(:has(.combos-workspace-shell)) > .models-tab-panel--fill:not([hidden]) {
+  flex: 0 1 auto;
+  height: auto;
+  display: block;
+  padding-inline: 36px;
+}
+
+/* ---- page header ---- */
+.page-head { display: flex; align-items: center; justify-content: space-between; gap: 16px; margin-bottom: 6px; }
+.page-head h2 { font-size: var(--text-title); }
+/* Staleness banner: shown only when the proxy reports a running app-server older
+   than the catalog. It sits above the tab strip so it is visible on every models
+   sub-tab, not only the catalog one. */
+.page-head-actions { display: flex; align-items: center; gap: 6px; flex: 0 0 auto; }
+.codex-stale-banner { display: flex; align-items: center; gap: 10px; margin: 8px 0 4px; padding: 6px 10px; border: 1px solid var(--border); border-radius: var(--radius-sm); background: var(--raised); color: var(--text); }
+.codex-stale-banner-text { flex: 1 1 auto; min-width: 0; font-size: var(--text-control); }
+.page-sub { color: var(--muted); font-size: var(--text-body); margin: 4px 0 22px; max-width: var(--prose-measure); }
+
+/* Page-level underline tabs (Logs & Debug / Dashboard). Distinct from pill .segmented filters. */
+/* Let the row take the height it needs — no horizontal scrollbar on a short tab strip. */
+.page-tabs { display: flex; flex-wrap: wrap; gap: 2px; border-bottom: 1px solid var(--border); margin: 2px 0 14px; overflow: visible; }
+.page-tab { flex: 0 0 auto; white-space: nowrap; appearance: none; background: none; border: none; border-bottom: 2px solid transparent; margin-bottom: -1px; padding: 8px 12px; color: var(--muted); cursor: pointer; font: inherit; font-size: var(--text-control); }
+.page-tab:hover { color: var(--text); }
+.page-tab--active { color: var(--text); border-bottom-color: var(--accent); font-weight: var(--weight-semibold); }
+.page-tab:focus-visible { outline: 2px solid var(--accent-ring); outline-offset: -2px; }
+
+/*
+  Sticky section strip: the page scrolls normally and every section stays in the document,
+  so the strip has to stay reachable while you read down the page.
+*/
+.section-tabs {
+  position: sticky;
+  top: var(--epx-sticky-offset, 0px);
+  z-index: 3;
+  background: var(--bg);
+  /* The strip sits over content once pinned; without this the rows show through its gap. */
+  padding-top: 6px;
+  margin-top: 0;
+}
+.section-tab-meta {
+  margin-left: 6px;
+  color: var(--muted);
+  font-size: var(--text-label);
+  font-weight: var(--weight-regular);
+  font-variant-numeric: tabular-nums;
+}
+.page-tab--active > .section-tab-meta { color: var(--text); }
+/* Keep a scrolled-to heading clear of the pinned strip. */
+[id*="-section-"] { scroll-margin-top: calc(var(--epx-sticky-offset, 0px) + 56px); }
+.page-sub b { color: var(--text); font-weight: var(--weight-semibold); }
+.api-page h2 svg { width: 1em; height: 1em; vertical-align: -0.16em; }
+.api-page .page-sub code {
+  font-size: var(--text-label);
+  color: var(--text);
+  background: var(--raised);
+  border: 1px solid var(--border-soft);
+  border-radius: var(--radius-xs);
+  padding: 1px 4px;
+}
+.api-endpoints {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px 12px;
+  margin-top: 8px;
+}
+.api-endpoints > div {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 4px;
+  min-width: 0;
+}
+.api-endpoints > div > .muted {
+  flex: 0 0 auto;
+  line-height: 1.3;
+}
+.api-endpoints .epx-tooltip,
+.api-endpoints .api-endpoint-url-btn {
+  display: block !important;
+  position: relative;
+  width: 100%;
+  max-width: 100%;
+  text-align: left;
+  z-index: 1;
+  appearance: none;
+  border: 0;
+  background: transparent;
+  padding: 0;
+  margin: 0;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+.api-endpoints .epx-tooltip:focus-within,
+.api-endpoints .epx-tooltip:hover,
+.api-endpoints .api-endpoint-url-btn:focus-within,
+.api-endpoints .api-endpoint-url-btn:hover {
+  z-index: 5;
+}
+.api-endpoints .api-endpoint-url {
+  display: block;
+  width: 100%;
+  max-width: 100%;
+  box-sizing: border-box;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  pointer-events: none;
+}
+.api-endpoints .api-endpoint-url-btn:hover .api-endpoint-url,
+.api-endpoints .api-endpoint-url-btn:focus-visible .api-endpoint-url {
+  border-color: color-mix(in srgb, var(--accent) 40%, var(--border));
+}
+.api-example-copy-btn,
+.epx-tooltip.api-example-copy-btn {
+  display: block;
+  position: relative;
+  width: 100%;
+  max-width: 100%;
+  appearance: none;
+  border: 0;
+  background: transparent;
+  padding: 0;
+  margin: 0;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  z-index: 1;
+  align-items: stretch;
+}
+.api-example-copy-btn:hover,
+.api-example-copy-btn:focus-within,
+.epx-tooltip.api-example-copy-btn:hover,
+.epx-tooltip.api-example-copy-btn:focus-within {
+  z-index: 5;
+}
+.api-example-copy-btn .api-example-pre {
+  display: block;
+  width: 100%;
+  max-width: 100%;
+  box-sizing: border-box;
+  margin: 0;
+  /* Keep events so the <pre> can scroll; clicks still bubble to the copy wrapper. */
+  pointer-events: auto;
+}
+.api-example-copy-btn:hover .api-example-pre,
+.api-example-copy-btn:focus-visible .api-example-pre {
+  border-color: color-mix(in srgb, var(--accent) 40%, var(--border));
+}/* Fixed portal tip — escapes overflow:hidden panels/columns. */
+.epx-tooltip-bubble.api-copy-tip-fixed {
+  position: fixed;
+  z-index: var(--z-popover, 40);
+  top: 0;
+  left: 0;
+  bottom: auto;
+  right: auto;
+  transform: translate(-50%, -100%);
+  pointer-events: none;
+  width: max-content;
+  max-width: min(320px, 90vw);
+  white-space: nowrap;
+}
+@media (max-width: 720px) {
+  .api-endpoints { grid-template-columns: minmax(0, 1fr); }
+}
+.api-auth-list { display: grid; gap: 8px; margin: 0; padding-left: 1.1rem; }
+.api-auth-list li { color: var(--muted); font-size: var(--text-label); }
+/* `flex-wrap` is owned by styles-apikeys-workspace.css, which sets `nowrap` now
+   that the single-column overview gives the catalog room. Declaring `wrap` here
+   too silently won on cascade order and re-stacked every action cell — caught
+   only by reading the served bundle, never by the source-text tests. */
+.api-model-actions { display: inline-flex; align-items: center; gap: 6px; }
+.api-test-note { font-size: var(--text-label); }
+.api-test-note--ok { color: var(--green, #22c55e); }
+.api-test-note--error { color: var(--red); }

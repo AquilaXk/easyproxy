@@ -1,3 +1,4 @@
+import { readCoreStylesCss } from "./helpers/read-styles-css";
 import { afterEach, beforeEach, expect, test } from "bun:test";
 import { Window } from "happy-dom";
 import { act, useLayoutEffect } from "react";
@@ -332,7 +333,7 @@ test("account cards show custom threshold controls only when enabled", async () 
 
 test("custom account threshold uses only the custom number stepper", async () => {
   const style = win.document.createElement("style");
-  style.textContent = await Bun.file(new URL("../src/styles.css", import.meta.url)).text();
+  style.textContent = readCoreStylesCss();
   win.document.head.appendChild(style);
   await mountPool(makeController({
     accounts: [{ ...account, autoSwitchThresholdOverride: 70 }],

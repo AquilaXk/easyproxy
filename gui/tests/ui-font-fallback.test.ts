@@ -1,6 +1,7 @@
+import { readCoreStylesCss } from "./helpers/read-styles-css";
 import { expect, test } from "bun:test";
 
-const css = await Bun.file(new URL("../src/styles.css", import.meta.url)).text();
+const css = readCoreStylesCss();
 const fontStack = css.replace(/\/\*[\s\S]*?\*\//g, "")
   .match(/--font-ui\s*:\s*([^;]+);/)?.[1];
 if (!fontStack) throw new Error("The UI font stack is missing.");

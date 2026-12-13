@@ -1,3 +1,4 @@
+import { readCoreStylesCss } from "./helpers/read-styles-css";
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { Window } from "happy-dom";
@@ -596,7 +597,7 @@ describe("Antigravity v9 UX polish, session recovery, tray & gateway features", 
   });
 
   test("Antigravity CSS tokens, 216px layout density, logs tok/s container visibility, drawer motion, and 11-locale parity hold", async () => {
-    const stylesCss = readFileSync(new URL("../src/styles.css", import.meta.url), "utf8");
+    const stylesCss = readCoreStylesCss();
     const titlebarCss = readFileSync(new URL("../src/components/app-titlebar.css", import.meta.url), "utf8");
     const logsCss = readFileSync(new URL("../src/design/pages/logs.css", import.meta.url), "utf8");
     const playgroundCss = readFileSync(new URL("../src/components/request-playground.css", import.meta.url), "utf8");

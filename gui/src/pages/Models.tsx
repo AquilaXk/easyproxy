@@ -3,23 +3,24 @@ import ModelCatalogSettingsPanels from "../components/ModelCatalogSettingsPanels
 import ModelDisplayNameDialog from "../components/ModelDisplayNameDialog";
 import ModelPriceDialog from "../components/ModelPriceDialog";
 import ModelSettingsDialog from "../components/ModelSettingsDialog";
-import { fetchCodexAppServerState, type AppServerStateOutcome } from "../codex-app-server-state";
 import { ModelsReloadFocusBoundary } from "./models-reload-focus-boundary";
-import { useCodexRestart } from "../use-codex-restart";
 import { confirmAction } from "../action-dialogs";
 import { editModelAlias, editProviderAlias } from "./models-alias-editing";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from "react";
 import { Switch, Notice, EmptyState, Select, Tooltip, type NoticeTone } from "../ui";
 import { isImeComposing } from "../lib/ime";
-import { IconChevron, IconBoxes, IconInfo, IconCheck, IconAlert, IconRefresh, IconPencil, IconX } from "../icons";
-import { ModalDialog } from "../components/ui-v2/modal-dialog";
+import { IconChevron, IconBoxes, IconInfo, IconCheck, IconAlert, IconRefresh, IconPencil } from "../icons";
 import { useT } from "../i18n/shared";
 import type { TFn, TKey } from "../i18n/shared";
 import type { PlaygroundSeed } from "../lib/playground-client";
 import { ModelsCatalogRow } from "./models-catalog-row";
-import { formatProviderDisplayName, providerDisplaySlug } from "../provider-icons";
+import { providerDisplaySlug } from "../provider-icons";
 import { readJsonIfOk, readJsonOrThrow } from "../fetch-json";
-import { ownRecordValue } from "../own-record-value";
+import { ModelsModals } from "./ModelsModals";
+import { useModelsAppServer } from "./use-models-app-server";
+import { useModelsContextModal } from "./use-models-context-modal";
+import { useModelsCustomModal } from "./use-models-custom-modal";
+import { useModelsDisplayName } from "./use-models-display-name";
 import { IntegrationRefreshWarning } from "../components/integration-refresh-warning";
 import { rowVisibilityTarget, savedRowVisible } from "../model-visibility-rows";
 import { ModelsOverallPanel } from "./models-overall/ModelsOverallPanel";
@@ -85,9 +86,7 @@ import {
   THREAD_OPTIONS,
   writeCollapsedProviders,
   discoveryFailureLabel,
-  REASONING_EFFORT_LEVELS,
   routedModelOptions,
-  parseContextWindowDraft,
   normalizeV2Status,
   type ModelPresetView,
   type ModelRow,
@@ -109,7 +108,6 @@ import { Button } from "@/components/ui-v2/button";
 import { ModelsAbout } from "../components/v2-models/models-about";
 import { ModelsProviderRail } from "../components/v2-models/models-provider-rail";
 import { ProviderMark } from "../components/v2-models/provider-mark";
-import { compareCodeUnits } from "../../../src/lib/code-unit-order.mjs";
 
 type CachedModelsPage = {
   models: ModelRow[];
@@ -157,67 +155,14 @@ function handleSegmentedRadioKeyDown(event: ReactKeyboardEvent<HTMLDivElement>) 
 }
 
 export default function Models({ apiBase, restartEpoch = 0, connected = false, catalogSyncedAt, reportRestart, onOpenPlayground }: { apiBase: string; restartEpoch?: number; connected?: boolean; catalogSyncedAt?: string; reportRestart: (message: string, tone: NoticeTone) => void; onOpenPlayground?: (seed?: PlaygroundSeed) => void }) {
-  // Codex app-server staleness (devlog/_fin/260815_gui_codex_restart). Named
-  // appServerState, not catalogState: this file already binds that name to the
-  // model-catalog resource state, which is an unrelated concept. (Spelling the
-  // catalog route here would register a phantom endpoint with the CLI parity
-  // sweep, which reads GUI sources for api paths.)
-  const [appServerState, setAppServerState] = useState<AppServerStateOutcome["state"]>(null);
-  const reloadHeadRef = useRef<HTMLButtonElement>(null), reloadBannerRef = useRef<HTMLButtonElement>(null);
-  // A restart request outlives a navigation away from this page, so its completion
-  // callback must not set state after unmount.
-  const appServerMounted = useRef(true);
-  useEffect(() => {
-    appServerMounted.current = true;
-    return () => { appServerMounted.current = false; };
-  }, []);
-
-  const appServerRead = useRef<BoundedFetch | null>(null);
-  const appServerReadGeneration = useRef(0);
-  const appServerReadBase = useRef(apiBase);
-  const cancelAppServerRead = useCallback(() => {
-    appServerReadGeneration.current++;
-    appServerRead.current?.controller.abort();
-    appServerRead.current?.clear();
-    appServerRead.current = null;
-  }, []);
-  const reloadAppServerState = useCallback(async () => {
-    // An old restart callback must not start an A read after the page moved to B.
-    if (!appServerMounted.current || appServerReadBase.current !== apiBase) return;
-    cancelAppServerRead();
-    const generation = appServerReadGeneration.current;
-    const bounded = createBoundedFetch(15_000);
-    appServerRead.current = bounded;
-    try {
-      const outcome = await fetchCodexAppServerState(apiBase, { signal: bounded.signal });
-      if (bounded.signal.aborted || !appServerMounted.current
-        || appServerReadBase.current !== apiBase || generation !== appServerReadGeneration.current
-        || appServerRead.current !== bounded) return;
-      setAppServerState(outcome.state);
-    } finally {
-      // The observation owns its deadline until settlement, independently of PUT.
-      bounded.clear();
-      if (appServerRead.current === bounded) appServerRead.current = null;
-    }
-  }, [apiBase, cancelAppServerRead]);
-
-  // onSettled, not a per-button callback: the sidebar control knows nothing about
-  // this page, and a restart succeeding there must still clear the banner here.
-  const { restarting: codexRestarting, restart: handleCodexRestart } = useCodexRestart(apiBase, {
-    onSettled: () => { void reloadAppServerState(); }, restoreFocusFallback: previous => previous?.hasAttribute("data-models-reload-action") ? reloadBannerRef.current ?? reloadHeadRef.current : null,
-    // Reported through the shell, not this page's toast: a restart takes up to 30s and
-    // outlives a navigation away, and an outcome that says app-servers are still running
-    // must not be discarded because the user moved on while waiting for it.
-    report: reportRestart,
-  });
-
-  useEffect(() => {
-    // Once on mount/base change or restart completion, never on a timer.
-    appServerReadBase.current = apiBase;
-    setAppServerState(null);
-    void reloadAppServerState();
-    return cancelAppServerRead;
-  }, [apiBase, cancelAppServerRead, reloadAppServerState, restartEpoch]);
+  const {
+    appServerState,
+    reloadHeadRef,
+    reloadBannerRef,
+    codexRestarting,
+    handleCodexRestart,
+    reloadAppServerState,
+  } = useModelsAppServer({ apiBase, restartEpoch, reportRestart });
   /*
    * Tab state. The hash is the source of truth, so refresh, bookmark, and
    * Back/Forward keep the choice — same contract as `#logs` / `#logs/debug`.
@@ -405,26 +350,9 @@ export default function Models({ apiBase, restartEpoch = 0, connected = false, c
   /** A base/v2 selection waiting on the approval dialog. Null while nothing is pending. */
   const [pendingSurface, setPendingSurface] = useState<"default" | "v2" | null>(null);
   const [plaintextConsent, setPlaintextConsent] = useState<string | null>(null);
-  const [customModalOpen, setCustomModalOpen] = useState(false);
-  const [displayNameModel, setDisplayNameModel] = useState<ModelRow | null>(null);
   const [priceModel, setPriceModel] = useState<ModelRow | null>(null);
   const priceTriggerRef = useRef<HTMLButtonElement | null>(null);
   const [settingsModel, setSettingsModel] = useState<ModelRow | null>(null);
-  const [displayNameSaving, setDisplayNameSaving] = useState(false);
-  const [displayNameRequestError, setDisplayNameRequestError] = useState<string | null>(null);
-  const [displayNameRecovery, setDisplayNameRecovery] = useState<{
-    value: string | null | undefined;
-    confirmed: boolean;
-  } | null>(null);
-  const [displayNameCurrentPending, setDisplayNameCurrentPending] = useState(false);
-  const displayNameRequestRef = useRef<BoundedFetch | null>(null);
-  const displayNameSavingRef = useRef(false);
-  useEffect(() => () => {
-    displayNameRequestRef.current?.controller.abort();
-    displayNameRequestRef.current?.clear();
-    displayNameRequestRef.current = null;
-  }, []);
-  const displayNameTriggerRef = useRef<HTMLButtonElement | null>(null);
 
   const reloadAliases = useCallback(async (signal?: AbortSignal) => {
     const response = await fetch(`${apiBase}/api/aliases`, { signal });
@@ -449,41 +377,6 @@ export default function Models({ apiBase, restartEpoch = 0, connected = false, c
     });
     if (response.ok) await reloadAliases();
   };
-  const [customModalMode, setCustomModalMode] = useState<"add" | "edit">("add");
-  const [customModalProvider, setCustomModalProvider] = useState("");
-  const [customModalId, setCustomModalId] = useState("");
-  const [customFormModelId, setCustomFormModelId] = useState("");
-  const [customFormDisplayName, setCustomFormDisplayName] = useState("");
-  const [customFormContextWindow, setCustomFormContextWindow] = useState("");
-  const [customFormShowCustomCtx, setCustomFormShowCustomCtx] = useState(false);
-  const [customFormModalities, setCustomFormModalities] = useState<string[]>(["text"]);
-  const [customFormReasoning, setCustomFormReasoning] = useState(false);
-  const [customFormReasoningEfforts, setCustomFormReasoningEfforts] = useState<string[]>([]);
-  // Whether the ladder has been seeded at least once. `[]` is a MEANINGFUL explicit
-  // no-reasoning override, so initialization is tracked separately from the array contents:
-  // once seeded (an edit's stored ladder — including an explicit empty one — or a new form's
-  // first enable), re-enabling the override preserves the current array even when empty.
-  const customFormReasoningInitializedRef = useRef(false);
-  const [customSaving, setCustomSaving] = useState(false);
-  const [customError, setCustomError] = useState("");
-  const [contextModalProvider, setContextModalProvider] = useState<string | null>(null);
-  const [contextModalModels, setContextModalModels] = useState<string[]>([]);
-  const [contextModelId, setContextModelId] = useState("");
-  const [contextDefaultDraft, setContextDefaultDraft] = useState("");
-  const [contextModelDrafts, setContextModelDrafts] = useState<Record<string, string>>({});
-  // What the modal showed when it opened. Every payload decision compares against THIS, not
-  // against the live `groups`, because the 10s poll can refresh a value mid-modal: diffing
-  // against current state would mark an untouched field dirty and revert someone else's change.
-  const [contextSnapshot, setContextSnapshot] = useState<{
-    contextWindow: number | null;
-    modelContextWindows: Record<string, number | null>;
-  }>({ contextWindow: null, modelContextWindows: {} });
-  // Which fields the USER typed into. Touch alone is not enough to send — a value typed and
-  // then restored is not a change — but it is what makes an untouched field ineligible.
-  const [contextTouchedModels, setContextTouchedModels] = useState<Set<string>>(new Set());
-  const [contextDefaultTouched, setContextDefaultTouched] = useState(false);
-  const [contextSaving, setContextSaving] = useState(false);
-  const [contextError, setContextError] = useState("");
   const { shadowCall, shadowCallSaving, loadShadowCall, saveShadowCall } = useShadowCallSettings({ apiBase, publishFeedback, t });
 
   // App owns the in-session view mode; fallback to persisted mode for isolated renders/tests.
@@ -627,117 +520,17 @@ export default function Models({ apiBase, restartEpoch = 0, connected = false, c
     }
   }, [applyCatalog, cacheKey, fetchCatalog, pickerResource.refresh]);
 
-  const finishDisplayNameEdit = useCallback(() => {
-    const trigger = displayNameTriggerRef.current;
-    setDisplayNameModel(null);
-    setDisplayNameRequestError(null);
-    setDisplayNameRecovery(null);
-    setDisplayNameCurrentPending(false);
-    window.setTimeout(() => {
-      if (trigger?.isConnected) trigger.focus();
-    }, 0);
-  }, []);
-
-  const closeDisplayNameEdit = useCallback(() => {
-    if (!displayNameSavingRef.current) finishDisplayNameEdit();
-  }, [finishDisplayNameEdit]);
-
-  // undefined retries only the read after a confirmed write or an unknown outcome.
-  const saveDisplayName = useCallback(async (displayName: string | null | undefined) => {
-    const model = displayNameModel;
-    if (!model || displayNameSavingRef.current) return;
-    const bounded = createBoundedFetch(60_000);
-    displayNameRequestRef.current = bounded;
-    displayNameSavingRef.current = true;
-    setDisplayNameSaving(true);
-    setDisplayNameRequestError(null);
-    // A failed convergence retry cannot invalidate an earlier persistence receipt
-    // for the same value. Editing the draft clears recovery and starts a new intent.
-    let confirmed = displayNameRecovery?.confirmed === true
-      && (displayName === undefined || displayName === displayNameRecovery.value);
-    let receivedReceipt = displayName === undefined;
-    let refreshOnly = displayName === undefined;
-    try {
-      if (displayName !== undefined) {
-        const response = await fetch(
-          `${apiBase}/api/providers/${encodeURIComponent(model.provider)}/model-display-names`,
-          {
-            method: "PUT",
-            headers: { "content-type": "application/json" },
-            body: JSON.stringify({ modelId: model.id, displayName }),
-            signal: bounded.signal,
-          },
-        );
-        // The route can persist the value and return 503 when catalog convergence fails.
-        // Keep that receipt instead of throwing away saved:true with the error body.
-        type DisplayNameReceipt = {
-          saved?: boolean;
-          error?: string;
-          displayName?: string;
-          displayNameOverride?: string | null;
-          displayNameSource?: ModelRow["displayNameSource"];
-        };
-        const result: DisplayNameReceipt | undefined = response.ok
-          ? await readJsonOrThrow<DisplayNameReceipt>(response, t("models.displayNameSaveFailed"))
-          : await response.json();
-        bounded.signal.throwIfAborted();
-        if (!result || typeof result !== "object" || Array.isArray(result)
-          || (!response.ok && result.saved !== true && typeof result.error !== "string")) {
-          throw new Error(t("models.displayNameSaveFailed"));
-        }
-        receivedReceipt = true;
-        const receiptConfirmed = response.ok || result.saved === true;
-        confirmed = confirmed || receiptConfirmed;
-        if (receiptConfirmed) {
-          const override = result.displayNameOverride === null ? undefined
-            : result.displayNameOverride ?? displayName ?? undefined;
-          const fields: Pick<ModelRow, "displayName" | "displayNameOverride" | "displayNameSource"> = {
-            displayName: result.displayName ?? override,
-            displayNameOverride: override,
-            displayNameSource: result.displayNameSource ?? (override ? "operator" : undefined),
-          };
-          setModels(current => current.map(row => row.namespaced === model.namespaced ? { ...row, ...fields } : row));
-          setDisplayNameModel({ ...model, ...fields });
-          // A saved:true reset receipt omits the provider's effective fallback label.
-          setDisplayNameCurrentPending(fields.displayName === undefined);
-        }
-        if (!response.ok) {
-          throw new Error(result.error || t("models.displayNameSaveFailed"));
-        }
-        refreshOnly = true;
-      }
-      if (!await load(true, bounded.signal)) throw new Error(t("models.loadFail"));
-      bounded.signal.throwIfAborted();
-      publishFeedback(true, confirmed
-        ? t(displayName === null || (displayName === undefined && displayNameRecovery?.value === null)
-          ? "models.displayNameResetDone" : "models.displayNameSaved")
-        : t("models.displayNameReloaded"));
-      finishDisplayNameEdit();
-    } catch (error) {
-      if (displayNameRequestRef.current !== bounded) return;
-      // A dropped connection or unreadable body can hide a committed write just
-      // like a timeout. Reconcile by reading; never replay an unchanged old draft.
-      const unknownOutcome = !receivedReceipt || bounded.signal.aborted;
-      if (unknownOutcome && !confirmed) setDisplayNameCurrentPending(true);
-      setDisplayNameRecovery(confirmed || unknownOutcome || refreshOnly
-        ? { value: refreshOnly || unknownOutcome ? undefined : displayName, confirmed }
-        : null);
-      setDisplayNameRequestError(confirmed
-        ? t("models.displayNameSavedRefreshFailed")
-        : unknownOutcome || refreshOnly
-          ? t("models.displayNameOutcomeUnknown")
-          : error instanceof Error && error.message
-            ? error.message
-            : t("models.displayNameSaveFailed"));
-    } finally {
-      bounded.clear();
-      if (displayNameRequestRef.current === bounded) {
-        displayNameRequestRef.current = null;
-        displayNameSavingRef.current = false;
-        setDisplayNameSaving(false);
-      }
-    }
-  }, [apiBase, displayNameModel, displayNameRecovery, finishDisplayNameEdit, load, publishFeedback, t]);
+  const {
+    displayNameModel,
+    displayNameSaving,
+    displayNameRequestError,
+    displayNameRecovery,
+    displayNameCurrentPending,
+    openDisplayNameEdit,
+    closeDisplayNameEdit,
+    clearDisplayNameRecovery,
+    saveDisplayName,
+  } = useModelsDisplayName({ apiBase, setModels, load, publishFeedback, t });
 
   // Shadow/v2 controls must not wait on the models catalog (live discovery can be slow).
   useEffect(() => {
@@ -786,123 +579,28 @@ export default function Models({ apiBase, restartEpoch = 0, connected = false, c
    */
   const catalogCountReady = models.length > 0 || catalogState.data !== undefined;
 
-  const openContextSettings = (group: ProviderModelGroup<ModelRow>) => {
-    const modelIds = [...new Set([
-      ...group.rows.map(model => model.id),
-      ...group.configuredModels,
-      // A model that vanished from live discovery can still hold an override. Without this it
-      // would sit in the drafts map, invisible in the picker, with no way to inspect or clear it.
-      ...Object.keys(group.modelContextWindows ?? {}),
-    ])].sort(compareCodeUnits);
-    const modelId = modelIds[0] ?? "";
-    setContextModalProvider(group.provider);
-    setContextModalModels(modelIds);
-    setContextModelId(modelId);
-    const defaultDraft = group.contextWindow ? String(group.contextWindow) : "";
-    const modelDrafts = Object.fromEntries(
-      Object.entries(group.modelContextWindows ?? {})
-        .map(([model, window]) => [model, String(window)]),
-    );
-    setContextDefaultDraft(defaultDraft);
-    setContextModelDrafts(modelDrafts);
-    // Canonical numbers, not the raw strings. "64,000" and "64_000" and "64000" are the same
-    // value, and comparing text would treat a reformat as an edit — then Apply would send a
-    // stale number over whatever changed while the modal was open.
-    setContextSnapshot({
-      contextWindow: group.contextWindow ?? null,
-      modelContextWindows: Object.fromEntries(
-        Object.entries(group.modelContextWindows ?? {}).map(([model, window]) => [model, window]),
-      ),
-    });
-    setContextTouchedModels(new Set());
-    setContextDefaultTouched(false);
-    setContextError("");
-  };
+  const {
+    contextModal,
+    openContextSettings,
+    closeContextSettings,
+    selectContextModel,
+    updateContextDefaultDraft,
+    updateContextModelDraft,
+    saveContextSettings,
+  } = useModelsContextModal({ apiBase, groups, publishFeedback, load, t });
 
-  const selectContextModel = (modelId: string) => {
-    setContextModelId(modelId);
-  };
-
-  const saveContextSettings = async () => {
-    if (!contextModalProvider) return;
-    const providerWindow = parseContextWindowDraft(contextDefaultDraft);
-    const group = groups.find(candidate => candidate.provider === contextModalProvider);
-    if (!group) {
-      setContextError(t("models.contextSaveFailed"));
-      return;
-    }
-
-    // A field is sent only when the user touched it AND its value actually differs from what
-    // the modal opened with. Both halves matter, and each one alone is wrong.
-    //
-    // Sending only the selected model — what this did before — silently dropped any model
-    // edited before switching the picker. No error, no warning, the value just did not save.
-    //
-    // Sending everything that differs from the LIVE state is wrong the other way: the 10s poll
-    // can refresh a field mid-modal, and a stale draft would then look dirty and revert a
-    // change the user never made. Comparing against the opening snapshot instead means a value
-    // typed and then restored sends nothing at all.
-    // Only validate the default when the user touched it. A malformed value inherited from a
-    // hand-edited config would otherwise block a save that never intended to touch it.
-    if (contextDefaultTouched && providerWindow === undefined) {
-      setContextError(t("models.contextInvalid"));
-      return;
-    }
-    const modelWindows: Record<string, number | null> = Object.create(null); // null prototype: a "__proto__" model ID must store an entry, not invoke the inherited setter
-    for (const modelId of contextTouchedModels) {
-      const draft = ownRecordValue(contextModelDrafts, modelId) ?? "";
-      const parsed = parseContextWindowDraft(draft);
-      if (parsed === undefined) {
-        setContextError(t("models.contextInvalid"));
-        return;
-      }
-      // Compare VALUES, not text. Retyping 64000 as "64,000" is not a change.
-      if (parsed === (ownRecordValue(contextSnapshot.modelContextWindows, modelId) ?? null)) continue;
-      modelWindows[modelId] = parsed;
-    }
-    const defaultChanged = contextDefaultTouched
-      && providerWindow !== contextSnapshot.contextWindow;
-
-    // Nothing survived the comparison: every edit was reverted before Apply. Writing an
-    // unchanged payload would still stamp over concurrent edits.
-    if (!defaultChanged && Object.keys(modelWindows).length === 0) {
-      setContextModalProvider(null);
-      // Not "updated" — nothing was. Saying otherwise would be a small lie the user could
-      // act on, e.g. believing a value they typed and reverted had been written.
-      publishFeedback(true, t("models.contextUnchanged"));
-      return;
-    }
-
-    setContextSaving(true);
-    setContextError("");
-    try {
-      const body: Record<string, unknown> = {};
-      if (defaultChanged) body.contextWindow = providerWindow;
-      if (Object.keys(modelWindows).length > 0) body.modelContextWindows = modelWindows;
-      const response = await fetch(
-        `${apiBase}/api/providers?name=${encodeURIComponent(contextModalProvider)}`,
-        {
-          method: "PATCH",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify(body),
-        },
-      );
-      await readJsonOrThrow(response, t("models.contextSaveFailed"));
-    } catch (error) {
-      setContextError(error instanceof Error ? error.message : t("models.contextSaveFailed"));
-      return;
-    } finally {
-      setContextSaving(false);
-    }
-
-    // Past the write boundary: the values ARE saved. A refresh that fails afterwards is a
-    // display problem, and reporting it through `contextError` would set an error on a modal
-    // that is already closed — invisible to the user, and it contradicts the success they just
-    // saw. Let the ordinary load error surface handle it.
-    setContextModalProvider(null);
-    publishFeedback(true, t("models.contextSaved"));
-    await load(true);
-  };
+  const {
+    customModal,
+    openAddCustomModal,
+    openEditCustomModal,
+    closeCustomModal,
+    setCustomField,
+    toggleCustomModality,
+    toggleCustomReasoning,
+    toggleCustomReasoningEffort,
+    submitCustomModel,
+    deleteCustomModel,
+  } = useModelsCustomModal({ apiBase, models, publishFeedback, load, t });
 
   // One-shot default collapse. It stays an effect on `groups` so CACHED groups collapse
   // immediately on first paint, even when revalidation is slow or fails; moving it into
@@ -1288,76 +986,6 @@ export default function Models({ apiBase, restartEpoch = 0, connected = false, c
     void putV2Threads(Number(raw));
   };
 
-  const addCustomModel = async (
-    provider: string,
-    modelId: string,
-    displayName?: string,
-    contextWindow?: number,
-    inputModalities?: string[],
-    reasoningEfforts?: string[],
-  ) => {
-    setCustomSaving(true);
-    setCustomError("");
-    try {
-      const r = await fetch(`${apiBase}/api/custom-models`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ provider, modelId, displayName, contextWindow, inputModalities, reasoningEfforts }),
-      });
-      try {
-        await readJsonOrThrow(r, t("models.customSaveFailed"));
-        setCustomModalOpen(false);
-        publishFeedback(true, t("models.customAdded"));
-        await load(true);
-      } catch (e) {
-        setCustomError(e instanceof Error ? e.message : t("models.customSaveFailed"));
-      }
-    } catch {
-      setCustomError(t("models.networkError"));
-    } finally {
-      setCustomSaving(false);
-    }
-  };
-
-  const updateCustomModel = async (id: string, patch: Record<string, unknown>) => {
-    setCustomSaving(true);
-    setCustomError("");
-    try {
-      const r = await fetch(`${apiBase}/api/custom-models/${encodeURIComponent(id)}`, {
-        method: "PUT",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(patch),
-      });
-      try {
-        await readJsonOrThrow(r, t("models.customSaveFailed"));
-        setCustomModalOpen(false);
-        publishFeedback(true, t("models.customUpdated"));
-        await load(true);
-      } catch (e) {
-        setCustomError(e instanceof Error ? e.message : t("models.customSaveFailed"));
-      }
-    } catch {
-      setCustomError(t("models.networkError"));
-    } finally {
-      setCustomSaving(false);
-    }
-  };
-
-  const deleteCustomModel = async (id: string, name: string) => {
-    if (!(await confirmAction({ message: t("models.customDeleteConfirm", { name }), confirmLabel: t("common.delete"), tone: "danger" }))) return;
-    try {
-      const r = await fetch(`${apiBase}/api/custom-models/${encodeURIComponent(id)}`, { method: "DELETE" });
-      if (r.ok) {
-        publishFeedback(true, t("models.customDeleted"));
-        await load(true);
-      } else {
-        publishFeedback(false, t("models.customSaveFailed"));
-      }
-    } catch {
-      publishFeedback(false, t("models.networkError"));
-    }
-  };
-
   const catalog = catalogState.data ?? cached;
 
   /*
@@ -1536,20 +1164,8 @@ export default function Models({ apiBase, restartEpoch = 0, connected = false, c
                 className="btn btn-ghost btn-sm text-caption"
                 onClick={(e) => {
                   e.stopPropagation();
-                  setCustomModalMode("add");
-                   setCustomModalProvider(provider);
-                   setCustomModalId("");
-                   setCustomFormModelId("");
-                   setCustomFormDisplayName("");
-                   setCustomFormContextWindow("");
-                   setCustomFormShowCustomCtx(false);
-                   setCustomFormModalities(["text"]);
-                   setCustomFormReasoning(false);
-                   setCustomFormReasoningEfforts([]);
-                   customFormReasoningInitializedRef.current = false;
-                   setCustomError("");
-                   setCustomModalOpen(true);
-                 }}
+                  openAddCustomModal(provider);
+                }}
                 aria-haspopup="dialog"
               ><span aria-hidden="true">+</span> {t("models.customAdd")}</button>
              }
@@ -1697,34 +1313,13 @@ export default function Models({ apiBase, restartEpoch = 0, connected = false, c
                    contextCapValue={contextCapValue}
                    onToggleVisibility={() => void applyVisibility("models", provider, [{ id: m.id, native: m.native === true }], off)}
                    onEditAlias={() => void saveModelAlias(provider, m.id)}
-                   onOpenDisplayName={trigger => {
-                     displayNameTriggerRef.current = trigger;
-                     setDisplayNameRequestError(null);
-                     setDisplayNameRecovery(null);
-                     setDisplayNameCurrentPending(false);
-                     setDisplayNameModel(m);
-                   }}
+                   onOpenDisplayName={trigger => openDisplayNameEdit(m, trigger)}
                    onOpenPrice={trigger => {
                      priceTriggerRef.current = trigger;
                      setPriceModel(m);
                    }}
                    onOpenSettings={() => setSettingsModel(m)}
-                   onEditCustom={() => {
-                     setCustomModalMode("edit");
-                     setCustomModalProvider(m.provider);
-                     setCustomModalId(m.customId!);
-                     setCustomFormModelId(m.id);
-                     setCustomFormDisplayName(m.displayName ?? "");
-                     setCustomFormContextWindow(m.contextWindow ? String(m.contextWindow) : "");
-                     setCustomFormShowCustomCtx(false);
-                     setCustomFormModalities(m.inputModalities ?? ["text"]);
-                     // Only a STORED ladder counts as "configured" so re-enabling preserves explicit empty arrays.
-                     setCustomFormReasoning(Array.isArray(m.reasoningEfforts));
-                     setCustomFormReasoningEfforts(m.reasoningEfforts ?? []);
-                     customFormReasoningInitializedRef.current = Array.isArray(m.reasoningEfforts);
-                     setCustomError("");
-                     setCustomModalOpen(true);
-                   }}
+                   onEditCustom={() => openEditCustomModal(m)}
                    onDeleteCustom={() => deleteCustomModel(m.customId!, m.displayName ?? m.id)}
                    onLaunchPlayground={onOpenPlayground ? () => onOpenPlayground({ model: m.native ? m.id : m.namespaced }) : undefined}
                    t={t}
@@ -2052,323 +1647,24 @@ export default function Models({ apiBase, restartEpoch = 0, connected = false, c
   );
 
   const modalsBlock = (
-    <>
-      {v2HelpOpen && (
-        <ModalDialog aria-label={t("models.v2Label")} onClose={() => setV2HelpOpen(false)}>
-            <div className="modal-head">
-              <h3>{t("models.v2Label")}</h3>
-              <button type="button" className="btn btn-ghost btn-sm" onClick={() => setV2HelpOpen(false)} aria-label={t("common.close")}><IconX /></button>
-            </div>
-            <div className="modal-desc leading-relaxed" style={{ whiteSpace: "pre-line" }}>
-              {t("models.v2Help")}
-            </div>
-            <div className="models-help-link">
-              <a className="text-control" href="https://aquilaxk.github.io/easyproxy/guides/sub-agent-surface/" target="_blank" rel="noreferrer" style={{ color: "var(--epx-highlight, var(--accent))" }}>
-                {t("models.v2DocsLink")}
-              </a>
-            </div>
-            <div className="modal-actions">
-              <button type="button" className="btn btn-primary" onClick={() => setV2HelpOpen(false)}>{t("common.ok")}</button>
-            </div>
-        </ModalDialog>
-      )}
-
-      {contextModalProvider && (
-        <ModalDialog
-          aria-label={t("models.contextSettings")}
-          dismissDisabled={contextSaving}
-          onClose={() => setContextModalProvider(null)}
-        >
-            <div className="modal-head">
-              <h3>{t("models.contextSettingsTitle", {
-                provider: formatProviderDisplayName(contextModalProvider, t),
-              })}</h3>
-              <button
-                type="button"
-                className="btn btn-ghost btn-sm"
-                onClick={() => setContextModalProvider(null)}
-                disabled={contextSaving}
-                aria-label={t("common.close")}
-              ><IconX /></button>
-            </div>
-
-            {contextError && <Notice tone="err">{contextError}</Notice>}
-            <p className="modal-desc leading-relaxed">{t("models.contextHint")}</p>
-
-            <div className="models-context-fields">
-              <label className="text-label models-field">
-                {t("models.contextDefault")}
-                <input
-                  className="input"
-                  inputMode="numeric"
-                  value={contextDefaultDraft}
-                  onChange={event => {
-                    setContextDefaultDraft(event.target.value);
-                    setContextDefaultTouched(true);
-                  }}
-                  disabled={contextSaving}
-                  placeholder={t("models.contextAutomatic")}
-                  autoFocus
-                />
-              </label>
-
-              {contextModalModels.length > 0 && (
-                <>
-                  <div className="text-label models-field">
-                    {t("models.contextModel")}
-                    <Select
-                      value={contextModelId}
-                      options={contextModalModels.map(model => ({ value: model, label: model }))}
-                      onChange={selectContextModel}
-                      disabled={contextSaving}
-                      label={t("models.contextModel")}
-                    />
-                  </div>
-                  <label className="text-label models-field">
-                    {t("models.contextModelOverride")}
-                    <input
-                      className="input"
-                      inputMode="numeric"
-                      value={ownRecordValue(contextModelDrafts, contextModelId) ?? ""}
-                      onChange={event => {
-                        setContextModelDrafts(current => ({
-                          ...current,
-                          [contextModelId]: event.target.value,
-                        }));
-                        setContextTouchedModels(current => new Set(current).add(contextModelId));
-                      }}
-                      disabled={contextSaving}
-                      placeholder={t("models.contextAutomatic")}
-                    />
-                  </label>
-                </>
-              )}
-            </div>
-
-            <div className="modal-actions">
-              <button
-                type="button"
-                className="btn btn-ghost"
-                onClick={() => setContextModalProvider(null)}
-                disabled={contextSaving}
-              >{t("common.cancel")}</button>
-              <button
-                type="button"
-                className="btn btn-primary"
-                onClick={() => void saveContextSettings()}
-                disabled={contextSaving}
-              >
-                {contextSaving ? t("models.customSaving") : t("models.customApply")}
-              </button>
-            </div>
-        </ModalDialog>
-      )}
-
-      {customModalOpen && (
-        <ModalDialog
-          aria-label={t("models.customAdd")}
-          dismissDisabled={customSaving}
-          onClose={() => setCustomModalOpen(false)}
-        >
-            <div className="modal-head">
-              <h3>
-                {customModalMode === "add"
-                  ? t("models.customAddTitle", { provider: formatProviderDisplayName(customModalProvider, t) })
-                  : t("models.customEditTitle", { provider: formatProviderDisplayName(customModalProvider, t) })}
-              </h3>
-              <button
-                type="button"
-                className="btn btn-ghost btn-sm"
-                onClick={() => setCustomModalOpen(false)}
-                disabled={customSaving}
-                aria-label={t("common.close")}
-              ><IconX /></button>
-            </div>
-
-            {customError && <Notice tone="err">{customError}</Notice>}
-
-            <div className="models-field-stack">
-              <label className="text-label models-field">
-                {t("models.customFieldModelId")}
-                <input
-                  className="input"
-                  value={customFormModelId}
-                  onChange={e => setCustomFormModelId(e.target.value)}
-                  disabled={customSaving}
-                  placeholder={t("models.customFieldModelIdPlaceholder")}
-                  autoFocus
-                />
-              </label>
-
-              <label className="text-label models-field">
-                {t("models.customFieldDisplayName")}
-                <input
-                  className="input"
-                  value={customFormDisplayName}
-                  onChange={e => setCustomFormDisplayName(e.target.value)}
-                  disabled={customSaving}
-                  placeholder={t("models.customFieldDisplayNamePlaceholder")}
-                />
-              </label>
-
-              <label className="text-label models-field">
-                {t("models.customFieldContext")}
-                <div className="row models-field-row">
-                  <Select
-                    value={customFormShowCustomCtx ? CUSTOM_OPTION : customFormContextWindow}
-                    options={[
-                      { value: "", label: "—" },
-                      { value: "100000", label: "100k" },
-                      { value: "128000", label: "128k" },
-                      { value: "200000", label: "200k" },
-                      { value: "256000", label: "256k" },
-                      { value: "352000", label: "352k" },
-                      { value: "500000", label: "500k" },
-                      { value: "1000000", label: "1M" },
-                      { value: CUSTOM_OPTION, label: t("models.custom") },
-                    ]}
-                    onChange={v => {
-                      if (v === CUSTOM_OPTION) {
-                        setCustomFormShowCustomCtx(true);
-                        return;
-                      }
-                      setCustomFormShowCustomCtx(false);
-                      setCustomFormContextWindow(v);
-                    }}
-                    disabled={customSaving}
-                    label={t("models.customFieldContext")}
-                  />
-                  {customFormShowCustomCtx && (
-                    <input
-                      className="input"
-                      style={{ width: 120 }}
-                      inputMode="numeric"
-                      value={customFormContextWindow}
-                      onChange={e => setCustomFormContextWindow(e.target.value)}
-                      disabled={customSaving}
-                      placeholder={t("models.customPlaceholder")}
-                      aria-label={t("models.customFieldContext")}
-                    />
-                  )}
-                </div>
-              </label>
-
-              <div className="text-label models-field">
-                {t("models.customFieldModalities")}
-                <div className="row models-field-row">
-                  {(["text", "image", "audio"] as const).map(mod => (
-                    <label key={mod} className="row models-modality-option">
-                      <input
-                        type="checkbox"
-                        checked={customFormModalities.includes(mod)}
-                        onChange={e => {
-                          setCustomFormModalities(prev => (
-                            e.target.checked ? [...prev, mod] : prev.filter(m => m !== mod)
-                          ));
-                        }}
-                        disabled={customSaving}
-                      />
-                      <span className="text-control">{mod}</span>
-                    </label>
-                  ))}
-                </div>
-              </div>
-
-              <div className="text-label models-field">
-                {t("models.customFieldReasoning")}
-                <div className="row models-field-row">
-                  <label className="row models-modality-option">
-                    <input
-                      type="checkbox"
-                      checked={customFormReasoning}
-                      onChange={e => {
-                        setCustomFormReasoning(e.target.checked);
-                        if (e.target.checked && !customFormReasoningInitializedRef.current) {
-                          customFormReasoningInitializedRef.current = true;
-                          // First enable: seed from the model's advertised ladder when the
-                          // row is known (a provider may support only a subset of levels —
-                          // preselecting the full shared list would persist levels the model
-                          // does not accept). Unknown model ids fall back to the full set:
-                          // the common intent of enabling the override is "allow every known
-                          // step", and the wire clamp still bounds what is actually sent.
-                          const row = models.find(m => m.provider === customModalProvider && m.id === customFormModelId);
-                          const advertised = Array.isArray(row?.reasoningEfforts)
-                            ? row.reasoningEfforts
-                            : undefined;
-                          setCustomFormReasoningEfforts(advertised ?? [...REASONING_EFFORT_LEVELS]);
-                        }
-                      }}
-                      disabled={customSaving}
-                    />
-                    <span className="text-control">{t("models.customFieldReasoningOverride")}</span>
-                  </label>
-                </div>
-                {customFormReasoning && (
-                  <div className="row models-field-row" style={{ flexWrap: "wrap" }}>
-                    {REASONING_EFFORT_LEVELS.map(effort => (
-                      <label key={effort} className="row models-modality-option">
-                        <input
-                          type="checkbox"
-                          checked={customFormReasoningEfforts.includes(effort)}
-                          onChange={e => {
-                            setCustomFormReasoningEfforts(prev => (
-                              e.target.checked ? [...prev, effort] : prev.filter(level => level !== effort)
-                            ));
-                          }}
-                          disabled={customSaving}
-                        />
-                        <span className="text-control">{t(`models.reasoningEffort.${effort}` as TKey)}</span>
-                      </label>
-                    ))}
-                  </div>
-                )}
-              </div>
-            </div>
-
-            <div className="modal-actions">
-              <button type="button" className="btn btn-ghost" onClick={() => setCustomModalOpen(false)} disabled={customSaving}>
-                {t("common.cancel")}
-              </button>
-              <button
-                type="button"
-                className="btn btn-primary"
-                disabled={customSaving || !customFormModelId.trim()}
-                onClick={() => {
-                  const modelId = customFormModelId.trim();
-                  const displayName = customFormDisplayName.trim();
-                  const parsedContextWindow = parseContextWindowDraft(customFormContextWindow); // "350k" -> undefined, never "omitted / cleared"
-                  if (parsedContextWindow === undefined) { setCustomError(t("models.contextInvalid")); return; }
-                  if (customModalMode === "add") {
-                    const reasoningEfforts = customFormReasoning ? customFormReasoningEfforts : undefined;
-                    void addCustomModel(
-                      customModalProvider,
-                      modelId,
-                      displayName || undefined,
-                      parsedContextWindow ?? undefined,
-                      customFormModalities.length > 0 ? customFormModalities : undefined,
-                      reasoningEfforts,
-                    );
-                  } else {
-                    // `null` clears a stored override back to "inherit from the provider row";
-                    // an explicit empty ladder stays stored as "no reasoning".
-                    void updateCustomModel(customModalId, {
-                      modelId,
-                      displayName,
-                      contextWindow: parsedContextWindow,
-                      inputModalities: customFormModalities,
-                      reasoningEfforts: customFormReasoning ? customFormReasoningEfforts : null,
-                    });
-                  }
-                }}
-              >
-                {customSaving
-                  ? t("models.customSaving")
-                  : (customModalMode === "add" ? t("models.customAddBtn") : t("models.customEditBtn"))}
-              </button>
-            </div>
-        </ModalDialog>
-      )}
-    </>
+    <ModelsModals
+      v2HelpOpen={v2HelpOpen}
+      onCloseV2Help={() => setV2HelpOpen(false)}
+      contextModal={contextModal}
+      onCloseContext={closeContextSettings}
+      onSelectContextModel={selectContextModel}
+      onChangeContextDefault={updateContextDefaultDraft}
+      onChangeContextModelDraft={updateContextModelDraft}
+      onSaveContext={() => void saveContextSettings()}
+      customModal={customModal}
+      onCloseCustom={closeCustomModal}
+      onSetCustomField={setCustomField}
+      onToggleCustomModality={toggleCustomModality}
+      onToggleCustomReasoning={toggleCustomReasoning}
+      onToggleCustomReasoningEffort={toggleCustomReasoningEffort}
+      onSubmitCustom={submitCustomModel}
+      t={t}
+    />
   );
 
   // Fixed-position apply feedback, shown by both tabs that toggle models (catalog and Overall).
@@ -2570,7 +1866,7 @@ export default function Models({ apiBase, restartEpoch = 0, connected = false, c
           currentNamePending={displayNameCurrentPending}
           mutationOutcomeUnknown={displayNameRecovery?.confirmed === false}
           onRetry={displayNameRecovery ? () => void saveDisplayName(displayNameRecovery.value) : undefined}
-          onEdit={() => setDisplayNameRecovery(null)}
+          onEdit={clearDisplayNameRecovery}
           onSave={value => void saveDisplayName(value)}
           onReset={() => void saveDisplayName(null)}
           onClose={closeDisplayNameEdit}

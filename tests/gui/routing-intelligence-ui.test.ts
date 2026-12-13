@@ -40,7 +40,9 @@ test("Routing page wires profile CRUD, dry-run, and analytics against management
 });
 
 test("Logs detail renders a route-decision section with an honest empty state", () => {
-  const page = readFileSync(join(guiRoot, "pages", "Logs.tsx"), "utf8");
+  const page = readFileSync(join(guiRoot, "pages", "Logs.tsx"), "utf8")
+    + "\n"
+    + readFileSync(join(guiRoot, "pages", "LogsDetailDialog.tsx"), "utf8");
   expect(page).toContain("routeDecision");
   expect(page).toContain('logs.detail.route.section');
   expect(page).toContain('logs.detail.route.unknown');

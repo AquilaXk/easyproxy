@@ -1,3 +1,4 @@
+import { readCoreStylesCss } from "./helpers/read-styles-css";
 /**
  * The sidebar's row contract.
  *
@@ -97,7 +98,7 @@ test("the sidebar is navigation only", () => {
 });
 
 test("the orphaned sidebar switch styles are gone", async () => {
-  const css = await Bun.file(new URL("../src/styles.css", import.meta.url)).text();
+  const css = readCoreStylesCss();
   expect(css).not.toContain(".nav-entry-claude .switch");
 });
 
@@ -110,7 +111,7 @@ test("the foot's four rows share one text column and one trailing inset", async 
    * the others do not have, and the GitHub orbs hung 10px further out because that row
    * was the only one with no trailing inset.
    */
-  const css = await Bun.file(new URL("../src/styles.css", import.meta.url)).text();
+  const css = readCoreStylesCss();
   const rule = (selector: string) => {
     const at = css.indexOf(`${selector} {`);
     expect(at).toBeGreaterThan(-1);

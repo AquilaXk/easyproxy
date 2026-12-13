@@ -1,3 +1,4 @@
+import { readCoreStylesCss } from "./helpers/read-styles-css";
 import { expect, test } from "bun:test";
 import { Window } from "happy-dom";
 import { act, createElement } from "react";
@@ -12,7 +13,7 @@ import Usage from "../src/pages/Usage";
 test("Usage reads top to bottom: headline figures, the daily chart, then the breakdowns", async () => {
   const page = await Bun.file(new URL("../src/pages/Usage.tsx", import.meta.url)).text();
   const app = await Bun.file(new URL("../src/App.tsx", import.meta.url)).text();
-  const css = await Bun.file(new URL("../src/styles.css", import.meta.url)).text();
+  const css = readCoreStylesCss();
 
   expect(page).not.toContain("viewMode");
   expect(page).not.toContain("readViewMode");

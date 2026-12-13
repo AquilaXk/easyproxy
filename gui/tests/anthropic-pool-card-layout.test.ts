@@ -1,3 +1,4 @@
+import { readCoreStylesCss } from "./helpers/read-styles-css";
 import { expect, test } from "bun:test";
 
 /**
@@ -47,7 +48,7 @@ function horizontal(body: string, property: "margin" | "padding"): number {
 
 /** The inset every padded row in this card already uses. */
 async function rowInset(): Promise<number> {
-  const css = withoutComments(await Bun.file(cssUrl).text());
+  const css = withoutComments(readCoreStylesCss());
   const cardRow = horizontal(ruleBody(css, ".card-row"), "padding");
   const settingRow = horizontal(ruleBody(css, ".setting-row"), "padding");
   const cardSub = horizontal(ruleBody(css, ".card-sub"), "padding");
@@ -59,7 +60,7 @@ async function rowInset(): Promise<number> {
 }
 
 test("the conditions notice is inset by the same amount as the card's padded rows", async () => {
-  const css = withoutComments(await Bun.file(cssUrl).text());
+  const css = withoutComments(readCoreStylesCss());
   const notice = ruleBody(css, ".anthropic-pool-card__notice");
   expect(horizontal(notice, "margin")).toBe(await rowInset());
   // Helper text, not a tinted alert box: no border or background of its own.
@@ -68,13 +69,13 @@ test("the conditions notice is inset by the same amount as the card's padded row
 });
 
 test("the threshold field is inset by the same amount as the card's padded rows", async () => {
-  const css = withoutComments(await Bun.file(cssUrl).text());
+  const css = withoutComments(readCoreStylesCss());
   const field = ruleBody(css, ".anthropic-pool-card__field");
   expect(horizontal(field, "padding")).toBe(await rowInset());
 });
 
 test("the help line inside the threshold field is not indented twice", async () => {
-  const css = withoutComments(await Bun.file(cssUrl).text());
+  const css = withoutComments(readCoreStylesCss());
 
   const group = css.match(
     /(^|\n)([^{}]*\.anthropic-pool-card__field \.card-sub\s*)\{([^}]*)\}/,

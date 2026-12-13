@@ -1,3 +1,4 @@
+import { readCoreStylesCss } from "./helpers/read-styles-css";
 import { expect, test } from "bun:test";
 import { existsSync } from "node:fs";
 
@@ -9,7 +10,7 @@ import { existsSync } from "node:fs";
 const read = (path: string) => Bun.file(new URL(path, import.meta.url)).text();
 
 test("flat canvas: no ambient gradient wash and no glass rail", async () => {
-  const styles = await read("../src/styles.css");
+  const styles = readCoreStylesCss();
   expect(styles).not.toContain("radial-gradient(");
   const bridge = await read("../src/design/bridge.css");
   expect(bridge).toMatch(/\.sidebar \{\s*background: var\(--rail\);\s*backdrop-filter: none;/);
