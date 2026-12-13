@@ -2,13 +2,17 @@ export const DEFAULT_MAX_JSON_NESTING_DEPTH = 256;
 
 export class JsonNestingDepthExceededError extends Error {
   readonly code = "json_nesting_depth_exceeded";
+  readonly depth: number;
+  readonly maxDepth: number;
 
   constructor(
-    readonly depth: number,
-    readonly maxDepth: number = DEFAULT_MAX_JSON_NESTING_DEPTH,
+    depth: number,
+    maxDepth: number = DEFAULT_MAX_JSON_NESTING_DEPTH,
   ) {
     super(`JSON nesting depth exceeds maximum of ${maxDepth}`);
     this.name = "JsonNestingDepthExceededError";
+    this.depth = depth;
+    this.maxDepth = maxDepth;
   }
 }
 
