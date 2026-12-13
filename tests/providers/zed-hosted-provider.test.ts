@@ -71,6 +71,26 @@ describe("Zed Hosted AI provider", () => {
       .toBe("personal");
   });
 
+  test("rejects decrypted RSA callback payloads containing invalid UTF-8", () => {
+    const auth = createZedNativeAuthData(43_124, "system-test");
+    const publicKey = createPublicKey({
+      key: Buffer.from(auth.publicKey, "base64url"),
+      format: "der",
+      type: "pkcs1",
+    });
+    const oaepInvalid = publicEncrypt(
+      { key: publicKey, padding: constants.RSA_PKCS1_OAEP_PADDING, oaepHash: "sha256" },
+      Buffer.from([0xff, 0xfe, 0xfd]),
+    ).toString("base64url");
+    const oaepReplacementChar = publicEncrypt(
+      { key: publicKey, padding: constants.RSA_PKCS1_OAEP_PADDING, oaepHash: "sha256" },
+      Buffer.from("tok\uFFFDen", "utf8"),
+    ).toString("base64url");
+
+    expect(() => decryptZedAccessToken(oaepInvalid, auth.privateKeyVerifier)).toThrow("decrypted token is invalid UTF-8");
+    expect(() => decryptZedAccessToken(oaepReplacementChar, auth.privateKeyVerifier)).toThrow("decrypted token is invalid UTF-8");
+  });
+
   test("normalizes Zed provider families without restricting arbitrary model ids", () => {
     expect(normalizeZedProvider("Anthropic", "any-model-id")).toBe("anthropic");
     expect(normalizeZedProvider(undefined, "claude-custom")).toBe("anthropic");

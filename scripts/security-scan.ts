@@ -120,6 +120,11 @@ export function parseArgs(argv: readonly string[]): ScanOptions {
   return options;
 }
 
+function normalizeSeverity(raw: string | undefined): string {
+  const normalized = raw?.trim().toUpperCase();
+  return normalized && normalized.length > 0 ? normalized : "UNKNOWN";
+}
+
 function tally(
   findings: readonly Finding[],
   blockingSeverities: readonly string[],
@@ -129,9 +134,13 @@ function tally(
   const ruleCounts = new Map<string, number>();
   const blocking: Finding[] = [];
   for (const finding of findings) {
-    counts[finding.severity] = (counts[finding.severity] ?? 0) + 1;
-    if (blockingSeverities.includes(finding.severity.toUpperCase())) blocking.push(finding);
-    else ruleCounts.set(finding.rule, (ruleCounts.get(finding.rule) ?? 0) + 1);
+    const severity = normalizeSeverity(finding.severity);
+    counts[severity] = (counts[severity] ?? 0) + 1;
+    if (blockingSeverities.includes(severity)) {
+      blocking.push(severity === finding.severity ? finding : { ...finding, severity });
+    } else {
+      ruleCounts.set(finding.rule, (ruleCounts.get(finding.rule) ?? 0) + 1);
+    }
   }
   const topRules = [...ruleCounts].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])).slice(0, TOP_NON_BLOCKING_RULES);
   return { counts, blocking, topRules, errors: [...errors] };
@@ -163,7 +172,7 @@ function toTrivyFinding(target: string, item: TrivyItem): Finding {
   const line = item.StartLine ?? item.CauseMetadata?.StartLine;
   const pkg = item.PkgName ? ` ${item.PkgName}@${item.InstalledVersion ?? "?"}` : "";
   return {
-    severity: item.Severity ?? "UNKNOWN",
+    severity: normalizeSeverity(item.Severity),
     rule: item.VulnerabilityID ?? item.ID ?? item.RuleID ?? "unknown",
     location: `${target}${line ? `:${line}` : ""}${pkg}`,
     message: item.Title ?? item.Message ?? "",
@@ -174,12 +183,13 @@ export function summarizeTrivy(report: TrivyReport): ScanSummary {
   const findings: Finding[] = [];
   for (const result of report.Results ?? []) {
     // Vulnerabilities carry patch-lifecycle Status values ("fixed", "affected", "will_not_fix", ...),
-    // never "FAIL", so only Misconfigurations are filtered by PASS/FAIL status.
+    // never "FAIL". Skip only explicitly "not_affected" entries; Misconfigurations filter by PASS/FAIL.
     for (const item of result.Vulnerabilities ?? []) {
+      if (item.Status?.trim().toLowerCase() === "not_affected") continue;
       findings.push(toTrivyFinding(result.Target, item));
     }
     for (const item of result.Misconfigurations ?? []) {
-      if (item.Status && item.Status !== "FAIL") continue;
+      if (item.Status && item.Status.trim().toUpperCase() !== "FAIL") continue;
       findings.push(toTrivyFinding(result.Target, item));
     }
     for (const item of result.Secrets ?? []) {
@@ -201,12 +211,12 @@ type SemgrepReport = {
 
 function normalizeErrorPath(raw: unknown): string | null {
   if (typeof raw !== "string") return null;
-  const trimmed = raw.trim().replace(/^\.\//, "");
+  const trimmed = raw.trim().replace(/\\/g, "/").replace(/^(?:\.\/)+/, "");
   return trimmed.length > 0 ? trimmed : null;
 }
 
 function extractSemgrepError(entry: unknown): { type: string; paths: string[] } {
-  if (!entry || typeof entry !== "object") return { type: "Unknown", paths: [] };
+  if (!entry || typeof entry !== "object" || Array.isArray(entry)) return { type: "Unknown", paths: [] };
   const record = entry as {
     type?: unknown;
     path?: unknown;
@@ -261,7 +271,7 @@ function summarizeSemgrepErrors(rawErrors: readonly unknown[] | undefined): Scan
 
 export function summarizeSemgrep(report: SemgrepReport): ScanSummary {
   const findings: Finding[] = (report.results ?? []).map(result => ({
-    severity: result.extra.severity,
+    severity: normalizeSeverity(result.extra.severity),
     rule: result.check_id.split(".").at(-1) ?? result.check_id,
     location: `${result.path}:${result.start.line}`,
     message: result.extra.message.split("\n")[0] ?? "",

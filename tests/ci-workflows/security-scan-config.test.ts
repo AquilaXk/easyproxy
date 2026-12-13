@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { readdirSync, readFileSync } from "node:fs";
+import { join } from "node:path";
 import {
   SEMGREP_BLOCKING_SEVERITIES,
   SEMGREP_RULESETS,
@@ -42,9 +43,12 @@ describe("security-scan gating", () => {
           { Severity: "HIGH", Status: "fixed", VulnerabilityID: "CVE-2026-0001", PkgName: "evil", InstalledVersion: "2.0.0" },
           { Severity: "CRITICAL", Status: "affected", VulnerabilityID: "CVE-2026-0002", PkgName: "bad-pkg", InstalledVersion: "0.1.0" },
           { Severity: "HIGH", Status: "will_not_fix", VulnerabilityID: "CVE-2026-0003", PkgName: "stale", InstalledVersion: "3.0.0" },
+          { Severity: "high", Status: "end_of_life", VulnerabilityID: "CVE-2026-0004", PkgName: "eol", InstalledVersion: "0.5.0" },
+          { Severity: "CRITICAL", Status: "not_affected", VulnerabilityID: "CVE-2026-9999", PkgName: "safe", InstalledVersion: "1.0.0" },
         ] },
         { Target: "Dockerfile", Misconfigurations: [
           { Severity: "CRITICAL", Status: "FAIL", ID: "DS-9999", Title: "bad", CauseMetadata: { StartLine: 7 } },
+          { Severity: "HIGH", Status: "fail", ID: "DS-9997", Title: "lower-fail", CauseMetadata: { StartLine: 8 } },
           { Severity: "HIGH", ID: "DS-9998", Title: "no-status", CauseMetadata: { StartLine: 9 } },
           { Severity: "HIGH", ID: "DS-0001", Status: "PASS" },
           { Severity: "CRITICAL", ID: "DS-0002", Status: "EXCEPTION" },
@@ -55,18 +59,21 @@ describe("security-scan gating", () => {
         ] },
       ],
     });
-    expect(summary.counts).toEqual({ MEDIUM: 1, HIGH: 3, CRITICAL: 3, LOW: 1 });
+    expect(summary.counts).toEqual({ MEDIUM: 1, HIGH: 5, CRITICAL: 3, LOW: 1 });
     expect(summary.blocking.map(f => f.rule)).toEqual([
       "CVE-2026-0001",
       "CVE-2026-0002",
       "CVE-2026-0003",
+      "CVE-2026-0004",
       "DS-9999",
+      "DS-9997",
       "DS-9998",
       "private-key",
     ]);
+    expect(summary.blocking[3]!.severity).toBe("HIGH");
     expect(summary.blocking[0]!.location).toBe("bun.lock evil@2.0.0");
-    expect(summary.blocking[3]!.location).toBe("Dockerfile:7");
-    expect(summary.blocking[5]!.location).toBe(".env:5");
+    expect(summary.blocking[4]!.location).toBe("Dockerfile:7");
+    expect(summary.blocking[7]!.location).toBe(".env:5");
   });
 
   test("Trivy passes with no findings", () => {
@@ -83,6 +90,7 @@ describe("security-scan gating", () => {
       results: [
         hit("ERROR", "err-rule"),
         hit("HIGH", "high-rule"),
+        hit("high", "lower-high-rule"),
         hit("CRITICAL", "crit-rule"),
         hit("WARNING", "noisy"),
         hit("WARNING", "noisy"),
@@ -93,6 +101,8 @@ describe("security-scan gating", () => {
       errors: [
         { type: "Timeout", path: "src/a.ts" },
         { type: "Timeout", path: "./src/a.ts" },
+        { type: "Timeout", path: "././src/a.ts" },
+        { type: "Timeout", path: ".\\src\\a.ts" },
         { type: "Timeout", path: "src/b.ts" },
         { type: ["PartialParsing", [{ path: ".github/workflows/release.yml" }, { path: ".github/workflows/release.yml" }]] },
         { type: ["PartialParsing", [{ path: ".github/workflows/release.yml" }]] },
@@ -100,16 +110,17 @@ describe("security-scan gating", () => {
         {},
       ],
     });
-    expect(summary.counts).toEqual({ ERROR: 1, HIGH: 1, CRITICAL: 1, WARNING: 2, INFO: 1, MEDIUM: 1, LOW: 1 });
+    expect(summary.counts).toEqual({ ERROR: 1, HIGH: 2, CRITICAL: 1, WARNING: 2, INFO: 1, MEDIUM: 1, LOW: 1 });
     expect(summary.blocking.map(f => [f.severity, f.rule])).toEqual([
       ["ERROR", "err-rule"],
       ["HIGH", "high-rule"],
+      ["HIGH", "lower-high-rule"],
       ["CRITICAL", "crit-rule"],
     ]);
     expect(summary.blocking[0]).toEqual({ severity: "ERROR", rule: "err-rule", location: "src/x.ts:3", message: "msg" });
     expect(summary.topRules).toEqual([["noisy", 2], ["lo", 1], ["med", 1], ["quiet", 1]]);
     expect(summary.errors).toEqual([
-      { type: "Timeout", count: 3, files: 2 },
+      { type: "Timeout", count: 5, files: 2 },
       { type: "PartialParsing", count: 2, files: 1 },
       { type: "Syntax error", count: 1, files: 1 },
       { type: "Unknown", count: 1, files: 0 },
@@ -141,13 +152,20 @@ describe("security-scan gating", () => {
   test("handles malformed or empty Semgrep error entries without crashing", () => {
     const summary = summarizeSemgrep({
       results: [],
-      errors: [null, 42, "oops", { type: ["", null], path: "   " }, { type: ["PartialParsing", [null, { path: "" }]], spans: [null, { file: " " }] }],
+      errors: [
+        null,
+        42,
+        "oops",
+        ["Timeout"],
+        { type: ["", null], path: "   " },
+        { type: ["PartialParsing", [null, { path: "" }, { path: "././" }]], spans: [null, { file: " " }] },
+      ],
     });
     expect(summary.errors).toEqual([
-      { type: "Unknown", count: 4, files: 0 },
+      { type: "Unknown", count: 5, files: 0 },
       { type: "PartialParsing", count: 1, files: 0 },
     ]);
-    expect(formatSummary("semgrep", summary, 50)).toContain("semgrep: non-blocking scan errors: Unknown x4, PartialParsing x1");
+    expect(formatSummary("semgrep", summary, 50)).toContain("semgrep: non-blocking scan errors: Unknown x5, PartialParsing x1");
   });
 });
 
@@ -298,6 +316,30 @@ describe("SonarCloud scope and suppressions", () => {
       const id = /^sonar\.issue\.ignore\.multicriteria\.([^.]+)\./.exec(key)?.[1];
       if (id) expect(declared.has(id)).toBe(true);
     }
+  });
+
+  test("scanned src/ files decode cleanly as UTF-8 and contain no literal U+FFFD replacement bytes", () => {
+    const decoder = new TextDecoder("utf-8", { fatal: true });
+    const offenders: string[] = [];
+    const walk = (relDir: string) => {
+      for (const entry of readdirSync(repoPath(relDir), { withFileTypes: true })) {
+        const relPath = join(relDir, entry.name).replace(/\\/g, "/");
+        if (entry.isDirectory()) {
+          if (excluded(`${relPath}/placeholder.ts`)) continue;
+          walk(relPath);
+        } else if (/\.(ts|tsx|js|mjs|cjs)$/.test(entry.name)) {
+          if (excluded(relPath)) continue;
+          try {
+            const text = decoder.decode(readFileSync(repoPath(relPath)));
+            if (text.includes("\uFFFD")) offenders.push(`${relPath}: literal U+FFFD`);
+          } catch {
+            offenders.push(`${relPath}: invalid UTF-8`);
+          }
+        }
+      }
+    };
+    walk("src");
+    expect(offenders).toEqual([]);
   });
 });
 
