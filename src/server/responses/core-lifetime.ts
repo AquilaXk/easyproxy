@@ -1,6 +1,6 @@
 import type { EpxConfig } from "../../types";
 import type { RequestLogContext } from "../request-log";
-import { carryProxyError } from "../../lib/client-error-body";
+import { attachComboFailureEvidence, carryProxyError, comboFailureEvidence } from "../../lib/client-error-body";
 import type { TranslatorBudget } from "../../lib/translator-budget";
 import { carryResponseToolOwnership } from "./response-tool-ownership";
 import { carryPolicyCandidateRefusal } from "./policy-request-scope";
@@ -59,6 +59,8 @@ export const UPSTREAM_JSON_BODY_READ_OPTIONS = {
 export function carryResponsesResponseMarkers(source: Response, target: Response): Response {
   if (source === target) return target;
   carryProxyError(source, target);
+  const comboEvidence = comboFailureEvidence(source);
+  if (comboEvidence !== undefined) attachComboFailureEvidence(target, comboEvidence);
   if (isNativePassthroughSseResponse(source)) markNativePassthroughSseResponse(target);
   if (isEagerRelaySseResponse(source)) markEagerRelaySseResponse(target);
   if (isPreinspectedJsonResponse(source)) markPreinspectedJsonResponse(target);

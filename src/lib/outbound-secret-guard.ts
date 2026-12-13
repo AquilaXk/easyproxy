@@ -87,40 +87,57 @@ interface CompiledCustomRule {
 }
 
 const CUSTOM_RULE_KIND_RE = /^[a-z0-9][a-z0-9_-]{0,47}$/;
+// WHY: cap explicit quantifier counts so custom rules cannot trigger huge NFA expansion at compile time.
+const MAX_CUSTOM_REGEX_QUANTIFIER_BOUND = 4096;
 
 interface RegexGroupFrame {
   hasQuantOrAlt: boolean;
-  branchAtomCount: number;
+  branchConsumed: boolean;
+  nullable: boolean;
   startsWithVarQuant: boolean;
   endsWithVarQuant: boolean;
   lastAtomVarQuant: boolean;
 }
 
+type QuantifierKind = "none" | "exact" | "variable" | "zero" | "invalid";
+
+function isAsciiHexDigit(ch: string | undefined): boolean {
+  if (!ch) return false;
+  const c = ch.charCodeAt(0);
+  return (c >= 48 && c <= 57) || (c >= 65 && c <= 70) || (c >= 97 && c <= 102);
+}
+
 function parseQuantifierAt(
   pattern: string,
   pos: number,
-): { nextIndex: number; kind: "none" | "exact" | "variable" | "invalid" } {
+): { nextIndex: number; kind: QuantifierKind; min: number } {
   const ch = pattern[pos];
   if (ch !== "+" && ch !== "*" && ch !== "?" && ch !== "{") {
-    return { nextIndex: pos, kind: "none" };
+    return { nextIndex: pos, kind: "none", min: 1 };
   }
   let end = pos + 1;
-  let kind: "exact" | "variable" = "variable";
+  let kind: "exact" | "variable" | "zero" = "variable";
+  let min = ch === "+" ? 1 : 0;
   if (ch === "{") {
     const close = pattern.indexOf("}", pos + 1);
-    if (close === -1) return { nextIndex: pos, kind: "invalid" };
+    if (close === -1) return { nextIndex: pos, kind: "invalid", min: 0 };
     const body = pattern.slice(pos + 1, close);
     const match = /^(\d+)(?:,(\d*))?$/.exec(body);
-    if (!match) return { nextIndex: pos, kind: "invalid" };
-    const min = Number(match[1]);
+    if (!match) return { nextIndex: pos, kind: "invalid", min: 0 };
+    min = Number(match[1]);
+    if (!Number.isSafeInteger(min) || min > MAX_CUSTOM_REGEX_QUANTIFIER_BOUND) {
+      return { nextIndex: pos, kind: "invalid", min: 0 };
+    }
     if (match[2] === undefined) {
-      kind = "exact";
+      kind = min === 0 ? "zero" : "exact";
     } else if (match[2] === "") {
       kind = "variable";
     } else {
       const max = Number(match[2]);
-      if (max < min) return { nextIndex: pos, kind: "invalid" };
-      kind = max === min ? "exact" : "variable";
+      if (!Number.isSafeInteger(max) || max < min || max > MAX_CUSTOM_REGEX_QUANTIFIER_BOUND) {
+        return { nextIndex: pos, kind: "invalid", min: 0 };
+      }
+      kind = max === min ? (min === 0 ? "zero" : "exact") : "variable";
     }
     end = close + 1;
   }
@@ -129,15 +146,16 @@ function parseQuantifierAt(
   // Consecutive stacked quantifiers (`++`, `*+`, `{1,2}+`, `+?+`) are rejected fail-closed.
   const after = pattern[end];
   if (after === "+" || after === "*" || after === "?" || after === "{") {
-    return { nextIndex: end, kind: "invalid" };
+    return { nextIndex: end, kind: "invalid", min: 0 };
   }
-  return { nextIndex: end, kind };
+  return { nextIndex: end, kind, min };
 }
 
 /**
  * Fail-closed static check rejecting regex constructs prone to catastrophic or polynomial
  * backtracking (ReDoS): backreferences, lookarounds, nested quantifiers/alternations inside
- * repeating groups, and adjacent variable-length quantifiers (e.g. `\w+\w+`).
+ * repeating groups, nullable repeating groups, and adjacent variable-length quantifiers
+ * (including across zero-width assertions, `{0}`, nullable groups, and hex/unicode escapes).
  */
 export function isSafeLinearSecretPattern(pattern: string): boolean {
   if (pattern.length === 0 || pattern.length > MAX_CUSTOM_SECRET_PATTERN_CHARS) return false;
@@ -146,7 +164,8 @@ export function isSafeLinearSecretPattern(pattern: string): boolean {
 
   const stack: RegexGroupFrame[] = [{
     hasQuantOrAlt: false,
-    branchAtomCount: 0,
+    branchConsumed: false,
+    nullable: false,
     startsWithVarQuant: false,
     endsWithVarQuant: false,
     lastAtomVarQuant: false,
@@ -154,18 +173,24 @@ export function isSafeLinearSecretPattern(pattern: string): boolean {
 
   const applyConsumingAtom = (
     frame: RegexGroupFrame,
-    quantKind: "none" | "exact" | "variable" | "invalid",
+    quantKind: QuantifierKind,
+    min: number,
   ): boolean => {
     if (quantKind === "invalid") return false;
+    if (quantKind === "zero") {
+      // Zero-count quantifiers (`x{0}`) consume nothing and cannot separate adjacent variable quantifiers.
+      frame.hasQuantOrAlt = true;
+      return true;
+    }
     if (quantKind === "variable") {
       if (frame.lastAtomVarQuant) return false;
-      if (frame.branchAtomCount === 0) frame.startsWithVarQuant = true;
-      frame.branchAtomCount += 1;
+      if (!frame.branchConsumed) frame.startsWithVarQuant = true;
+      if (min > 0) frame.branchConsumed = true;
       frame.lastAtomVarQuant = true;
       frame.hasQuantOrAlt = true;
       return true;
     }
-    frame.branchAtomCount += 1;
+    frame.branchConsumed = true;
     frame.lastAtomVarQuant = false;
     return true;
   };
@@ -183,7 +208,8 @@ export function isSafeLinearSecretPattern(pattern: string): boolean {
     if (ch === "|") {
       frame.hasQuantOrAlt = true;
       frame.endsWithVarQuant ||= frame.lastAtomVarQuant;
-      frame.branchAtomCount = 0;
+      frame.nullable ||= !frame.branchConsumed;
+      frame.branchConsumed = false;
       frame.lastAtomVarQuant = false;
       continue;
     }
@@ -195,7 +221,8 @@ export function isSafeLinearSecretPattern(pattern: string): boolean {
       }
       stack.push({
         hasQuantOrAlt: false,
-        branchAtomCount: 0,
+        branchConsumed: false,
+        nullable: false,
         startsWithVarQuant: false,
         endsWithVarQuant: false,
         lastAtomVarQuant: false,
@@ -207,22 +234,29 @@ export function isSafeLinearSecretPattern(pattern: string): boolean {
       if (stack.length <= 1) return false;
       const closed = stack.pop()!;
       closed.endsWithVarQuant ||= closed.lastAtomVarQuant;
+      closed.nullable ||= !closed.branchConsumed;
       const q = parseQuantifierAt(pattern, i + 1);
       if (q.kind === "invalid") return false;
       i = q.nextIndex - 1;
       const parent = stack[stack.length - 1]!;
-      if (q.kind === "variable") {
-        if (closed.hasQuantOrAlt) return false;
-        if (!applyConsumingAtom(parent, "variable")) return false;
+      if (q.kind === "zero") {
+        parent.hasQuantOrAlt = true;
+      } else if (q.kind === "variable") {
+        if (closed.hasQuantOrAlt || closed.nullable) return false;
+        if (!applyConsumingAtom(parent, "variable", q.min)) return false;
       } else if (q.kind === "exact") {
-        if (closed.hasQuantOrAlt) return false;
-        applyConsumingAtom(parent, "exact");
+        if (closed.hasQuantOrAlt || closed.nullable) return false;
+        applyConsumingAtom(parent, "exact", q.min);
       } else {
         if (parent.lastAtomVarQuant && closed.startsWithVarQuant) return false;
-        if (parent.branchAtomCount === 0 && closed.startsWithVarQuant) parent.startsWithVarQuant = true;
+        if (!parent.branchConsumed && closed.startsWithVarQuant) parent.startsWithVarQuant = true;
         if (closed.hasQuantOrAlt) parent.hasQuantOrAlt = true;
-        parent.branchAtomCount += 1;
-        parent.lastAtomVarQuant = closed.endsWithVarQuant;
+        if (!closed.nullable) {
+          parent.branchConsumed = true;
+          parent.lastAtomVarQuant = closed.endsWithVarQuant;
+        } else {
+          parent.lastAtomVarQuant = parent.lastAtomVarQuant || closed.endsWithVarQuant;
+        }
       }
       continue;
     }
@@ -249,7 +283,7 @@ export function isSafeLinearSecretPattern(pattern: string): boolean {
       }
       if (!closedClass) return false;
       const q = parseQuantifierAt(pattern, j + 1);
-      if (!applyConsumingAtom(frame, q.kind)) return false;
+      if (!applyConsumingAtom(frame, q.kind, q.min)) return false;
       i = q.nextIndex - 1;
       continue;
     }
@@ -264,19 +298,35 @@ export function isSafeLinearSecretPattern(pattern: string): boolean {
         continue;
       }
       let atomEnd = i + 2;
-      if (esc === "u" && pattern[atomEnd] === "{") {
+      if (esc === "x" && isAsciiHexDigit(pattern[i + 2]) && isAsciiHexDigit(pattern[i + 3])) {
+        atomEnd = i + 4;
+      } else if (esc === "u" && pattern[atomEnd] === "{") {
+        const close = pattern.indexOf("}", atomEnd + 1);
+        if (close === -1) return false;
+        atomEnd = close + 1;
+      } else if (
+        esc === "u"
+        && isAsciiHexDigit(pattern[i + 2])
+        && isAsciiHexDigit(pattern[i + 3])
+        && isAsciiHexDigit(pattern[i + 4])
+        && isAsciiHexDigit(pattern[i + 5])
+      ) {
+        atomEnd = i + 6;
+      } else if (esc === "c" && pattern[i + 2] !== undefined && /[A-Za-z]/.test(pattern[i + 2]!)) {
+        atomEnd = i + 3;
+      } else if ((esc === "p" || esc === "P") && pattern[atomEnd] === "{") {
         const close = pattern.indexOf("}", atomEnd + 1);
         if (close === -1) return false;
         atomEnd = close + 1;
       }
       const q = parseQuantifierAt(pattern, atomEnd);
-      if (!applyConsumingAtom(frame, q.kind)) return false;
+      if (!applyConsumingAtom(frame, q.kind, q.min)) return false;
       i = q.nextIndex - 1;
       continue;
     }
 
     const q = parseQuantifierAt(pattern, i + 1);
-    if (!applyConsumingAtom(frame, q.kind)) return false;
+    if (!applyConsumingAtom(frame, q.kind, q.min)) return false;
     i = q.nextIndex - 1;
   }
 

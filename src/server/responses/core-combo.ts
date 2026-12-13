@@ -1313,6 +1313,7 @@ export async function executeComboResponses(
       ...(logCtx.conversationId ? { conversationId: logCtx.conversationId, conversationIdIsHermesFallback: logCtx.conversationIdIsHermesFallback } : {}),
       ...(logCtx.affinityLane ? { affinityLane: logCtx.affinityLane } : {}),
       ...(logCtx.surface ? { surface: logCtx.surface } : {}),
+      ...(logCtx.piiMaskCtx ? { piiMaskCtx: logCtx.piiMaskCtx } : {}),
     };
     // A link turn's child reads its upstream only as the client drains, as the parent would (#8601).
     bindLinkTurnChild(logCtx, childLog);

@@ -895,6 +895,20 @@ describe("outbound-secret-guard", () => {
     expect(isSafeLinearSecretPattern("(?:\\w+)\\w+")).toBe(false);
     expect(isSafeLinearSecretPattern("\\w+(?:\\w+)")).toBe(false);
     expect(isSafeLinearSecretPattern("\\w+\\b\\w+")).toBe(false);
+    expect(isSafeLinearSecretPattern("\\x41+\\x41+")).toBe(false);
+    expect(isSafeLinearSecretPattern("\\u0041+\\u0041+")).toBe(false);
+    expect(isSafeLinearSecretPattern("\\cA+\\cA+")).toBe(false);
+    expect(isSafeLinearSecretPattern("a+b{0}a+")).toBe(false);
+    expect(isSafeLinearSecretPattern("a+(?:)a+")).toBe(false);
+    expect(isSafeLinearSecretPattern("a+()a+")).toBe(false);
+    expect(isSafeLinearSecretPattern("a+(?:b|)a+")).toBe(false);
+    expect(isSafeLinearSecretPattern("a+(?:|b)a+")).toBe(false);
+    expect(isSafeLinearSecretPattern("a+(?:\\b)a+")).toBe(false);
+    expect(isSafeLinearSecretPattern("(?:a+(?:))a+")).toBe(false);
+    expect(isSafeLinearSecretPattern("a+(?:(?:)a+)")).toBe(false);
+    expect(isSafeLinearSecretPattern("(?:)+")).toBe(false);
+    expect(isSafeLinearSecretPattern("(?:a{0})+")).toBe(false);
+    expect(isSafeLinearSecretPattern("a{5000}")).toBe(false);
     expect(isSafeLinearSecretPattern("abc)")).toBe(false);
     expect(isSafeLinearSecretPattern("(?=foo)bar")).toBe(false);
     expect(isSafeLinearSecretPattern("(foo)\\1")).toBe(false);
@@ -1262,6 +1276,7 @@ describe("outbound-secret-guard", () => {
     const cfg = {
       ...getDefaultConfig(),
       hostname: "127.0.0.1",
+      websockets: true,
       piiMasking: { enabled: true },
       providers: {
         anth: {
@@ -1346,6 +1361,49 @@ describe("outbound-secret-guard", () => {
       expect(respWire).toContain("frank@example.com");
       expect(respWire).not.toContain("[PII_EMAIL_1]");
       expect(getRequestLogEntries()).toHaveLength(1);
+
+      // 3. Live WebSocket /v1/responses turn with piiMasking enabled (split token + trailing partial flush)
+      clearRequestLogsForTests();
+      const wsEvents = await new Promise<Array<Record<string, unknown>>>((resolve, reject) => {
+        const ws = new WebSocket(`ws://127.0.0.1:${server.port}/v1/responses`);
+        const received: Array<Record<string, unknown>> = [];
+        const timer = setTimeout(() => {
+          ws.close();
+          reject(new Error("timed out waiting for WebSocket PII turn"));
+        }, 10_000);
+        ws.addEventListener("open", () => {
+          ws.send(JSON.stringify({
+            type: "response.create",
+            model: "oai/gpt-test",
+            input: [{ role: "user", content: "Ping grace@example.com" }],
+          }));
+        });
+        ws.addEventListener("message", ev => {
+          const parsed = JSON.parse(String(ev.data)) as Record<string, unknown>;
+          received.push(parsed);
+          if (parsed.type === "response.completed" || parsed.type === "error") {
+            clearTimeout(timer);
+            ws.close();
+            resolve(received);
+          }
+        });
+        ws.addEventListener("error", err => {
+          clearTimeout(timer);
+          reject(err);
+        });
+      });
+      expect(upstreamRequests[2]?.body).toContain("[PII_EMAIL_1]");
+      expect(upstreamRequests[2]?.body).not.toContain("grace@example.com");
+      const wsText = wsEvents
+        .filter(e => e.type === "response.output_text.delta")
+        .map(e => String(e.delta ?? ""))
+        .join("");
+      expect(wsText).toBe("Reach grace@example.com [PI");
+      const wsCompleted = wsEvents.find(e => e.type === "response.completed");
+      expect(wsCompleted).toBeDefined();
+      expect(JSON.stringify(wsCompleted)).toContain("grace@example.com");
+      expect(JSON.stringify(wsCompleted)).not.toContain("[PII_EMAIL_1]");
+      expect(getRequestLogEntries()).toHaveLength(1);
     } finally {
       await server.stop(true);
       await upstreamSrv.stop(true);
@@ -1380,5 +1438,120 @@ describe("outbound-secret-guard", () => {
       payload,
     });
     expect(actual).toBe(expected);
+  });
+
+  test("wrapResponseWithPiiRestore handles empty data: keepalives, Anthropic block/type switches, Responses item switches, multi-line data:, and [DONE] protocol fidelity", async () => {
+    const { createPiiMaskTurnContext, wrapResponseWithPiiRestore } = await import("../../src/lib/pii-reversible-mask");
+    const { attachComboFailureEvidence, comboFailureEvidence } = await import("../../src/lib/client-error-body");
+    const { finalizePiiRestoreResponse } = await import("../../src/server/responses/core-lifetime");
+
+    // 1. Empty data: keepalive mid-token must NOT drop pending [PII
+    {
+      const ctx = createPiiMaskTurnContext({ enabled: true });
+      ctx.maskText("Contact alice@example.com");
+      const sse = [
+        `event: content_block_delta\ndata: ${JSON.stringify({ type: "content_block_delta", index: 0, delta: { type: "text_delta", text: "Hi [PII" } })}`,
+        "data: ",
+        `event: content_block_delta\ndata: ${JSON.stringify({ type: "content_block_delta", index: 0, delta: { type: "text_delta", text: "_EMAIL_1]" } })}`,
+      ].join("\n\n") + "\n\n";
+      const out = await wrapResponseWithPiiRestore(new Response(sse, { headers: { "content-type": "text/event-stream" } }), ctx).text();
+      expect(out).toContain("alice@example.com");
+      expect(out).not.toContain("_EMAIL_1]");
+    }
+
+    // 2. Anthropic content_block_start for index 1 and non-text delta must flush index 0 pending text onto index 0 BEFORE the next event
+    {
+      const ctx = createPiiMaskTurnContext({ enabled: true });
+      ctx.maskText("Contact alice@example.com");
+      const sse = [
+        `event: content_block_delta\ndata: ${JSON.stringify({ type: "content_block_delta", index: 0, delta: { type: "text_delta", text: "arr[" } })}`,
+        `event: content_block_start\ndata: ${JSON.stringify({ type: "content_block_start", index: 1, content_block: { type: "tool_use", id: "t1", name: "lookup", input: {} } })}`,
+        `event: content_block_delta\ndata: ${JSON.stringify({ type: "content_block_delta", index: 2, delta: { type: "text_delta", text: "note[P" } })}`,
+        `event: content_block_delta\ndata: ${JSON.stringify({ type: "content_block_delta", index: 1, delta: { type: "input_json_delta", partial_json: '{"q":"[PII_EMAIL_1]"}' } })}`,
+        `event: message_stop\ndata: ${JSON.stringify({ type: "message_stop" })}`,
+      ].join("\n\n") + "\n\n";
+      const out = await wrapResponseWithPiiRestore(new Response(sse, { headers: { "content-type": "text/event-stream" } }), ctx).text();
+      const frames = out.split("\n\n").filter(Boolean).map(b => {
+        const lines = b.split("\n");
+        return {
+          event: lines.find(l => l.startsWith("event:"))?.slice(6).trim(),
+          data: JSON.parse(lines.filter(l => l.startsWith("data:")).map(l => l.slice(5).trim()).join("\n")) as Record<string, unknown>,
+        };
+      });
+      expect(frames.map(f => `${f.event}:${f.data.index ?? ""}:${(f.data.delta as Record<string, unknown> | undefined)?.type ?? f.data.type}`)).toEqual([
+        "content_block_delta:0:text_delta",
+        "content_block_delta:0:text_delta",
+        "content_block_start:1:content_block_start",
+        "content_block_delta:2:text_delta",
+        "content_block_delta:2:text_delta",
+        "content_block_delta:1:input_json_delta",
+        "message_stop::message_stop",
+      ]);
+      expect((frames[1]!.data.delta as { text: string }).text).toBe("[");
+      expect((frames[4]!.data.delta as { text: string }).text).toBe("[P");
+      expect((frames[5]!.data.delta as { partial_json: string }).partial_json).toBe('{"q":"alice@example.com"}');
+    }
+
+    // 3. Responses item switch, function_call_arguments.delta, multi-line data:, and [DONE]
+    {
+      const ctx = createPiiMaskTurnContext({ enabled: true });
+      ctx.maskText("Contact bob@example.com");
+      const sse = [
+        `event: response.output_text.delta\ndata: ${JSON.stringify({ type: "response.output_text.delta", item_id: "item_1", output_index: 0, content_index: 0, delta: "first[" })}`,
+        `event: response.output_text.delta\ndata: ${JSON.stringify({ type: "response.output_text.delta", item_id: "item_2", output_index: 1, content_index: 0, delta: "second[P" })}`,
+        `event: response.function_call_arguments.delta\ndata: ${JSON.stringify({ type: "response.function_call_arguments.delta", item_id: "call_1", output_index: 2, delta: '{"email":"[PII_EMAIL_1]"}' })}`,
+        `event: response.completed\ndata: {"type":"response.completed",\ndata: "response":{"output_text":"[PII_EMAIL_1]"}}`,
+      ].join("\n\n") + "\n\n";
+      const out = await wrapResponseWithPiiRestore(new Response(sse, { headers: { "content-type": "text/event-stream" } }), ctx).text();
+      const blocks = out.split("\n\n").filter(Boolean);
+      // Every non-event line in every frame must be properly prefixed with `data: `.
+      for (const block of blocks) {
+        const lines = block.split("\n");
+        expect(lines.every(l => l.startsWith("event: ") || l.startsWith("data: "))).toBe(true);
+      }
+      const frames = blocks.map(b => {
+        const lines = b.split("\n");
+        return {
+          event: lines.find(l => l.startsWith("event:"))?.slice(6).trim(),
+          data: JSON.parse(lines.filter(l => l.startsWith("data:")).map(l => l.slice(6)).join("\n")) as Record<string, unknown>,
+        };
+      });
+      expect(frames[1]!.event).toBe("response.output_text.delta");
+      expect(frames[1]!.data).toEqual({ type: "response.output_text.delta", delta: "[", item_id: "item_1", output_index: 0, content_index: 0 });
+      expect(frames[3]!.event).toBe("response.output_text.delta");
+      expect(frames[3]!.data).toEqual({ type: "response.output_text.delta", delta: "[P", item_id: "item_2", output_index: 1, content_index: 0 });
+      expect(frames[4]!.event).toBe("response.function_call_arguments.delta");
+      expect(frames[4]!.data.delta).toBe('{"email":"bob@example.com"}');
+      expect(frames[5]!.event).toBe("response.completed");
+      expect((frames[5]!.data.response as { output_text: string }).output_text).toBe("bob@example.com");
+    }
+
+    // 4. [DONE] in Responses stream emits response.output_text.delta (not chat.completion.chunk)
+    {
+      const ctx = createPiiMaskTurnContext({ enabled: true });
+      ctx.maskText("Contact carol@example.com");
+      const sse = [
+        `event: response.output_text.delta\ndata: ${JSON.stringify({ type: "response.output_text.delta", item_id: "item_9", output_index: 0, content_index: 0, delta: "end[PI" })}`,
+        "data: [DONE]",
+      ].join("\n\n") + "\n\n";
+      const out = await wrapResponseWithPiiRestore(new Response(sse, { headers: { "content-type": "text/event-stream" } }), ctx).text();
+      expect(out).not.toContain("chat.completion.chunk");
+      expect(out).toContain("event: response.output_text.delta");
+      expect(out).toContain('"delta":"[PI"');
+      expect(out).toContain("data: [DONE]");
+    }
+
+    // 5. finalizePiiRestoreResponse carries comboFailureEvidence across Response wrapping
+    {
+      const ctx = createPiiMaskTurnContext({ enabled: true });
+      ctx.maskText("Contact dan@example.com");
+      const src = attachComboFailureEvidence(
+        new Response(JSON.stringify({ text: "[PII_EMAIL_1]" }), { status: 200, headers: { "content-type": "application/json" } }),
+        "combo-evidence-payload",
+      );
+      const wrapped = finalizePiiRestoreResponse(src, ctx);
+      expect(comboFailureEvidence(wrapped)).toBe("combo-evidence-payload");
+      expect(await wrapped.text()).toContain("dan@example.com");
+    }
   });
 });

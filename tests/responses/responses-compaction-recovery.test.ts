@@ -602,6 +602,55 @@ describe("routed compaction emergency integration", () => {
     }
     expect(logCtx.piiMaskCtx).toBeUndefined();
   });
+
+  test("preserves turn-scoped PII masking in combo child compaction recovery", async () => {
+    const base = settings();
+    const config: EpxConfig = {
+      ...base,
+      piiMasking: { enabled: true },
+      combos: {
+        "compact-combo": {
+          name: "Compact Combo",
+          strategy: "fallback",
+          targets: [{ provider: "source", model: "swe-2" }],
+        },
+      },
+    };
+    fallbackEvents = [
+      { type: "thinking_delta", thinking: "Keep contact [PII_EMAIL_1] in mind." },
+      { type: "text_delta", text: "Combo summary for [PII_EMAIL_1]." },
+      { type: "done", usage: { inputTokens: 4, outputTokens: 6, totalTokens: 10 } },
+    ];
+    const payload = {
+      model: "combo/compact-combo",
+      stream: false,
+      store: false,
+      max_output_tokens: 512,
+      input: [
+        { type: "message", role: "user", content: "Primary contact is alice@example.com." },
+        { type: "message", role: "assistant", content: "Noted." },
+        { type: "message", role: "user", content: "Finish the report for alice@example.com." },
+        { type: "compaction_trigger" },
+      ],
+    };
+    const logCtx: RequestLogContext = { model: "", provider: "" };
+    const response = await handleResponses(request(payload), config, logCtx);
+    expect(response.status).toBe(200);
+    expect(calls.map(call => call.model)).toEqual(["swe-2", "rescue"]);
+    for (const call of calls) {
+      const serialized = JSON.stringify(call.parsed);
+      expect(serialized).toContain("[PII_EMAIL_1]");
+      expect(serialized).not.toContain("alice@example.com");
+    }
+    const json = await response.json() as { output: Array<{ type: string; encrypted_content?: string }> };
+    const compactItem = json.output.find(item => item.type === "compaction");
+    const decoded = decodeRetainedCompaction(compactItem?.encrypted_content ?? "")
+      ?? { summary: decodeCompactionSummary(compactItem?.encrypted_content ?? "") ?? "", reasoning: [] };
+    expect(decoded.summary).toContain("Combo summary for alice@example.com.");
+    expect(decoded.summary).toContain("Primary contact is alice@example.com.");
+    expect(decoded.summary).not.toContain("[PII_EMAIL_1]");
+    expect(logCtx.piiMaskCtx).toBeUndefined();
+  });
 });
 
 

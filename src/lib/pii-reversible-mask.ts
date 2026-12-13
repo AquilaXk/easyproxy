@@ -542,6 +542,10 @@ function formatSseFrame(lines: readonly string[], eol: "\r\n" | "\n", includeBla
   return includeBlankLine ? `${joined}${eol}${eol}` : `${joined}${eol}`;
 }
 
+function formatSseDataLines(payload: string): string[] {
+  return payload.split("\n").map(line => `data: ${line}`);
+}
+
 function buildResponsesSyntheticDelta(
   flushed: string,
   obj: Record<string, unknown> | undefined,
@@ -551,13 +555,54 @@ function buildResponsesSyntheticDelta(
     type: "response.output_text.delta",
     delta: flushed,
   };
-  const itemId = obj?.item_id ?? state.lastResponsesMeta?.item_id;
-  const outputIndex = obj?.output_index ?? state.lastResponsesMeta?.output_index;
-  const contentIndex = obj?.content_index ?? state.lastResponsesMeta?.content_index;
+  const itemId = state.lastResponsesMeta?.item_id ?? obj?.item_id;
+  const outputIndex = state.lastResponsesMeta?.output_index ?? obj?.output_index;
+  const contentIndex = state.lastResponsesMeta?.content_index ?? obj?.content_index;
   if (itemId !== undefined) payload.item_id = itemId;
   if (outputIndex !== undefined) payload.output_index = outputIndex;
   if (contentIndex !== undefined) payload.content_index = contentIndex;
   return JSON.stringify(payload);
+}
+
+function buildSyntheticFlushFrame(
+  flushed: string,
+  state: SseFrameRestoreState,
+  eol: "\r\n" | "\n",
+  obj?: Record<string, unknown>,
+  fallbackProtocol?: "chat",
+): string {
+  if (flushed.length === 0) return "";
+  const protocol = state.protocol === "none" ? (fallbackProtocol ?? "none") : state.protocol;
+  if (protocol === "anthropic") {
+    const synthetic = JSON.stringify({
+      type: "content_block_delta",
+      index: state.lastAnthropicIndex,
+      delta: { type: "text_delta", text: flushed },
+    });
+    return formatSseFrame(["event: content_block_delta", `data: ${synthetic}`], eol, true);
+  }
+  if (protocol === "responses") {
+    const synthetic = buildResponsesSyntheticDelta(flushed, obj, state);
+    return formatSseFrame(["event: response.output_text.delta", `data: ${synthetic}`], eol, true);
+  }
+  if (protocol === "chat") {
+    const synthetic = JSON.stringify({
+      object: "chat.completion.chunk",
+      choices: [{ index: 0, delta: { content: flushed }, finish_reason: null }],
+    });
+    return formatSseFrame([`data: ${synthetic}`], eol, true);
+  }
+  return "";
+}
+
+function responsesDeltaMetaChanged(
+  prev: SseFrameRestoreState["lastResponsesMeta"],
+  obj: Record<string, unknown>,
+): boolean {
+  if (!prev) return false;
+  return (obj.item_id !== undefined && prev.item_id !== undefined && obj.item_id !== prev.item_id)
+    || (obj.output_index !== undefined && prev.output_index !== undefined && obj.output_index !== prev.output_index)
+    || (obj.content_index !== undefined && prev.content_index !== undefined && obj.content_index !== prev.content_index);
 }
 
 function transformSseFrameWithPiiRestore(
@@ -581,18 +626,16 @@ function transformSseFrameWithPiiRestore(
     return formatSseFrame(frameLines, eol, includeBlankLine);
   }
   const rawPayload = dataPayloads.join("\n");
-  const trimmedPayload = rawPayload.trimStart();
-  if (!trimmedPayload || trimmedPayload === "[DONE]") {
+  const trimmedPayload = rawPayload.trim();
+  if (!trimmedPayload) {
+    // Empty data: keepalive/heartbeat frames must pass through untouched without flushing pending tokens.
+    return formatSseFrame(frameLines, eol, includeBlankLine);
+  }
+  if (trimmedPayload === "[DONE]") {
     const flushed = restorer.flush();
-    const originalFrame = formatSseFrame([...nonDataLines, `data: ${rawPayload}`], eol, includeBlankLine);
-    if (flushed.length > 0 && trimmedPayload === "[DONE]") {
-      const synthetic = JSON.stringify({
-        object: "chat.completion.chunk",
-        choices: [{ index: 0, delta: { content: flushed }, finish_reason: null }],
-      });
-      return `${formatSseFrame([`data: ${synthetic}`], eol, true)}${originalFrame}`;
-    }
-    return originalFrame;
+    const originalFrame = formatSseFrame([...nonDataLines, ...formatSseDataLines(rawPayload)], eol, includeBlankLine);
+    const syntheticFrame = buildSyntheticFlushFrame(flushed, state, eol, undefined, "chat");
+    return `${syntheticFrame}${originalFrame}`;
   }
   let parsed: unknown;
   try {
@@ -619,14 +662,23 @@ function transformSseFrameWithPiiRestore(
           next += restorer.flush();
         }
         delta.content = next;
-        return formatSseFrame([...nonDataLines, `data: ${JSON.stringify(obj)}`], eol, includeBlankLine);
+        return formatSseFrame([...nonDataLines, `data: ${ctx.restoreText(JSON.stringify(obj))}`], eol, includeBlankLine);
       }
       if (choice.finish_reason !== null && choice.finish_reason !== undefined) {
         const flushed = restorer.flush();
         if (flushed.length > 0) {
           choice.delta = { ...(delta && typeof delta === "object" ? delta : {}), content: flushed };
-          return formatSseFrame([...nonDataLines, `data: ${JSON.stringify(obj)}`], eol, includeBlankLine);
+          return formatSseFrame([...nonDataLines, `data: ${ctx.restoreText(JSON.stringify(obj))}`], eol, includeBlankLine);
         }
+      }
+      if (delta && typeof delta === "object" && Array.isArray(delta.tool_calls)) {
+        const syntheticFrame = buildSyntheticFlushFrame(restorer.flush(), state, eol);
+        const restoredFrame = formatSseFrame(
+          [...nonDataLines, ...formatSseDataLines(ctx.restoreText(rawPayload))],
+          eol,
+          includeBlankLine,
+        );
+        return `${syntheticFrame}${restoredFrame}`;
       }
     }
   }
@@ -635,11 +687,22 @@ function transformSseFrameWithPiiRestore(
   if (obj.type === "content_block_delta" && obj.delta && typeof obj.delta === "object") {
     const delta = obj.delta as Record<string, unknown>;
     if (delta.type === "text_delta" && typeof delta.text === "string") {
+      let prefixFrame = "";
+      if (state.protocol === "anthropic" && typeof obj.index === "number" && obj.index !== state.lastAnthropicIndex) {
+        prefixFrame = buildSyntheticFlushFrame(restorer.flush(), state, eol);
+      }
       state.protocol = "anthropic";
       if (typeof obj.index === "number") state.lastAnthropicIndex = obj.index;
       delta.text = restorer.push(delta.text);
-      return formatSseFrame([...nonDataLines, `data: ${JSON.stringify(obj)}`], eol, includeBlankLine);
+      return `${prefixFrame}${formatSseFrame([...nonDataLines, `data: ${ctx.restoreText(JSON.stringify(obj))}`], eol, includeBlankLine)}`;
     }
+    const syntheticFrame = buildSyntheticFlushFrame(restorer.flush(), state, eol);
+    const originalFrame = formatSseFrame(
+      [...nonDataLines, ...formatSseDataLines(ctx.restoreText(rawPayload))],
+      eol,
+      includeBlankLine,
+    );
+    return `${syntheticFrame}${originalFrame}`;
   }
   if (
     obj.type === "content_block_stop"
@@ -649,14 +712,14 @@ function transformSseFrameWithPiiRestore(
   ) {
     const flushed = restorer.flush();
     const originalFrame = formatSseFrame(
-      [...nonDataLines, `data: ${ctx.restoreText(trimmedPayload)}`],
+      [...nonDataLines, ...formatSseDataLines(ctx.restoreText(rawPayload))],
       eol,
       includeBlankLine,
     );
     if (flushed.length > 0) {
       const synthetic = JSON.stringify({
         type: "content_block_delta",
-        index: typeof obj.index === "number" ? obj.index : state.lastAnthropicIndex,
+        index: state.lastAnthropicIndex,
         delta: { type: "text_delta", text: flushed },
       });
       const syntheticFrame = formatSseFrame(
@@ -671,6 +734,10 @@ function transformSseFrameWithPiiRestore(
 
   // OpenAI Responses SSE events
   if (obj.type === "response.output_text.delta" && typeof obj.delta === "string") {
+    let prefixFrame = "";
+    if (state.protocol === "responses" && responsesDeltaMetaChanged(state.lastResponsesMeta, obj)) {
+      prefixFrame = buildSyntheticFlushFrame(restorer.flush(), state, eol);
+    }
     state.protocol = "responses";
     state.lastResponsesMeta = {
       ...(obj.item_id !== undefined ? { item_id: obj.item_id } : {}),
@@ -678,19 +745,15 @@ function transformSseFrameWithPiiRestore(
       ...(obj.content_index !== undefined ? { content_index: obj.content_index } : {}),
     };
     obj.delta = restorer.push(obj.delta);
-    return formatSseFrame([...nonDataLines, `data: ${JSON.stringify(obj)}`], eol, includeBlankLine);
+    return `${prefixFrame}${formatSseFrame([...nonDataLines, `data: ${ctx.restoreText(JSON.stringify(obj))}`], eol, includeBlankLine)}`;
   }
-  if (
-    obj.type === "response.output_text.done"
-    || obj.type === "response.content_part.done"
-    || obj.type === "response.output_item.done"
-    || obj.type === "response.completed"
-    || obj.type === "response.incomplete"
-    || obj.type === "response.failed"
-  ) {
+  if (typeof obj.type === "string" && obj.type.startsWith("response.")) {
     const flushed = restorer.flush();
-    const restoredDone = ctx.restoreText(trimmedPayload);
-    const originalFrame = formatSseFrame([...nonDataLines, `data: ${restoredDone}`], eol, includeBlankLine);
+    const originalFrame = formatSseFrame(
+      [...nonDataLines, ...formatSseDataLines(ctx.restoreText(rawPayload))],
+      eol,
+      includeBlankLine,
+    );
     if (flushed.length > 0) {
       const synthetic = buildResponsesSyntheticDelta(flushed, obj, state);
       const syntheticFrame = formatSseFrame(
@@ -799,25 +862,8 @@ export function wrapResponseWithPiiRestore(response: Response, ctx: PiiMaskTurnC
       if (tail.length > 0) {
         const needsSeparator = out.length > 0 && !out.endsWith(`${lastEol}${lastEol}`);
         const sep = needsSeparator ? (out.endsWith(lastEol) ? lastEol : `${lastEol}${lastEol}`) : "";
-        if (sseState.protocol === "anthropic") {
-          const synthetic = JSON.stringify({
-            type: "content_block_delta",
-            index: sseState.lastAnthropicIndex,
-            delta: { type: "text_delta", text: tail },
-          });
-          out += `${sep}${formatSseFrame(["event: content_block_delta", `data: ${synthetic}`], lastEol, true)}`;
-        } else if (sseState.protocol === "responses") {
-          const synthetic = buildResponsesSyntheticDelta(tail, undefined, sseState);
-          out += `${sep}${formatSseFrame(["event: response.output_text.delta", `data: ${synthetic}`], lastEol, true)}`;
-        } else if (sseState.protocol === "chat") {
-          const synthetic = JSON.stringify({
-            object: "chat.completion.chunk",
-            choices: [{ index: 0, delta: { content: tail }, finish_reason: null }],
-          });
-          out += `${sep}${formatSseFrame([`data: ${synthetic}`], lastEol, true)}`;
-        } else {
-          out += tail;
-        }
+        const syntheticFrame = buildSyntheticFlushFrame(tail, sseState, lastEol);
+        out += syntheticFrame ? `${sep}${syntheticFrame}` : tail;
       }
     }
     return out;
