@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { readdirSync, readFileSync } from "node:fs";
 import {
+  SEMGREP_BLOCKING_SEVERITIES,
   SEMGREP_RULESETS,
   SEMGREP_VERSION,
   TRIVY_VERSION,
@@ -33,24 +34,39 @@ describe("security-scan arguments", () => {
 });
 
 describe("security-scan gating", () => {
-  test("Trivy blocks on HIGH and CRITICAL across vulnerabilities, misconfigurations and secrets", () => {
+  test("Trivy blocks on HIGH and CRITICAL across vulnerabilities (with real Trivy Status values), misconfigurations and secrets", () => {
     const summary = summarizeTrivy({
       Results: [
         { Target: "bun.lock", Vulnerabilities: [
-          { Severity: "MEDIUM", VulnerabilityID: "GHSA-aaaa", PkgName: "left-pad", InstalledVersion: "1.0.0" },
-          { Severity: "HIGH", VulnerabilityID: "CVE-2026-0001", PkgName: "evil", InstalledVersion: "2.0.0" },
+          { Severity: "MEDIUM", Status: "fixed", VulnerabilityID: "GHSA-aaaa", PkgName: "left-pad", InstalledVersion: "1.0.0" },
+          { Severity: "HIGH", Status: "fixed", VulnerabilityID: "CVE-2026-0001", PkgName: "evil", InstalledVersion: "2.0.0" },
+          { Severity: "CRITICAL", Status: "affected", VulnerabilityID: "CVE-2026-0002", PkgName: "bad-pkg", InstalledVersion: "0.1.0" },
+          { Severity: "HIGH", Status: "will_not_fix", VulnerabilityID: "CVE-2026-0003", PkgName: "stale", InstalledVersion: "3.0.0" },
         ] },
         { Target: "Dockerfile", Misconfigurations: [
-          { Severity: "CRITICAL", ID: "DS-9999", Title: "bad", CauseMetadata: { StartLine: 7 } },
+          { Severity: "CRITICAL", Status: "FAIL", ID: "DS-9999", Title: "bad", CauseMetadata: { StartLine: 7 } },
+          { Severity: "HIGH", ID: "DS-9998", Title: "no-status", CauseMetadata: { StartLine: 9 } },
           { Severity: "HIGH", ID: "DS-0001", Status: "PASS" },
+          { Severity: "CRITICAL", ID: "DS-0002", Status: "EXCEPTION" },
         ] },
-        { Target: ".env", Secrets: [{ Severity: "LOW", RuleID: "generic", StartLine: 2 }] },
+        { Target: ".env", Secrets: [
+          { Severity: "LOW", RuleID: "generic", StartLine: 2 },
+          { Severity: "CRITICAL", RuleID: "private-key", StartLine: 5 },
+        ] },
       ],
     });
-    expect(summary.counts).toEqual({ MEDIUM: 1, HIGH: 1, CRITICAL: 1, LOW: 1 });
-    expect(summary.blocking.map(f => f.rule)).toEqual(["CVE-2026-0001", "DS-9999"]);
+    expect(summary.counts).toEqual({ MEDIUM: 1, HIGH: 3, CRITICAL: 3, LOW: 1 });
+    expect(summary.blocking.map(f => f.rule)).toEqual([
+      "CVE-2026-0001",
+      "CVE-2026-0002",
+      "CVE-2026-0003",
+      "DS-9999",
+      "DS-9998",
+      "private-key",
+    ]);
     expect(summary.blocking[0]!.location).toBe("bun.lock evil@2.0.0");
-    expect(summary.blocking[1]!.location).toBe("Dockerfile:7");
+    expect(summary.blocking[3]!.location).toBe("Dockerfile:7");
+    expect(summary.blocking[5]!.location).toBe(".env:5");
   });
 
   test("Trivy passes with no findings", () => {
@@ -58,30 +74,80 @@ describe("security-scan gating", () => {
     expect(summarizeTrivy({ Results: [{ Target: "x", Vulnerabilities: null }] }).blocking).toEqual([]);
   });
 
-  test("Semgrep blocks on ERROR only and summarises the rest", () => {
+  test("Semgrep blocks on ERROR, HIGH, and CRITICAL and summarises non-blocking rules and grouped errors", () => {
+    expect(SEMGREP_BLOCKING_SEVERITIES).toEqual(["ERROR", "HIGH", "CRITICAL"]);
     const hit = (severity: string, id: string) => ({
       check_id: `a.b.${id}`, path: "src/x.ts", start: { line: 3 }, extra: { severity, message: "msg\nmore" },
     });
     const summary = summarizeSemgrep({
-      results: [hit("ERROR", "bad-rule"), hit("WARNING", "noisy"), hit("WARNING", "noisy"), hit("INFO", "quiet")],
-      errors: [{}, {}],
+      results: [
+        hit("ERROR", "err-rule"),
+        hit("HIGH", "high-rule"),
+        hit("CRITICAL", "crit-rule"),
+        hit("WARNING", "noisy"),
+        hit("WARNING", "noisy"),
+        hit("INFO", "quiet"),
+        hit("MEDIUM", "med"),
+        hit("LOW", "lo"),
+      ],
+      errors: [
+        { type: "Timeout", path: "src/a.ts" },
+        { type: "Timeout", path: "./src/a.ts" },
+        { type: "Timeout", path: "src/b.ts" },
+        { type: ["PartialParsing", [{ path: ".github/workflows/release.yml" }, { path: ".github/workflows/release.yml" }]] },
+        { type: ["PartialParsing", [{ path: ".github/workflows/release.yml" }]] },
+        { type: "Syntax error", spans: [{ file: "src/c.ts" }] },
+        {},
+      ],
     });
-    expect(summary.counts).toEqual({ ERROR: 1, WARNING: 2, INFO: 1 });
-    expect(summary.blocking).toEqual([{ severity: "ERROR", rule: "bad-rule", location: "src/x.ts:3", message: "msg" }]);
-    expect(summary.topRules).toEqual([["noisy", 2], ["quiet", 1]]);
-    expect(summary.parseErrors).toBe(2);
-    expect(summarizeSemgrep({ results: [hit("WARNING", "w")] }).blocking).toEqual([]);
+    expect(summary.counts).toEqual({ ERROR: 1, HIGH: 1, CRITICAL: 1, WARNING: 2, INFO: 1, MEDIUM: 1, LOW: 1 });
+    expect(summary.blocking.map(f => [f.severity, f.rule])).toEqual([
+      ["ERROR", "err-rule"],
+      ["HIGH", "high-rule"],
+      ["CRITICAL", "crit-rule"],
+    ]);
+    expect(summary.blocking[0]).toEqual({ severity: "ERROR", rule: "err-rule", location: "src/x.ts:3", message: "msg" });
+    expect(summary.topRules).toEqual([["noisy", 2], ["lo", 1], ["med", 1], ["quiet", 1]]);
+    expect(summary.errors).toEqual([
+      { type: "Timeout", count: 3, files: 2 },
+      { type: "PartialParsing", count: 2, files: 1 },
+      { type: "Syntax error", count: 1, files: 1 },
+      { type: "Unknown", count: 1, files: 0 },
+    ]);
+    expect(summarizeSemgrep({ results: [hit("WARNING", "w"), hit("MEDIUM", "m"), hit("LOW", "l")] }).blocking).toEqual([]);
   });
 
-  test("summary lists blocking findings and caps the list", () => {
+  test("summary lists blocking findings, caps the list, and formats grouped scan errors accurately", () => {
     const results = Array.from({ length: 30 }, (_, i) => ({
       check_id: `r.id${i}`, path: "f.ts", start: { line: i + 1 }, extra: { severity: "ERROR", message: "m" },
     }));
-    const text = formatSummary("semgrep", summarizeSemgrep({ results }), 1500);
+    const text = formatSummary("semgrep", summarizeSemgrep({
+      results,
+      errors: [
+        { type: "Timeout", path: "src/a.ts" },
+        { type: "Timeout", path: "src/b.ts" },
+        { type: ["PartialParsing", [{ path: "scripts/x.ts" }]] },
+        {},
+      ],
+    }), 1500);
     expect(text).toContain("semgrep: ERROR 30 (1.5s)");
     expect(text).toContain("semgrep: 30 blocking");
     expect(text).toContain("... 5 more");
+    expect(text).toContain("semgrep: non-blocking scan errors: Timeout x2 (2 files), PartialParsing x1 (1 file), Unknown x1");
+    expect(text).not.toContain("could not be parsed");
     expect(formatSummary("trivy", summarizeTrivy({}), 100)).toBe("trivy: no findings (0.1s)");
+  });
+
+  test("handles malformed or empty Semgrep error entries without crashing", () => {
+    const summary = summarizeSemgrep({
+      results: [],
+      errors: [null, 42, "oops", { type: ["", null], path: "   " }, { type: ["PartialParsing", [null, { path: "" }]], spans: [null, { file: " " }] }],
+    });
+    expect(summary.errors).toEqual([
+      { type: "Unknown", count: 4, files: 0 },
+      { type: "PartialParsing", count: 1, files: 0 },
+    ]);
+    expect(formatSummary("semgrep", summary, 50)).toContain("semgrep: non-blocking scan errors: Unknown x4, PartialParsing x1");
   });
 });
 
@@ -125,14 +191,24 @@ describe("security-scan shared config", () => {
     expect(input.runs[0]!.results).toHaveLength(4);
   });
 
-  test("Trivy config points at the ignore file and every ignore entry carries a reason", () => {
-    expect(read("trivy.yaml")).toContain("ignorefile: .trivyignore");
+  test("Trivy config includes devDependencies, points at the ignore file, and every ignore entry carries a reason", () => {
+    const trivyConfig = Bun.YAML.parse(read("trivy.yaml")) as {
+      ignorefile?: string;
+      pkg?: { "include-dev-deps"?: boolean };
+    };
+    expect(trivyConfig.ignorefile).toBe(".trivyignore");
+    expect(trivyConfig.pkg?.["include-dev-deps"]).toBe(true);
     const lines = read(".trivyignore").split("\n");
     lines.forEach((line, i) => {
       if (!line.trim() || line.startsWith("#")) return;
       const reasonAbove = lines.slice(0, i).reverse().find(prev => prev.trim() !== "");
       expect(reasonAbove?.startsWith("#")).toBe(true);
     });
+  });
+
+  test("Semgrep ignore skips generated Cursor protobuf bindings", () => {
+    const ignores = read(".semgrepignore").split("\n").map(line => line.trim());
+    expect(ignores).toContain("src/adapters/cursor/gen/");
   });
 });
 
@@ -161,8 +237,11 @@ describe("SonarCloud scope and suppressions", () => {
     .replace(/\u0001/g, ".*") + "$");
   const excluded = (path: string) => list("sonar.exclusions").some(glob => globToRegExp(glob).test(path));
 
-  test("does not set the scope keys the new analysis scope ignores", () => {
-    for (const key of ["sonar.sources", "sonar.tests", "sonar.test.exclusions"]) expect(props.has(key)).toBe(false);
+  test("does not set deprecated or ignored scanner properties", () => {
+    for (const key of ["sonar.sources", "sonar.tests", "sonar.test.exclusions", "sonar.ws.timeout"]) {
+      expect(props.has(key)).toBe(false);
+    }
+    expect(props.get("sonar.scanner.socketTimeout")).toBe("300");
   });
 
   test("excludes data blobs and every locale string table but keeps code", () => {

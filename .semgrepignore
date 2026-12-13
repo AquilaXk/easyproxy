@@ -9,6 +9,7 @@ dist/
 # Generated or vendored output
 docs-site/public/
 src/generated/
+src/adapters/cursor/gen/
 *.min.js
 *.gen.ts
 

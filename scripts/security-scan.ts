@@ -8,9 +8,9 @@
  *   bun run security:scan --semgrep-only
  *   bun run security:scan --sarif-dir out  also write out/trivy.sarif, out/semgrep.sarif
  *
- * Gate: any Trivy HIGH/CRITICAL finding left after .trivyignore, or any Semgrep ERROR
- * finding left after inline `nosemgrep` and .semgrepignore, exits 1. Lower severities are
- * summarised and never block. Exit 2 means a tool is missing or failed to run.
+ * Gate: any Trivy HIGH/CRITICAL finding left after .trivyignore, or any Semgrep
+ * ERROR/HIGH/CRITICAL finding left after inline `nosemgrep` and .semgrepignore, exits 1.
+ * Lower severities are summarised and never block. Exit 2 means a tool is missing or failed to run.
  */
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -29,7 +29,7 @@ export const SEMGREP_RULESETS: readonly string[] = [
   "p/github-actions",
   "p/secrets",
 ];
-export const SEMGREP_BLOCKING_SEVERITY = "ERROR";
+export const SEMGREP_BLOCKING_SEVERITIES: readonly string[] = ["ERROR", "HIGH", "CRITICAL"];
 
 export interface SarifResult {
   suppressions?: unknown[];
@@ -85,13 +85,22 @@ export interface Finding {
   message: string;
 }
 
+export interface ScanErrorBucket {
+  /** Error category reported by the tool (for example "Timeout" or "PartialParsing"). */
+  type: string;
+  /** Total error entries of this type. */
+  count: number;
+  /** Number of unique file paths named by entries of this type (0 when no path metadata exists). */
+  files: number;
+}
+
 export interface ScanSummary {
   counts: Record<string, number>;
   blocking: Finding[];
   /** Non-blocking findings per rule, most frequent first. */
   topRules: Array<[rule: string, count: number]>;
-  /** Files Semgrep could not parse; informational. */
-  parseErrors: number;
+  /** Non-blocking scan errors grouped by type with unique-file counts, most frequent first. */
+  errors: ScanErrorBucket[];
 }
 
 export function parseArgs(argv: readonly string[]): ScanOptions {
@@ -111,17 +120,21 @@ export function parseArgs(argv: readonly string[]): ScanOptions {
   return options;
 }
 
-function tally(findings: readonly Finding[], blockingSeverities: readonly string[], parseErrors = 0): ScanSummary {
+function tally(
+  findings: readonly Finding[],
+  blockingSeverities: readonly string[],
+  errors: readonly ScanErrorBucket[] = [],
+): ScanSummary {
   const counts: Record<string, number> = {};
   const ruleCounts = new Map<string, number>();
   const blocking: Finding[] = [];
   for (const finding of findings) {
     counts[finding.severity] = (counts[finding.severity] ?? 0) + 1;
-    if (blockingSeverities.includes(finding.severity)) blocking.push(finding);
+    if (blockingSeverities.includes(finding.severity.toUpperCase())) blocking.push(finding);
     else ruleCounts.set(finding.rule, (ruleCounts.get(finding.rule) ?? 0) + 1);
   }
   const topRules = [...ruleCounts].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])).slice(0, TOP_NON_BLOCKING_RULES);
-  return { counts, blocking, topRules, parseErrors };
+  return { counts, blocking, topRules, errors: [...errors] };
 }
 
 type TrivyItem = {
@@ -146,19 +159,31 @@ type TrivyReport = {
   }>;
 };
 
+function toTrivyFinding(target: string, item: TrivyItem): Finding {
+  const line = item.StartLine ?? item.CauseMetadata?.StartLine;
+  const pkg = item.PkgName ? ` ${item.PkgName}@${item.InstalledVersion ?? "?"}` : "";
+  return {
+    severity: item.Severity ?? "UNKNOWN",
+    rule: item.VulnerabilityID ?? item.ID ?? item.RuleID ?? "unknown",
+    location: `${target}${line ? `:${line}` : ""}${pkg}`,
+    message: item.Title ?? item.Message ?? "",
+  };
+}
+
 export function summarizeTrivy(report: TrivyReport): ScanSummary {
   const findings: Finding[] = [];
   for (const result of report.Results ?? []) {
-    for (const item of [...(result.Vulnerabilities ?? []), ...(result.Misconfigurations ?? []), ...(result.Secrets ?? [])]) {
+    // Vulnerabilities carry patch-lifecycle Status values ("fixed", "affected", "will_not_fix", ...),
+    // never "FAIL", so only Misconfigurations are filtered by PASS/FAIL status.
+    for (const item of result.Vulnerabilities ?? []) {
+      findings.push(toTrivyFinding(result.Target, item));
+    }
+    for (const item of result.Misconfigurations ?? []) {
       if (item.Status && item.Status !== "FAIL") continue;
-      const line = item.StartLine ?? item.CauseMetadata?.StartLine;
-      const pkg = item.PkgName ? ` ${item.PkgName}@${item.InstalledVersion ?? "?"}` : "";
-      findings.push({
-        severity: item.Severity ?? "UNKNOWN",
-        rule: item.VulnerabilityID ?? item.ID ?? item.RuleID ?? "unknown",
-        location: `${result.Target}${line ? `:${line}` : ""}${pkg}`,
-        message: item.Title ?? item.Message ?? "",
-      });
+      findings.push(toTrivyFinding(result.Target, item));
+    }
+    for (const item of result.Secrets ?? []) {
+      findings.push(toTrivyFinding(result.Target, item));
     }
   }
   return tally(findings, TRIVY_BLOCKING_SEVERITIES);
@@ -174,6 +199,66 @@ type SemgrepReport = {
   errors?: unknown[];
 };
 
+function normalizeErrorPath(raw: unknown): string | null {
+  if (typeof raw !== "string") return null;
+  const trimmed = raw.trim().replace(/^\.\//, "");
+  return trimmed.length > 0 ? trimmed : null;
+}
+
+function extractSemgrepError(entry: unknown): { type: string; paths: string[] } {
+  if (!entry || typeof entry !== "object") return { type: "Unknown", paths: [] };
+  const record = entry as {
+    type?: unknown;
+    path?: unknown;
+    spans?: unknown;
+  };
+  let type = "Unknown";
+  const paths = new Set<string>();
+  if (typeof record.type === "string" && record.type.trim().length > 0) {
+    type = record.type.trim();
+  } else if (Array.isArray(record.type)) {
+    const tag = record.type[0];
+    if (typeof tag === "string" && tag.trim().length > 0) type = tag.trim();
+    const locations = record.type[1];
+    if (Array.isArray(locations)) {
+      for (const loc of locations) {
+        if (loc && typeof loc === "object") {
+          const p = normalizeErrorPath((loc as { path?: unknown }).path);
+          if (p) paths.add(p);
+        }
+      }
+    }
+  }
+  const directPath = normalizeErrorPath(record.path);
+  if (directPath) paths.add(directPath);
+  if (Array.isArray(record.spans)) {
+    for (const span of record.spans) {
+      if (span && typeof span === "object") {
+        const p = normalizeErrorPath((span as { file?: unknown }).file);
+        if (p) paths.add(p);
+      }
+    }
+  }
+  return { type, paths: [...paths] };
+}
+
+function summarizeSemgrepErrors(rawErrors: readonly unknown[] | undefined): ScanErrorBucket[] {
+  const buckets = new Map<string, { count: number; files: Set<string> }>();
+  for (const entry of rawErrors ?? []) {
+    const { type, paths } = extractSemgrepError(entry);
+    let bucket = buckets.get(type);
+    if (!bucket) {
+      bucket = { count: 0, files: new Set<string>() };
+      buckets.set(type, bucket);
+    }
+    bucket.count += 1;
+    for (const path of paths) bucket.files.add(path);
+  }
+  return [...buckets.entries()]
+    .map(([type, bucket]) => ({ type, count: bucket.count, files: bucket.files.size }))
+    .sort((a, b) => b.count - a.count || a.type.localeCompare(b.type));
+}
+
 export function summarizeSemgrep(report: SemgrepReport): ScanSummary {
   const findings: Finding[] = (report.results ?? []).map(result => ({
     severity: result.extra.severity,
@@ -181,7 +266,7 @@ export function summarizeSemgrep(report: SemgrepReport): ScanSummary {
     location: `${result.path}:${result.start.line}`,
     message: result.extra.message.split("\n")[0] ?? "",
   }));
-  return tally(findings, [SEMGREP_BLOCKING_SEVERITY], report.errors?.length ?? 0);
+  return tally(findings, SEMGREP_BLOCKING_SEVERITIES, summarizeSemgrepErrors(report.errors));
 }
 
 export function formatSummary(tool: string, summary: ScanSummary, elapsedMs: number): string {
@@ -198,7 +283,14 @@ export function formatSummary(tool: string, summary: ScanSummary, elapsedMs: num
   if (summary.topRules.length > 0) {
     lines.push(`${tool}: non-blocking, top rules: ${summary.topRules.map(([rule, n]) => `${rule} x${n}`).join(", ")}`);
   }
-  if (summary.parseErrors > 0) lines.push(`${tool}: ${summary.parseErrors} files could not be parsed (non-blocking)`);
+  if (summary.errors.length > 0) {
+    const details = summary.errors.map(bucket =>
+      bucket.files > 0
+        ? `${bucket.type} x${bucket.count} (${bucket.files} ${bucket.files === 1 ? "file" : "files"})`
+        : `${bucket.type} x${bucket.count}`,
+    );
+    lines.push(`${tool}: non-blocking scan errors: ${details.join(", ")}`);
+  }
   return lines.join("\n");
 }
 

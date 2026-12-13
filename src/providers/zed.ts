@@ -185,7 +185,7 @@ export function decryptZedAccessToken(encryptedAccessToken: string, privateKeyVe
       { key: privateKey, padding: constants.RSA_PKCS1_OAEP_PADDING, oaepHash: "sha256" },
       encrypted,
     ).toString("utf8");
-    if (!token || token.includes("�")) throw new Error("decrypted token is invalid UTF-8");
+    if (!token || token.includes("\uFFFD")) throw new Error("decrypted token is invalid UTF-8");
     return token;
   } catch (error) {
     oaepError = error;
@@ -197,7 +197,7 @@ export function decryptZedAccessToken(encryptedAccessToken: string, privateKeyVe
     ).toString("utf8");
     // PKCS#1 v1.5 unpadding is not integrity-checked. Replacement characters are a
     // concrete signal that a wrong key or malformed ciphertext produced garbage.
-    if (!token || token.includes("�")) throw new Error("decrypted token is invalid UTF-8");
+    if (!token || token.includes("\uFFFD")) throw new Error("decrypted token is invalid UTF-8");
     return token;
   } catch {
     const reason = oaepError instanceof Error ? oaepError.message : "unsupported ciphertext";

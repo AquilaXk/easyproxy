@@ -11,4 +11,6 @@ scan:
     - "**/dist"
     - .tmp
     - .git
+pkg:
+  include-dev-deps: true
 ignorefile: .trivyignore

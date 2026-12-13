@@ -84,7 +84,7 @@ jobs:
       - name: Install Semgrep
         run: python -m pip install --disable-pip-version-check --only-binary=":all:" "semgrep==1.187.0"
 
-      - name: Semgrep scan (ERROR fails)
+      - name: Semgrep scan (ERROR, HIGH, CRITICAL fail)
         run: bun run security:scan --semgrep-only --sarif-dir sarif
 
       - name: Upload Semgrep SARIF

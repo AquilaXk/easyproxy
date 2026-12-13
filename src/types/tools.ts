@@ -63,7 +63,7 @@ export function toolRestrictsCallers(tool: Pick<EpxTool, "allowedCallers">): boo
 /**
  * Dotted alias of a namespaced tool's wire name. Some routed providers (observed: muse-spark
  * via opencode-go) echo a namespaced tool call as "<namespace>.<name>" instead of the flattened
- * "<namespace>__<name>" form. It names the same tool identity+�u���T never a new grant"��y��y� so the
+ * "<namespace>__<name>" form. It names the same tool identity, never a new grant, so the
  * undeclared-tool guard and the tool bridge maps accept it wherever the wire name is accepted
  * (mirroring the second entry of `toolChoiceAliases`). See #3402.
  */

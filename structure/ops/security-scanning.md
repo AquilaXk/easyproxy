@@ -20,8 +20,14 @@ always runs with `--metrics=off`.
 
 | Tool | Blocks (exit 1) | Printed, never blocks |
 | --- | --- | --- |
-| Trivy (`trivy.yaml`: vulnerabilities, secrets, Dockerfile misconfigurations) | HIGH and CRITICAL left after `.trivyignore` | LOW and MEDIUM counts |
-| Semgrep (`p/default`, `p/typescript`, `p/rust`, `p/github-actions`, `p/secrets`) | ERROR left after inline `nosemgrep` and `.semgrepignore` | WARNING and INFO counts and the five most frequent rules |
+| Trivy (`trivy.yaml`: vulnerabilities including `devDependencies`, secrets, Dockerfile misconfigurations) | HIGH and CRITICAL left after `.trivyignore` | LOW and MEDIUM counts |
+| Semgrep (`p/default`, `p/typescript`, `p/rust`, `p/github-actions`, `p/secrets`) | ERROR, HIGH, and CRITICAL left after inline `nosemgrep` and `.semgrepignore` | WARNING, INFO, MEDIUM, and LOW counts, the five most frequent rules, and non-blocking scan errors grouped by type and unique file count |
+
+Trivy sets `pkg.include-dev-deps: true` in `trivy.yaml` so `devDependencies` across `bun.lock`, `gui/bun.lock`,
+`desktop/bun.lock` (where `@tauri-apps/cli` is a devDependency), and `docs-site/bun.lock` are scanned alongside
+production packages and Rust `Cargo.lock` trees. `.github/workflows/dependency-audit.yml` provides the registry-native
+companion gate (`bun audit --audit-level=high` across all four Bun lockfile trees plus `cargo audit` on every tracked
+`Cargo.lock`).
 
 Exit 2 means a tool is missing or failed to run. The scan reads the working tree, so run it from a clean checkout or
 worktree when comparing with CI.
@@ -45,8 +51,9 @@ Fix first. Suppress only a confirmed false positive or an unfixable upstream iss
 
 - Semgrep: an inline comment on the flagged line, `// nosemgrep: <rule-id> -- <reason>` (Rust uses the same `//`
   form, and a block comment line may end with `nosemgrep: <rule-id> -- <reason>`). Whole paths that are generated
-  or vendored go in `.semgrepignore`, which also skips tests and fixtures (they hold fake credentials and insecure
-  WebSocket URLs, and scanning them multiplies the run time). Setting `.semgrepignore` replaces Semgrep's built-in defaults.
+  or vendored (including `src/generated/` and `src/adapters/cursor/gen/`) go in `.semgrepignore`, which also skips
+  tests and fixtures (they hold fake credentials and insecure WebSocket URLs, and scanning them multiplies the run
+  time). Setting `.semgrepignore` replaces Semgrep's built-in defaults.
 - Trivy: an ID in `.trivyignore` with a comment block above it naming the reason and a review date. The config test
   rejects an ignore entry without a comment.
 
