@@ -31,8 +31,8 @@ const isRec = (value: unknown): value is Rec =>
 
 // WHY: Replay SSE in 16 KiB slices so cached streams exercise real chunked SSE framing without buffering overhead.
 const SSE_REPLAY_CHUNK_BYTES = 16 * 1024;
-// WHY: Cap prompt text extracted for semantic embedding lookup so large turns stay bounded.
-const MAX_SEMANTIC_PROMPT_CHARS = 16 * 1024;
+// WHY: Cap prompt UTF-8 byte length extracted for semantic embedding lookup so large turns stay bounded and skip rather than truncate.
+const MAX_SEMANTIC_PROMPT_BYTES = 16 * 1024;
 // WHY: Cap internal embedding response read when computing local semantic-cache vectors.
 const MAX_SEMANTIC_EMBED_RESPONSE_BYTES = 2 * 1024 * 1024;
 
@@ -171,9 +171,9 @@ function extractSemanticPromptParts(body: Rec): {
     }
   }
 
-  // Skip semantic caching when prompt exceeds 16 KiB rather than truncating, so long prompts sharing a prefix never false-hit.
+  // Skip semantic caching when prompt exceeds 16 KiB UTF-8 bytes rather than truncating, so long prompts sharing a prefix never false-hit.
   const promptText = promptParts.join("\n").trim();
-  if (promptText.length === 0 || promptText.length > MAX_SEMANTIC_PROMPT_CHARS) {
+  if (promptText.length === 0 || Buffer.byteLength(promptText, "utf8") > MAX_SEMANTIC_PROMPT_BYTES) {
     return null;
   }
   const systemDigest = systemParts.length > 0
@@ -195,7 +195,7 @@ function settleInternalEmbeddingLease(
     return;
   }
   if (res.headers.get("x-epx-cache-status") === "HIT") {
-    lease.releaseHoldOnly();
+    lease.releaseUnused();
     return;
   }
   const inputTokens = logCtx.usage?.inputTokens ?? logCtx.usage?.totalTokens ?? 0;
@@ -313,7 +313,7 @@ export function isCacheableSsePayload(
       }
     }
     const lowerEvent = eventName.toLowerCase();
-    if (lowerEvent === "error") return false;
+    if (lowerEvent === "error" || lowerEvent === "response.failed" || lowerEvent === "response.incomplete") return false;
     const data = dataLines.join("\n").trim();
     if (endpoint === "/v1/chat/completions" && data === "[DONE]") {
       sawTerminal = true;
@@ -327,7 +327,15 @@ export function isCacheableSsePayload(
           if (parsed.error !== undefined && parsed.error !== null) return false;
           if (typeof parsed.type === "string") {
             parsedType = parsed.type;
-            if (parsedType === "error" || parsedType === "response.failed") return false;
+            if (parsedType === "error" || parsedType === "response.failed" || parsedType === "response.incomplete") return false;
+            if (
+              parsedType === "response.completed"
+              && isRec(parsed.response)
+              && typeof parsed.response.status === "string"
+              && parsed.response.status !== "completed"
+            ) {
+              return false;
+            }
           }
         }
       } catch {

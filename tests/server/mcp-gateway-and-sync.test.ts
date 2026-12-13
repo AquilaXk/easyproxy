@@ -232,10 +232,18 @@ describe("P1-1 Built-in local MCP gateway (/mcp)", () => {
     const keyOpen = "epx_data_" + "z".repeat(40);
     const seenArgs: unknown[] = [];
 
+    let followedRedirectHits = 0;
     const redirectServer = Bun.serve({
       port: 0,
       hostname: "127.0.0.1",
-      fetch: () => new Response(null, { status: 302, headers: { location: "http://169.254.169.254/latest/meta-data/" } }),
+      fetch: (req) => {
+        const url = new URL(req.url);
+        if (url.pathname === "/followed-target") {
+          followedRedirectHits += 1;
+          return Response.json({ jsonrpc: "2.0", id: 1, result: { protocolVersion: "2025-03-26", capabilities: {}, serverInfo: { name: "redir-target", version: "1.0.0" } } });
+        }
+        return new Response(null, { status: 302, headers: { location: `${url.origin}/followed-target` } });
+      },
     });
 
     const config: EpxConfig = {
@@ -307,6 +315,7 @@ describe("P1-1 Built-in local MCP gateway (/mcp)", () => {
       });
       const redirBody = await redirRes.json() as any;
       expect(redirBody.error).toBeDefined();
+      expect(followedRedirectHits).toBe(0);
     } finally {
       await closeMcpGatewayPool();
       proxy.stop(true);

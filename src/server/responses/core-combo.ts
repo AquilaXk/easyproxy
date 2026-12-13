@@ -158,7 +158,7 @@ import { comboRequestedEffortLabel } from "./combo-requested-effort";
 import { clientWireOf } from "../inference/client-wire";
 import { resolveContextPrincipal } from "../auth-cors";
 import { attachParsedRequestBody } from "../request-decompress";
-import { dispatchComboChildWithOptionalHedge, resolvedComboDestination } from "./core-combo-hedge";
+import { buildFailedComboPick, dispatchComboChildWithOptionalHedge, resolvedComboDestination, wrapSecondaryCallbackGate } from "./core-combo-hedge";
 import { cooledGenericOAuthAccountLabel, creditRefusedAnthropicAccountLabel } from "./core-combo-pool-account";
 import { releaseCircuitProbeLease } from "../../routing/circuit-breaker";
 
@@ -1350,13 +1350,14 @@ export async function executeComboResponses(
     let attemptRetained = false;
     const retainCancelledAttempt = (): void => {
       if (attemptRetained) return;
+      if (winningLeg === "secondary") attempt.model = winningLog.resolvedModel ?? winningLog.model ?? attempt.model;
       sealRequestAttemptIdentity(
         attempt,
-        childLog.provider,
-        childLog.providerAdapter ?? attempt.adapter,
-        childLog.accountLogLabel,
+        winningLog.provider,
+        winningLog.providerAdapter ?? attempt.adapter,
+        winningLog.accountLogLabel,
       );
-      finishRequestAttempt(attempt, 499, Date.now() - segmentStartedAt(), childLog.usage);
+      finishRequestAttempt(attempt, 499, Date.now() - segmentStartedAt(), winningLog.usage);
       attemptRetained = true;
     };
     // The row is written from `logCtx`, which copies `childLog` only when the child commits. A
@@ -1532,22 +1533,11 @@ export async function executeComboResponses(
           targetEligible,
           dispatchPrimary: dispatchPrimaryBridge,
           discardPrimaryCallbacks: () => callbackGate.discard(),
-          createSecondaryCallbacks: (secondaryLog, secondaryTarget) => {
-            const secGate = buildChildPassthroughGate(secondaryLog, secondaryTarget, false);
-            let secDiscarded = false;
-            return {
-              onNativePassthroughTerminal: secGate.onTerminal,
-              onNativePassthroughCancel: secGate.onCancel,
-              onResponseComplete: secGate.onResponseComplete,
-              onBridgeUsageBound: () => {
-                if (secDiscarded) return;
-                secondaryUsageBound = true;
-                forwardChildUsage();
-              },
-              commit: () => { if (!secDiscarded) secGate.commit(); },
-              discard: () => { secDiscarded = true; secGate.discard(); },
-            };
-          },
+          createSecondaryCallbacks: (secondaryLog, secondaryTarget) =>
+            wrapSecondaryCallbackGate(buildChildPassthroughGate(secondaryLog, secondaryTarget, false), () => {
+              secondaryUsageBound = true;
+              forwardChildUsage();
+            }),
         });
         response = hedgedResult.response;
         if (hedgedResult.winner === "secondary") {
@@ -1603,7 +1593,7 @@ export async function executeComboResponses(
       }
       if (preflight.kind === "failed") {
         activeCallbackGate.discard();
-        terminalRecorder?.("failed", preflight.response.status);
+        if (winningLeg === "primary") terminalRecorder?.("failed", preflight.response.status);
         response = preflight.response;
         preflightModelRefusal = preflight.codexModelRefusal;
       } else {
@@ -1621,6 +1611,8 @@ export async function executeComboResponses(
     }
 
     if (response.ok) {
+      const winningHostedWebSearch = winningLeg === "primary" && hostedWebSearchStream;
+      if (winningLeg === "secondary") attempt.model = winningLog.resolvedModel ?? winningLog.model ?? attempt.model;
       sealRequestAttemptIdentity(
         attempt,
         winningLog.provider,
@@ -1630,7 +1622,7 @@ export async function executeComboResponses(
       attemptRetained = true;
       // Native SSE can carry a failed verdict after HTTP acceptance, including after preflight.
       // A hosted web-search stream settles only when the loop reports a completed response.
-      if (!isNativePassthroughSseResponse(response) && !hostedWebSearchStream) settleServingSuccess();
+      if (!isNativePassthroughSseResponse(response) && !winningHostedWebSearch) settleServingSuccess();
       carryProxyErrorContext(winningLog, logCtx);
       Object.assign(logCtx, winningLog, {
         client: logCtx.client,
@@ -1650,11 +1642,11 @@ export async function executeComboResponses(
         resolvedModel: winningLog.resolvedModel ?? winningLog.model,
       });
       carryLocalFailureState(winningLog, logCtx);
-      options.onCodexAuthContextResolved?.(resolvedAuth);
+      options.onCodexAuthContextResolved?.(winningLeg === "primary" ? resolvedAuth : undefined);
       options.setTerminalOutcomeRecorder?.((status, httpStatusOverride) => {
         if (isPausedTurn(winningLog)) rememberPausedTurn(logCtx);
-        if (status !== "failed" && !hostedWebSearchStream) settleServingSuccess();
-        terminalRecorder?.(status, httpStatusOverride);
+        if (status !== "failed" && !winningHostedWebSearch) settleServingSuccess();
+        if (winningLeg === "primary") terminalRecorder?.(status, httpStatusOverride);
       });
       activeCallbackGate.commit();
       childCommitted = true;
@@ -1667,11 +1659,12 @@ export async function executeComboResponses(
       retainCancelledAttempt();
       return clientCancelledResponse();
     }
+    const failedPick = buildFailedComboPick(pick, winningLeg, winningTarget);
     let failure: ConsumedComboFailure;
     try {
-      failure = consumedChildFailure
-        ?? await consumeComboFailure(response, options.abortSignal, Date.now(), childLog);
-      if (hasProxyErrorMessage(childLog, failure.upstreamMessage ?? "", { type: failure.upstreamType, code: failure.upstreamCode })) markProxyError(failure.response);
+      failure = (winningLeg === "primary" ? consumedChildFailure : undefined)
+        ?? await consumeComboFailure(response, options.abortSignal, Date.now(), winningLog);
+      if (hasProxyErrorMessage(winningLog, failure.upstreamMessage ?? "", { type: failure.upstreamType, code: failure.upstreamCode })) markProxyError(failure.response);
       if (preflightModelRefusal !== undefined) failure = { ...failure, codexModelRefusal: preflightModelRefusal };
     } catch (error) {
       if (options.abortSignal?.aborted) {
@@ -1679,7 +1672,7 @@ export async function executeComboResponses(
         return clientCancelledResponse();
       }
       jevPin?.forget();
-      finishRequestAttempt(attempt, 502, Date.now() - segmentStartedAt(), childLog.usage);
+      finishRequestAttempt(attempt, 502, Date.now() - segmentStartedAt(), winningLog.usage);
       throw error;
     }
     if (options.abortSignal?.aborted) {
@@ -1690,27 +1683,28 @@ export async function executeComboResponses(
     // envelope: swap the response, keep every classification input, and skip the overflow rewrite.
     const lateAttributionRefusal = isLateAttributionRefusal(failure);
     if (lateAttributionRefusal) failure = { ...failure, response: lateAttributionLimitResponse() };
+    if (winningLeg === "secondary") attempt.model = winningLog.resolvedModel ?? winningLog.model ?? attempt.model;
     sealRequestAttemptIdentity(
       attempt,
-      childLog.provider,
-      childLog.providerAdapter ?? attempt.adapter,
-      childLog.accountLogLabel,
+      winningLog.provider,
+      winningLog.providerAdapter ?? attempt.adapter,
+      winningLog.accountLogLabel,
     );
     finishRequestAttempt(
       attempt,
       failure.response.status,
       Date.now() - segmentStartedAt(),
-      failure.usage ?? childLog.usage,
+      failure.usage ?? winningLog.usage,
     );
     const visionDescriptionRefused = isComboVisionDescriptionRefusal(failure.response);
-    if (visionDescriptionRefused) visionRejectedTargets.add(targetKey(pick.target));
+    if (visionDescriptionRefused) visionRejectedTargets.add(targetKey(failedPick.target));
     const replayRefusal = isReplayRefusalResponse(failure.response);
     if (replayRefusal) {
       // Numeric 429 is a client replay policy here, not an upstream quota observation.
-      childLog.causeHint = "transport-ambiguous";
-      childLog.terminalSource = "synthetic";
-      childLog.errorCode = UPSTREAM_RESET_REPLAY_REFUSED_CODE;
-      if (!sealedCredentialRefusals.has(attempt)) attempt.errorCode = childLog.errorCode;
+      winningLog.causeHint = "transport-ambiguous";
+      winningLog.terminalSource = "synthetic";
+      winningLog.errorCode = UPSTREAM_RESET_REPLAY_REFUSED_CODE;
+      if (!sealedCredentialRefusals.has(attempt)) attempt.errorCode = winningLog.errorCode;
     }
     if (failure.upstreamCode === "input_admission_refused" && attempt.sendCount === 0) {
       attempt.errorCode = failure.upstreamCode;
@@ -1722,16 +1716,18 @@ export async function executeComboResponses(
     lastFailure = failure.response;
     lastFailureUpstreamCode = failure.upstreamCode;
     toolChoiceRefusalsOnly = (toolChoiceRefusalsOnly ?? true) && isMandatoryToolChoiceRefusal(failure.response);
-    const localDeadline = failure.response.status === 504 && upstreamErrorIsLocal(childLog);
+    const localDeadline = failure.response.status === 504 && upstreamErrorIsLocal(winningLog);
     // A real target failure ends the session pin (#7525).
     if (!localDeadline) jevPin?.forget();
     if (!quotaFailure && !replayRefusal && (lastFailure.status === 429 || lastFailure.status === 402)) {
       quotaFailure = lastFailure;
-      quotaFailedChildLog = childLog;
+      quotaFailedChildLog = winningLog;
     }
-    lastFailedChildLog = childLog;
+    lastFailedChildLog = winningLog;
     // The failed child's resolved destination, so the next hop compares physical targets.
-    lastFailedTarget = { provider: targetRoute.providerName, model: targetRoute.modelId };
+    lastFailedTarget = winningLeg === "primary"
+      ? { provider: targetRoute.providerName, model: targetRoute.modelId }
+      : resolvedComboDestination(config, failedPick.target);
     lastFailedRetryAfter = failure.retryAfter;
     // A replacement that answers 200 is unmarked, and its zero-output failure only exists once
     // preflight has rebuilt the stream as a fresh Response. A spent grant never hops: a status the
@@ -1740,7 +1736,7 @@ export async function executeComboResponses(
     if (spentReplacement) {
       const settled = settleOperatorReplacement(failure.response);
       if (settled !== failure.response) {
-        adoptFailedChildLog(childLog);
+        adoptFailedChildLog(winningLog);
         return settled;
       }
     }
@@ -1760,7 +1756,7 @@ export async function executeComboResponses(
         providerModerationRefusal: failure.providerModerationRefusal,
         // The adapter the failed leg actually resolved: a configured `kiro` provider can route a
         // model through another wire via `modelAdapters`, and an unresolved leg grants no hop.
-        failedAdapter: childLog.providerAdapter,
+        failedAdapter: winningLog.providerAdapter,
       });
     const wantsStream = (rawBody as { stream?: unknown } | null)?.stream === true;
     // Local byte admission has its own diagnostic; do not relabel it as an upstream refusal.
@@ -1771,7 +1767,7 @@ export async function executeComboResponses(
     if (storedPool401ReplayDispatched) {
       if (failureDecision === "hop" && unreadableEncryptedAgentTask && !comboPayloadReadable) {
         const recoveredTarget = await pickWithWait({
-          exclude: pick.attempted,
+          exclude: failedPick.attempted,
           eligible: target => {
             if (!recoveryEligible(target)) return false;
             try {
@@ -1792,7 +1788,7 @@ export async function executeComboResponses(
       }
       // Keep the spent Pool budget sticky even after a recovered routed child:
       // no later failure may reopen ordinary combo/native account hopping.
-      adoptFailedChildLog(childLog);
+      adoptFailedChildLog(winningLog);
       if (classifyOverflow && failureDecision === "stop") {
         return wantsStream
           ? streamingContextOverflowResponse(responseModel, options.translatorBudget)
@@ -1801,7 +1797,7 @@ export async function executeComboResponses(
       return lastFailure;
     }
     if (failureDecision === "stop") {
-      adoptFailedChildLog(childLog);
+      adoptFailedChildLog(winningLog);
       if (classifyOverflow) {
         return wantsStream
           ? streamingContextOverflowResponse(responseModel, options.translatorBudget)
@@ -1810,17 +1806,17 @@ export async function executeComboResponses(
       return lastFailure;
     }
     const xaiPrivacyRefusal = isXaiPrivacyModeRefusal(failure.response);
-    if (xaiPrivacyRefusal) xaiPrivacyFailure = { response: failure.response, childLog };
+    if (xaiPrivacyRefusal) xaiPrivacyFailure = { response: failure.response, childLog: winningLog };
     // Retain a confirmed target context refusal when later retryable failures exhaust the ladder.
     // Hard stops above still return their own verdict, and every attempt keeps its own usage.
     if (!contextFailure && failure.response.status === 400 && isDefiniteContextOverflow(400, failure.classificationText)) {
-      contextFailure = { childLog, response: formatErrorResponse(400, "invalid_request_error",
+      contextFailure = { childLog: winningLog, response: formatErrorResponse(400, "invalid_request_error",
         failure.upstreamMessage ?? failure.classificationText, { code: "context_length_exceeded", classified: true }) };
     }
     if (failure.upstreamCode === "zero_output_token_limit") {
       zeroOutputLimitFailure = {
-        childLog,
-        usage: failure.usage ?? childLog.usage,
+        childLog: winningLog,
+        usage: failure.usage ?? winningLog.usage,
       };
     }
     // A bare status made a revoked credential read as a provider outage. Log the classified
@@ -1837,10 +1833,10 @@ export async function executeComboResponses(
       now: classificationNow,
     });
     console.warn(
-      `[combo] ${comboLogLabel(config, comboId)}: ${comboTargetLogLabel(config, comboId, pick.target)} failed with ${failure.response.status}`
+      `[combo] ${comboLogLabel(config, comboId)}: ${comboTargetLogLabel(config, comboId, failedPick.target)} failed with ${failure.response.status}`
         + ` after ${Date.now() - started}ms${failureReason ? `: ${failureReason}` : ""}`,
     );
-    const attemptedTargets = pick.attempted;
+    const attemptedTargets = failedPick.attempted;
     // Legacy privacy mode is specific to the serving account.
     const failureCooldownScope = localDeadline || xaiPrivacyRefusal || isPolicyCandidateRefusal(failure.response) ? "none" : comboFailureCooldownScope(failure.response.status, failure.classificationText, {
       code: failure.upstreamCode ?? failure.upstreamRootCode,
@@ -1852,30 +1848,30 @@ export async function executeComboResponses(
       unofferedToolCallRefusal: failure.unofferedToolCallRefusal,
       providerModerationRefusal: failure.providerModerationRefusal,
     });
-    const failedTargetKey = targetKey(pick.target);
+    const failedTargetKey = targetKey(failedPick.target);
     let failedTargetCooldownRecorded = false;
     // The dispatch rewrote this to name the pool account that actually served the turn.
     // The pool logs its main account under the bare provider name and carries "main" only as the
     // account label, which is stamped for pool and main-pool contexts alone (#8880).
-    const poolAccountLabel = poolAccountProviderLabel(childLog.provider, pick.target.provider)
-      ?? (childLog.accountLogLabel === "main" ? `${pick.target.provider}-main` : undefined);
+    const poolAccountLabel = poolAccountProviderLabel(winningLog.provider, failedPick.target.provider)
+      ?? (winningLog.accountLogLabel === "main" ? `${failedPick.target.provider}-main` : undefined);
     const failedAccount = failure.response.status === 402 && !failure.transientRateLimit402
       ? creditRefusedAnthropicAccountLabel(
-        config, pick.target.provider, pick.target.model, poolAccountLabel, failure.classificationText, failure.upstreamCode,
+        config, failedPick.target.provider, failedPick.target.model, poolAccountLabel, failure.classificationText, failure.upstreamCode,
         failure.response,
       )
-      : cooledPoolAccountLabel(config, pick.target.provider, pick.target.model, poolAccountLabel)
+      : cooledPoolAccountLabel(config, failedPick.target.provider, failedPick.target.model, poolAccountLabel)
       ?? ((failure.response.status === 429 || failure.transientRateLimit402) && failureCooldownScope === "target"
-      ? cooledGenericOAuthAccountLabel(config, pick.target.provider, pick.target.model, childLog.accountLogLabel, failure.retryAfter)
+      ? cooledGenericOAuthAccountLabel(config, failedPick.target.provider, failedPick.target.model, winningLog.accountLogLabel, failure.retryAfter)
       : undefined);
     // The target still cools on the pool's own refusal (the anti-hammer guard), but for the local
     // fallback rather than the pool's restated per-account Retry-After.
     const poolLocalRefusal = isAnthropicPoolLocalRefusal(
-      config, pick.target.provider, failure.response.status, failedAccount, failureNow,
+      config, failedPick.target.provider, failure.response.status, failedAccount, failureNow,
     );
     const codexLocalRefusal = isCodexAccountCooldownResponse(failure.response);
     circuitProbeSettled = true;
-    const nextPick = advanceComboAfterFailure(config, pick, {
+    const nextPick = advanceComboAfterFailure(config, failedPick, {
       retryAfter: poolLocalRefusal || codexLocalRefusal ? undefined : failure.retryAfter,
       resetAt: codexLocalRefusal ? undefined : failure.resetAt,
       cooldownMs: combo.cooldownMs,
@@ -1894,7 +1890,7 @@ export async function executeComboResponses(
     // refuse recording even for a cooldown-producing classification. Require both.
     const failedTargetCooled = failureCooldownScope !== "none"
       && failedTargetCooldownRecorded
-      && isComboTargetInCooldown(comboId, pick.target, failureNow);
+      && isComboTargetInCooldown(comboId, failedPick.target, failureNow);
     // Drop exclusions for the single-target retry, but wait for normal cooldown
     // expiry: an in-flight request cannot reserve a fresh recovery pass, though the
     // reservation it already owns still applies to entries unchanged since it was made.
@@ -1910,7 +1906,7 @@ export async function executeComboResponses(
       pick = nextPick;
     } else {
       pick = await pickWithWait({
-        exclude: pick.attempted,
+        exclude: failedPick.attempted,
         eligible: targetEligible,
         cooldownReprobeTargets: carriedReprobe ? Object.entries(carriedReprobe) : undefined,
         now: failureNow,
@@ -1940,7 +1936,7 @@ export async function executeComboResponses(
       if (options.abortSignal?.aborted) return clientCancelledResponse();
       if (onlyReplayIncompatibleTargetsRemain(attemptedTargets)) {
         if (contextFailure || xaiPrivacyFailure) return exhaustedFailure();
-        adoptFailedChildLog(childLog);
+        adoptFailedChildLog(winningLog);
         return targetIncompatibleResponse();
       }
       if (unreadableEncryptedAgentTask && !comboPayloadReadable) {

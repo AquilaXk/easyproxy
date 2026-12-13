@@ -4,10 +4,12 @@ import { inspectAndApplyOutboundSecretGuard } from "../lib/outbound-secret-guard
 import { providerDestinationConfigError, providerDestinationResolvedError } from "../lib/destination-policy";
 import { readBoundedResponseBytes } from "../lib/bounded-body";
 import { injectOtlpTraceparent } from "../lib/trace-context";
+import { isKeyInCooldown } from "../providers/api-key-cooldowns";
 import { isProviderApiKeyPaused, ProviderApiKeyPausedError } from "../providers/api-key-pause";
 import { resolveCurrentProviderApiKeyTransport } from "../providers/api-key-selection";
 import { resolveProviderApiKey } from "../providers/key-store";
 import { isRetiredGoogleAntigravity } from "../providers/retired-google-antigravity";
+import type { EpxProviderTransport } from "../providers/xai-transport";
 import { isOtlpTracingEnabled, startOtlpRequestSpan } from "../telemetry/otlp";
 import { classifyUsageClient } from "../usage/client";
 import { admissionScopeDenial } from "./admission-model-scope";
@@ -90,12 +92,31 @@ function resolveUpstreamProvider(
   return null;
 }
 
+function resolvePoolApiKey(providerName: string, provider: EpxProviderConfig): string | undefined {
+  const pool = provider.apiKeyPool;
+  if (!pool || pool.length === 0 || pool.every(entry => entry.disabled)) return undefined;
+  let coolingFallback: string | undefined;
+  for (const entry of pool) {
+    if (entry.disabled || !entry.key?.trim()) continue;
+    const resolved = resolveProviderApiKey(entry.key)?.trim();
+    if (!resolved || resolved === "N/A") continue;
+    if (!isKeyInCooldown(providerName, entry.id)) return resolved;
+    coolingFallback ??= resolved;
+  }
+  return coolingFallback;
+}
+
 function resolveFilesBatchesUpstreamAuth(
   config: EpxConfig,
   providerName: string,
   provider: EpxProviderConfig,
 ):
-  | { readonly ok: true; readonly apiKey: string | undefined; readonly headers: Record<string, string> | undefined }
+  | {
+    readonly ok: true;
+    readonly apiKey: string | undefined;
+    readonly headers: Record<string, string> | undefined;
+    readonly fetch?: typeof fetch;
+  }
   | { readonly ok: false; readonly status: 403; readonly code: string; readonly message: string } {
   if (isProviderApiKeyPaused(provider)) {
     return {
@@ -117,39 +138,36 @@ function resolveFilesBatchesUpstreamAuth(
       };
     }
   }
-  let transport: EpxProviderConfig | null = null;
+  let transport: EpxProviderTransport | null = null;
   try {
-    transport = resolveCurrentProviderApiKeyTransport(config, providerName, provider);
+    transport = resolveCurrentProviderApiKeyTransport(config, providerName, provider) as EpxProviderTransport | null;
   } catch {
     transport = null;
   }
   if (transport) {
     const key = transport.apiKey?.trim();
     if (key && key !== "N/A") {
-      return { ok: true, apiKey: key, headers: transport.headers };
+      return { ok: true, apiKey: key, headers: transport.headers, ...(transport.fetch ? { fetch: transport.fetch } : {}) };
     }
-    if (provider.keyOptional) {
-      return { ok: true, apiKey: undefined, headers: transport.headers };
-    }
-    return {
-      ok: false,
-      status: 403,
-      code: "provider_key_unavailable",
-      message: `no active API key available for provider ${providerName}`,
-    };
   }
-  const pool = provider.apiKeyPool;
-  if (!rawRef && pool && pool.length > 0 && !pool.every(entry => entry.disabled)) {
-    for (const entry of pool) {
-      if (entry.disabled || !entry.key?.trim()) continue;
-      const resolvedPoolKey = resolveProviderApiKey(entry.key)?.trim();
-      if (resolvedPoolKey && resolvedPoolKey !== "N/A") {
-        return { ok: true, apiKey: resolvedPoolKey, headers: provider.headers };
-      }
+  if (!rawRef) {
+    const resolvedPoolKey = resolvePoolApiKey(providerName, provider);
+    if (resolvedPoolKey) {
+      return {
+        ok: true,
+        apiKey: resolvedPoolKey,
+        headers: transport?.headers ?? provider.headers,
+        ...(transport?.fetch ? { fetch: transport.fetch } : {}),
+      };
     }
   }
   if (provider.keyOptional && (!rawRef || rawRef === "N/A")) {
-    return { ok: true, apiKey: undefined, headers: provider.headers };
+    return {
+      ok: true,
+      apiKey: undefined,
+      headers: transport?.headers ?? provider.headers,
+      ...(transport?.fetch ? { fetch: transport.fetch } : {}),
+    };
   }
   return {
     ok: false,
@@ -368,7 +386,7 @@ export async function handleFilesBatchesRoute(
     }
     injectOtlpTraceparent(headers, logCtx.otlpSpan?.traceparent);
 
-    const fetcher = (resolved.provider as EpxProviderConfig & { fetch?: typeof fetch }).fetch ?? fetch;
+    const fetcher = upstreamAuth.fetch ?? (resolved.provider as EpxProviderTransport).fetch ?? fetch;
     let upstream: Response;
     try {
       upstream = await fetcher(upstreamUrl, {

@@ -579,7 +579,7 @@ describe("P1-2 Gateway response cache across Chat/Messages/Responses + SSE repla
       expect(rBudget.status).toBe(200);
       expect(embedCalls).toBe(1);
 
-      // 4. Prompts exceeding 16 KiB MUST skip semantic caching instead of truncating (preventing false prefix hits)
+      // 4. Prompts exceeding 16 KiB UTF-8 bytes (both ASCII and multi-byte CJK/Korean) MUST skip semantic caching instead of truncating
       const sharedPrefix = "A".repeat(16_500);
       const rLong1 = await fetch(`${base}/v1/chat/completions`, {
         method: "POST",
@@ -597,6 +597,14 @@ describe("P1-2 Gateway response cache across Chat/Messages/Responses + SSE repla
       expect(rLong2.headers.get("x-epx-cache-status")).toBe("MISS");
       const longAns2 = (await rLong2.json() as any).choices[0].message.content;
       expect(longAns2).not.toBe(longAns1);
+      // 6,000 Korean chars = 18,000 UTF-8 bytes (> 16 KiB) despite length < 16,384 chars -> MUST skip semantic embedding
+      const cjkPrefix = "가".repeat(6_000);
+      const rCjk = await fetch(`${base}/v1/chat/completions`, {
+        method: "POST",
+        headers: { "content-type": "application/json", "x-easyproxy-api-key": keyOpen },
+        body: JSON.stringify({ model: "fx/m1", temperature: 0, messages: [{ role: "user", content: `${cjkPrefix} 질문` }] }),
+      });
+      expect(rCjk.status).toBe(200);
       expect(embedCalls).toBe(1);
     } finally {
       clearLifecyclePluginHooks();
@@ -632,9 +640,21 @@ describe("P1-2 Gateway response cache across Chat/Messages/Responses + SSE repla
       enc.encode('event: response.completed\ndata: {"type":"response.completed","response":{"id":"r1","status":"completed"}}\n\n'),
       "/v1/responses",
     )).toBe(true);
-    // /v1/responses with response.failed is NEVER cacheable
+    // /v1/responses with response.failed or response.incomplete (or non-completed status) is NEVER cacheable
     expect(isCacheableSsePayload(
       enc.encode('event: response.failed\ndata: {"type":"response.failed","response":{"id":"r1","status":"failed"}}\n\n'),
+      "/v1/responses",
+    )).toBe(false);
+    expect(isCacheableSsePayload(
+      enc.encode('event: response.completed\ndata: {"type":"response.completed","response":{"id":"r1","status":"completed"}}\n\nevent: response.failed\ndata: not-json\n\n'),
+      "/v1/responses",
+    )).toBe(false);
+    expect(isCacheableSsePayload(
+      enc.encode('event: response.incomplete\ndata: {"type":"response.incomplete","response":{"id":"r1","status":"incomplete"}}\n\n'),
+      "/v1/responses",
+    )).toBe(false);
+    expect(isCacheableSsePayload(
+      enc.encode('event: response.completed\ndata: {"type":"response.completed","response":{"id":"r1","status":"failed"}}\n\n'),
       "/v1/responses",
     )).toBe(false);
 

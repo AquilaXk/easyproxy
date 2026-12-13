@@ -1,5 +1,9 @@
 import type { EpxConfig } from "../types";
-import { isRetiredGoogleAntigravity } from "../providers/retired-google-antigravity";
+import {
+  isRetiredGoogleAntigravity,
+  RETIRED_GOOGLE_ANTIGRAVITY_ALIAS,
+  RETIRED_GOOGLE_ANTIGRAVITY_PROVIDER,
+} from "../providers/retired-google-antigravity";
 import {
   hasPluginGuardrails,
   hasRouteAdvisors,
@@ -66,12 +70,21 @@ function extractBoundedTextPreview(body: unknown): string | undefined {
   return parts.length > 0 ? parts.join("\n") : undefined;
 }
 
-function isRetiredAntigravitySelector(value: string): boolean {
+function isRetiredAntigravityProviderName(providerName: string, config: EpxConfig): boolean {
+  const normalized = providerName.trim().toLowerCase();
+  if (!normalized) return false;
+  if (isRetiredGoogleAntigravity(normalized)) return true;
+  return normalized === RETIRED_GOOGLE_ANTIGRAVITY_ALIAS
+    && Object.hasOwn(config.providers, RETIRED_GOOGLE_ANTIGRAVITY_PROVIDER)
+    && !Object.hasOwn(config.providers, RETIRED_GOOGLE_ANTIGRAVITY_ALIAS);
+}
+
+function isRetiredAntigravitySelector(value: string, config: EpxConfig): boolean {
   const trimmed = value.trim();
   if (!trimmed) return false;
-  const slashIdx = trimmed.indexOf("/");
-  const prefix = slashIdx > 0 ? trimmed.slice(0, slashIdx) : trimmed;
-  return isRetiredGoogleAntigravity(prefix) || prefix.toLowerCase().includes("antigravity");
+  const sepIdx = trimmed.search(/[/:]/);
+  const prefix = sepIdx > 0 ? trimmed.slice(0, sepIdx) : trimmed;
+  return isRetiredAntigravityProviderName(prefix, config);
 }
 
 /**
@@ -99,11 +112,11 @@ export async function adviseModelSelectorWithPlugins(params: {
 
   const provider = advice.preferredProvider;
   const model = advice.preferredModel;
-  if (model && isRetiredAntigravitySelector(model)) {
+  if (model && isRetiredAntigravitySelector(model, params.config)) {
     return params.requestedModel;
   }
   if (provider) {
-    if (isRetiredGoogleAntigravity(provider) || provider.toLowerCase().includes("antigravity")) {
+    if (isRetiredAntigravityProviderName(provider, params.config)) {
       return params.requestedModel;
     }
     const cfg = params.config.providers[provider];

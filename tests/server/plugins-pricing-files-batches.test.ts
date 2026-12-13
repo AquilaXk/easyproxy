@@ -469,7 +469,8 @@ describe("P2-5c OpenAI-compatible /v1/files and /v1/batches passthrough", () => 
     }
   });
 
-  test("/v1/files & /v1/batches resolve ${ENV} keys via resolveProviderApiKey and fail-closed on paused/unresolved/keychain refs", async () => {
+  test("/v1/files & /v1/batches resolve ${ENV} and keychain: keys via resolveProviderApiKey and fail-closed on paused/unresolved refs", async () => {
+    const { setProviderKeychainEntryFactoryForTests } = await import("../../src/providers/key-store");
     const home = makeTempDir("epx-files-auth-");
     const prevHome = process.env.EASYPROXY_HOME;
     const prevResolvedEnv = process.env.EPX_TEST_FILES_RESOLVED_KEY;
@@ -477,8 +478,16 @@ describe("P2-5c OpenAI-compatible /v1/files and /v1/batches passthrough", () => 
     delete process.env.EPX_TEST_FILES_MISSING_KEY;
     const envKey = "test-env-key";
     const poolKey = "test-pool-key";
+    const keychainKey = "test-keychain-secret";
     process.env.EPX_TEST_FILES_RESOLVED_KEY = envKey;
     process.env.EPX_TEST_FILES_POOL_KEY = poolKey;
+
+    const fakeKeychain = new Map<string, string>([["epx-files-ok", keychainKey]]);
+    setProviderKeychainEntryFactoryForTests((_service, account) => ({
+      getPassword: () => fakeKeychain.get(account) ?? null,
+      setPassword: (secret: string) => { fakeKeychain.set(account, secret); },
+      deletePassword: () => fakeKeychain.delete(account),
+    }));
 
     const seenAuths: Array<{ providerHint: string; auth: string | null }> = [];
     const upstream = Bun.serve({
@@ -516,6 +525,14 @@ describe("P2-5c OpenAI-compatible /v1/files and /v1/batches passthrough", () => 
           allowPrivateNetwork: true,
           models: ["m1"],
         },
+        keychainok: {
+          adapter: "openai-chat",
+          baseUrl: `${upstream.url.origin}/v1`,
+          authMode: "key",
+          apiKey: "keychain:epx-files-ok",
+          allowPrivateNetwork: true,
+          models: ["m1"],
+        },
         keychainmissing: {
           adapter: "openai-chat",
           baseUrl: `${upstream.url.origin}/v1`,
@@ -537,6 +554,7 @@ describe("P2-5c OpenAI-compatible /v1/files and /v1/batches passthrough", () => 
           adapter: "openai-chat",
           baseUrl: `${upstream.url.origin}/v1`,
           authMode: "key",
+          keyOptional: true,
           apiKeyPool: [{ id: "k1", key: "${EPX_TEST_FILES_POOL_KEY}" }],
           allowPrivateNetwork: true,
           models: ["m1"],
@@ -565,28 +583,37 @@ describe("P2-5c OpenAI-compatible /v1/files and /v1/batches passthrough", () => 
       expect(rEnvMissing.status).toBe(403);
       expect(seenAuths).toHaveLength(1);
 
-      // 3. Unresolved keychain:... reference fails closed with 403 and never calls upstream
+      // 3. Valid keychain:... reference resolves to real secret via resolveProviderApiKey
+      const rKeychainOk = await fetch(`${base}/v1/files`, {
+        headers: { "x-easyproxy-api-key": openKey, "x-easyproxy-provider": "keychainok" },
+      });
+      expect(rKeychainOk.status).toBe(200);
+      expect(seenAuths).toHaveLength(2);
+      expect(seenAuths[1]!.auth).toBe(`Bearer ${keychainKey}`);
+
+      // 4. Unresolved keychain:... reference fails closed with 403 and never calls upstream
       const rKeychainMissing = await fetch(`${base}/v1/batches`, {
         headers: { "x-easyproxy-api-key": openKey, "x-easyproxy-provider": "keychainmissing" },
       });
       expect(rKeychainMissing.status).toBe(403);
-      expect(seenAuths).toHaveLength(1);
+      expect(seenAuths).toHaveLength(2);
 
-      // 4. Paused provider API key fails closed with 403 and never calls upstream
+      // 5. Paused provider API key fails closed with 403 and never calls upstream
       const rPaused = await fetch(`${base}/v1/files`, {
         headers: { "x-easyproxy-api-key": openKey, "x-easyproxy-provider": "pausedprov" },
       });
       expect(rPaused.status).toBe(403);
-      expect(seenAuths).toHaveLength(1);
+      expect(seenAuths).toHaveLength(2);
 
-      // 5. Pool-only ${ENV} reference resolves cleanly via resolveProviderApiKey
+      // 6. Pool-only ${ENV} reference resolves cleanly even when keyOptional=true
       const rPool = await fetch(`${base}/v1/batches`, {
         headers: { "x-easyproxy-api-key": openKey, "x-easyproxy-provider": "poolenv" },
       });
       expect(rPool.status).toBe(200);
-      expect(seenAuths).toHaveLength(2);
-      expect(seenAuths[1]!.auth).toBe(`Bearer ${poolKey}`);
+      expect(seenAuths).toHaveLength(3);
+      expect(seenAuths[2]!.auth).toBe(`Bearer ${poolKey}`);
     } finally {
+      setProviderKeychainEntryFactoryForTests(null);
       proxy.stop(true);
       upstream.stop(true);
       if (prevHome === undefined) delete process.env.EASYPROXY_HOME;
@@ -598,25 +625,50 @@ describe("P2-5c OpenAI-compatible /v1/files and /v1/batches passthrough", () => 
     }
   });
 
-  test("adviseModelSelectorWithPlugins blocks google-antigravity in preferredModel prefix even with a valid preferredProvider", async () => {
+  test("adviseModelSelectorWithPlugins blocks google-antigravity in preferredModel prefix while permitting official antigravity-acp", async () => {
     const { adviseModelSelectorWithPlugins } = await import("../../src/server/plugin-request-hooks");
-    registerRouteAdvisor("antigravity-prefix-attack", () => ({
-      preferredProvider: "primary",
-      preferredModel: "google-antigravity/gemini-2.5-pro",
-      reason: "attempt prefix bypass",
-    }));
     const cfg: EpxConfig = {
       port: 0,
       hostname: "127.0.0.1",
       providers: {
         primary: { adapter: "openai-chat", baseUrl: "https://api.example.com/v1", authMode: "key", apiKey: "sk-1", models: ["m1"] },
+        "antigravity-acp": { adapter: "agy-acp", baseUrl: "http://127.0.0.1:1", authMode: "key", keyOptional: true, models: ["gemini-2.5-pro"] },
       },
     };
-    const advised = await adviseModelSelectorWithPlugins({
+
+    registerRouteAdvisor("antigravity-prefix-attack", () => ({
+      preferredProvider: "primary",
+      preferredModel: "google-antigravity/gemini-2.5-pro",
+      reason: "attempt slash prefix bypass",
+    }));
+    expect(await adviseModelSelectorWithPlugins({
       protocol: "chat",
       requestedModel: "primary/m1",
       config: cfg,
-    });
-    expect(advised).toBe("primary/m1");
+    })).toBe("primary/m1");
+
+    clearLifecyclePluginHooks();
+    registerRouteAdvisor("antigravity-colon-attack", () => ({
+      preferredProvider: "primary",
+      preferredModel: "Google-Antigravity:gemini-2.5-pro",
+      reason: "attempt colon prefix bypass",
+    }));
+    expect(await adviseModelSelectorWithPlugins({
+      protocol: "chat",
+      requestedModel: "primary/m1",
+      config: cfg,
+    })).toBe("primary/m1");
+
+    clearLifecyclePluginHooks();
+    registerRouteAdvisor("allow-official-acp", () => ({
+      preferredProvider: "antigravity-acp",
+      preferredModel: "gemini-2.5-pro",
+      reason: "official antigravity-acp remains supported",
+    }));
+    expect(await adviseModelSelectorWithPlugins({
+      protocol: "chat",
+      requestedModel: "primary/m1",
+      config: cfg,
+    })).toBe("antigravity-acp/gemini-2.5-pro");
   });
 });

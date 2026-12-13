@@ -363,3 +363,48 @@ export function resolvedComboDestination(config: EpxConfig, target: { provider: 
 export function comboTargetEquals(a: NormalizedComboTarget, b: NormalizedComboTarget): boolean {
   return targetKey(a) === targetKey(b);
 }
+
+/**
+ * Wrap a child passthrough callback gate with a discard-guarded `onBridgeUsageBound` hook
+ * for the speculative secondary hedge leg.
+ */
+export function wrapSecondaryCallbackGate(
+  gate: {
+    readonly onTerminal: (status: ResponsesTerminalStatus) => void;
+    readonly onCancel: () => void;
+    readonly onResponseComplete: (model: string) => void;
+    readonly commit: () => void;
+    readonly discard: () => void;
+  },
+  onBridgeUsageBound: () => void,
+): SecondaryHedgeCallbacks {
+  let discarded = false;
+  return {
+    onNativePassthroughTerminal: gate.onTerminal,
+    onNativePassthroughCancel: gate.onCancel,
+    onResponseComplete: gate.onResponseComplete,
+    onBridgeUsageBound: () => { if (!discarded) onBridgeUsageBound(); },
+    commit: () => { if (!discarded) gate.commit(); },
+    discard: () => { discarded = true; gate.discard(); },
+  };
+}
+
+/**
+ * Attribute a hedged failure to the actual leg target (`winningTarget`) when `secondary` won
+ * and later failed preflight (or returned a non-OK fallback), ensuring `primary`'s already-released
+ * probe lease is cleared and `winningTarget` is recorded in `attempted`.
+ */
+export function buildFailedComboPick(
+  pick: ComboPick,
+  winningLeg: "primary" | "secondary",
+  winningTarget: NormalizedComboTarget,
+): ComboPick {
+  if (winningLeg === "primary") return pick;
+  const winKey = targetKey(winningTarget);
+  return {
+    ...pick,
+    target: winningTarget,
+    attempted: pick.attempted.includes(winKey) ? pick.attempted : [...pick.attempted, winKey],
+    circuitProbeLease: undefined,
+  };
+}

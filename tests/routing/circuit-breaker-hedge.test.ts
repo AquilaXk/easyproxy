@@ -380,7 +380,7 @@ describe("P2-3 Opt-in Speculative Hedging", () => {
       pick: {
         target: combo.targets[0]!,
         targetIndex: 0,
-        attempted: new Set(["p1/m1"]),
+        attempted: ["p1/m1"],
         writerGeneration: 1,
       },
       req,
@@ -441,7 +441,7 @@ describe("P2-3 Opt-in Speculative Hedging", () => {
       pick: {
         target: combo.targets[0]!,
         targetIndex: 0,
-        attempted: new Set(["p1/m1"]),
+        attempted: ["p1/m1"],
         writerGeneration: 1,
       },
       req,
@@ -493,11 +493,12 @@ describe("P2-3 Opt-in Speculative Hedging", () => {
     expect(parentLogB.usageFromBridge).toBe(true);
   });
 
-  test("live HTTP combo hedging with virtual key maxConcurrency=1 settles secondary SSE passthrough and releases budget slot", async () => {
+  test("live HTTP combo hedging with virtual key maxConcurrentRequests=1 settles secondary SSE passthrough and releases budget slot", async () => {
     const { mkdtempSync, rmSync, writeFileSync } = await import("node:fs");
     const { tmpdir } = await import("node:os");
     const { join } = await import("node:path");
     const { startServer } = await import("../../src/server");
+    const { clearRequestLogsForTests, getRequestLogEntries } = await import("../../src/server/request-log");
 
     const slowPrimary = Bun.serve({
       port: 0,
@@ -533,7 +534,7 @@ describe("P2-3 Opt-in Speculative Hedging", () => {
       port: 0,
       hostname: "127.0.0.1",
       apiKeys: [
-        { id: "vk-hedge", name: "hedge-concurrency-1", key: vk, createdAt: "2026-01-01T00:00:00Z", maxConcurrency: 1 },
+        { id: "vk-hedge", name: "hedge-concurrency-1", key: vk, createdAt: "2026-01-01T00:00:00Z", maxConcurrentRequests: 1 },
       ],
       providers: {
         p1: { adapter: "openai-responses", baseUrl: `${slowPrimary.url.origin}/v1`, authMode: "key", apiKey: "sk-1", allowPrivateNetwork: true, models: ["m1"] },
@@ -552,6 +553,7 @@ describe("P2-3 Opt-in Speculative Hedging", () => {
     };
     writeFileSync(join(home, "config.json"), JSON.stringify(cfg));
     process.env.EASYPROXY_HOME = home;
+    clearRequestLogsForTests();
     const proxy = startServer(0);
     try {
       const base = `http://127.0.0.1:${proxy.port}`;
@@ -565,7 +567,7 @@ describe("P2-3 Opt-in Speculative Hedging", () => {
       expect(t1).toContain("hello-from-sec");
 
       // Because secondary's passthrough terminal callback settled the turn and released the concurrency slot,
-      // an immediate follow-up request with maxConcurrency=1 MUST succeed (200), not 429!
+      // an immediate follow-up request with maxConcurrentRequests=1 MUST succeed (200), not 429!
       const r2 = await fetch(`${base}/v1/responses`, {
         method: "POST",
         headers: { "content-type": "application/json", "x-easyproxy-api-key": vk },
@@ -573,10 +575,114 @@ describe("P2-3 Opt-in Speculative Hedging", () => {
       });
       expect(r2.status).toBe(200);
       expect(await r2.text()).toContain("hello-from-sec");
+
+      const logs = getRequestLogEntries();
+      expect(logs.length).toBeGreaterThanOrEqual(2);
+      expect(logs.some(entry => entry.status === 200 && entry.usage?.totalTokens === 10)).toBe(true);
     } finally {
       await proxy.stop(true);
       slowPrimary.stop(true);
       fastSecondary.stop(true);
+      if (prevHome === undefined) delete process.env.EASYPROXY_HOME;
+      else process.env.EASYPROXY_HOME = prevHome;
+      rmSync(home, { recursive: true, force: true });
+    }
+  });
+
+  test("hedged secondary that wins HTTP 200 SSE but fails preflight attributes failure and cooldown to secondary, not primary", async () => {
+    const { mkdtempSync, rmSync, writeFileSync } = await import("node:fs");
+    const { tmpdir } = await import("node:os");
+    const { join } = await import("node:path");
+    const { startServer } = await import("../../src/server");
+    const { isComboTargetInCooldown } = await import("../../src/combos");
+
+    let primaryHits = 0;
+    let secondaryHits = 0;
+    let tertiaryHits = 0;
+    const slowPrimary = Bun.serve({
+      port: 0,
+      hostname: "127.0.0.1",
+      fetch: async (req) => {
+        primaryHits += 1;
+        await Bun.sleep(400);
+        if (req.signal.aborted) return new Response(null, { status: 499 });
+        return Response.json({ id: "r1", status: "completed", model: "m1", output: [] });
+      },
+    });
+    const brokenSecondary = Bun.serve({
+      port: 0,
+      hostname: "127.0.0.1",
+      fetch: async () => {
+        secondaryHits += 1;
+        // HTTP 200 SSE whose prelude immediately emits response.failed (server_error -> retryable hop)
+        const sse = 'event: response.failed\ndata: {"type":"response.failed","response":{"id":"r-fail","status":"failed","error":{"code":"server_error","message":"secondary crashed"}}}\n\n';
+        return new Response(sse, {
+          status: 200,
+          headers: { "content-type": "text/event-stream" },
+        });
+      },
+    });
+    const healthyTertiary = Bun.serve({
+      port: 0,
+      hostname: "127.0.0.1",
+      fetch: async () => {
+        tertiaryHits += 1;
+        const sse = [
+          'event: response.output_text.delta\ndata: {"type":"response.output_text.delta","delta":"saved-by-tertiary"}\n\n',
+          'event: response.completed\ndata: {"type":"response.completed","response":{"id":"r3","status":"completed","model":"m3","output":[{"type":"message","role":"assistant","content":[{"type":"output_text","text":"saved-by-tertiary"}]}]}}\n\n',
+        ].join("");
+        return new Response(sse, {
+          status: 200,
+          headers: { "content-type": "text/event-stream" },
+        });
+      },
+    });
+
+    const home = mkdtempSync(join(tmpdir(), "epx-hedge-preflight-fail-"));
+    const prevHome = process.env.EASYPROXY_HOME;
+    const cfg: EpxConfig = {
+      port: 0,
+      hostname: "127.0.0.1",
+      providers: {
+        p1: { adapter: "openai-responses", baseUrl: `${slowPrimary.url.origin}/v1`, authMode: "key", apiKey: "sk-1", allowPrivateNetwork: true, models: ["m1"] },
+        p2: { adapter: "openai-responses", baseUrl: `${brokenSecondary.url.origin}/v1`, authMode: "key", apiKey: "sk-2", allowPrivateNetwork: true, models: ["m2"] },
+        p3: { adapter: "openai-responses", baseUrl: `${healthyTertiary.url.origin}/v1`, authMode: "key", apiKey: "sk-3", allowPrivateNetwork: true, models: ["m3"] },
+      },
+      combos: {
+        "hedged-preflight-fail": {
+          strategy: "failover",
+          cooldownMs: 30_000,
+          hedge: { enabled: true, hedgeAfterMs: 100, allowPaidTargets: true },
+          targets: [
+            { provider: "p1", model: "m1" },
+            { provider: "p2", model: "m2" },
+            { provider: "p3", model: "m3" },
+          ],
+        },
+      },
+    };
+    writeFileSync(join(home, "config.json"), JSON.stringify(cfg));
+    process.env.EASYPROXY_HOME = home;
+    const proxy = startServer(0);
+    try {
+      const res = await fetch(`http://127.0.0.1:${proxy.port}/v1/responses`, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ model: "combo/hedged-preflight-fail", input: "recover after secondary preflight fail", stream: true }),
+      });
+      expect(res.status).toBe(200);
+      expect(await res.text()).toContain("saved-by-tertiary");
+      expect(primaryHits).toBe(1);
+      expect(secondaryHits).toBe(1);
+      expect(tertiaryHits).toBe(1);
+      // Secondary (p2/m2) failed preflight and must be cooled; primary (p1/m1) was merely aborted and must NOT be cooled!
+      expect(isComboTargetInCooldown("hedged-preflight-fail", { provider: "p2", model: "m2" })).toBe(true);
+      expect(isComboTargetInCooldown("hedged-preflight-fail", { provider: "p1", model: "m1" })).toBe(false);
+    } finally {
+      await proxy.stop(true);
+      slowPrimary.stop(true);
+      brokenSecondary.stop(true);
+      healthyTertiary.stop(true);
       if (prevHome === undefined) delete process.env.EASYPROXY_HOME;
       else process.env.EASYPROXY_HOME = prevHome;
       rmSync(home, { recursive: true, force: true });
