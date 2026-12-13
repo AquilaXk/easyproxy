@@ -1145,6 +1145,14 @@ export function createServeOptions(ctx: ServeOptionsContext) {
         return ownsRequestLog ? withRequestLogId(response, requestId) : response;
       }
 
+      if (url.pathname === "/v1/files" || url.pathname.startsWith("/v1/files/") || url.pathname === "/v1/batches" || url.pathname.startsWith("/v1/batches/")) {
+        const { handleFilesBatchesRoute, parseFilesBatchesRoute } = await import("../files-batches");
+        const fbRoute = parseFilesBatchesRoute(url.pathname);
+        if (fbRoute) {
+          return handleFilesBatchesRoute(req, url, fbRoute, config, policy, requestMetricsLogContext, runAdmittedHttpTurn);
+        }
+      }
+
       if ((url.pathname === "/v1/embeddings" || url.pathname === "/v1/rerank" || url.pathname === "/v1/audio/speech") && req.method === "POST") {
         const isRerank = url.pathname === "/v1/rerank";
         const isSpeech = url.pathname === "/v1/audio/speech";

@@ -370,4 +370,27 @@ export const PROVIDER_MODEL_CAPABILITIES: readonly Capability[] = [
     json: "payload",
     details: ["Never includes apiKey, apiKeyPool, headers, or tokens."],
   },
+  {
+    command: ["pricing", "sync"],
+    usage: "epx pricing sync [--url <models.dev api.json>] [--allow-private-network] [--json]",
+    summary: "Opt-in download and fail-closed validation of model pricing from models.dev (MIT) into pricing-overlay-cache.json.",
+    routes: [],
+    flags: [
+      { name: "--url", value: "string", summary: "Override the models.dev API JSON endpoint." },
+      { name: "--allow-private-network", value: "boolean", summary: "Permit private/loopback URL for self-hosted catalogs." },
+      { name: "--json", value: "boolean", summary: "Emit sync receipt as JSON." },
+    ],
+    mutates: true,
+    json: "payload",
+    details: ["Enforces 16 MiB byte limit, depth <= 16, <= 256 providers, <= 8192 models, and finite USD bounds."],
+  },
+  {
+    command: ["pricing", "status"],
+    usage: "epx pricing status [--json]",
+    summary: "Show whether pricing-overlay-cache.json is present and how many models it covers.",
+    routes: [],
+    flags: [{ name: "--json", value: "boolean", summary: "Emit cache status as JSON." }],
+    mutates: false,
+    json: "payload",
+  },
 ];

@@ -11,6 +11,15 @@ export interface CliCommandEntry {
 
 export const CLI_COMMANDS: CliCommandEntry[] = [
   {
+    name: "pricing",
+    usage: "epx pricing <sync|status> [--url <models.dev api.json>] [--json]",
+    summary: "Opt-in sync and inspection of local model pricing cache from models.dev (MIT).",
+    details: [
+      "Writes validated prices fail-closed to $EASYPROXY_HOME/pricing-overlay-cache.json.",
+      "Resolution precedence: user modelCosts overlay > pricing-overlay-cache.json > bundled metadata.",
+    ],
+  },
+  {
     name: "codex-provider",
     usage: "epx codex-provider <status|allow <id> [--yes]|revoke <id>>",
     summary: "Explicitly allow or revoke local routing management for a custom Codex provider.",

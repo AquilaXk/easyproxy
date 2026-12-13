@@ -22,6 +22,7 @@ import { baseProviderLabel } from "../providers/label";
 import type { PersistedUsageAttempt, UsageStatus } from "./log";
 import { cacheObservationFromUsage } from "./cache-provenance";
 import { activeAccountPricingProviders, activeConfiguredProviders, activeCreditPrices, activeUserCostOverlays, userCostOverlayVersion } from "./user-cost-overlays";
+import { lookupSyncedPricingEntry, syncedPricingOverlayVersion } from "./pricing-sync";
 import { costTokensWithinBound, isValidCreditPriceBound, isRepresentableCreditCount, type CreditBilling } from "./credit-billing";
 import {
   EXPECTED_PRICE_OVERLAYS,
@@ -263,7 +264,7 @@ export function resolveMatchedPrice(
   // user overlays get a NEW array identity + version bump on every config refresh,
   // so memoized rows never go stale.
   if (overlays === EXPECTED_PRICE_OVERLAYS && userOverlays === activeUserCostOverlays()) {
-    const cacheKey = `${userCostOverlayVersion()} ${options.allowModelLevelFallback !== false} ${provider} ${modelId}`;
+    const cacheKey = `${userCostOverlayVersion()}:${syncedPricingOverlayVersion()} ${options.allowModelLevelFallback !== false} ${provider} ${modelId}`;
     if (!priceMemo.has(cacheKey)) {
       if (priceMemo.size >= 512) priceMemo.clear();
       priceMemo.set(cacheKey, resolveMatchedPriceExact(provider, modelId, overlays, userOverlays, options));
@@ -292,6 +293,21 @@ function resolveMatchedPriceExact(
   const userOverlay = userOverlayMatch(provider, modelId, userOverlays);
   if (userOverlay) return userOverlay;
   if (!cursorFastPriceSupported(provider, modelId)) return null;
+  const syncedPrice = overlays === EXPECTED_PRICE_OVERLAYS
+    ? lookupSyncedPricingEntry(pricingFamilyProvider(provider), modelId) ?? lookupSyncedPricingEntry(provider, modelId)
+    : null;
+  if (syncedPrice && validCost4(syncedPrice.cost4) && hasNonZeroCost(syncedPrice.cost4)) {
+    return {
+      provider,
+      modelId,
+      cost4: multiplyCursorFastCost(syncedPrice.cost4, provider, modelId),
+      source: "expected",
+      sourceRef: "models.dev",
+      verifiedAt: syncedPrice.syncedAt,
+      status: "verified",
+      ...cursorFastPriceProvenance(provider, modelId),
+    };
+  }
   const verifiedOverride = overlays === EXPECTED_PRICE_OVERLAYS
     ? findVerifiedPriceOverride(pricingFamilyProvider(provider), modelId)
     : undefined;

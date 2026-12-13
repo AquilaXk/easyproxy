@@ -79,6 +79,7 @@ Usage:
   epx provider <sub>          Providers, connectivity, quota, and selected models
   epx account <sub>           Accounts, login/reauth, key pools, and quota controls
   epx models <sub>            Live/custom models, visibility, context, and shadow calls
+  epx pricing <sync|status>   Opt-in local model pricing cache sync from models.dev (MIT)
   epx alias <sub>             Short names for providers and models (list, set, rm, defaults)
   epx combo <sub>             Combo routing strategies and failover
   epx agent <sub>             Subagents, injection, effort caps, and sidecars

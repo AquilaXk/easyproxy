@@ -12,6 +12,7 @@ This file lists retained third-party runtime, UI, documentation, native, and bun
 | `bun` | MIT | https://github.com/oven-sh/bun |
 | `zod` | MIT | https://github.com/colinhacks/zod |
 | `WinSW` (`src/lib/winsw.ts`) | MIT | https://github.com/winsw/winsw (opt-in `epx service install --native` asset, SHA-256 verified, not bundled in npm) |
+| `anomalyco/models.dev` (`src/usage/pricing-sync.ts`) | MIT | https://github.com/anomalyco/models.dev (opt-in `epx pricing sync` pricing catalog source, downloaded on demand into `$EASYPROXY_HOME/pricing-overlay-cache.json`, not bundled in npm) |
 
 ## Dashboard Dependencies (`gui/package.json`)
 

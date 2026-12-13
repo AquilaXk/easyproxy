@@ -26,6 +26,15 @@ import { userInfo } from "node:os";
 import { getConfigDir } from "../config/paths";
 import { registerOptionalShutdownHook } from "../lib/optional-shutdown-hooks";
 import { registerUpstreamRewriter, type UpstreamRewriter } from "./upstream-hooks";
+import {
+  registerGuardrail,
+  registerRequestCompletedHook,
+  registerRouteAdvisor,
+  type PluginGuardrailHook,
+  type PluginGuardrailOptions,
+  type PluginRequestCompletedHook,
+  type PluginRouteAdvisorHook,
+} from "./lifecycle-hooks";
 import { compareCodeUnits } from "../lib/code-unit-order.mjs";
 import {
   verifyWindowsEntriesAcl,
@@ -34,6 +43,17 @@ import {
 } from "../lib/windows-owner-acl";
 
 export type { UpstreamRewriter, UpstreamTarget, UpstreamTransport } from "./upstream-hooks";
+export type {
+  PluginGuardrailHook,
+  PluginGuardrailInput,
+  PluginGuardrailOptions,
+  PluginGuardrailResult,
+  PluginRequestCompletedEvent,
+  PluginRequestCompletedHook,
+  PluginRouteAdvisorDecision,
+  PluginRouteAdvisorHook,
+  PluginRouteAdvisorInput,
+} from "./lifecycle-hooks";
 
 export interface EpxPluginContext {
   /** The plugin's own name, as reported in logs. */
@@ -45,6 +65,12 @@ export interface EpxPluginContext {
   log(message: string): void;
   /** See `src/plugins/upstream-hooks.ts`. Called synchronously on every provider send. */
   registerUpstreamRewriter(rewrite: UpstreamRewriter): void;
+  /** Suggests a preferred model/provider from metadata without inspecting raw prompts or secrets. */
+  registerRouteAdvisor(advisor: PluginRouteAdvisorHook, options?: { timeoutMs?: number }): void;
+  /** Inspects pre-request or post-response turns and may block with timeout/exception isolation. */
+  registerGuardrail(guardrail: PluginGuardrailHook, options?: PluginGuardrailOptions): void;
+  /** Receives metadata-only completion events (never prompts, response text, or secrets). */
+  onRequestCompleted(listener: PluginRequestCompletedHook): void;
   /** Runs once when the proxy shuts down. Must not throw or block. */
   onShutdown(teardown: () => void): void;
 }
@@ -346,6 +372,9 @@ export async function loadOcxPlugins(
         pluginDir: dir,
         log: message => console.log(`[plugin:${name}] ${message}`),
         registerUpstreamRewriter: rewrite => whileActive(name, () => registerUpstreamRewriter(name, rewrite)),
+        registerRouteAdvisor: (advisor, opts) => whileActive(name, () => registerRouteAdvisor(name, advisor, opts)),
+        registerGuardrail: (guardrail, opts) => whileActive(name, () => registerGuardrail(name, guardrail, opts)),
+        onRequestCompleted: listener => whileActive(name, () => registerRequestCompletedHook(name, listener)),
         // Keyed by file and registration, not name: two plugins may share a display name, and
         // one plugin may register several teardowns.
         onShutdown: teardown => whileActive(name, () => registerOptionalShutdownHook(`plugin:${file}#${++shutdownCount}`, teardown)),

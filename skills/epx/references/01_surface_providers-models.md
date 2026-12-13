@@ -8,7 +8,7 @@
 Use these declarations to choose a task, then check its flags and authority before execution.
 Non-mutating probes may still contact providers, consume quota or refresh caches.
 
-Declared capabilities: 56.
+Declared capabilities: 58.
 
 ### `epx models price`
 
@@ -1121,3 +1121,35 @@ State-changing: no. JSON mode: `payload`.
 | `--json` | boolean | Emit {provider, url} as JSON. |
 
 - Never includes apiKey, apiKeyPool, headers, or tokens.
+
+### `epx pricing sync`
+
+Usage: `epx pricing sync [--url <models.dev api.json>] [--allow-private-network] [--json]`
+
+Opt-in download and fail-closed validation of model pricing from models.dev (MIT) into pricing-overlay-cache.json.
+
+State-changing: yes. JSON mode: `payload`.
+
+Drives no management route.
+
+| Flag | Value | Meaning |
+|---|---|---|
+| `--url` | string | Override the models.dev API JSON endpoint. |
+| `--allow-private-network` | boolean | Permit private/loopback URL for self-hosted catalogs. |
+| `--json` | boolean | Emit sync receipt as JSON. |
+
+- Enforces 16 MiB byte limit, depth <= 16, <= 256 providers, <= 8192 models, and finite USD bounds.
+
+### `epx pricing status`
+
+Usage: `epx pricing status [--json]`
+
+Show whether pricing-overlay-cache.json is present and how many models it covers.
+
+State-changing: no. JSON mode: `payload`.
+
+Drives no management route.
+
+| Flag | Value | Meaning |
+|---|---|---|
+| `--json` | boolean | Emit cache status as JSON. |

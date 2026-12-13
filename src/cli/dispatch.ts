@@ -98,6 +98,10 @@ function desiredStateRefusal(desired: Extract<HomeIntegrationResult, { ok: false
 }
 
 const commandRunners: Record<string, CommandRunner> = {
+  pricing: async deps => {
+    const { runPricingCommand } = await import("./pricing");
+    return await runPricingCommand(deps.args.slice(1));
+  },
   init: async () => {
     const { runInit } = await import("./init");
     await runInit();

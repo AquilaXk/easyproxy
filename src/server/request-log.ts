@@ -1,4 +1,5 @@
 import { existsSync, readFileSync } from "node:fs";
+import { emitPluginRequestCompleted, hasRequestCompletedHooks } from "../plugins/lifecycle-hooks";
 import { randomBytes } from "node:crypto";
 import { normalizeRecordedClient, type UsageClient } from "../usage/client";
 import { anthropicAccountTagField, stampApiKeyAccountLabel, usesApiKeyAccount } from "../providers/label";
@@ -871,6 +872,22 @@ export function addFinalRequestLog(
   const intercept = finalRequestLogInterceptors.get(logCtx);
   if (intercept) { intercept(status, meta); return; }
   writeFinalRequestLog(requestId, start, logCtx, status, meta, addLog); notifyLinkTurnFinal(logCtx, meta?.terminalStatus);
+  if (hasRequestCompletedHooks()) {
+    emitPluginRequestCompleted(() => ({
+      requestId,
+      protocol: logCtx.inboundProtocol ?? "http",
+      provider: logCtx.provider,
+      model: logCtx.model,
+      status,
+      durationMs: Math.max(0, Date.now() - start),
+      ...(logCtx.firstOutputMs !== undefined ? { firstOutputMs: logCtx.firstOutputMs } : {}),
+      ...(logCtx.usage?.inputTokens !== undefined ? { inputTokens: logCtx.usage.inputTokens } : {}),
+      ...(logCtx.usage?.outputTokens !== undefined ? { outputTokens: logCtx.usage.outputTokens } : {}),
+      ...(logCtx.usage?.cachedInputTokens !== undefined ? { cachedInputTokens: logCtx.usage.cachedInputTokens } : {}),
+      ...(logCtx.errorCode !== undefined ? { errorCode: logCtx.errorCode } : {}),
+      ...(logCtx.apiKeyId !== undefined ? { apiKeyId: logCtx.apiKeyId } : {}),
+    }));
+  }
 }
 
 function writeFinalRequestLog(
