@@ -117,7 +117,7 @@ export function deriveEntry(
     if (upstream) return finishUpstreamNativeEntry(upstream, priority, contextCap);
   }
   if (template || codexForwardNativeCapabilityAlias) {
-    const e = JSON.parse(JSON.stringify(codexForwardNativeCapabilityAlias ?? template)) as RawEntry;
+    const e = structuredClone((codexForwardNativeCapabilityAlias ?? template)!) as RawEntry;
     delete e.easyproxy_native_display_name;
     // A cached template may carry display-order history; each new row owns its natural rank.
     delete e[SPAWN_PRIORITY_FIELD];

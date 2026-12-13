@@ -130,6 +130,103 @@ export function cloneMutableJsonGraph(
   return { value: clonedRoot, limitExceeded: false };
 }
 
+/**
+ * Bounded iterative JSON-normalized deep clone: replaces `JSON.parse(JSON.stringify(x))`
+ * without intermediate string serialization while preserving JSON normalization semantics:
+ * - omits object properties whose values are `undefined`, `function`, or `symbol`
+ * - normalizes `undefined`/`function`/`symbol` array elements and non-finite numbers to `null`
+ * - honors `toJSON()` on non-plain objects (e.g. `Date`)
+ * - enforces strict depth and node caps (fails closed with `RangeError` if exceeded).
+ */
+export function cloneJsonNormalized<T>(
+  root: T,
+  options?: { maxNodes?: number; maxDepth?: number },
+): T {
+  const maxNodes = options?.maxNodes ?? DEFAULT_MAX_CLONE_NODES;
+  const maxDepth = options?.maxDepth ?? DEFAULT_MAX_CLONE_DEPTH;
+
+  const unwrapJsonValue = (val: unknown): unknown => {
+    if (val !== null && typeof val === "object" && typeof (val as { toJSON?: unknown }).toJSON === "function") {
+      return (val as { toJSON: () => unknown }).toJSON();
+    }
+    return val;
+  };
+
+  const normalizeLeaf = (val: unknown, inArray: boolean): { skip: boolean; value: unknown } => {
+    if (val === null || typeof val === "boolean" || typeof val === "string") {
+      return { skip: false, value: val };
+    }
+    if (typeof val === "number") {
+      return { skip: false, value: Number.isFinite(val) ? val : null };
+    }
+    if (val === undefined || typeof val === "function" || typeof val === "symbol") {
+      return inArray ? { skip: false, value: null } : { skip: true, value: undefined };
+    }
+    return { skip: false, value: val };
+  };
+
+  const unwrappedRoot = unwrapJsonValue(root);
+  if (typeof unwrappedRoot !== "object" || unwrappedRoot === null) {
+    return normalizeLeaf(unwrappedRoot, false).value as T;
+  }
+
+  const makeContainer = (src: object): object => (Array.isArray(src) ? new Array<unknown>(src.length) : {});
+  const clonedRoot = makeContainer(unwrappedRoot);
+  const stack: Array<{ src: object; dst: object; depth: number; ancestors: Set<object> }> = [
+    { src: unwrappedRoot, dst: clonedRoot, depth: 0, ancestors: new Set([unwrappedRoot]) },
+  ];
+  let nodes = 1;
+
+  while (stack.length > 0) {
+    const { src, dst, depth, ancestors } = stack.pop()!;
+    if (depth > maxDepth) {
+      throw new RangeError(`JSON clone depth exceeded ${maxDepth}`);
+    }
+    if (Array.isArray(src)) {
+      const dstArr = dst as unknown[];
+      for (let i = 0; i < src.length; i += 1) {
+        nodes += 1;
+        if (nodes > maxNodes) throw new RangeError(`JSON clone node limit exceeded ${maxNodes}`);
+        const child = unwrapJsonValue(src[i]);
+        if (typeof child === "object" && child !== null) {
+          if (ancestors.has(child)) throw new TypeError("Converting circular structure to JSON");
+          if (depth + 1 > maxDepth) throw new RangeError(`JSON clone depth exceeded ${maxDepth}`);
+          const nextDst = makeContainer(child);
+          const nextAncestors = new Set(ancestors);
+          nextAncestors.add(child);
+          stack.push({ src: child, dst: nextDst, depth: depth + 1, ancestors: nextAncestors });
+          dstArr[i] = nextDst;
+        } else {
+          dstArr[i] = normalizeLeaf(child, true).value;
+        }
+      }
+      continue;
+    }
+
+    const srcRec = src as Record<string, unknown>;
+    const dstRec = dst as Record<string, unknown>;
+    for (const key of Object.keys(srcRec)) {
+      nodes += 1;
+      if (nodes > maxNodes) throw new RangeError(`JSON clone node limit exceeded ${maxNodes}`);
+      const child = unwrapJsonValue(srcRec[key]);
+      if (typeof child === "object" && child !== null) {
+        if (ancestors.has(child)) throw new TypeError("Converting circular structure to JSON");
+        if (depth + 1 > maxDepth) throw new RangeError(`JSON clone depth exceeded ${maxDepth}`);
+        const nextDst = makeContainer(child);
+        const nextAncestors = new Set(ancestors);
+        nextAncestors.add(child);
+        stack.push({ src: child, dst: nextDst, depth: depth + 1, ancestors: nextAncestors });
+        writePropertySafe(dstRec, key, nextDst);
+      } else {
+        const leaf = normalizeLeaf(child, false);
+        if (!leaf.skip) writePropertySafe(dstRec, key, leaf.value);
+      }
+    }
+  }
+
+  return clonedRoot as T;
+}
+
 function readContainerProperty(container: object, key: string | number): unknown {
   if (Array.isArray(container)) return container[key as number];
   return (container as Record<string, unknown>)[String(key)];

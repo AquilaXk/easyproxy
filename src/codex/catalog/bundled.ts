@@ -731,12 +731,12 @@ export function materializeBundledCodexCatalog(path: string, deps: BundledCatalo
   } catch {
     return null;
   }
-  return JSON.parse(JSON.stringify(catalog)) as RawCatalog;
+  return structuredClone(catalog) as RawCatalog;
 }
 
 export function loadCatalogForSync(path: string): RawCatalog | null {
   const bundled = isDefaultCatalogPath(path) ? loadBundledCodexCatalog() : null;
-  if (bundled) return JSON.parse(JSON.stringify(bundled)) as RawCatalog;
+  if (bundled) return structuredClone(bundled) as RawCatalog;
   const catalog = readCatalog(path);
   if (catalog && findNativeTemplate(catalog)) return catalog;
   return readCatalog(catalogBackupPathFor(path))
@@ -749,7 +749,7 @@ export function loadCatalogForSync(path: string): RawCatalog | null {
 export function readCurrentCatalogOrCache(): RawCatalog | null {
   const path = readCodexCatalogPath();
   const bundled = isDefaultCatalogPath(path) ? bundledCodexCatalogSnapshot() : null;
-  if (bundled) return JSON.parse(JSON.stringify(bundled)) as RawCatalog;
+  if (bundled) return structuredClone(bundled) as RawCatalog;
   return readCatalog(path) ?? readCatalog(activeCodexModelsCachePath());
 }
 
@@ -785,6 +785,6 @@ export function loadCatalogTemplate(): RawEntry | null {
   const native = fromRows(readCatalog(catalogPath))
     ?? fromRows(readCatalogBackup(catalogPath))
     ?? fromRows(readCatalog(activeCodexModelsCachePath()))
-    ?? fromRows(bundled ? JSON.parse(JSON.stringify(bundled)) as RawCatalog : null);
-  return native ? JSON.parse(JSON.stringify(native)) : null;
+    ?? fromRows(bundled ? structuredClone(bundled) as RawCatalog : null);
+  return native ? structuredClone(native) : null;
 }

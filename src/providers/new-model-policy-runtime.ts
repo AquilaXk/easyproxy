@@ -5,6 +5,7 @@ import { getConfigPath } from "../config/paths";
 import { observeModelCacheRevision } from "../codex/model-cache";
 import { adoptPersistedModelDiscovery } from "../config/live-reconcile";
 import type { EpxConfig } from "../types";
+import { cloneJsonNormalized } from "../lib/mutable-json-copy";
 import { reconcileSuccessfulModelDiscoveries } from "./new-model-policy";
 
 /** Selections `admit` widened during one reconcile, keyed by provider. */
@@ -25,8 +26,8 @@ function inventory(config: EpxConfig): unknown {
     initialModelSelection: provider.initialModelSelection?.registrationId,
   }]));
   // Compare normalized persisted data, not injected fetch functions. Never log this identity.
-  return JSON.parse(JSON.stringify({ providers, combos: validated.config.combos,
-    policy: validated.config.modelDiscovery?.newModelPolicy }));
+  return cloneJsonNormalized({ providers, combos: validated.config.combos,
+    policy: validated.config.modelDiscovery?.newModelPolicy });
 }
 
 export function captureModelDiscoveryBaseline(config: EpxConfig) {

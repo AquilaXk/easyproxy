@@ -10,14 +10,15 @@
  * Design of record: devlog/_fin/260802_client_toggle_api/031_wp3_writer_impl.md.
  */
 import type { ManagedContribution } from "../clients/config-export/contracts";
+import { cloneJsonNormalized } from "../lib/mutable-json-copy";
 
 function isPlainRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
-/** Structured clone via JSON: our documents are plain data by construction. */
+/** Bounded JSON-normalized deep clone: our documents are plain data by construction. */
 function clone<T>(value: T): T {
-  return value === undefined ? value : (JSON.parse(JSON.stringify(value)) as T);
+  return value === undefined ? value : cloneJsonNormalized(value);
 }
 
 /**

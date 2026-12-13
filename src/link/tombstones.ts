@@ -3,6 +3,7 @@ import { dirname, join } from "node:path";
 import { atomicWriteFile, isMissingPathError } from "../config/atomic-write";
 import { assertNotRealHomeUnderTest } from "../lib/test-home-guard";
 import { hardenSecretDir } from "../lib/windows-secret-acl";
+import { cloneJsonNormalized } from "../lib/mutable-json-copy";
 import { linkDir } from "./paths";
 import { parseExplicitRoute, type ExplicitRoute } from "./explicit-route";
 import { assertSshAlias } from "./ssh-argv";
@@ -105,7 +106,7 @@ function parseTombstone(value: unknown, index: number): LinkTombstone {
     ...(raw.exclusive === true ? { exclusive: true as const } : {}),
     revokedAt: raw.revokedAt as string,
     ...(raw.attempt === undefined ? {} : { attempt: raw.attempt as string }),
-    ...(ext === undefined ? {} : { ext: JSON.parse(JSON.stringify(ext)) as Record<string, unknown> }),
+    ...(ext === undefined ? {} : { ext: cloneJsonNormalized(ext) as Record<string, unknown> }),
   };
 }
 

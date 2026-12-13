@@ -143,6 +143,72 @@ function interruptibleRead<T = never>(reader: ReadableStreamDefaultReader<Uint8A
 	};
 }
 
+/**
+ * Shared interruptible reader handle for single-consumer stream loops (`bounded-body.ts`
+ * and `mcp-protocol-framing.ts`). Deadlines and abort own only the current read wait,
+ * avoiding a long-lived `Promise.race` that retains settled chunks.
+ */
+export function createInterruptibleStreamReader<T = never>(
+	reader: ReadableStreamDefaultReader<Uint8Array>,
+	signal?: AbortSignal,
+	toAbortError?: (signal: AbortSignal) => unknown,
+) {
+	const waiting = interruptibleRead<T>(reader);
+	const onAbort = () => waiting.interrupt({ error: signal ? (toAbortError ? toAbortError(signal) : signal.reason) : undefined });
+	signal?.addEventListener("abort", onAbort, { once: true });
+	if (signal?.aborted) onAbort();
+	return {
+		interrupt: waiting.interrupt,
+		read: waiting.read,
+		dispose: () => { signal?.removeEventListener("abort", onAbort); },
+	};
+}
+
+/**
+ * Consume up to `maxBytes` of a response body and return the retained prefix (truncating
+ * cleanly instead of discarding on oversize), cancelling the underlying reader afterwards.
+ */
+export async function readBoundedResponsePrefixBytes(
+	response: Response,
+	maxBytes: number,
+	signal?: AbortSignal,
+): Promise<Uint8Array> {
+	const body = response.body;
+	if (signal?.aborted) {
+		if (body) cancelBodyWithoutWaiting(body, signal.reason);
+		throw signal.reason;
+	}
+	if (!body || maxBytes <= 0) return new Uint8Array(0);
+	const reader = body.getReader();
+	let retained = new Uint8Array(Math.min(maxBytes, 64 * 1024));
+	let retainedBytes = 0;
+	const waiting = createInterruptibleStreamReader(reader, signal);
+	try {
+		while (retainedBytes < maxBytes) {
+			const { value, done } = await waiting.read();
+			if (signal?.aborted) throw signal.reason;
+			if (done) break;
+			if (!value || value.byteLength === 0) continue;
+			const remaining = maxBytes - retainedBytes;
+			const slice = value.byteLength > remaining ? value.subarray(0, remaining) : value;
+			if (retainedBytes + slice.byteLength > retained.length) {
+				const grown = new Uint8Array(
+					Math.min(maxBytes, Math.max(retained.length * 2, retainedBytes + slice.byteLength)),
+				);
+				grown.set(retained.subarray(0, retainedBytes));
+				retained = grown;
+			}
+			retained.set(slice, retainedBytes);
+			retainedBytes += slice.byteLength;
+		}
+		return retained.subarray(0, retainedBytes);
+	} finally {
+		waiting.dispose();
+		cancelWithoutWaiting(reader, signal?.aborted ? signal.reason : undefined);
+		try { reader.releaseLock(); } catch { /* already released */ }
+	}
+}
+
 function cancelWithoutWaiting(reader: ReadableStreamDefaultReader<Uint8Array>, reason?: unknown): void {
 	// A hostile/broken stream may reject or never settle cancel(). Neither should
 	// escape as an unhandled rejection or extend this primitive's own deadline.

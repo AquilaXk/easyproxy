@@ -48,7 +48,7 @@ export class StandaloneBareToolCallBuffer extends SerializedToolCallContentBuffe
       const temporary = this.recoveryBudget.reserveTransient(bytes, { kind: "live_transient" });
       try {
         // Detach small inputs from a large released answer's backing string.
-        const copies = calls.map(({ name, input }) => JSON.parse(JSON.stringify({ name, input })) as BareCall);
+        const copies = calls.map(({ name, input }) => structuredClone({ name, input }) as BareCall);
         this.candidates.push(...copies);
         this.candidateBytes += bytes;
         retained.commitRetained();

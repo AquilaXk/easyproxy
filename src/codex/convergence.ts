@@ -272,7 +272,7 @@ function prepareCatalog(
   nativeRecoverySources: readonly (readonly RawEntry[])[] = [],
   observedAccountNativeEntries: readonly RawEntry[] = [],
 ): RawCatalog {
-  const catalog = JSON.parse(JSON.stringify(source.catalog)) as RawCatalog;
+  const catalog = structuredClone(source.catalog) as RawCatalog;
   // Strict selector: an unknown bare row must never become the routed template (#2813).
   const template = captureNativeInheritanceTemplate(catalog, config.omitDisabledNativeModels === true);
   const enabled = filterCatalogVisibleModels(routedModels, config);
@@ -340,7 +340,7 @@ function prepareCatalog(
   const catalogModels = nativeCatalogModels;
   const suppressedSyntheticMaxSlugs = suppressedSyntheticMaxCatalogSlugs(config, ordered, catalogModels);
   const routedEntries = buildCatalogEntriesFromObservedState({
-    template: template ? JSON.parse(JSON.stringify(template)) : null,
+    template: template ? structuredClone(template) : null,
     gptSlugs: [],
     goModels: ordered,
     featured,
@@ -358,7 +358,7 @@ function prepareCatalog(
   const accountBoundEntries = accountSelectors.length === 0
     ? []
     : buildCatalogEntriesFromObservedState({
-      template: template ? JSON.parse(JSON.stringify(template)) : null,
+      template: template ? structuredClone(template) : null,
       gptSlugs: availableAccountNativeSlugs,
       goModels: [],
       featured,

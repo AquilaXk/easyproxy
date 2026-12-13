@@ -2,6 +2,12 @@ import {
   assertJsonNestingDepth,
   DEFAULT_MAX_JSON_NESTING_DEPTH,
 } from "./json-depth-guard";
+import {
+  createInterruptibleStreamReader,
+  readBoundedResponseBytes as readBoundedBodyBytes,
+  readBoundedResponsePrefixBytes,
+} from "./bounded-body";
+import { CrLfLineScanner } from "./sse-decoder";
 
 export const LATEST_PROTOCOL_VERSION = "2025-11-25";
 export const SUPPORTED_PROTOCOL_VERSIONS = [
@@ -335,44 +341,6 @@ function toAbortError(signal: AbortSignal): Error {
   return new DOMException(String(reason ?? "The operation was aborted."), "AbortError");
 }
 
-type ReaderReadResult = Awaited<ReturnType<ReadableStreamDefaultReader<Uint8Array>["read"]>>;
-
-async function readChunkWithAbort(
-  reader: ReadableStreamDefaultReader<Uint8Array>,
-  signal?: AbortSignal,
-): Promise<ReaderReadResult> {
-  if (signal?.aborted) throw toAbortError(signal);
-  if (!signal) return await reader.read();
-  return await new Promise<ReaderReadResult>((resolve, reject) => {
-    let settled = false;
-    const onAbort = () => {
-      if (settled) return;
-      settled = true;
-      void reader.cancel(signal.reason).catch(() => {});
-      reject(toAbortError(signal));
-    };
-    signal.addEventListener("abort", onAbort, { once: true });
-    reader.read().then(
-      res => {
-        if (settled) return;
-        settled = true;
-        signal.removeEventListener("abort", onAbort);
-        if (signal.aborted) {
-          reject(toAbortError(signal));
-          return;
-        }
-        resolve(res);
-      },
-      err => {
-        if (settled) return;
-        settled = true;
-        signal.removeEventListener("abort", onAbort);
-        reject(signal.aborted ? toAbortError(signal) : err);
-      },
-    );
-  });
-}
-
 export async function readBoundedResponseBytes(
   response: Response,
   maxBytes: number,
@@ -390,63 +358,27 @@ export async function readBoundedResponseBytes(
       throw new McpError(ErrorCode.InvalidRequest, `HTTP response exceeds ${maxBytes} bytes`);
     }
   }
-  const body = response.body;
-  if (!body) return new Uint8Array(0);
-  const reader = body.getReader();
-
-  const chunks: Uint8Array[] = [];
-  let total = 0;
-  let completed = false;
+  let result: Awaited<ReturnType<typeof readBoundedBodyBytes>>;
   try {
-    for (;;) {
-      const { done, value } = await readChunkWithAbort(reader, signal);
-      if (done) {
-        completed = true;
-        break;
-      }
-      if (!value || value.byteLength === 0) continue;
-      if (total + value.byteLength > maxBytes) {
-        throw new McpError(ErrorCode.InvalidRequest, `HTTP response exceeds ${maxBytes} bytes`);
-      }
-      chunks.push(value);
-      total += value.byteLength;
-    }
-    return concatUint8Arrays(chunks, total);
-  } finally {
-    if (!completed) {
-      try { await reader.cancel(signal?.aborted ? signal.reason : undefined); } catch { /* already closed */ }
-    }
-    try { reader.releaseLock(); } catch { /* already released */ }
+    result = await readBoundedBodyBytes(response, { maxBytes, signal });
+  } catch (err) {
+    if (signal?.aborted) throw toAbortError(signal);
+    throw err;
   }
+  if (result.oversized) {
+    throw new McpError(ErrorCode.InvalidRequest, `HTTP response exceeds ${maxBytes} bytes`);
+  }
+  return result.bytes;
 }
 
 export async function readBoundedErrorSnippet(response: Response, signal?: AbortSignal): Promise<string> {
   try {
-    if (signal?.aborted) {
-      await response.body?.cancel(signal.reason).catch(() => {});
-      return "";
-    }
-    const body = response.body;
-    if (!body) return "";
-    const reader = body.getReader();
-    const chunks: Uint8Array[] = [];
-    let total = 0;
-    try {
-      while (total < MCP_PROTOCOL_LIMITS.maxHttpErrorSnippetBytes) {
-        const { done, value } = await readChunkWithAbort(reader, signal);
-        if (done) break;
-        if (!value || value.byteLength === 0) continue;
-        const remaining = MCP_PROTOCOL_LIMITS.maxHttpErrorSnippetBytes - total;
-        const slice = value.byteLength > remaining ? value.subarray(0, remaining) : value;
-        chunks.push(slice);
-        total += slice.byteLength;
-        if (total >= MCP_PROTOCOL_LIMITS.maxHttpErrorSnippetBytes) break;
-      }
-      return utf8Lossy.decode(concatUint8Arrays(chunks, total)).trim();
-    } finally {
-      try { await reader.cancel(); } catch { /* ignore */ }
-      try { reader.releaseLock(); } catch { /* ignore */ }
-    }
+    const bytes = await readBoundedResponsePrefixBytes(
+      response,
+      MCP_PROTOCOL_LIMITS.maxHttpErrorSnippetBytes,
+      signal,
+    );
+    return bytes.byteLength === 0 ? "" : utf8Lossy.decode(bytes).trim();
   } catch {
     return "";
   }
@@ -522,10 +454,11 @@ export async function consumeSseStream(
     throw toAbortError(signal);
   }
   const reader = body.getReader();
+  const waiting = createInterruptibleStreamReader(reader, signal, toAbortError);
 
   let lineChunks: Uint8Array[] = [];
   let lineBytes = 0;
-  let skipNextLf = false;
+  const lineScanner = new CrLfLineScanner();
   let isFirstLine = true;
   let eventName: string | undefined;
   let dataChunks: Uint8Array[] = [];
@@ -644,34 +577,18 @@ export async function consumeSseStream(
     if (streamBytes > maxStreamBytes) {
       throw new McpError(ErrorCode.InvalidRequest, `SSE stream exceeds ${maxStreamBytes} bytes`);
     }
-    let start = 0;
-    // Cached next terminator positions: -1 means none in the rest of the chunk, so it is never searched again.
-    let nextLf = chunk.indexOf(0x0a);
-    let nextCr = chunk.indexOf(0x0d);
-    while (start < chunk.byteLength) {
-      if (skipNextLf) {
-        skipNextLf = false;
-        if (chunk[start] === 0x0a) {
-          start += 1;
-          continue;
-        }
-      }
-      if (nextLf >= 0 && nextLf < start) nextLf = chunk.indexOf(0x0a, start);
-      if (nextCr >= 0 && nextCr < start) nextCr = chunk.indexOf(0x0d, start);
-      const newline = nextCr < 0 ? nextLf : nextLf < 0 ? nextCr : Math.min(nextCr, nextLf);
-      if (newline < 0) {
-        const rem = chunk.byteLength - start;
-        if (lineBytes + dataBytes + rem > maxBufferBytes) {
+    lineScanner.beginBytes(chunk);
+    while (lineScanner.nextBytes(chunk)) {
+      const segLen = lineScanner.segEnd - lineScanner.segStart;
+      if (!lineScanner.terminated) {
+        if (lineBytes + dataBytes + segLen > maxBufferBytes) {
           throw new McpError(ErrorCode.InvalidRequest, `SSE buffer exceeds ${maxBufferBytes} bytes`);
         }
-        lineChunks.push(chunk.slice(start));
-        lineBytes += rem;
+        lineChunks.push(chunk.slice(lineScanner.segStart, lineScanner.segEnd));
+        lineBytes += segLen;
         return;
       }
-      const segLen = newline - start;
       if (segLen === 0 && lineBytes === 0) {
-        skipNextLf = chunk[newline] === 0x0d;
-        start = newline + 1;
         if (isFirstLine) isFirstLine = false;
         if (dataChunks.length > 0 || eventName !== undefined) dispatchEvent();
         continue;
@@ -679,21 +596,19 @@ export async function consumeSseStream(
       if (lineBytes + dataBytes + segLen > maxBufferBytes) {
         throw new McpError(ErrorCode.InvalidRequest, `SSE buffer exceeds ${maxBufferBytes} bytes`);
       }
-      const tail = chunk.subarray(start, newline);
+      const tail = chunk.subarray(lineScanner.segStart, lineScanner.segEnd);
       const complete = lineBytes === 0
         ? tail
         : concatUint8Arrays([...lineChunks, ...(tail.byteLength > 0 ? [tail] : [])], lineBytes + tail.byteLength);
       lineChunks = [];
       lineBytes = 0;
-      skipNextLf = chunk[newline] === 0x0d;
-      start = newline + 1;
       processLine(complete);
     }
   };
 
   try {
     for (;;) {
-      const { done, value } = await readChunkWithAbort(reader, signal);
+      const { done, value } = await waiting.read();
       if (value && value.byteLength > 0) pushChunk(value);
       if (!done) continue;
       // Per WHATWG SSE spec, incomplete events without a blank-line terminator at EOF are discarded.
@@ -705,6 +620,7 @@ export async function consumeSseStream(
     resetAll();
     throw err;
   } finally {
+    waiting.dispose();
     if (!completed) {
       try { await reader.cancel(signal?.aborted ? signal.reason : undefined); } catch { /* already closed */ }
     }

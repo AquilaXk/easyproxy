@@ -2,6 +2,7 @@ import { mutatePersistedConfig, validateConfigCandidate } from "../config";
 import { isDeepStrictEqual } from "node:util";
 import type { EpxConfig, EpxProviderConfig } from "../types";
 import type { CatalogModel } from "../codex/catalog";
+import { cloneJsonNormalized } from "../lib/mutable-json-copy";
 import {
   adoptInitialModelSelections,
   initialModelSelection,
@@ -28,7 +29,7 @@ function inventoryIdentity(config: EpxConfig): unknown {
     initialModelSelection: initialModelSelection(provider)?.registrationId,
   }]));
   // Ephemeral only: never log this value, which may contain credentials.
-  return JSON.parse(JSON.stringify({ ...validated.config, providers, disabledModels: undefined, port: undefined, hostname: undefined }));
+  return cloneJsonNormalized({ ...validated.config, providers, disabledModels: undefined, port: undefined, hostname: undefined });
 }
 
 export function captureInitialSelectionBaseline(config: EpxConfig): InitialSelectionBaseline | null {

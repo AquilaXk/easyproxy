@@ -1,6 +1,7 @@
 import { CodexWsCorrelation } from "./codex-ws-correlation";
 import { NativeSteeringError } from "./native-steering";
 import { checkOutboundBodySize } from "./outbound-body-guard";
+import { cloneJsonNormalized } from "../../lib/mutable-json-copy";
 import type { NativeResponseControl } from "./native-response-control";
 import type { NativeSteeringReplayObserver } from "./native-steering-replay";
 import {
@@ -250,7 +251,7 @@ export class NativeInjectionChannel implements NativeResponseControl {
     if (Buffer.byteLength(JSON.stringify(frame)) > MAX_NATIVE_INJECTION_BYTES) injectionError("invalid_injection", "Native injection continuation exceeds its byte limit.");
     this.continuationSent = true;
     let undo: (() => void) | undefined;
-    try { this.recordTerminal(); const copy = JSON.parse(JSON.stringify(frame)) as Frame; undo = this.replay?.submitted(copy); this.send(copy); }
+    try { this.recordTerminal(); const copy = cloneJsonNormalized(frame); undo = this.replay?.submitted(copy); this.send(copy); }
     catch (error) {
       // A typed refusal is a known non-delivery: unjournal, release the continuation
       // slot so a corrected frame can be sent, and keep the code.

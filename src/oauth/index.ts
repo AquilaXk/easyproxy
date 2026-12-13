@@ -8,6 +8,7 @@ import type { EpxConfig, EpxProviderConfig, RefreshPolicy } from "../types";
 import { getDefaultConfig, initializePersistedConfigIfMissing, loadConfig, mutatePersistedConfig, observeInitialConfigState, saveConfig } from "../config";
 import { resolveProviderApiKey } from "../providers/key-store";
 import { hasConfiguredProxyUrl } from "../lib/provider-egress";
+import { cloneJsonNormalized } from "../lib/mutable-json-copy";
 import { projectEmail } from "../lib/privacy";
 import { KiroTokenRefreshError, environmentKiroRoutingMetadata, loginKiro, refreshKiroToken, settleKiroLoginTransaction } from "./kiro";
 import { KiroUserIdentityUnavailableError } from "./kiro-account-identity";
@@ -1211,7 +1212,7 @@ export function buildModelsRequest(
  */
 function cloneProviderField(value: unknown): unknown {
   if (Array.isArray(value)) return [...value];
-  if (value && typeof value === "object") return JSON.parse(JSON.stringify(value));
+  if (value && typeof value === "object") return cloneJsonNormalized(value);
   return value;
 }
 

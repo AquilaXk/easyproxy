@@ -329,7 +329,7 @@ subscribeConfiguredNativeOpenAiModels((current, removed) => {
 export function upstreamNativeEntry(slug: string): RawEntry | null {
   const entry = UPSTREAM_NATIVE_ENTRIES.get(slug);
   if (!entry) return null;
-  const clone = JSON.parse(JSON.stringify(entry)) as RawEntry;
+  const clone = structuredClone(entry);
   delete clone.minimal_client_version;
   return clone;
 }

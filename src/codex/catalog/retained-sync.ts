@@ -160,7 +160,7 @@ function optionalFileBytes(path: string): string | null {
 
 function loadCatalogForRetainedSync(path: string): RawCatalog | null {
   const bundled = isDefaultCatalogPath(path) ? bundledCodexCatalogSnapshot() : null;
-  if (bundled) return JSON.parse(JSON.stringify(bundled)) as RawCatalog;
+  if (bundled) return structuredClone(bundled) as RawCatalog;
   const active = readCatalog(path);
   // A valid configured custom file remains the content authority even when it has no bare native
   // template. The null-template builder is deliberate; a stale backup must not replace active
@@ -247,7 +247,7 @@ function revalidateRetainedCatalogSync(
   if (retainedCatalogProcessEvidence() !== prepared.processEvidence) return null;
   return {
     catalogPath,
-    catalog: JSON.parse(JSON.stringify(prepared.catalog)) as RawCatalog,
+    catalog: structuredClone(prepared.catalog),
     onDiskCatalog: readCatalog(catalogPath),
     modelsCache: readCatalog(activeCodexModelsCachePath()),
     evidence,
@@ -453,7 +453,7 @@ function writeRetainedCatalogSync({
   const wsEnabled = websocketsEnabled(config);
   const multiAgentV2Enabled = isMultiAgentV2Enabled();
   const goEntries = buildCatalogEntriesFromObservedState({
-    template: template ? JSON.parse(JSON.stringify(template)) : null,
+    template: template ? structuredClone(template) : null,
     gptSlugs: [],
     goModels: orderedGoModels,
     featured,
@@ -501,7 +501,7 @@ function writeRetainedCatalogSync({
   // providers are configured yet (fresh install / catalog bootstrap tests).
   const accountBoundEntries = includeAccountBoundNativeOpenAi && accountSelectors.length > 0
     ? buildCatalogEntriesFromObservedState({
-      template: template ? JSON.parse(JSON.stringify(template)) : null,
+      template: template ? structuredClone(template) : null,
       gptSlugs: availableAccountNativeSlugs,
       goModels: [],
       featured,

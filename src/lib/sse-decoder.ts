@@ -62,6 +62,93 @@ export function sseFieldOffset(text: string, lineStart: number, lineEnd: number,
  * final newline. That matters for compatible APIs that place a terminal event in the last bytes of
  * the body: dropping that record turns a successful response into an adapter_eof failure.
  */
+/**
+ * Zero-allocation CR / LF / CRLF line-terminator scanner shared between `sse-decoder.ts`
+ * (decoded strings) and `mcp-protocol-framing.ts` (raw UTF-8 byte chunks).
+ *
+ * Caches the next CR and LF offsets within each chunk so LF-only and CR-only streams stay
+ * linear without repeated scans, and handles CRLF split across chunk boundaries.
+ */
+export class CrLfLineScanner {
+  skipNextLf = false;
+  segStart = 0;
+  segEnd = 0;
+  terminated = false;
+  private offset = 0;
+  private nextCr = -1;
+  private nextLf = -1;
+
+  beginString(text: string): void {
+    this.offset = 0;
+    this.nextCr = text.indexOf("\r");
+    this.nextLf = text.indexOf("\n");
+  }
+
+  nextString(text: string): boolean {
+    const len = text.length;
+    while (this.offset < len) {
+      if (this.skipNextLf) {
+        this.skipNextLf = false;
+        if (text.charCodeAt(this.offset) === 10) {
+          this.offset += 1;
+          continue;
+        }
+      }
+      if (this.nextCr >= 0 && this.nextCr < this.offset) this.nextCr = text.indexOf("\r", this.offset);
+      if (this.nextLf >= 0 && this.nextLf < this.offset) this.nextLf = text.indexOf("\n", this.offset);
+      const newline = this.nextCr < 0 ? this.nextLf : this.nextLf < 0 ? this.nextCr : Math.min(this.nextCr, this.nextLf);
+      this.segStart = this.offset;
+      if (newline < 0) {
+        this.segEnd = len;
+        this.terminated = false;
+        this.offset = len;
+        return true;
+      }
+      this.segEnd = newline;
+      this.terminated = true;
+      this.skipNextLf = text.charCodeAt(newline) === 13;
+      this.offset = newline + 1;
+      return true;
+    }
+    return false;
+  }
+
+  beginBytes(chunk: Uint8Array): void {
+    this.offset = 0;
+    this.nextCr = chunk.indexOf(0x0d);
+    this.nextLf = chunk.indexOf(0x0a);
+  }
+
+  nextBytes(chunk: Uint8Array): boolean {
+    const len = chunk.byteLength;
+    while (this.offset < len) {
+      if (this.skipNextLf) {
+        this.skipNextLf = false;
+        if (chunk[this.offset] === 0x0a) {
+          this.offset += 1;
+          continue;
+        }
+      }
+      if (this.nextCr >= 0 && this.nextCr < this.offset) this.nextCr = chunk.indexOf(0x0d, this.offset);
+      if (this.nextLf >= 0 && this.nextLf < this.offset) this.nextLf = chunk.indexOf(0x0a, this.offset);
+      const newline = this.nextCr < 0 ? this.nextLf : this.nextLf < 0 ? this.nextCr : Math.min(this.nextCr, this.nextLf);
+      this.segStart = this.offset;
+      if (newline < 0) {
+        this.segEnd = len;
+        this.terminated = false;
+        this.offset = len;
+        return true;
+      }
+      this.segEnd = newline;
+      this.terminated = true;
+      this.skipNextLf = chunk[newline] === 0x0d;
+      this.offset = newline + 1;
+      return true;
+    }
+    return false;
+  }
+}
+
 export function decodeServerSentEvents(
   source: ReadableStream<Uint8Array>,
   options: { includeComments: true; signal?: AbortSignal; translatorBudget: TranslatorBudget },
@@ -81,7 +168,7 @@ export async function* decodeServerSentEvents(
   // Keep field classification separate from the growing line. Re-slicing its
   // prefix on every fragment can repeatedly flatten/copy a long string rope.
   let linePrefix = "";
-  let skipLineFeed = false;
+  const lineScanner = new CrLfLineScanner();
   let lineRawBytes = 0;
   let lineRetainedBytes = 0;
   let event: string | undefined;
@@ -290,29 +377,10 @@ export async function* decodeServerSentEvents(
           decoded = decoder.decode();
         }
         if (decoded.length > 0) {
-          let offset = 0;
-          // Cached positions of the next CR and LF at or after `offset`, found with the native search so
-          // every stream keeps linear scanning. -1 means this decoded string has none left; it is never
-          // searched again, which keeps LF-only and CR-only chunks linear too.
-          let nextCr = decoded.indexOf("\r");
-          let nextLf = decoded.indexOf("\n");
-          while (offset < decoded.length) {
-            if (skipLineFeed) {
-              skipLineFeed = false;
-              if (decoded.charCodeAt(offset) === 10) {
-                offset += 1;
-                continue;
-              }
-            }
-            if (nextCr >= 0 && nextCr < offset) nextCr = decoded.indexOf("\r", offset);
-            if (nextLf >= 0 && nextLf < offset) nextLf = decoded.indexOf("\n", offset);
-            const newline = nextCr < 0 ? nextLf : nextLf < 0 ? nextCr : Math.min(nextCr, nextLf);
-            if (newline < 0) {
-              appendLine(decoded, offset, decoded.length);
-              break;
-            }
-            appendLine(decoded, offset, newline);
-            skipLineFeed = decoded.charCodeAt(newline) === 13;
+          lineScanner.beginString(decoded);
+          while (lineScanner.nextString(decoded)) {
+            appendLine(decoded, lineScanner.segStart, lineScanner.segEnd);
+            if (!lineScanner.terminated) break;
             const accepted = acceptLine();
             if (accepted) {
               try {
@@ -321,7 +389,6 @@ export async function* decodeServerSentEvents(
                 translatorBudget.releaseRetained(accepted.bytes, scope);
               }
             }
-            offset = newline + 1;
           }
         }
       } finally {

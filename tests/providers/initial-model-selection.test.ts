@@ -387,3 +387,47 @@ describe("initial provider model switches", () => {
     expect(configStore.loadConfig().providers.vendor.apiKey).toBe("fixture-key");
   });
 });
+
+describe("cloneJsonNormalized bounds and normalization", () => {
+  test("strips undefined/function/symbol keys, normalizes arrays/non-finite numbers, and honors toJSON", async () => {
+    const { cloneJsonNormalized } = await import("../../src/lib/mutable-json-copy");
+    const sym = Symbol("x");
+    const input = {
+      keep: "ok",
+      dropUndef: undefined,
+      dropFn: () => 1,
+      dropSym: sym,
+      nan: Number.NaN,
+      inf: Number.POSITIVE_INFINITY,
+      arr: [1, undefined, () => 2, Number.NEGATIVE_INFINITY, { a: 1, b: undefined }],
+      at: new Date("2026-01-02T03:04:05.000Z"),
+    };
+    const cloned = cloneJsonNormalized(input) as Record<string, unknown>;
+    expect(Object.hasOwn(cloned, "dropUndef")).toBe(false);
+    expect(Object.hasOwn(cloned, "dropFn")).toBe(false);
+    expect(Object.hasOwn(cloned, "dropSym")).toBe(false);
+    expect(cloned).toEqual({
+      keep: "ok",
+      nan: null,
+      inf: null,
+      arr: [1, null, null, null, { a: 1 }],
+      at: "2026-01-02T03:04:05.000Z",
+    });
+  });
+
+  test("fails closed on circular references, excessive depth, and excessive node counts", async () => {
+    const { cloneJsonNormalized } = await import("../../src/lib/mutable-json-copy");
+    const cyclic: Record<string, unknown> = {};
+    cyclic.self = cyclic;
+    expect(() => cloneJsonNormalized(cyclic)).toThrow(TypeError);
+
+    let deep: Record<string, unknown> = { leaf: true };
+    for (let i = 0; i < 10; i += 1) deep = { child: deep };
+    expect(() => cloneJsonNormalized(deep, { maxDepth: 4 })).toThrow(RangeError);
+    expect(() => cloneJsonNormalized({ a: [1, 2, 3, 4, 5, 6] }, { maxNodes: 4 })).toThrow(RangeError);
+
+    const protoSafe = cloneJsonNormalized(JSON.parse('{"__proto__":{"polluted":true},"ok":1}')) as Record<string, unknown>;
+    expect(({} as Record<string, unknown>).polluted).toBeUndefined();
+    expect(Object.getOwnPropertyDescriptor(protoSafe, "__proto__")?.value).toEqual({ polluted: true });
+  });
+});

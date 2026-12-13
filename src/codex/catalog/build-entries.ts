@@ -258,7 +258,7 @@ export function buildCatalogEntriesFromObservedState({
     for (const [nativeIndex, native] of accountNativeEntries.entries()) {
       const nativeSlug = String(native.slug);
       if (disabledNativeAccountSlugs.has(nativeSlug)) continue;
-      const e = JSON.parse(JSON.stringify(native)) as RawEntry;
+      const e = structuredClone(native);
       const catalogSlug = `${selector}/${nativeSlug}`;
       if (nativeSlug === NATIVE_RESERVE_MODEL && disabledNativeAccountSlugs.has(catalogSlug)) continue;
       e.slug = catalogSlug;
@@ -742,7 +742,7 @@ export function mergeCatalogEntriesFromObservedState({
       if (nativeSlugs.has(slug) || freshBareComboAliases.has(slug) || suppressedBareNativeSlugs.has(slug)) continue;
       nativeSlugs.add(slug);
       const entry = deriveEntry(
-        template ? JSON.parse(JSON.stringify(template)) : null,
+        template ? structuredClone(template) : null,
         slug,
         "OpenAI native model (Codex OAuth passthrough).",
         9,
@@ -765,7 +765,7 @@ export function mergeCatalogEntriesFromObservedState({
     const nativeSlug = trustedAccountBoundNativeCatalogSlug(entry);
     const source = nativeSlug === undefined ? undefined : nativeSourceBySlug.get(nativeSlug);
     if (!source) return entry;
-    const aligned = JSON.parse(JSON.stringify(source)) as RawEntry;
+    const aligned = structuredClone(source);
     aligned.slug = entry.slug;
     aligned.display_name = entry.display_name;
     aligned.priority = entry.priority;
