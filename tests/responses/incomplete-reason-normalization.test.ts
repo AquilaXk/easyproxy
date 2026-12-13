@@ -9,7 +9,7 @@ import { normalizeResponsesWsRelayEvent } from "../../src/server/responses/codex
 import { saveConfig } from "../../src/config";
 import { startServer } from "../../src/server";
 import { resetProviderRequestPacingForTest } from "../../src/providers/request-pacing";
-import { installIsolatedCodexHome, type IsolatedCodexHome } from "../helpers/isolated-codex-home";
+import { installIsolatedCodexHome, type IsolatedCodexHome } from "../helpers/codex/isolated-codex-home";
 import { removeTreeWithRetry } from "../helpers/remove-tree";
 
 const aliases = [

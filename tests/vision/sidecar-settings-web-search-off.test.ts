@@ -12,7 +12,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { handleManagementAPI } from "../../src/server/management-api";
 import type { EpxConfig } from "../../src/types";
-import { ManagementRequest as Request } from "../helpers/management-auth";
+import { ManagementRequest as Request } from "../helpers/server/management-auth";
 import { removeTreeWithRetry } from "../helpers/remove-tree";
 
 async function putSidecarSettings(config: EpxConfig, webSearch: Record<string, unknown>): Promise<Response> {

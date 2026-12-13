@@ -7,7 +7,7 @@ import { pathToFileURL } from "node:url";
 import { RemoteMessageStore, parseRemoteState } from "../../src/messaging/remote-store";
 import { macAclOutputIsPrivate, readRemoteFile, withRemoteLock } from "../../src/messaging/remote-files";
 import { LocalMessagingError } from "../../src/messaging/types";
-import { remoteMessagingPair } from "../helpers/messaging-remote";
+import { remoteMessagingPair } from "../helpers/clients/messaging-remote";
 import { repoPath } from "../helpers/repo-root";
 
 const unixTest = test.skipIf(process.platform === "win32");

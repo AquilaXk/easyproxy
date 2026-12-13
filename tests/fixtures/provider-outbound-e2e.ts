@@ -32,7 +32,7 @@ const { saveConfig } = await import("../../src/config");
 const { fetchProviderModels } = await import("../../src/codex/catalog/provider-fetch");
 const { providerOutboundGet } = await import("../../src/lib/provider-outbound");
 const { handleManagementAPI } = await import("../../src/server/management-api");
-const { ManagementRequest: Request } = await import("../helpers/management-auth");
+const { ManagementRequest: Request } = await import("../helpers/server/management-auth");
 
 const proxyKeys = PROXY_ENV_KEYS.flatMap(key => [key, key.toLowerCase()]);
 

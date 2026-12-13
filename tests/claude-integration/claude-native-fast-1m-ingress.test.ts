@@ -10,9 +10,9 @@ import { seedCodexModelEntitlementsForTests, resetCodexModelEntitlementCacheForT
 import { waitForNativeMainStartupGate } from "../../src/codex/native-profile-startup";
 import { resetDebugSettingsForTests, setDebugSettings } from "../../src/lib/debug-settings";
 import { startServer } from "../../src/server";
-import { installIsolatedCodexHome, type IsolatedCodexHome } from "../helpers/isolated-codex-home";
-import { managementFetch as fetch } from "../helpers/management-auth";
-import { ownedServiceHomeInspection } from "../helpers/owned-service-home-inspection";
+import { installIsolatedCodexHome, type IsolatedCodexHome } from "../helpers/codex/isolated-codex-home";
+import { managementFetch as fetch } from "../helpers/server/management-auth";
+import { ownedServiceHomeInspection } from "../helpers/server/owned-service-home-inspection";
 import { removeTreeWithRetry } from "../helpers/remove-tree";
 import { SERVER_BUDGET_MS } from "../helpers/test-budget";
 

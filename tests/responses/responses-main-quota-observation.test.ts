@@ -20,7 +20,7 @@ import { captureConfigGeneration } from "../../src/lib/state-store-sweeper";
 import { parseRequest } from "../../src/responses/parser";
 import { codexAccountSelectionForTurn, tryAdmitTurn } from "../../src/server/lifecycle";
 import { handleResponses } from "../../src/server/responses";
-import { BOUNDED_WS_RUNTIME } from "../helpers/ws-upstream-fixtures";
+import { BOUNDED_WS_RUNTIME } from "../helpers/responses/ws-upstream-fixtures";
 import { deliverPassthroughResponse } from "../../src/server/responses/passthrough-delivery";
 import { codexWsQuotaObserver, retryCodexPoolOnAlternateAccount } from "../../src/server/responses/core-codex-account";
 import { CodexWsMetadata } from "../../src/server/responses/codex-ws-metadata";
@@ -33,8 +33,8 @@ import { CODEX_WS_RESPONSE_PRELUDE_TIMEOUT_MS, isCodexWsPreludeProjection } from
 import { UPGRADE_DEADLINE_MS, markCodexWsResponse, isCodexWsQuotaObservedResponse, isCodexWsUpstreamResponse } from "../../src/server/responses/codex-ws-wire";
 import { DIRECT_RESET_INSPECTION_WINDOW_MS } from "../../src/server/responses/passthrough-completion";
 import type { EpxConfig, EpxProviderConfig } from "../../src/types";
-import { fakeChatGptJwt } from "../helpers/agent-task-recovery";
-import { acquireOwnedSpendHome } from "../helpers/owned-spend-home";
+import { fakeChatGptJwt } from "../helpers/usage/agent-task-recovery";
+import { acquireOwnedSpendHome } from "../helpers/server/owned-spend-home";
 import { removeTreeWithRetry } from "../helpers/remove-tree";
 import { repoPath } from "../helpers/repo-root";
 

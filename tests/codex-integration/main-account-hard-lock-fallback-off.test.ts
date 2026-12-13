@@ -15,7 +15,7 @@ import { clearComboSelectionState, getCombo, noteComboSuccess, pickComboTarget }
 import { createRequestExecutionBudget } from "../../src/lib/request-execution-budget";
 import type { EpxConfig } from "../../src/types";
 import type { EpxFallbackConfig } from "../../src/types/fallback";
-import { acquireOwnedSpendHome } from "../helpers/owned-spend-home";
+import { acquireOwnedSpendHome } from "../helpers/server/owned-spend-home";
 import { createTempHome, type TempHome } from "../helpers/temp-home";
 
 const FALLBACK = { model: "deepseek/deepseek-chat", reasoningEffort: "low" };

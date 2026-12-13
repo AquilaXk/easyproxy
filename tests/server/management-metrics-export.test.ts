@@ -30,8 +30,8 @@ import {
 import { startServer } from "../../src/server";
 import type { EpxConfig } from "../../src/types";
 import type { AttemptRecoveryKind } from "../../src/usage/log";
-import { ManagementRequest } from "../helpers/management-auth";
-import { installIsolatedCodexHome, type IsolatedCodexHome } from "../helpers/isolated-codex-home";
+import { ManagementRequest } from "../helpers/server/management-auth";
+import { installIsolatedCodexHome, type IsolatedCodexHome } from "../helpers/codex/isolated-codex-home";
 import { removeTreeWithRetry } from "../helpers/remove-tree";
 import { repoPath } from "../helpers/repo-root";
 

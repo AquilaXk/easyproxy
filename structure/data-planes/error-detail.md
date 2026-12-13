@@ -447,7 +447,7 @@ to the generic codes and ignores conditional context-window matches while still 
 its remaining source and the #8128 suite stay byte-identical, enforced by
 `tests/claude-integration/messages-overflow-baseline-contract.test.ts`. The executable overflow golden compares actual client recovery-phrase recognition,
 HTTP status and the original internal decisions independently on every fixture/path row.
-The direct Messages writer also applies that shared verdict to the emitted code: a definite generic-coded overflow carries `context_length_exceeded`, the fixed compaction sentence and HTTP 400 on collection, even with `retryable: true`; original error evidence and proxy/transport metadata remain separate. `tests/helpers/messages-overflow-assertions.ts` records the affected fixture ids only on direct-stream/direct-fold as explicit expected changes to the immutable golden. All other paths keep their baseline comparisons; the fixture data is not regenerated.
+The direct Messages writer also applies that shared verdict to the emitted code: a definite generic-coded overflow carries `context_length_exceeded`, the fixed compaction sentence and HTTP 400 on collection, even with `retryable: true`; original error evidence and proxy/transport metadata remain separate. `tests/helpers/messages/messages-overflow-assertions.ts` records the affected fixture ids only on direct-stream/direct-fold as explicit expected changes to the immutable golden. All other paths keep their baseline comparisons; the fixture data is not regenerated.
 The translated non-2xx plain-text path classifies up to 16,384 characters before selecting the bounded
 400-character display text, so an overflow visible to the retry peek is not lost to display truncation.
 Adapter response-body inactivity emits the guard's bounded duration sentence and `upstream_stall_timeout` code for streamed initial, recovery and continuation errors. Terminal status classification records 504 for that code, while the duration sentence supplies the closed `body_stall` failure detail. A request-local continuation marker survives event spreads and empty-completion retry handling, and selects HTTP 504 for a buffered continuation stall; other buffered failures and provider-supplied codes retain their prior HTTP status. Initial buffered adapter timeouts also return 504 and the same detail sentence. `tests/server/terminal-guard-server.test.ts` covers stream, buffered continuation and marker isolation; `tests/server/error-fidelity.test.ts` distinguishes a stall from a 502.
@@ -591,7 +591,7 @@ and require no git history; client recovery-phrase recognition, HTTP status and 
 must each match the baseline.
 
 The overflow comparison is divided among six sibling test files using
-`tests/helpers/messages-overflow-assertions.ts`. Each test executes at most 64 rows in one child;
+`tests/helpers/messages/messages-overflow-assertions.ts`. Each test executes at most 64 rows in one child;
 no hook computes the complete matrix. The same fixture, case-table hash and per-row assertions
 cover every lane. Direct Response byte checks remain in
 `tests/claude-integration/messages-overflow-verdicts.test.ts`. Local refusal and delivery checks

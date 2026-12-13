@@ -11,9 +11,9 @@ import { guardCompactionSummary } from "../../src/responses/compaction-summary";
 import { handleResponses } from "../../src/server/responses/core";
 import { decodeCompactionSummary } from "../../src/responses/compaction";
 import type { AdapterEvent, EpxConfig, EpxParsedRequest } from "../../src/types";
-import { withTestTranslatorBudget } from "../helpers/translator-budget";
-import { acquireOwnedSpendHome } from "../helpers/owned-spend-home";
-import { drainCompactionResponseState, installCompactionRoutingAclFixture, removeCompactionFixture } from "../helpers/compaction-routing-fixtures";
+import { withTestTranslatorBudget } from "../helpers/responses/translator-budget";
+import { acquireOwnedSpendHome } from "../helpers/server/owned-spend-home";
+import { drainCompactionResponseState, installCompactionRoutingAclFixture, removeCompactionFixture } from "../helpers/responses/compaction-routing-fixtures";
 
 const tools = [{ name: "read", description: "Read a file", parameters: { type: "object", properties: {} } }];
 function applyEffects(preserveCompactionPrefix: boolean, hosted = false, toolChoice: unknown = "auto") {

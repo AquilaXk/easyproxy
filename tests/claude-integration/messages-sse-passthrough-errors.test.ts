@@ -1,2 +1,2 @@
-import { registerSseLane } from "../helpers/messages-sse-assertions";
+import { registerSseLane } from "../helpers/messages/messages-sse-assertions";
 registerSseLane("passthrough");

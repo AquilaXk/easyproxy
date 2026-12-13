@@ -119,7 +119,7 @@ describe("native-main shared and exclusive claims", () => {
 
     const child = Bun.spawn([
       process.execPath,
-      helperPath("native-main-claim-child.ts"),
+      helperPath("native/native-main-claim-child.ts"),
       context.codexHome,
     ], { cwd: repoRoot(), stdout: "pipe", stderr: "pipe" });
     const [exitCode, stdout, stderr] = await Promise.all([

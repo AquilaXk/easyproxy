@@ -4,7 +4,7 @@ import { createAnthropicAdapter as createAnthropicAdapterProduction } from "../.
 import { parseRequest } from "../../../src/responses/parser";
 import { encodeReasoningEnvelope, decodeReasoningEnvelope, EPX_REASONING_PREFIX } from "../../../src/responses/reasoning-envelope";
 import type { AdapterEvent, EpxProviderConfig, EpxThinkingContent } from "../../../src/types";
-import { createTestTranslatorBudget, withTestTranslatorBudget } from "../../helpers/translator-budget";
+import { createTestTranslatorBudget, withTestTranslatorBudget } from "../../helpers/responses/translator-budget";
 
 import { anthropicToResponsesBody } from "../../../src/claude/inbound";
 import { collectAnthropicMessage, responsesSseToAnthropicSse, responsesJsonToAnthropicMessage } from "../../../src/claude/outbound";

@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, test } from "bun:test";
 import { buildCatalogEntries, gatherRoutedModels as gatherRoutedModelsDirect, upstreamNativeEntry } from "../../src/codex/catalog";
-import { withStubbedProviderFetch } from "../helpers/catalog-provider-fetch";
+import { withStubbedProviderFetch } from "../helpers/codex/catalog-provider-fetch";
 import { resetCatalogRuntimeStateForTests, resetOpenAiApiCatalogWarningStateForTests } from "../../src/codex/catalog";
 import { clearModelCache } from "../../src/codex/model-cache";
 

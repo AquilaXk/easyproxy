@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, spyOn, test } from "bun:test";
-import { activateJevQuotaEvidence, deactivateJevQuotaEvidence } from "../helpers/jev-quota-activation";
+import { activateJevQuotaEvidence, deactivateJevQuotaEvidence } from "../helpers/providers/jev-quota-activation";
 import { jevQuotaTier, jevQuotaRank, normalizeJevQuotaTiers, normalizeJevQuotaSummary } from "../../src/combos/jev-quota-config";
 import { jevQuotaSignalFromWindows, jevQuotaSignalForTarget, jevQuotaPoolSignal, JEV_QUOTA_SIGNAL_MAX_AGE_MS, JEV_QUOTA_INSTRUCTION } from "../../src/combos/jev-quota";
 import { bindRawCodexDecisionResets, providerDecisionWindows, publishCodexDecisionQuota } from "../../src/providers/quota-decision-publication";

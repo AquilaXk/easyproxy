@@ -6,7 +6,7 @@ import type { AdapterEvent, EpxConfig, EpxProviderConfig } from "../../src/types
 import { saveCredential } from "../../src/oauth/store";
 import { clearGenericFailoverHealth } from "../../src/oauth/generic-account-failover";
 import { SEND_BUDGET_EXHAUSTED_CODE } from "../../src/lib/errors";
-import { acquireOwnedSpendHome } from "../helpers/owned-spend-home";
+import { acquireOwnedSpendHome } from "../helpers/server/owned-spend-home";
 import { createTempHome } from "../helpers/temp-home";
 
 const resolver = await import("../../src/server/adapter-resolve");

@@ -12,7 +12,7 @@ import { clearQoderBinaryCache, QODER_CN_PROFILE, QODER_GLOBAL_PROFILE, resolveQ
 import { getProviderRegistryEntry } from "../../src/providers/registry";
 import { isModelVisionSidecarConsumer } from "../../src/vision/eligibility";
 import type { AdapterEvent, EpxParsedRequest, EpxProviderConfig } from "../../src/types";
-import { createTestTranslatorBudget } from "../helpers/translator-budget";
+import { createTestTranslatorBudget } from "../helpers/responses/translator-budget";
 
 const enc = new TextEncoder();
 beforeEach(() => clearQoderBinaryCache());

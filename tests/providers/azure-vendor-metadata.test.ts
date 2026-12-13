@@ -12,7 +12,7 @@ import type { EpxProviderConfig } from "../../src/types";
 import { refreshAzureModelMetadata, resetAzureModelMetadataForTests } from "../../src/providers/azure-model-metadata";
 import { fetchProviderModels } from "../../src/codex/catalog/provider-models";
 import { clearModelCache } from "../../src/codex/model-cache";
-import { stubbedProviderFetch } from "../helpers/catalog-provider-fetch";
+import { stubbedProviderFetch } from "../helpers/codex/catalog-provider-fetch";
 
 const originalHome = process.env.EASYPROXY_HOME;
 const originalFetch = globalThis.fetch;

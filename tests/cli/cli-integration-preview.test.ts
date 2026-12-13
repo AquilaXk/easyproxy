@@ -13,7 +13,7 @@ import { loadExportModels, resetExportSnapshotForTests } from "../../src/server/
 import { setIntegrationMutationFlightTestHooks, setIntegrationPathTestHooks } from "../../src/server/management/integration-routes";
 import type { RuntimeApiDeps } from "../../src/cli/runtime-api";
 import type { EpxConfig } from "../../src/types";
-import { catalogConvergenceFactory } from "../helpers/catalog-convergence";
+import { catalogConvergenceFactory } from "../helpers/codex/catalog-convergence";
 import { createTempHome, type TempHome } from "../helpers/temp-home";
 import { repoPath } from "../helpers/repo-root";
 

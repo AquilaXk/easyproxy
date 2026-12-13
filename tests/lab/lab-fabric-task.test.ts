@@ -66,7 +66,7 @@ import {
   fabricOversizedPatchExecutor,
   fabricRouteBoundPatchExecutor,
   runTrustedFabricTask,
-} from "../helpers/fabric-task-test";
+} from "../helpers/usage/fabric-task-test";
 import { removeTreeWithRetry } from "../helpers/remove-tree";
 import { repoRoot } from "../helpers/repo-root";
 

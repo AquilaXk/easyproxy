@@ -4,10 +4,10 @@ import {
   inspectResponseLogJson, inspectResponseLogSsePayload, type RequestLogContext,
 } from "../../src/server/request-log";
 import type { EpxConfig, EpxProviderConfig } from "../../src/types";
-import { acquireOwnedSpendHome } from "../helpers/owned-spend-home";
+import { acquireOwnedSpendHome } from "../helpers/server/owned-spend-home";
 import { fetchProviderModels } from "../../src/codex/catalog/provider-models";
 import { clearModelCache, getStaleCached } from "../../src/codex/model-cache";
-import { stubbedProviderFetch } from "../helpers/catalog-provider-fetch";
+import { stubbedProviderFetch } from "../helpers/codex/catalog-provider-fetch";
 import { materializeModelPreset } from "../../src/providers/model-presets";
 import { modelIdentityLogFields } from "../../src/usage/log";
 

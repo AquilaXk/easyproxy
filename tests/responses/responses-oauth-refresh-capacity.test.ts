@@ -3,7 +3,7 @@ import type { ProviderAdapter } from "../../src/adapters/base";
 import type { AdapterEvent, EpxConfig, EpxProviderConfig } from "../../src/types";
 import * as oauth from "../../src/oauth";
 import { getAccountSet, saveCredential } from "../../src/oauth/store";
-import { acquireOwnedSpendHome } from "../helpers/owned-spend-home";
+import { acquireOwnedSpendHome } from "../helpers/server/owned-spend-home";
 import { createTempHome } from "../helpers/temp-home";
 
 const PROVIDER = "orcarouter-oauth";

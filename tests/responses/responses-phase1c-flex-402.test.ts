@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { handleResponses } from "../../src/server/responses/core";
 import type { RequestLogContext } from "../../src/server/request-log";
 import type { EpxConfig } from "../../src/types";
-import { acquireOwnedSpendHome } from "../helpers/owned-spend-home";
+import { acquireOwnedSpendHome } from "../helpers/server/owned-spend-home";
 import { createRequestExecutionBudget } from "../../src/lib/request-execution-budget";
 import { resetWorkflowBudgetsForTest } from "../../src/lib/workflow-budget";
 import { clearKeyCooldowns, getKeyCooldownUntil } from "../../src/providers/key-failover";

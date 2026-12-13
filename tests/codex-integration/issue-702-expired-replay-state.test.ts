@@ -21,18 +21,18 @@ import { responseSpillDirectory } from "../../src/responses/spill-store";
 import { PLAINTEXT_V2_COLLABORATION_NAMESPACE } from "../../src/responses/plaintext-v2-agent-messages";
 import { startServer } from "../../src/server";
 import { aggregateTelemetryForDay } from "../../src/telemetry/aggregate";
-import { ownedServiceHomeInspection } from "../helpers/owned-service-home-inspection";
+import { ownedServiceHomeInspection } from "../helpers/server/owned-service-home-inspection";
 import type { EpxConfig } from "../../src/types";
 import { readRecentUsageEntries } from "../../src/usage/log";
 import { computeEntryCost, summarizeUsage } from "../../src/usage/summary";
-import { codexHeaders, encryptedInput } from "../helpers/agent-task-recovery";
-import { fakeChatGptJwt } from "../helpers/fake-chatgpt-jwt";
-import { installIsolatedCodexHome, type IsolatedCodexHome } from "../helpers/isolated-codex-home";
-import { redirectCanonicalCodexTo } from "../helpers/pool-retry-harness";
+import { codexHeaders, encryptedInput } from "../helpers/usage/agent-task-recovery";
+import { fakeChatGptJwt } from "../helpers/codex/fake-chatgpt-jwt";
+import { installIsolatedCodexHome, type IsolatedCodexHome } from "../helpers/codex/isolated-codex-home";
+import { redirectCanonicalCodexTo } from "../helpers/providers/pool-retry-harness";
 import { INTERNAL_DEADLINE_MS, SERVER_BUDGET_MS } from "../helpers/test-budget";
 import { removeTreeWithRetry } from "../helpers/remove-tree";
 import { rememberOwnedResponseState as rememberResponseState, responseReplayFixtureApiKeys,
-  responseReplayFixtureHeaders } from "../helpers/response-replay-owner";
+  responseReplayFixtureHeaders } from "../helpers/responses/response-replay-owner";
 
 const originalFetch = globalThis.fetch;
 const originalWebSocket = globalThis.WebSocket;

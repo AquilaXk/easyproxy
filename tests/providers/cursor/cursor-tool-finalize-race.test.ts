@@ -5,7 +5,7 @@ import {
   createLiveCursorTransport,
   shouldExtendForCheckpointCapture,
 } from "../../../src/adapters/cursor/live-transport";
-import { createTestTranslatorBudget } from "../../helpers/translator-budget";
+import { createTestTranslatorBudget } from "../../helpers/responses/translator-budget";
 import { createCursorProtobufEventState } from "../../../src/adapters/cursor/protobuf-events";
 import type { CursorRunRequest, CursorServerMessage } from "../../../src/adapters/cursor/types";
 import {

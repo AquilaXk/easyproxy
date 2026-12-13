@@ -4,8 +4,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { handleClaudeMessages } from "../../src/server/claude-messages";
 import type { EpxConfig } from "../../src/types";
-import { installIsolatedCodexHome, type IsolatedCodexHome } from "../helpers/isolated-codex-home";
-import { acquireOwnedSpendHome } from "../helpers/owned-spend-home";
+import { installIsolatedCodexHome, type IsolatedCodexHome } from "../helpers/codex/isolated-codex-home";
+import { acquireOwnedSpendHome } from "../helpers/server/owned-spend-home";
 import { removeTreeWithRetry } from "../helpers/remove-tree";
 import { anthropicToResponsesTranslation } from "../../src/claude/inbound";
 import {

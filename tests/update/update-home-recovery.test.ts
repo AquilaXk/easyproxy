@@ -1,4 +1,4 @@
-import { updateSourceFunction } from "../helpers/update-source-body";
+import { updateSourceFunction } from "../helpers/update/update-source-body";
 import { expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { repoPath } from "../helpers/repo-root";

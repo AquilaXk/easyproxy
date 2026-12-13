@@ -9,7 +9,7 @@ import { resolveApiAuth, type DataPlaneAdmission } from "../../src/server/auth-c
 import { clearComboTargetCooldowns, coolComboTarget } from "../../src/combos/failover";
 import { clearComboSelectionState } from "../../src/combos/resolve";
 import { noteSubagentModelFailure, resetSubagentModelFallbackStateForTests } from "../../src/codex/subagent-model-fallback";
-import { acquireOwnedSpendHome } from "../helpers/owned-spend-home";
+import { acquireOwnedSpendHome } from "../helpers/server/owned-spend-home";
 import { createWebsocketHandler } from "../../src/server/index/websocket-handler";
 import { tryReserveCodexWebSocket } from "../../src/codex/websocket-registry";
 import { buildResponsesWsData, type WsData } from "../../src/server/ws-bridge";

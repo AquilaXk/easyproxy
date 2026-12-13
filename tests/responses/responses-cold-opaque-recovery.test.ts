@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { isSelfIdentifiedOpaqueBlobRejection } from "../../src/server/responses/core-opaque-recovery";
 import { handleResponses } from "../../src/server/responses";
 import { clearReasoningReplayCacheForTests } from "../../src/responses/reasoning-replay-cache";
-import { acquireOwnedSpendHome } from "../helpers/owned-spend-home";
+import { acquireOwnedSpendHome } from "../helpers/server/owned-spend-home";
 import { removeTreeWithRetry } from "../helpers/remove-tree";
 import type { EpxConfig } from "../../src/types";
 

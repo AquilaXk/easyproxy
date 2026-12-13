@@ -1,7 +1,7 @@
 import { describe, expect, spyOn, test } from "bun:test";
 import { createGoogleAdapter } from "../../../src/adapters/google";
 import type { AdapterEvent } from "../../../src/types";
-import { createTestTranslatorBudget } from "../../helpers/translator-budget";
+import { createTestTranslatorBudget } from "../../helpers/responses/translator-budget";
 
 const encoder = new TextEncoder();
 const provider = { adapter: "google" as const, baseUrl: "https://example.test", apiKey: "fixture", authMode: "key" as const };

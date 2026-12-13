@@ -1,6 +1,6 @@
 import { expect, spyOn, test } from "bun:test";
 import { createCommandCodeAdapter } from "../../src/adapters/command-code";
-import { createTestTranslatorBudget } from "../helpers/translator-budget";
+import { createTestTranslatorBudget } from "../helpers/responses/translator-budget";
 import type { AdapterEvent } from "../../src/types";
 
 const adapter = () => createCommandCodeAdapter({ adapter: "command-code", baseUrl: "https://command.example" });

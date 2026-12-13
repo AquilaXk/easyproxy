@@ -10,7 +10,7 @@ import { effectiveModelAliases, templateAliasPlan } from "../../src/providers/de
 import { routeModel } from "../../src/router";
 import { sanitizeAliasesForLoad } from "../../src/config/load-degrade";
 import type { EpxConfig, EpxProviderConfig } from "../../src/types";
-import { lendRegistryAlias } from "../helpers/registry-test-alias";
+import { lendRegistryAlias } from "../helpers/providers/registry-test-alias";
 
 const TEMPLATE = "{providerAlias}-{modelBasename}";
 

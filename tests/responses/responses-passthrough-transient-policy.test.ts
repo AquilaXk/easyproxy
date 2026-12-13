@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { readResponsesCoreModule } from "../helpers/responses-core-source";
+import { readResponsesCoreModule } from "../helpers/responses/responses-core-source";
 import {
   createResponsesSendBudget,
   transientSendCapFor,

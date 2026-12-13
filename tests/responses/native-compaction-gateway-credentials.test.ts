@@ -17,7 +17,7 @@ import { clearCompactHandoffRoutesForTests } from "../../src/server/responses/co
 import { clearResponseStateForTests, clearResponseStateMemoryForTests } from "../../src/responses/state";
 import type { RequestLogContext } from "../../src/server/request-log";
 import type { EpxConfig } from "../../src/types";
-import { acquireOwnedSpendHome } from "../helpers/owned-spend-home";
+import { acquireOwnedSpendHome } from "../helpers/server/owned-spend-home";
 import { removeTreeWithRetry } from "../helpers/remove-tree";
 
 // A native v1 gateway declaration is a protocol claim. Even when the provider row still carries a

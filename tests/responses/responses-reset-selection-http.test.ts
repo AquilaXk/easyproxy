@@ -3,7 +3,7 @@ import { getDefaultConfig } from "../../src/config";
 import { CODEX_FORWARD_BASE_URL } from "../../src/providers/openai-tiers";
 import { handleResponses } from "../../src/server/responses";
 import type { EpxConfig } from "../../src/types";
-import { acquireOwnedSpendHome } from "../helpers/owned-spend-home";
+import { acquireOwnedSpendHome } from "../helpers/server/owned-spend-home";
 
 // Every leg here is real local HTTP: the client sees a head only once the proxy actually wrote one.
 const realFetch = globalThis.fetch;

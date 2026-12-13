@@ -1,4 +1,4 @@
-import { registerStoredDirectIdentityTests } from "../helpers/stored-direct-identity";
+import { registerStoredDirectIdentityTests } from "../helpers/responses/stored-direct-identity";
 import { afterEach, beforeEach, describe, expect, spyOn, test } from "bun:test";
 import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";

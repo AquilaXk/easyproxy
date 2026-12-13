@@ -12,7 +12,7 @@ import { resetOtlpTracingForTests } from "../../src/telemetry/otlp";
 import { closeResponseCache, computeResponseCacheKey } from "../../src/cache/response-cache";
 import type { EpxConfig } from "../../src/types";
 import { removeTreeWithRetry } from "../helpers/remove-tree";
-import { settleServerAuthFixture, startManagementServerFixture } from "../helpers/server-auth-fixture";
+import { settleServerAuthFixture, startManagementServerFixture } from "../helpers/server/server-auth-fixture";
 
 describe("POST /v1/embeddings data-plane endpoint", () => {
   const homes: string[] = [];

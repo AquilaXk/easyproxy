@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { connect, type Socket } from "node:net";
 import { LINK_CHILD_WS_LIMITS } from "../../src/client/link-websocket-limits";
 import { encodeClientText } from "../../src/client/link-ws-framer";
-import { rawUpgrade, RawCodex } from "../helpers/link-ws-child";
+import { rawUpgrade, RawCodex } from "../helpers/native/link-ws-child";
 import { startStandinHome, standinIdentity, type StandinHome } from "../fixtures/link-ws-standin-home";
 import { removeTreeWithRetry } from "../helpers/remove-tree";
 import { repoPath } from "../helpers/repo-root";

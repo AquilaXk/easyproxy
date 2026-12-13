@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { createResponsesPassthroughAdapter as productionAdapter } from "../../src/adapters/openai-responses";
 import { parseRequest } from "../../src/responses/parser";
 import { XAI_GROK_CLI_BASE_URL } from "../../src/providers/xai-transport";
-import { withTestTranslatorBudget } from "../helpers/translator-budget";
+import { withTestTranslatorBudget } from "../helpers/responses/translator-budget";
 const createResponsesPassthroughAdapter = (...args: Parameters<typeof productionAdapter>) =>
   withTestTranslatorBudget(productionAdapter(...args));
 

@@ -16,7 +16,7 @@ import { loadConfig, saveConfig } from "../../src/config";
 import { MULTI_AGENT_SURFACE_ADVISORY_VERSION, SUBAGENT_SURFACE_GUIDE_URL } from "../../src/config/multi-agent-surface";
 import { isMultiAgentV2Enabled } from "../../src/codex/features";
 import { handleManagementAPI } from "../../src/server/management-api";
-import { catalogConvergenceFactory } from "../helpers/catalog-convergence";
+import { catalogConvergenceFactory } from "../helpers/codex/catalog-convergence";
 import type { EpxConfig } from "../../src/types";
 
 describe("keepNativeChatGptOnV1", () => {

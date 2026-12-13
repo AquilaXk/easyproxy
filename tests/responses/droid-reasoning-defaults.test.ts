@@ -4,7 +4,7 @@ import { effortRowId } from "../../src/server/effort-row";
 import { clearHealthHistoryCacheForTests } from "../../src/routing/health";
 import { closeRequestHistoryIndex } from "../../src/routing/history/indexer";
 import type { EpxConfig, EpxProviderConfig } from "../../src/types";
-import { acquireOwnedSpendHome } from "../helpers/owned-spend-home";
+import { acquireOwnedSpendHome } from "../helpers/server/owned-spend-home";
 import { createTempHome, type TempHome } from "../helpers/temp-home";
 
 const upstreamServers: Array<ReturnType<typeof Bun.serve>> = [];

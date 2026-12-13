@@ -17,7 +17,7 @@ import { PROVIDER_REGISTRY } from "../../src/providers/registry";
 import { routedSlug } from "../../src/providers/slug-codec";
 import { routeModel } from "../../src/router";
 import type { EpxConfig, EpxProviderConfig } from "../../src/types";
-import { withStubbedProviderFetch } from "../helpers/catalog-provider-fetch";
+import { withStubbedProviderFetch } from "../helpers/codex/catalog-provider-fetch";
 import { fixturePath } from "../helpers/repo-root";
 
 const NOVITA_FIXTURE = readFileSync(fixturePath("novita-models.json"), "utf8");

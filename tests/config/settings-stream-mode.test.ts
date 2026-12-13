@@ -33,10 +33,10 @@ import {
   usageSummaryRetainedStoreSnapshot,
 } from "../../src/server/management/usage-summary-cache";
 import { resetUsageAggregateCacheForTests } from "../../src/server/management/usage-aggregate-cache";
-import { catalogConvergenceFactory } from "../helpers/catalog-convergence";
+import { catalogConvergenceFactory } from "../helpers/codex/catalog-convergence";
 import { repoRoot } from "../helpers/repo-root";
 import { MANAGED_AGENTS_TABLE_MARKER, MANAGED_SUBAGENT_DEFAULT_MARKER } from "../../src/codex/subagent-defaults";
-import { startupHealthFixture } from "../helpers/startup-health";
+import { startupHealthFixture } from "../helpers/server/startup-health";
 import { removeTreeWithRetry } from "../helpers/remove-tree";
 
 let TEST_DIR = "";
@@ -95,8 +95,8 @@ function putDesktopSwitchInIsolatedHome(
   const script = `
     const { writeRuntimePort } = await import("./src/config/process-state");
     const { handleManagementAPI } = await import("./src/server/management-api");
-    const { catalogConvergenceFactory } = await import("./tests/helpers/catalog-convergence");
-    const { startupHealthFixture } = await import("./tests/helpers/startup-health");
+    const { catalogConvergenceFactory } = await import("./tests/helpers/codex/catalog-convergence");
+    const { startupHealthFixture } = await import("./tests/helpers/server/startup-health");
     const config = JSON.parse(process.env.EPX_TEST_ROUTE_CONFIG);
     const requestBody = JSON.parse(process.env.EPX_TEST_ROUTE_BODY);
     writeRuntimePort({ pid: process.pid, port: config.port });
@@ -1098,7 +1098,7 @@ describe("config.json schema resilience", () => {
     expect(reloaded.providers.openai?.apiKey).toBe("sk-secret-value");
   });
 });
-import { ManagementRequest as Request } from "../helpers/management-auth";
+import { ManagementRequest as Request } from "../helpers/server/management-auth";
 
 describe("manual compaction settings", () => {
   test("saves, reloads, replaces effort, and clears without changing other settings", async () => {

@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { darwinOwnershipModel, type DarwinWalk, type DarwinFault } from "../helpers/codex-launch-darwin-model";
+import { darwinOwnershipModel, type DarwinWalk, type DarwinFault } from "../helpers/codex/codex-launch-darwin-model";
 
 for (const walk of ["home", "alias", "namespace"] as DarwinWalk[]) {
   for (const fault of ["vanished", "inode", "wide-inode", "device", "type", "stat", "close"] as DarwinFault[]) {

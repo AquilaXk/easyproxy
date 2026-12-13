@@ -3,7 +3,7 @@ import { createGoogleAdapter as createGoogleAdapterProduction } from "../../../s
 import { geminiProgressLead } from "../../../src/adapters/google-progress-history";
 import { parseRequest } from "../../../src/responses/parser";
 import type { EpxParsedRequest, EpxProviderConfig } from "../../../src/types";
-import { withTestTranslatorBudget } from "../../helpers/translator-budget";
+import { withTestTranslatorBudget } from "../../helpers/responses/translator-budget";
 
 // Shape of a live Gemini 4 Argon tool turn (2026-10-17): a progress line in the user's language
 // with the model's planning appended as ordinary, unmarked text. Replayed whole, later turns

@@ -12,7 +12,7 @@ import {
 } from "../../src/server/responses-undeclared-tool-guard";
 import type { AdapterEvent } from "../../src/types";
 import { isCodeModeMcpDirectName, normalizeDeclaredToolName } from "../../src/types/tools";
-import { dataPayload, frame } from "../helpers/custom-tool-repair-fixtures";
+import { dataPayload, frame } from "../helpers/responses/custom-tool-repair-fixtures";
 
 const CODE_MODE = new Set(["exec"]);
 const MCP_NAME = "mcp__codex_app__get_usage_limits";

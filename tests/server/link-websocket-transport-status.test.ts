@@ -13,9 +13,9 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { linkStorePath } from "../../src/link/paths";
 import { writeLinkStore, type LinkStore } from "../../src/link/store";
-import { installIsolatedCodexHome, type IsolatedCodexHome } from "../helpers/isolated-codex-home";
+import { installIsolatedCodexHome, type IsolatedCodexHome } from "../helpers/codex/isolated-codex-home";
 import { removeTreeWithRetry } from "../helpers/remove-tree";
-import { LinkWireClient } from "../helpers/link-ws-client";
+import { LinkWireClient } from "../helpers/native/link-ws-client";
 
 // Lane T5e2: the live link WebSocket counters of design 9.3, in memory and display only.
 

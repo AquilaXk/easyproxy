@@ -3,15 +3,15 @@ import { mkdtempSync, mkdirSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { helperPath, repoRoot } from "../helpers/repo-root";
-import { SSE_SENTINEL } from "../helpers/messages-sse-cases";
-import { messagesSseControlLanes, messagesSseControlFields, messagesSseControlVariants, messagesSseControlCase, messagesSseControlRename, messagesSseControlRenameBytes } from "../helpers/messages-sse-control-cases";
+import { SSE_SENTINEL } from "../helpers/messages/messages-sse-cases";
+import { messagesSseControlLanes, messagesSseControlFields, messagesSseControlVariants, messagesSseControlCase, messagesSseControlRename, messagesSseControlRenameBytes } from "../helpers/messages/messages-sse-control-cases";
 const scratch = mkdtempSync(join(tmpdir(), "epx-sse-controls-"));
 const outcomes: Record<string, Record<string, any>> = {};
 beforeAll(async () => {
   await Promise.all(messagesSseControlLanes.map(async lane => {
     const home = join(scratch, lane); mkdirSync(join(home, "epx"), { recursive: true }); mkdirSync(join(home, "codex"));
     const output = join(home, "outcomes.json");
-    const child = Bun.spawn([process.execPath, helperPath("messages-sse-control-run.ts"), lane, output], { cwd: repoRoot(), env: { ...process.env, EASYPROXY_HOME: join(home, "epx"), CODEX_HOME: join(home, "codex") }, stdout: "pipe", stderr: "pipe" });
+    const child = Bun.spawn([process.execPath, helperPath("messages/messages-sse-control-run.ts"), lane, output], { cwd: repoRoot(), env: { ...process.env, EASYPROXY_HOME: join(home, "epx"), CODEX_HOME: join(home, "codex") }, stdout: "pipe", stderr: "pipe" });
     const [exit, stdout, stderr] = await Promise.all([child.exited, new Response(child.stdout).text(), new Response(child.stderr).text()]);
     if (exit !== 0) throw new Error(`Control fixture exited ${exit}\n${stdout}\n${stderr}`);
     outcomes[lane] = JSON.parse(readFileSync(output, "utf8"));

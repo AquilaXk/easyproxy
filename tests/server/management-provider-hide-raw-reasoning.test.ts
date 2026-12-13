@@ -8,8 +8,8 @@ import { providerConfigSchema } from "../../src/config/schema/leaf-validators";
 import * as destinationPolicy from "../../src/lib/destination-policy";
 import { startServer } from "../../src/server";
 import type { EpxProviderConfig } from "../../src/types";
-import { managementFetch as fetch } from "../helpers/management-auth";
-import { config } from "../helpers/management-relative-send-paths";
+import { managementFetch as fetch } from "../helpers/server/management-auth";
+import { config } from "../helpers/server/management-relative-send-paths";
 import { removeTreeWithRetry } from "../helpers/remove-tree";
 
 setDefaultTimeout(60_000);

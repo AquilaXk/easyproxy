@@ -1,5 +1,5 @@
 // First: in-process connectClient writes the catalog through src/codex/paths, fixed at import.
-import { assertCodexHomeOwned } from "../helpers/codex-home-sandbox";
+import { assertCodexHomeOwned } from "../helpers/codex/codex-home-sandbox";
 import { expect, spyOn, test } from "bun:test";
 import { CODEX_HOME } from "../../src/codex/paths";
 import { existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, writeFileSync } from "node:fs";

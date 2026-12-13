@@ -27,8 +27,8 @@ import { relayHubManagementRequest } from "../../src/client/hub-relay";
 import { HUB_RELAY_CREDENTIAL_PATH, hubRelayEnrollmentProof } from "../../src/remote/hub-management-relay";
 import { readQuotaPoolIdentity } from "../../src/quota-pool/identity";
 import { getProviderQuotaReportCache, setProviderQuotaReportCache } from "../../src/providers/quota/report-cache";
-import { installIsolatedCodexHome, type IsolatedCodexHome } from "../helpers/isolated-codex-home";
-import { nullPaths, QuotaPoolSchema } from "../helpers/quota-pool-schema";
+import { installIsolatedCodexHome, type IsolatedCodexHome } from "../helpers/codex/isolated-codex-home";
+import { nullPaths, QuotaPoolSchema } from "../helpers/providers/quota-pool-schema";
 import { removeTreeWithRetry } from "../helpers/remove-tree";
 
 const LINKED_KEY = "quota-pool-linked-admission";

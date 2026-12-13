@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, spyOn, test } from "bun:test";
 import { existsSync } from "node:fs";
-import { createAnthropicInstanceFixture, INSTANCE_FIXTURE_INSTANCES, instanceFixtureUuid, type AnthropicInstanceFixture } from "../../helpers/anthropic-instance-fixture";
+import { createAnthropicInstanceFixture, INSTANCE_FIXTURE_INSTANCES, instanceFixtureUuid, type AnthropicInstanceFixture } from "../../helpers/messages/anthropic-instance-fixture";
 import type { GenerationContext, StateStoreRegistration } from "../../../src/lib/state-store-sweeper";
 
 let f: AnthropicInstanceFixture;
@@ -160,7 +160,7 @@ test("explicit combo targets retain both requested instances", async () => {
 
 test("management account-ref dry-run attributes B quota using explicit config", async () => {
   const { handleManagementAPI } = await import("../../../src/server/management-api");
-  const { ManagementRequest } = await import("../../helpers/management-auth");
+  const { ManagementRequest } = await import("../../helpers/server/management-auth");
   f.quota.setCachedProviderAccountQuotaForTests("anthropic", f.ids[0], quota(80));
   f.quota.setCachedProviderAccountQuotaForTests("anthropic2", f.ids[0], quota(20));
   f.config.routingProfiles = { pools: { candidates: INSTANCE_FIXTURE_INSTANCES.map(provider => ({ provider, model: f.model })) } };

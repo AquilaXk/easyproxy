@@ -329,7 +329,7 @@ describe("observation ordering under a burst", () => {
   beforeAll(async () => {
     // Compile in a separate process; the assertion still starts with a fresh module registry.
     await warmModuleGraph({ graph: "quota-reset/cold-burst", entry:
-      fileURLToPath(new URL("../helpers/quota-reset-burst-child.ts", import.meta.url)) });
+      fileURLToPath(new URL("../helpers/providers/quota-reset-burst-child.ts", import.meta.url)) });
   }, COLD_SPAWN_WARMUP_HOOK_BUDGET_MS);
   test("a rising-usage burst in a COLD process fires nothing", async () => {
     // The regression this pins: the seam awaited two import() calls before swapping the
@@ -343,7 +343,7 @@ describe("observation ordering under a burst", () => {
     // a cached import resolves in call order. Only a cold module registry reproduces it. Driven
     // red before the fix: 3/3 child runs reported a false surprise (82->58, 26->10, 42->22);
     // after the fix, 3/3 report none.
-    const child = fileURLToPath(new URL("../helpers/quota-reset-burst-child.ts", import.meta.url));
+    const child = fileURLToPath(new URL("../helpers/providers/quota-reset-burst-child.ts", import.meta.url));
     const proc = Bun.spawn([process.execPath, child], {
       // A private EASYPROXY_HOME: the baseline is persisted, so a shared home would let one
       // run seed the next and turn this into a test of leftover state.

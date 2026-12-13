@@ -8,9 +8,9 @@ import { MAX_ACTIVE_TURNS, tryAdmitTurn } from "../../src/server/lifecycle";
 import { MAX_CONFIGURABLE_INBOUND_BODY_BYTES } from "../../src/server/request-decompress";
 import { readRecentUsageEntries } from "../../src/usage/log";
 import { admitWorkflowTurn, chargeWorkflowSends, DEFAULT_WORKFLOW_BUDGET_POLICY, resetWorkflowBudgetsForTest } from "../../src/lib/workflow-budget";
-import { installIsolatedCodexHome, type IsolatedCodexHome } from "../helpers/isolated-codex-home";
+import { installIsolatedCodexHome, type IsolatedCodexHome } from "../helpers/codex/isolated-codex-home";
 import { drainAndRemoveFixtureRoots } from "../helpers/fixture-teardown";
-import { saturateInboundBodyBudget } from "../helpers/inbound-body-budget";
+import { saturateInboundBodyBudget } from "../helpers/server/inbound-body-budget";
 import type { EpxConfig } from "../../src/types";
 
 let fixtureHome = "";

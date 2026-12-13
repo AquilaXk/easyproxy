@@ -5,7 +5,7 @@ import { parseRequest } from "../../../src/responses/parser";
 import { responseWithDeferredRequestLog, type RequestLogEntry } from "../../../src/server";
 import { runWithWebSearch as runWithWebSearchProduction, type WebSearchLoopDeps } from "../../../src/web-search/loop";
 import type { EpxProviderConfig } from "../../../src/types";
-import { createTestTranslatorBudget } from "../../helpers/translator-budget";
+import { createTestTranslatorBudget } from "../../helpers/responses/translator-budget";
 
 const originalFetch = globalThis.fetch;
 

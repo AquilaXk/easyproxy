@@ -7,7 +7,7 @@ import type { ProviderAdapter } from "../../src/adapters/base";
 import type { AdapterEvent, EpxConfig, EpxParsedRequest, EpxProviderConfig } from "../../src/types";
 import { clearGenericFailoverHealth } from "../../src/oauth/generic-account-failover";
 import { saveCredential } from "../../src/oauth/store";
-import { acquireOwnedSpendHome } from "../helpers/owned-spend-home";
+import { acquireOwnedSpendHome } from "../helpers/server/owned-spend-home";
 import { removeTreeWithRetry } from "../helpers/remove-tree";
 
 const resolver = { ...(await import("../../src/server/adapter-resolve")) };

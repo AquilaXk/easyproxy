@@ -18,7 +18,7 @@ import { configureSharedSpendLedger, sharedSpendLedger, spendPolicyFromConfig } 
 import { workflowBudgetSnapshot } from "../../src/lib/workflow-budget";
 import { admitHttpWorkflowTurn } from "../../src/server/workflow-refusal";
 import type { EpxConfig } from "../../src/types";
-import { acquireOwnedSpendHome } from "../helpers/owned-spend-home";
+import { acquireOwnedSpendHome } from "../helpers/server/owned-spend-home";
 import { BACKGROUND_WORK_TEARDOWN_TIMEOUT_MS } from "../helpers/remove-tree";
 import { createTempHome } from "../helpers/temp-home";
 

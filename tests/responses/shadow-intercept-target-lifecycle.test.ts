@@ -19,8 +19,8 @@ import {
 } from "../../src/server/responses/shadow-target-availability";
 import type { RequestLogContext } from "../../src/server/request-log";
 import type { EpxConfig } from "../../src/types";
-import { catalogConvergenceFactory } from "../helpers/catalog-convergence";
-import { acquireOwnedSpendHome } from "../helpers/owned-spend-home";
+import { catalogConvergenceFactory } from "../helpers/codex/catalog-convergence";
+import { acquireOwnedSpendHome } from "../helpers/server/owned-spend-home";
 import { removeTreeWithRetry } from "../helpers/remove-tree";
 
 const SOURCE = "gpt-5.6-luna";

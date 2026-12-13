@@ -8,7 +8,7 @@ import { bareUpstreamError, type BareUpstreamError } from "../../src/server/bare
 import { consumeForInspection, consumeForResponseLogMetadata, createSseInspector, MAX_TAIL_ERROR_MESSAGE_CHARS, upstreamErrorTailFrame } from "../../src/server/relay";
 import { teeWithBoundedInspection } from "../../src/server/inspection-tee";
 import { classifyCodexUpstreamOutcome } from "../../src/codex/routing/cooldown-math";
-import { codexWsUpstreamFetch, streamingInit } from "../helpers/ws-upstream-fixtures";
+import { codexWsUpstreamFetch, streamingInit } from "../helpers/responses/ws-upstream-fixtures";
 import { readCodexWsStage } from "../../src/server/responses/codex-ws-wire";
 import { TERMINAL_REFUSAL_FALLBACK_MESSAGE } from "../../src/lib/errors";
 import { TranslatorBudgetExceededError } from "../../src/lib/translator-budget";

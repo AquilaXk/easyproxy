@@ -9,7 +9,7 @@ import { inlineDocumentMarker } from "../../src/responses/inline-document";
 import { responsesRequestSchema } from "../../src/responses/schema";
 import { createResponsesPassthroughAdapter } from "../../src/adapters/openai-responses";
 import { satisfiesOpenAiStrictSchema } from "../../src/adapters/anthropic-output-schema";
-import { withTestTranslatorBudget } from "../helpers/translator-budget";
+import { withTestTranslatorBudget } from "../helpers/responses/translator-budget";
 import type { EpxProviderConfig } from "../../src/types";
 
 // The translator returns an untyped wire body. These aliases name just the fields the

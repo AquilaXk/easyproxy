@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { createOpenAIChatAdapter } from "../../../src/adapters/openai-chat";
 import { SerializedToolCallContentBuffer } from "../../../src/adapters/openai-chat/serialized-tool-call-content";
 import type { AdapterEvent, EpxParsedRequest, EpxProviderConfig } from "../../../src/types";
-import { createTestTranslatorBudget, withTestTranslatorBudget } from "../../helpers/translator-budget";
+import { createTestTranslatorBudget, withTestTranslatorBudget } from "../../helpers/responses/translator-budget";
 
 // An unmatched bare <tool_call> block must not hold the rest of a streamed answer until the turn
 // ends (#5548 follow-up). A duplicate is the tail of the content, so prose after a closed block is

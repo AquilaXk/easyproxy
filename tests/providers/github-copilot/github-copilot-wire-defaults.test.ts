@@ -18,8 +18,8 @@ import { getProviderRegistryEntry } from "../../../src/providers/registry";
 import { resolveWireProtocolOverride } from "../../../src/server/adapter-resolve";
 import { handleResponses } from "../../../src/server/responses/core";
 import type { EpxConfig, EpxProviderConfig } from "../../../src/types";
-import { acquireOwnedSpendHome } from "../../helpers/owned-spend-home";
-import { withStubbedProviderFetch } from "../../helpers/catalog-provider-fetch";
+import { acquireOwnedSpendHome } from "../../helpers/server/owned-spend-home";
+import { withStubbedProviderFetch } from "../../helpers/codex/catalog-provider-fetch";
 
 let releaseSpendHome: (() => void) | undefined;
 

@@ -18,7 +18,7 @@ import {
 import { handleManagementAPI } from "../../src/server/management-api";
 import { bindUpstreamHistorySlimConfig, currentUpstreamHistorySlim } from "../../src/server/responses/history-slim";
 import type { EpxConfig } from "../../src/types";
-import { acquireOwnedSpendHome } from "../helpers/owned-spend-home";
+import { acquireOwnedSpendHome } from "../helpers/server/owned-spend-home";
 import { removeTreeWithRetry } from "../helpers/remove-tree";
 
 const KEY_ANT_BEARER = ["ccs", "ant", "bearer", "111122223333"].join("-");

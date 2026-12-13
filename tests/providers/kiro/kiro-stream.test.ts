@@ -25,7 +25,7 @@ import { encodeMessage } from "../../../src/lib/eventstream-decoder";
 import { estimateTokens } from "../../../src/lib/token-estimate";
 import { createTranslatorBudget } from "../../../src/lib/translator-budget";
 import type { EpxParsedRequest, EpxProviderConfig, EpxUsage } from "../../../src/types";
-import { withTestTranslatorBudget } from "../../helpers/translator-budget";
+import { withTestTranslatorBudget } from "../../helpers/responses/translator-budget";
 import { removeTreeWithRetry } from "../../helpers/remove-tree";
 
 function createKiroAdapter(...args: Parameters<typeof createKiroAdapterProduction>) {

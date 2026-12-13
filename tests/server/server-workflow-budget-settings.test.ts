@@ -15,7 +15,7 @@ import {
   type WorkflowAdmission,
 } from "../../src/lib/workflow-budget";
 import type { EpxConfig } from "../../src/types";
-import { ManagementRequest } from "../helpers/management-auth";
+import { ManagementRequest } from "../helpers/server/management-auth";
 
 const defaults = { maxConcurrentChildren: 8, maxPhysicalSends: 256, maxDistinctChildren: 64 };
 const PATH = "/api/workflow-budget/settings";

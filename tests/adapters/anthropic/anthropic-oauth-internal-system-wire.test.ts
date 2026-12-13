@@ -22,7 +22,7 @@ import { handleResponses } from "../../../src/server/responses/core";
 import { createJevModelInvoker } from "../../../src/server/responses/jev-model-invoke";
 import type { EpxConfig } from "../../../src/types";
 import { describeImageRouted, VISION_DESCRIBE_TERMINAL_HEADER } from "../../../src/vision/routed-describe";
-import { acquireOwnedSpendHome } from "../../helpers/owned-spend-home";
+import { acquireOwnedSpendHome } from "../../helpers/server/owned-spend-home";
 import { removeTreeWithRetry } from "../../helpers/remove-tree";
 
 const model = "anthropic/claude-sonnet-4-6";

@@ -288,7 +288,7 @@ for (const writer of ["retained-sync", "convergence"] as const) {
         })();
       `;
       try {
-        const result = spawnSync(process.execPath, ["--preload", helperPath("fixture-windows-runtime-preload.ts"), "--eval", script], {
+        const result = spawnSync(process.execPath, ["--preload", helperPath("windows/fixture-windows-runtime-preload.ts"), "--eval", script], {
           // Windows children otherwise pay cold cache I/O for the entire server graph.
           cwd: repoRoot(), env: {
             ...process.env, ...namespaceOwner, CODEX_HOME: codexHome, EASYPROXY_HOME: epxHome,

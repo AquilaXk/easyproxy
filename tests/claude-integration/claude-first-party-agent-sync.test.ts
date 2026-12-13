@@ -8,7 +8,7 @@ import { reconcileClaudeFirstPartySettings } from "../../src/claude/first-party-
 import { handleManagementAPI } from "../../src/server/management-api";
 import type { EpxConfig } from "../../src/types";
 import { removeTreeWithRetry } from "../helpers/remove-tree";
-import { isolateClientLifecycleLock } from "../helpers/client-lifecycle-lock";
+import { isolateClientLifecycleLock } from "../helpers/clients/client-lifecycle-lock";
 
 let root = "";
 let lifecycleLock: ReturnType<typeof isolateClientLifecycleLock>;

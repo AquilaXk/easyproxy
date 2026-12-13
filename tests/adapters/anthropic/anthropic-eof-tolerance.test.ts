@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { createAnthropicAdapter as createAnthropicAdapterProduction } from "../../../src/adapters/anthropic";
 import { FREE_PROVIDER_DIRECTORY } from "../../../src/providers/free-directory";
 import type { AdapterEvent, EpxProviderConfig } from "../../../src/types";
-import { createTestTranslatorBudget, withTestTranslatorBudget } from "../../helpers/translator-budget";
+import { createTestTranslatorBudget, withTestTranslatorBudget } from "../../helpers/responses/translator-budget";
 
 /**
  * #658: AgentRouter's Anthropic-compatible endpoint can close the stream before

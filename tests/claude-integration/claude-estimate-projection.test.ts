@@ -24,7 +24,7 @@ import { openAIChatSerializesThinking } from "../../src/adapters/openai-chat/mes
 import { clearComboSelectionState, clearComboTargetCooldowns } from "../../src/combos";
 import type { EpxConfig, EpxProviderConfig } from "../../src/types";
 import { removeTreeWithRetry } from "../helpers/remove-tree";
-import { acquireOwnedSpendHome } from "../helpers/owned-spend-home";
+import { acquireOwnedSpendHome } from "../helpers/server/owned-spend-home";
 import { SERVER_BUDGET_MS } from "../helpers/test-budget";
 
 let testDir = "";

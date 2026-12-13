@@ -15,8 +15,8 @@ import { join } from "node:path";
 import type { EpxConfig } from "../../src/types";
 import { handleResponses } from "../../src/server/responses/core";
 import { clearComboSelectionState, clearComboTargetCooldowns } from "../../src/combos";
-import { acquireOwnedSpendHome } from "../helpers/owned-spend-home";
-import { installIsolatedCodexHome, type IsolatedCodexHome } from "../helpers/isolated-codex-home";
+import { acquireOwnedSpendHome } from "../helpers/server/owned-spend-home";
+import { installIsolatedCodexHome, type IsolatedCodexHome } from "../helpers/codex/isolated-codex-home";
 import { removeTreeWithRetry } from "../helpers/remove-tree";
 
 let home: string;

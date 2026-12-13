@@ -12,8 +12,8 @@ import { estimateRequestCost } from "../../src/usage/cost";
 import { currentUsageLogRevision, resetUsageReadCacheForTests, type PersistedUsageEntry } from "../../src/usage/log";
 import { refreshUserCostOverlays, resetPreservedDiskOnlyProvidersForTests, userCostOverlayVersion } from "../../src/usage/user-cost-overlays";
 import { stopUserCostOverlayReconciler } from "../../src/usage/user-cost-overlay-reconciler";
-import { installIsolatedCodexHome, type IsolatedCodexHome } from "../helpers/isolated-codex-home";
-import { managementFetch } from "../helpers/management-auth";
+import { installIsolatedCodexHome, type IsolatedCodexHome } from "../helpers/codex/isolated-codex-home";
+import { managementFetch } from "../helpers/server/management-auth";
 import { removeTreeWithRetry } from "../helpers/remove-tree";
 
 const MODEL = "gpt-6-astra";

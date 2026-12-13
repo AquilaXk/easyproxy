@@ -25,7 +25,7 @@ import { codexWsUpstreamFetch } from "../../src/server/responses/ws-upstream";
 import { refusedConfigurationUpdateStrip } from "../../src/server/responses/core-opaque-recovery";
 import { setCodexWsReuseAcrossTurns } from "../../src/config/codex-ws-reuse-setting";
 import type { EpxConfig, EpxProviderConfig } from "../../src/types";
-import { acquireOwnedSpendHome } from "../helpers/owned-spend-home";
+import { acquireOwnedSpendHome } from "../helpers/server/owned-spend-home";
 
 const NEW_META = JSON.stringify({ history_initialization: "New" });
 const userMsg = (text: string) => ({ type: "message", role: "user", content: [{ type: "input_text", text }] });

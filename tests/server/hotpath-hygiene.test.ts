@@ -19,7 +19,7 @@ import { createOutboundCredentialMask, createTerminalErrorRedactionBlockRewrite 
 import { BoundedSseFrameBuffer } from "../../src/server/sse-frame-buffer";
 import type { EpxConfig } from "../../src/types";
 import { removeTreeWithRetry } from "../helpers/remove-tree";
-import { acquireOwnedSpendHome } from "../helpers/owned-spend-home";
+import { acquireOwnedSpendHome } from "../helpers/server/owned-spend-home";
 import { SERVER_BUDGET_MS } from "../helpers/test-budget";
 
 const ICACLS_OK = { success: true, exitCode: 0, timedOut: false, stdout: "" };

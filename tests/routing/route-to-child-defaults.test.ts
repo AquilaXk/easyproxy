@@ -35,7 +35,7 @@ function scenario(body: string) {
       import { readRouteIntentState, routeIntentStatePath } from './src/routing/route-intent-state';
       import { setPersistedConfigMutationBeforeCommitForTests } from './src/config/persisted-mutation';
       import { dispatchCommand } from './src/cli/dispatch';
-      import { isolateClientLifecycleLock } from './tests/helpers/client-lifecycle-lock';
+      import { isolateClientLifecycleLock } from './tests/helpers/clients/client-lifecycle-lock';
       isolateClientLifecycleLock(process.env.HOME);
       writeFileSync(join(process.env.EASYPROXY_CLAUDE_DESKTOP_CONFIG_DIR,'_meta.json'),JSON.stringify({entries:[]}));
       const local = getDefaultConfig(); local.port=18274; local.hostname='127.0.0.1';

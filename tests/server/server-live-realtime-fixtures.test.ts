@@ -24,8 +24,8 @@ import { saveConfig } from "../../src/config";
 import { MAX_WS_FRAME_BYTES, openLiveSidebandUpstream, startServer } from "../../src/server";
 import { LIVE_FRAME_LOG_ENV } from "../../src/server/live";
 import type { EpxConfig } from "../../src/types";
-import { fakeChatGptJwt } from "../helpers/fake-chatgpt-jwt";
-import { installIsolatedCodexHome, type IsolatedCodexHome } from "../helpers/isolated-codex-home";
+import { fakeChatGptJwt } from "../helpers/codex/fake-chatgpt-jwt";
+import { installIsolatedCodexHome, type IsolatedCodexHome } from "../helpers/codex/isolated-codex-home";
 import { removeTreeWithRetry } from "../helpers/remove-tree";
 import { fixturePath } from "../helpers/repo-root";
 

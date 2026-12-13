@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { encodeChatCompletionSse } from "../../src/protocols/encoders/chat";
 import type { AdapterEvent } from "../../src/types";
-import { createTestTranslatorBudget } from "../helpers/translator-budget";
+import { createTestTranslatorBudget } from "../helpers/responses/translator-budget";
 
 // A local upstream resolves an unset stall budget to disabled (#5876): the bridge already
 // passed localUpstream through, but the direct client encoders built their encode options

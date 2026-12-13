@@ -8,7 +8,7 @@ import {
   createWindowsPowerShellFixture,
   probeWindowsPowerShellFixture,
   type WindowsPowerShellFixture,
-} from "../helpers/windows-power-shell-fixture";
+} from "../helpers/windows/windows-power-shell-fixture";
 import {
   afterCatalogWriteHandleAppServers,
   attachStaleAppServerHint,
@@ -34,7 +34,7 @@ import {
   WINDOWS_CODEX_BASENAME_CANDIDATE_RE,
 } from "../../src/codex/app-server-processes";
 import { repoPath } from "../helpers/repo-root";
-import { withKoreanLocale } from "../helpers/ps-locale";
+import { withKoreanLocale } from "../helpers/windows/ps-locale";
 
 describe("collectCodexAppServerCatalogState (#857)", () => {
 const APP_SERVER_CMD = "/usr/local/bin/codex app-server";

@@ -154,7 +154,7 @@ test.each(["refused port", "Windows connect timeout", "Windows sibling discovery
     import { readAlivePid, removePidIfValueIs } from ${JSON.stringify(repoPath("src/config/process-state.ts"))};
     import { recoverStartJournalAfterOwnerRecheck, recoverStartStateUnderOwnershipLease } from ${JSON.stringify(repoPath("src/cli/start-owner-fence.ts"))};
     import { observeProxyLiveness, START_OWNERSHIP_LIVENESS } from ${JSON.stringify(repoPath("src/server/proxy-liveness.ts"))};
-    import { localConnectTimeoutFetch } from ${JSON.stringify(repoPath("tests/helpers/local-connect-timeout.ts"))};
+    import { localConnectTimeoutFetch } from ${JSON.stringify(repoPath("tests/helpers/server/local-connect-timeout.ts"))};
     import { hasLiveStartupJournalOwner, markCrossHomeSibling, reconcileStartupJournal } from ${JSON.stringify(repoPath("src/cli/cross-home-owner.ts"))};
     const scenario = ${JSON.stringify(scenario)};
     const dead = Bun.spawn([process.execPath, "--version"], { stdout: "ignore", stderr: "ignore" });

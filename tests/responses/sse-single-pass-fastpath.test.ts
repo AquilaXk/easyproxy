@@ -14,7 +14,7 @@ import { deliverPassthroughResponse, setRelayPlatformForTests } from "../../src/
 import { createResponsesEffects } from "../../src/server/responses/response-effects";
 import { routedProviderConfig } from "../../src/router";
 import { rewriteResponsesIncompleteReasonJson } from "../../src/responses/incomplete-reason";
-import { createTestTranslatorBudget } from "../helpers/translator-budget";
+import { createTestTranslatorBudget } from "../helpers/responses/translator-budget";
 
 const encoder = new TextEncoder();
 const decoder = new TextDecoder();

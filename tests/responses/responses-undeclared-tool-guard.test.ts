@@ -24,9 +24,9 @@ import { relaySseWithBlockRewrite } from "../../src/server/sse-payload-rewrite";
 import { handleResponses } from "../../src/server/responses";
 import { expandPreviousResponseInput } from "../../src/responses/state";
 import type { EpxConfig } from "../../src/types";
-import { createTestTranslatorBudget } from "../helpers/translator-budget";
-import { acquireOwnedSpendHome } from "../helpers/owned-spend-home";
-import { readAll, streamFromText } from "../helpers/sse-stream";
+import { createTestTranslatorBudget } from "../helpers/responses/translator-budget";
+import { acquireOwnedSpendHome } from "../helpers/server/owned-spend-home";
+import { readAll, streamFromText } from "../helpers/responses/sse-stream";
 
 // A case that calls handleResponses directly never runs startServer, so it never takes the
 // spend-journal writer lease and its dispatch is refused before it reaches its own contract.

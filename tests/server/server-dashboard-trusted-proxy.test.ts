@@ -17,7 +17,7 @@ import type { ManagementContext } from "../../src/server/management/context";
 import { handleSessionRoutes } from "../../src/server/management/session-routes";
 import type { EpxConfig } from "../../src/types";
 import { drainAndRemoveFixtureRoots } from "../helpers/fixture-teardown";
-import { remoteConfig } from "../helpers/management-auth-fixture";
+import { remoteConfig } from "../helpers/server/management-auth-fixture";
 
 const PUBLIC = "https://epx.example.test";
 const PROXY = "192.0.2.10";

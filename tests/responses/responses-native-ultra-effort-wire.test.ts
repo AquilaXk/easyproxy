@@ -9,8 +9,8 @@ import {
 } from "../../src/codex/model-entitlements";
 import { startServer } from "../../src/server";
 import type { EpxConfig } from "../../src/types";
-import { installIsolatedCodexHome, type IsolatedCodexHome } from "../helpers/isolated-codex-home";
-import { ownedServiceHomeInspection } from "../helpers/owned-service-home-inspection";
+import { installIsolatedCodexHome, type IsolatedCodexHome } from "../helpers/codex/isolated-codex-home";
+import { ownedServiceHomeInspection } from "../helpers/server/owned-service-home-inspection";
 import { removeTreeWithRetry } from "../helpers/remove-tree";
 import { SERVER_BUDGET_MS } from "../helpers/test-budget";
 import { parseRequest } from "../../src/responses/parser";

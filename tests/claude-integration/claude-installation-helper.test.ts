@@ -9,7 +9,7 @@ import { handleClaudeMessages } from "../../src/server/claude-messages";
 import { tryAdmitTurn } from "../../src/server/lifecycle";
 import { getRequestLogEntries } from "../../src/server/request-log";
 import type { EpxConfig } from "../../src/types";
-import { acquireOwnedSpendHome } from "../helpers/owned-spend-home";
+import { acquireOwnedSpendHome } from "../helpers/server/owned-spend-home";
 import { drainAndRemoveFixtureRoots } from "../helpers/fixture-teardown";
 import { createTempHome, type TempHome } from "../helpers/temp-home";
 

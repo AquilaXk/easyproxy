@@ -2,7 +2,7 @@ import { afterAll, afterEach, beforeEach, describe, expect, mock, test } from "b
 import { orderDevinMessagesOutput } from "../../src/claude/devin-output-order";
 import { collectAnthropicMessage, responsesSseToAnthropicSse } from "../../src/claude/outbound";
 import { bridgeToResponsesSSE } from "../../src/bridge";
-import { createTestTranslatorBudget } from "../helpers/translator-budget";
+import { createTestTranslatorBudget } from "../helpers/responses/translator-budget";
 import { encodeDevinSignature } from "../../src/adapters/devin/reasoning-signature";
 import { mapEpxMessagesToDevin } from "../../src/adapters/devin";
 import { messagesToResponsesTranslation } from "../../src/protocols/codecs/messages";
@@ -14,8 +14,8 @@ import { runTurnWebSearchLoop } from "../../src/web-search/run-turn-loop";
 import { DEVIN_CLI_CREDENTIALS_ENV } from "../../src/oauth/devin/cli-import";
 import { saveCredential } from "../../src/oauth/store";
 import { createTempHome } from "../helpers/temp-home";
-import { acquireOwnedSpendHome } from "../helpers/owned-spend-home";
-import { installIsolatedCodexHome } from "../helpers/isolated-codex-home";
+import { acquireOwnedSpendHome } from "../helpers/server/owned-spend-home";
+import { installIsolatedCodexHome } from "../helpers/codex/isolated-codex-home";
 
 const signature = encodeDevinSignature("sealed.v1.synthetic-attestation", "sealed");
 const usage = { inputTokens: 12, outputTokens: 3, totalTokens: 15 };

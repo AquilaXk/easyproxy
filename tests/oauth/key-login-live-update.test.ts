@@ -10,8 +10,8 @@ import { createLocalAttestationSecret } from "../../src/lib/local-management-att
 import type { LocalProviderReloadResult } from "../../src/server/local-provider-reload-client";
 import type { EpxConfig } from "../../src/types";
 import { refreshUserCostOverlays } from "../../src/usage/user-cost-overlays";
-import { installIsolatedCodexHome, type IsolatedCodexHome } from "../helpers/isolated-codex-home";
-import { managementFetch as fetch } from "../helpers/management-auth";
+import { installIsolatedCodexHome, type IsolatedCodexHome } from "../helpers/codex/isolated-codex-home";
+import { managementFetch as fetch } from "../helpers/server/management-auth";
 import { removeTreeWithRetry } from "../helpers/remove-tree";
 
 /**

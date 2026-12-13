@@ -13,7 +13,7 @@ import { buildWindowsCodexShim, WINDOWS_SHIM_REVISION_MARKER } from "../../src/c
 import { repoPath, repoRoot } from "../helpers/repo-root";
 import { removeTreeWithRetry } from "../helpers/remove-tree";
 import { SPAWN_BUDGET_MS } from "../helpers/test-budget";
-import { createCodexLaunchFixtureRoot, codexLaunchOwnershipTest, codexLaunchProjectRefusalTest, buildCodexPrivateFixtureLaunchEnv as buildCodexLaunchEnv } from "../helpers/codex-launch-private-fixture";
+import { createCodexLaunchFixtureRoot, codexLaunchOwnershipTest, codexLaunchProjectRefusalTest, buildCodexPrivateFixtureLaunchEnv as buildCodexLaunchEnv } from "../helpers/codex/codex-launch-private-fixture";
 
 const fixtureToken = "epx_fixture_launcher_security";
 const installation = { port: 12199, hostname: "0.0.0.0" };

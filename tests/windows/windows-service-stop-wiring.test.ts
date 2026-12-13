@@ -31,8 +31,8 @@ import { DEFAULT_WINDOWS_STOP_DEADLINE_MS } from "../../src/service/windows-stop
 import { buildWindowsTaskXml } from "../../src/service/windows-taskxml";
 import { guardedStopWindowsChecked } from "../../src/update/guarded-runtime-ops";
 import { UpdateMutationRefusedError } from "../../src/update/mutation-guard.mjs";
-import { PATHS, SCHEDULE_PID, entry, launcher, loop, supervisedTree } from "../helpers/windows-checked-stop-fixtures";
-import { partAResult } from "../helpers/windows-stop-caller-fixtures";
+import { PATHS, SCHEDULE_PID, entry, launcher, loop, supervisedTree } from "../helpers/windows/windows-checked-stop-fixtures";
+import { partAResult } from "../helpers/windows/windows-stop-caller-fixtures";
 
 afterEach(() => {
   setWindowsServiceStopHooksForTests(null);

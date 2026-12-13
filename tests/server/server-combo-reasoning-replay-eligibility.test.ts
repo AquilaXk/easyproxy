@@ -15,8 +15,8 @@ import { handleResponses } from "../../src/server/responses";
 import { clearComboRecallForTests } from "../../src/server/responses/combo-session-recall";
 import { TARGET_INCOMPATIBLE_MESSAGE } from "../../src/server/responses/core-errors";
 import type { EpxConfig, EpxProviderConfig } from "../../src/types";
-import { installIsolatedCodexHome, type IsolatedCodexHome } from "../helpers/isolated-codex-home";
-import { acquireOwnedSpendHome } from "../helpers/owned-spend-home";
+import { installIsolatedCodexHome, type IsolatedCodexHome } from "../helpers/codex/isolated-codex-home";
+import { acquireOwnedSpendHome } from "../helpers/server/owned-spend-home";
 import { removeTreeWithRetry } from "../helpers/remove-tree";
 
 type HandleOptions = NonNullable<Parameters<typeof handleResponses>[3]>;

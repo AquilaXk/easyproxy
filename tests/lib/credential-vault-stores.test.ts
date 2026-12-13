@@ -22,7 +22,7 @@ import { flushConfigDirHardeningForTests } from "../../src/config/paths";
 import { setAsyncIcaclsRunnerForTests, setIcaclsRunnerForTests } from "../../src/lib/windows-secret-acl";
 import { getDefaultConfig, saveConfig } from "../../src/config";
 import { handleManagementAPI } from "../../src/server/management-api";
-import { ManagementRequest, managementHeaders } from "../helpers/management-auth";
+import { ManagementRequest, managementHeaders } from "../helpers/server/management-auth";
 import { removeTreeWithRetry } from "../helpers/remove-tree";
 
 const ICACLS_OK = { success: true, exitCode: 0, timedOut: false, stdout: "" };

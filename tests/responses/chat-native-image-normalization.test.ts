@@ -22,7 +22,7 @@ import { isNativeChatRouteEligible } from "../../src/server/chat-native";
 import { chatCompletionsToResponsesBody } from "../../src/chat/inbound";
 import { parseRequest } from "../../src/responses/parser";
 import { createOpenAIChatAdapter } from "../../src/adapters/openai-chat";
-import { withTestTranslatorBudget } from "../helpers/translator-budget";
+import { withTestTranslatorBudget } from "../helpers/responses/translator-budget";
 import type { EpxProviderConfig } from "../../src/types";
 import type { RouteResult } from "../../src/router";
 

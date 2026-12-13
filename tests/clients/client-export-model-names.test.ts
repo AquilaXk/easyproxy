@@ -7,7 +7,7 @@ import { attachNestedSelectors } from "../../src/clients/config-export/nested-se
 import { staleModelNameRefusal } from "../../src/integrations/model-name-guard";
 import type { IntegrationWriteInput } from "../../src/integrations/mutation-plan";
 import type { EpxConfig } from "../../src/types";
-import { namingConfig, namingModels, exportedKeys, ALIAS_KEYS, ROUTED_KEYS } from "../helpers/export-model-names";
+import { namingConfig, namingModels, exportedKeys, ALIAS_KEYS, ROUTED_KEYS } from "../helpers/providers/export-model-names";
 
 describe("Pi nested selector write guard (#8172)", () => {
   test("a Pi write refuses once the live configuration no longer proves a captured selector", () => {

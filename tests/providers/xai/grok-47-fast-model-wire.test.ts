@@ -15,7 +15,7 @@ import {
 } from "../../../src/server/request-log";
 import type { EpxConfig, EpxProviderConfig } from "../../../src/types";
 import { readUsageEntries } from "../../../src/usage/log";
-import { installIsolatedCodexHome, type IsolatedCodexHome } from "../../helpers/isolated-codex-home";
+import { installIsolatedCodexHome, type IsolatedCodexHome } from "../../helpers/codex/isolated-codex-home";
 import { removeTreeWithRetry } from "../../helpers/remove-tree";
 
 const LOGICAL_MODEL = "grok-4.7";

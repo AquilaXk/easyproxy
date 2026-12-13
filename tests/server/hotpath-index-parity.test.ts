@@ -29,7 +29,7 @@ import {
   readOAuthRefreshIntent,
   writeOAuthRefreshIntent,
 } from "../../src/oauth/store";
-import { remoteConfig } from "../helpers/management-auth-fixture";
+import { remoteConfig } from "../helpers/server/management-auth-fixture";
 import { createTempHome, type TempHome } from "../helpers/temp-home";
 
 const ORIGIN = "https://dashboard.example.test";

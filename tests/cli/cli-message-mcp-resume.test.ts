@@ -2,8 +2,8 @@ import { describe, expect, test } from "bun:test";
 import { join } from "node:path";
 import { Client, StdioClientTransport } from "../../src/lib/mcp-protocol";
 import { parseQueueMcpArgs } from "../../src/cli/message-mcp-command";
-import { LOCAL_TARGET, localFixtureThread, localMessagingFixture, NO_REPLY } from "../helpers/messaging-local";
-import { queueMcpFixture } from "../helpers/messaging-mcp-queue";
+import { LOCAL_TARGET, localFixtureThread, localMessagingFixture, NO_REPLY } from "../helpers/clients/messaging-local";
+import { queueMcpFixture } from "../helpers/clients/messaging-mcp-queue";
 import { repoPath } from "../helpers/repo-root";
 
 const base=["--codex","/fixture/codex","--codex-home","/fixture/home"];

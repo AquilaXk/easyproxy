@@ -9,7 +9,7 @@ import { resetNormalizeStateForTests } from "../../../src/adapters/anthropic-ima
 import { sniffImageDimensions } from "../../../src/adapters/anthropic-image-guard";
 import type { EpxConfig } from "../../../src/types";
 import { trackBackgroundWork } from "../../../src/lib/background-work";
-import { installIsolatedCodexHome, type IsolatedCodexHome } from "../../helpers/isolated-codex-home";
+import { installIsolatedCodexHome, type IsolatedCodexHome } from "../../helpers/codex/isolated-codex-home";
 import { BACKGROUND_WORK_TEARDOWN_TIMEOUT_MS, removeTreeAfterBackgroundWork } from "../../helpers/remove-tree";
 
 let testDir = "";

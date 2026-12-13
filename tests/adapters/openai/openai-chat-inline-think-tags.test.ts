@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { createOpenAIChatAdapter as createOpenAIChatAdapterProduction } from "../../../src/adapters/openai-chat";
 import type { AdapterEvent, EpxParsedRequest, EpxProviderConfig } from "../../../src/types";
-import { withTestTranslatorBudget } from "../../helpers/translator-budget";
+import { withTestTranslatorBudget } from "../../helpers/responses/translator-budget";
 import { buildResponseJSON } from "../../../src/bridge";
 import { parseRequest } from "../../../src/responses/parser";
 import { decodeReasoningEnvelope } from "../../../src/responses/reasoning-envelope";

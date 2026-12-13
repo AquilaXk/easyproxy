@@ -13,9 +13,9 @@ import { CODEX_RESPONSES_HTTP_URL, prepareCodexWsRequest } from "../../src/serve
 import { CodexWsSession } from "../../src/server/responses/codex-ws-session";
 import { codexWsUpstreamFetch } from "../../src/server/responses/ws-upstream";
 import type { EpxConfig } from "../../src/types";
-import { installIsolatedCodexHome, type IsolatedCodexHome } from "../helpers/isolated-codex-home";
+import { installIsolatedCodexHome, type IsolatedCodexHome } from "../helpers/codex/isolated-codex-home";
 import { removeTreeWithRetry } from "../helpers/remove-tree";
-import { installCompactionRoutingAclFixture } from "../helpers/compaction-routing-fixtures";
+import { installCompactionRoutingAclFixture } from "../helpers/responses/compaction-routing-fixtures";
 
 installCompactionRoutingAclFixture();
 

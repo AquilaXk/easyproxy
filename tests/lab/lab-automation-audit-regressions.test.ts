@@ -27,7 +27,7 @@ import type { LabAutomationRunRecordV1, PlannedLabRunV1 } from "../../src/lab/au
 import { LabAutomationError } from "../../src/lab/automation/types";
 import { ensureLabDirs, labAutomationStatePath } from "../../src/lab/paths";
 import { handleManagementAPI } from "../../src/server/management-api";
-import { ManagementRequest } from "../helpers/management-auth";
+import { ManagementRequest } from "../helpers/server/management-auth";
 import { handleLabCommand } from "../../src/cli/lab";
 import { createProductionLabRouteExecutor } from "../../src/lib/lab-live-route-production";
 import { removeTreeWithRetry } from "../helpers/remove-tree";

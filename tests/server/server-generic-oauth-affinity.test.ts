@@ -12,8 +12,8 @@ import { subscribeAccountSelections } from "../../src/lib/account-selection-even
 import { encodeMessage } from "../../src/lib/eventstream-decoder";
 import { handleResponses } from "../../src/server/responses";
 import type { EpxConfig } from "../../src/types";
-import { installIsolatedCodexHome, type IsolatedCodexHome } from "../helpers/isolated-codex-home";
-import { acquireOwnedSpendHome } from "../helpers/owned-spend-home";
+import { installIsolatedCodexHome, type IsolatedCodexHome } from "../helpers/codex/isolated-codex-home";
+import { acquireOwnedSpendHome } from "../helpers/server/owned-spend-home";
 import { removeTreeWithRetry } from "../helpers/remove-tree";
 import * as retry from "../../src/lib/upstream-retry";
 

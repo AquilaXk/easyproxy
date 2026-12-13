@@ -16,7 +16,7 @@ import type { EpxConfig } from "../../src/types";
 import { saveConfig } from "../../src/config";
 import { clearKeyCooldowns } from "../../src/providers/key-failover";
 import { bindWorkflowBudgetConfig } from "../../src/lib/workflow-budget-config";
-import { acquireOwnedSpendHome } from "../helpers/owned-spend-home";
+import { acquireOwnedSpendHome } from "../helpers/server/owned-spend-home";
 import * as proxyEnv from "../../src/lib/proxy-env";
 import { createResponsesSendBudget } from "../../src/server/responses/request-send-budget";
 import { createTranslatorBudget } from "../../src/lib/translator-budget";

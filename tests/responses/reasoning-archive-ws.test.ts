@@ -6,10 +6,10 @@ import { join } from "node:path";
 import { saveConfig } from "../../src/config";
 import { startServer } from "../../src/server";
 import type { EpxConfig } from "../../src/types";
-import { acquireOwnedSpendHome } from "../helpers/owned-spend-home";
+import { acquireOwnedSpendHome } from "../helpers/server/owned-spend-home";
 import { drainCompactionResponseState, installCompactionRoutingAclFixture,
-  removeCompactionFixture } from "../helpers/compaction-routing-fixtures";
-import { installIsolatedCodexHome, type IsolatedCodexHome } from "../helpers/isolated-codex-home";
+  removeCompactionFixture } from "../helpers/responses/compaction-routing-fixtures";
+import { installIsolatedCodexHome, type IsolatedCodexHome } from "../helpers/codex/isolated-codex-home";
 
 // The WebSocket transport has its own catch for errors thrown before a response exists. A local
 // archive refusal must reach the client with the same sanitized 503 body and stable code as HTTP

@@ -25,7 +25,7 @@ import { resolveCursorConversationId } from "../../../src/adapters/cursor/reques
 import { ToolEnvelopeEchoFilter } from "../../../src/lib/tool-envelope-echo-filter";
 import type { AdapterEvent, EpxParsedRequest, EpxProviderConfig } from "../../../src/types";
 import type { CursorRunRequest, CursorServerMessage } from "../../../src/adapters/cursor/types";
-import { withTestTranslatorBudget } from "../../helpers/translator-budget";
+import { withTestTranslatorBudget } from "../../helpers/responses/translator-budget";
 
 const createCursorAdapter = (...args: Parameters<typeof createCursorAdapterProduction>) =>
   withTestTranslatorBudget(createCursorAdapterProduction(...args));

@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { execFileSync } from "node:child_process";
-import { findPlatformDialogCalls } from "../helpers/platform-dialog-scan";
+import { findPlatformDialogCalls } from "../helpers/clients/platform-dialog-scan";
 import { repositoryGitEnv } from "../helpers/git-fixture";
 import { repoPath, repoRoot } from "../helpers/repo-root";
 

@@ -13,7 +13,7 @@ import {
   UPSTREAM_RESET_REPLAY_REFUSED_CODE,
 } from "../../src/lib/upstream-retry";
 import { DEFAULT_RETRYABLE_429_RETRY_AFTER_SEC } from "../../src/lib/retry-after";
-import { installIsolatedCodexHome, type IsolatedCodexHome } from "../helpers/isolated-codex-home";
+import { installIsolatedCodexHome, type IsolatedCodexHome } from "../helpers/codex/isolated-codex-home";
 import { removeTreeWithRetry } from "../helpers/remove-tree";
 import type { EpxConfig } from "../../src/types";
 

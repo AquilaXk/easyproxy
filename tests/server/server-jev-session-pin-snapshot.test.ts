@@ -1,7 +1,7 @@
 import { linkAdvisorPlanConfig } from "../../src/server/responses/advisor-plan-slot";
 import { afterEach, beforeEach, expect, mock, test } from "bun:test";
 import type { RequestLogContext } from "../../src/server/request-log";
-import { afterCapabilityGate, duringDecision, LUNA, SOL, modelProvider, offered, perTurnConfig, resetState, turn, unionConfig } from "../helpers/jev-session-pin";
+import { afterCapabilityGate, duringDecision, LUNA, SOL, modelProvider, offered, perTurnConfig, resetState, turn, unionConfig } from "../helpers/providers/jev-session-pin";
 
 beforeEach(resetState);
 afterEach(() => { mock.restore(); resetState(); });

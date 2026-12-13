@@ -17,7 +17,7 @@ import type { EpxConfig } from "../../src/types";
 
 const runtimeUrl = pathToFileURL(join(import.meta.dir, "../../src/claude/intercept/runtime.ts")).href;
 const proxyUrl = pathToFileURL(join(import.meta.dir, "../../src/claude/intercept/connect-proxy.ts")).href;
-const storeUrl = pathToFileURL(join(import.meta.dir, "../helpers/picker-ca-store.ts")).href;
+const storeUrl = pathToFileURL(join(import.meta.dir, "../helpers/messages/picker-ca-store.ts")).href;
 const caUrl = pathToFileURL(join(import.meta.dir, "../../src/claude/intercept/picker-ca.ts")).href;
 
 // Logical configured ports are asserted separately from kernel-owned allocations.

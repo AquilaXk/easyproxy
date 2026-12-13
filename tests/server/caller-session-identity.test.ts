@@ -12,11 +12,11 @@ import { withClaudeNativeSession } from "../../src/server/responses/core-auth";
 import { handleResponses } from "../../src/server/responses/core";
 import { tryAdmitTurn } from "../../src/server/lifecycle";
 import type { EpxConfig } from "../../src/types";
-import { fakeChatGptJwt } from "../helpers/fake-chatgpt-jwt";
-import { installIsolatedCodexHome, type IsolatedCodexHome } from "../helpers/isolated-codex-home";
+import { fakeChatGptJwt } from "../helpers/codex/fake-chatgpt-jwt";
+import { installIsolatedCodexHome, type IsolatedCodexHome } from "../helpers/codex/isolated-codex-home";
 import { removeTreeWithRetry } from "../helpers/remove-tree";
 import { repoPath } from "../helpers/repo-root";
-import { acquireOwnedSpendHome } from "../helpers/owned-spend-home";
+import { acquireOwnedSpendHome } from "../helpers/server/owned-spend-home";
 
 const LOOPBACK = { kind: "loopback", source: "loopback" } as const;
 const SESSION = "0f1e2d3c-4b5a-6978-8796-a5b4c3d2e1f0";

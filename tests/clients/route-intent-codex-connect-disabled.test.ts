@@ -13,7 +13,7 @@ function scenario(setup = "", testRunner = false, after = "") {
   mkdirSync(join(home, ".codex"));
   try {
     const script = `
-      import './tests/helpers/windows-acl-process-stubs';
+      import './tests/helpers/windows/windows-acl-process-stubs';
       import { writeFileSync, readFileSync, existsSync } from 'node:fs';
       import { join } from 'node:path';
       import { getDefaultConfig, saveConfig, loadConfig } from './src/config';

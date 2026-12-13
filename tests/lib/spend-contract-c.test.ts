@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 import { createSpendReservationLedger } from "../../src/lib/spend-reservation-ledger";
-import { createShippedSpendLedger, loadShippedSpendLedger, spendAlias, spendCheckpoint, spendTestJournal, spendTestPolicy, testSpendSalt as salt } from "../helpers/shipped-spend-ledger";
+import { createShippedSpendLedger, loadShippedSpendLedger, spendAlias, spendCheckpoint, spendTestJournal, spendTestPolicy, testSpendSalt as salt } from "../helpers/usage/shipped-spend-ledger";
 
 const request = (sendId: string, poolId = "P", tokens = 10) => ({ sendId, scopes: { poolId }, inputTokens: tokens, outputCeilingTokens: 0 });
 test("2.80.0 parses every emitted v1 kind and checkpoint status", () => {

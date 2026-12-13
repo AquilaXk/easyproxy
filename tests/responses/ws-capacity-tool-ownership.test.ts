@@ -13,7 +13,7 @@ import { clearRequestLogsForTests } from "../../src/server/request-log";
 import { setRelayPlatformForTests } from "../../src/server/responses/passthrough-delivery";
 import type { WsData } from "../../src/server/ws-bridge";
 import type { EpxConfig } from "../../src/types";
-import { acquireOwnedSpendHome } from "../helpers/owned-spend-home";
+import { acquireOwnedSpendHome } from "../helpers/server/owned-spend-home";
 import { createTempHome, type TempHome } from "../helpers/temp-home";
 
 type Frame = Record<string, any>;

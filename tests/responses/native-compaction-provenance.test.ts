@@ -5,8 +5,8 @@ import { join } from "node:path";
 import { getDefaultConfig } from "../../src/config";
 import { handleResponses, handleResponsesCompact } from "../../src/server/responses";
 import type { RequestLogContext } from "../../src/server/request-log";
-import { acquireOwnedSpendHome } from "../helpers/owned-spend-home";
-import { baseCompactionBody, compactionRequest, completedPayload, removeCompactionFixture } from "../helpers/compaction-routing-fixtures";
+import { acquireOwnedSpendHome } from "../helpers/server/owned-spend-home";
+import { baseCompactionBody, compactionRequest, completedPayload, removeCompactionFixture } from "../helpers/responses/compaction-routing-fixtures";
 
 const blobA = { type: "compaction", encrypted_content: "provenance-blob-a-fixture" };
 const blobB = { type: "compaction", encrypted_content: "provenance-blob-b-fixture" };

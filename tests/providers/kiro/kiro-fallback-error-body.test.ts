@@ -8,7 +8,7 @@ import { clearDebugSetting, getDebugSettings, setDebugSettings } from "../../../
 import { encodeMessage } from "../../../src/lib/eventstream-decoder";
 import type { AdapterEvent, EpxParsedRequest, EpxProviderConfig } from "../../../src/types";
 import { removeTreeWithRetry } from "../../helpers/remove-tree";
-import { withTestTranslatorBudget } from "../../helpers/translator-budget";
+import { withTestTranslatorBudget } from "../../helpers/responses/translator-budget";
 
 const realFetch = globalThis.fetch;
 const originalHome = process.env.HOME;

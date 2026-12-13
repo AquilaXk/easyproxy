@@ -4,7 +4,7 @@ import { createSteeringSettingsNormalizer } from "../../src/server/responses/nat
 import { validSteeringSettings } from "../../src/server/responses/native-steering-settings";
 import { nativeResponseControlEligible } from "../../src/server/responses/native-response-control";
 import { beginInjection, injectionConfig, installInjectionFixture, waitForInjection, InjectionSocket,
-  advertiseInjection, savedResult, type Frame } from "../helpers/native-injection-fixture";
+  advertiseInjection, savedResult, type Frame } from "../helpers/native/native-injection-fixture";
 import type { EpxConfig, EpxParsedRequest, EpxProviderConfig } from "../../src/types";
 
 installInjectionFixture();

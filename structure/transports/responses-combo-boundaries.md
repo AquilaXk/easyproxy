@@ -24,7 +24,7 @@ Cancellation, hard policy refusals, non-replayable attempts and the streaming co
 `src/server/responses/core-combo.ts` retains the first confirmed HTTP 400 context refusal and its child
 diagnostics for exhaustion (including remaining replay-incompatible or unconsented metered targets)
 or a refused later send budget. Later fatal errors and explicit fallback-policy refusals return immediately.
-Every physical attempt retains its own send count and usage. Coverage: `tests/helpers/combo-context-overflow-cases.ts`
+Every physical attempt retains its own send count and usage. Coverage: `tests/helpers/combos/combo-context-overflow-cases.ts`
 (registered by `tests/server/server-combo-failover-e2e.test.ts`), `tests/server/server-combo-reasoning-replay-eligibility.test.ts`
 and `tests/responses/responses-combo-exhausted-error.test.ts`.
 

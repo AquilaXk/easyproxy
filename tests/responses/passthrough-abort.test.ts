@@ -6,7 +6,7 @@ import { relayResponsesSseWithTerminalRepair, type ResponsesTerminalRepairSchedu
 import { createPassthroughWebSearchBridgeStream, type PassthroughWebSearchBridgePlan } from "../../src/web-search/passthrough-bridge";
 import { deliverPassthroughResponse } from "../../src/server/responses/passthrough-delivery";
 import { routedProviderConfig } from "../../src/router";
-import { createTestTranslatorBudget } from "../helpers/translator-budget";
+import { createTestTranslatorBudget } from "../helpers/responses/translator-budget";
 
 const root = pathToFileURL(repoRoot() + "/");
 

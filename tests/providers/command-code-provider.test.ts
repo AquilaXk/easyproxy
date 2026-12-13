@@ -7,7 +7,7 @@ import { clearGenericFailoverHealth } from "../../src/oauth/generic-account-fail
 import { createRequestExecutionBudget, CODEX_TEXT_GUARDED_BUDGET_POLICY } from "../../src/lib/request-execution-budget";
 import { handleResponses } from "../../src/server/responses";
 import { removeTreeWithRetry } from "../helpers/remove-tree";
-import { budgetOwner } from "../helpers/send-budget-owner";
+import { budgetOwner } from "../helpers/server/send-budget-owner";
 import type { EpxConfig } from "../../src/types";
 import { commandCodeSessionId, createCommandCodeAdapter } from "../../src/adapters/command-code";
 import { projectContextCache } from "../../src/adapters/command-code-project-context";
@@ -22,7 +22,7 @@ import {
 } from "../../src/providers/command-code-efforts";
 import { PROVIDER_REGISTRY } from "../../src/providers/registry";
 import type { EpxParsedRequest, EpxProviderConfig } from "../../src/types";
-import { createTestTranslatorBudget } from "../helpers/translator-budget";
+import { createTestTranslatorBudget } from "../helpers/responses/translator-budget";
 
 const provider: EpxProviderConfig = {
   adapter: "command-code",

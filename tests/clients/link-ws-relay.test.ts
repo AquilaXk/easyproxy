@@ -10,11 +10,11 @@ import { createLinkTrafficBook } from "../../src/link/traffic";
 import type { LinkDiagnosticRecord } from "../../src/link/diagnostics";
 import { removeTreeWithRetry } from "../helpers/remove-tree";
 import { startStandinHome, standinIdentity, type StandinHome, type StandinHomeOptions } from "../fixtures/link-ws-standin-home";
-import { CodexSocket, manualTimers, RawCodex, rawUpgrade, startChild } from "../helpers/link-ws-child";
+import { CodexSocket, manualTimers, RawCodex, rawUpgrade, startChild } from "../helpers/native/link-ws-child";
 import { connect, createServer, type Socket } from "node:net";
 import { HomeLeg } from "../../src/client/link-websocket";
 import { LINK_CHILD_WS_LIMITS } from "../../src/client/link-websocket-limits";
-import { holdLargeSocketWrites, releaseHeldSocketWrites, restoreSocketWrites } from "../helpers/held-socket-writes";
+import { holdLargeSocketWrites, releaseHeldSocketWrites, restoreSocketWrites } from "../helpers/server/held-socket-writes";
 
 // Lane T6, design T4 3.2 and 3.3: a Child carries Codex's Responses WebSocket over its link when the
 // Home advertises it, and answers today's 426 otherwise. The Home is a raw-TCP stand-in, so every byte

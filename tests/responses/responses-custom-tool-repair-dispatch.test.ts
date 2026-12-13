@@ -9,8 +9,8 @@
 import { afterEach, describe, expect, test } from "bun:test";
 import { handleResponses } from "../../src/server/responses";
 import type { EpxConfig } from "../../src/types";
-import { acquireOwnedSpendHome } from "../helpers/owned-spend-home";
-import { CANONICAL_PATCH, DECORATED_PATCH, dataPayload, frame } from "../helpers/custom-tool-repair-fixtures";
+import { acquireOwnedSpendHome } from "../helpers/server/owned-spend-home";
+import { CANONICAL_PATCH, DECORATED_PATCH, dataPayload, frame } from "../helpers/responses/custom-tool-repair-fixtures";
 
 // Taken at each dispatch rather than per case, and dropped in teardown so a case that throws
 // mid-assertion cannot leave the lease behind for the next one to trip over.

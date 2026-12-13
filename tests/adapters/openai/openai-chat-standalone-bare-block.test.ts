@@ -4,7 +4,7 @@ import { recoverStandaloneBareBlocks, scanSerializedToolCalls, SerializedToolCal
 import { StandaloneBareToolCallBuffer } from "../../../src/adapters/openai-chat/standalone-bare-tool-calls";
 import { createOpenAIChatToolNameRegistry } from "../../../src/adapters/openai-chat/tool-name-registry";
 import type { AdapterEvent, EpxParsedRequest } from "../../../src/types";
-import { createTestTranslatorBudget, withTestTranslatorBudget } from "../../helpers/translator-budget";
+import { createTestTranslatorBudget, withTestTranslatorBudget } from "../../helpers/responses/translator-budget";
 
 const exec = { name: "exec", description: "Code", parameters: {}, freeform: true };
 const block = (body = "text(1);", name = "exec") => `<tool_call><function=${name}>${body}</parameter></function></tool_call>`;

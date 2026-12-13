@@ -7,7 +7,7 @@ import { handleResponses } from "../../src/server/responses/core";
 import { providerConfigSeed } from "../../src/providers/derive";
 import { getProviderRegistryEntry } from "../../src/providers/registry";
 import type { EpxConfig } from "../../src/types";
-import { acquireOwnedSpendHome } from "../helpers/owned-spend-home";
+import { acquireOwnedSpendHome } from "../helpers/server/owned-spend-home";
 
 const optIn = { allowedModels: ["deepseek-flash"] };
 const image = `data:image/png;base64,${Buffer.alloc(20 * 1024 * 1024, 7).toString("base64")}`;

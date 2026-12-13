@@ -41,7 +41,7 @@ function load(fixtureHome: string | undefined, guard = "1", overrides: NodeJS.Pr
     EPX_FIXTURE_KNOWN_FOLDER: repoPath("src", "codex", "windows-local-appdata.ts"),
     ...overrides,
   };
-  return spawnSync(process.execPath, ["--preload", helperPath("fixture-windows-runtime-preload.ts"), "-e",
+  return spawnSync(process.execPath, ["--preload", helperPath("windows/fixture-windows-runtime-preload.ts"), "-e",
     'console.log("FIXTURE_ADMITTED=" + require(process.env.EPX_FIXTURE_KNOWN_FOLDER).resolveWindowsLocalAppData())',
   ], { cwd: root, env, encoding: "utf8", timeout: 10_000 });
 }

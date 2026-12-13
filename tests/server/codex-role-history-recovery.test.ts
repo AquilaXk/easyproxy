@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { listRoleModelChanges, ROLE_HISTORY_MAX_BYTES, ROLE_HISTORY_MAX_ROWS } from "../../src/codex/role-model-history";
 import { handleManagementAPI } from "../../src/server/management-api";
 import type { EpxConfig } from "../../src/types";
-import { ManagementRequest } from "../helpers/management-auth";
+import { ManagementRequest } from "../helpers/server/management-auth";
 import { removeTreeWithRetry } from "../helpers/remove-tree";
 
 const saved = { CODEX_HOME: process.env.CODEX_HOME, EASYPROXY_HOME: process.env.EASYPROXY_HOME, HOME: process.env.HOME, USERPROFILE: process.env.USERPROFILE };

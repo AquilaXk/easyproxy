@@ -193,7 +193,7 @@ describe("actual settings handler state", () => {
     const desktop = await import("../../src/codex/desktop-switches");
     const runtime = await import("../../src/codex/runtime");
     const quota = await import("../../src/codex/quota-auto-refresh");
-    const { startupHealthFixture } = await import("../helpers/startup-health");
+    const { startupHealthFixture } = await import("../helpers/server/startup-health");
     const observe = spyOn(desktop, "observedCodexDesktopSwitchApply").mockResolvedValue({ applied: false, reason: "not_requested", retryable: false });
     const apply = spyOn(desktop, "applyCodexConfigInjection").mockImplementation(async () => { throw new Error("Native apply forbidden"); });
     const runtimeRead = spyOn(runtime, "getCodexRuntimeSnapshot").mockReturnValue({ runtime: { command: "codex", version: null, source: "fallback" }, failures: [] });

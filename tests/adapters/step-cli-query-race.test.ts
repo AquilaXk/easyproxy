@@ -5,7 +5,7 @@ import { StepSessionError } from "../../src/adapters/step-cli/errors";
 import { handleRuntimeEvent } from "../../src/adapters/step-cli/events";
 import { currentTurn } from "../../src/adapters/step-cli/registry";
 import type { AdapterEvent } from "../../src/types";
-import { event, host, incoming, parsed, provider } from "../helpers/step-cli-ownership";
+import { event, host, incoming, parsed, provider } from "../helpers/native/step-cli-ownership";
 
 test("abandoning a held call cannot settle the replacement turn with the old query's completion", async () => {
   const pool = host();

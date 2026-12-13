@@ -22,7 +22,7 @@ import {
   type EpxParsedRequest,
   type TierDecision,
 } from "../../src/types";
-import { withTestTranslatorBudget } from "../helpers/translator-budget";
+import { withTestTranslatorBudget } from "../helpers/responses/translator-budget";
 
 const MODEL = "model";
 const SERVICE_WIRE: FastWire = {

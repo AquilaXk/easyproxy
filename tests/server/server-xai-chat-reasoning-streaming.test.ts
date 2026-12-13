@@ -10,7 +10,7 @@ import {
 } from "../../src/providers/xai-transport";
 import { startServer } from "../../src/server";
 import type { EpxConfig } from "../../src/types";
-import { installIsolatedCodexHome, type IsolatedCodexHome } from "../helpers/isolated-codex-home";
+import { installIsolatedCodexHome, type IsolatedCodexHome } from "../helpers/codex/isolated-codex-home";
 import { removeTreeWithRetry } from "../helpers/remove-tree";
 
 const CHAT_ENDPOINT = `${XAI_GROK_CLI_BASE_URL}/chat/completions`;

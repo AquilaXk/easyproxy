@@ -24,8 +24,8 @@ import { clearComboRecallForTests } from "../../src/server/responses/combo-sessi
 import { COMBO_TOOL_LOOP_PIN_REASON, isToolLoopContinuation } from "../../src/server/responses/combo-tool-loop-pin";
 import type { RequestLogContext } from "../../src/server/request-log";
 import type { EpxConfig, EpxProviderConfig } from "../../src/types";
-import { installIsolatedCodexHome, type IsolatedCodexHome } from "../helpers/isolated-codex-home";
-import { acquireOwnedSpendHome } from "../helpers/owned-spend-home";
+import { installIsolatedCodexHome, type IsolatedCodexHome } from "../helpers/codex/isolated-codex-home";
+import { acquireOwnedSpendHome } from "../helpers/server/owned-spend-home";
 import { removeTreeWithRetry } from "../helpers/remove-tree";
 
 type Item = Record<string, unknown>;

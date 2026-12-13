@@ -2,10 +2,10 @@ import { afterAll, afterEach, beforeEach, describe, expect, mock, setDefaultTime
 import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { ManagementRequest as Request } from "../helpers/management-auth";
-import { comboProviderFactory } from "../helpers/combo-provider";
-import { installIsolatedCodexHome, type IsolatedCodexHome } from "../helpers/isolated-codex-home";
-import { acquireOwnedSpendHome } from "../helpers/owned-spend-home";
+import { ManagementRequest as Request } from "../helpers/server/management-auth";
+import { comboProviderFactory } from "../helpers/combos/combo-provider";
+import { installIsolatedCodexHome, type IsolatedCodexHome } from "../helpers/codex/isolated-codex-home";
+import { acquireOwnedSpendHome } from "../helpers/server/owned-spend-home";
 import { removeTreeWithRetry } from "../helpers/remove-tree";
 import { clearComboSelectionState, clearComboTargetCooldowns, isComboTargetInCooldown } from "../../src/combos";
 import { clearComboRecallForTests } from "../../src/server/responses/combo-session-recall";

@@ -1,7 +1,7 @@
 import { afterEach, expect, test } from "bun:test";
 import { handleResponses } from "../../src/server/responses";
 import type { EpxConfig } from "../../src/types";
-import { acquireOwnedSpendHome } from "../helpers/owned-spend-home";
+import { acquireOwnedSpendHome } from "../helpers/server/owned-spend-home";
 
 let releaseSpendHome: (() => void) | undefined;
 

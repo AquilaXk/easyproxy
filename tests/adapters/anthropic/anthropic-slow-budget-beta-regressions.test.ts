@@ -7,7 +7,7 @@ import { saveConfig } from "../../../src/config";
 import { clearRequestLogsForTests, type RequestLogContext } from "../../../src/server/request-log";
 import * as inferenceContext from "../../../src/server/inference/context";
 import { createRequestExecutionBudget } from "../../../src/lib/request-execution-budget";
-import { acquireOwnedSpendHome } from "../../helpers/owned-spend-home";
+import { acquireOwnedSpendHome } from "../../helpers/server/owned-spend-home";
 import { removeTreeWithRetry } from "../../helpers/remove-tree";
 import { resetSharedSpendLedgerForTest } from "../../../src/lib/spend-reservation-ledger";
 import { buildAnthropicMessagesPassthroughRequest } from "../../../src/adapters/anthropic/passthrough";

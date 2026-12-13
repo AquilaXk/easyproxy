@@ -3,10 +3,10 @@ import { nativeChatSse } from "../../src/server/chat-native-sse";
 import { handleChatCompletions } from "../../src/server/chat-completions";
 import { foldChatCompletion } from "../../src/protocols/encoders/chat";
 import { formatErrorResponse } from "../../src/bridge/errors";
-import { createTestTranslatorBudget } from "../helpers/translator-budget";
+import { createTestTranslatorBudget } from "../helpers/responses/translator-budget";
 import type { AdapterEvent, EpxConfig } from "../../src/types";
 
-import { acquireOwnedSpendHome } from "../helpers/owned-spend-home";
+import { acquireOwnedSpendHome } from "../helpers/server/owned-spend-home";
 const releaseSpendHome = acquireOwnedSpendHome();
 afterAll(() => releaseSpendHome());
 

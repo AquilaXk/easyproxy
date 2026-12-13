@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { responsesSseToChatCompletionsSse } from "../../src/chat/outbound";
-import { createTestTranslatorBudget } from "../helpers/translator-budget";
+import { createTestTranslatorBudget } from "../helpers/responses/translator-budget";
 
 type Rec = Record<string, unknown>;
 type Frame = { error?: { code: string; type: string }; choices?: Array<{ delta?: Rec; finish_reason?: string | null }> };

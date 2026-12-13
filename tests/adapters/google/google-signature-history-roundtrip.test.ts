@@ -25,7 +25,7 @@ import {
 import { bindReasoningReplayScope, durableReplayDestinationIdentity } from "../../../src/responses/reasoning-replay-cache";
 import { setAsyncIcaclsRunnerForTests, setIcaclsRunnerForTests } from "../../../src/lib/windows-secret-acl";
 import type { AdapterEvent, EpxParsedRequest, EpxProviderConfig, EpxReasoningReplayScopeRef } from "../../../src/types";
-import { withTestTranslatorBudget } from "../../helpers/translator-budget";
+import { withTestTranslatorBudget } from "../../helpers/responses/translator-budget";
 import { removeTreeWithRetry } from "../../helpers/remove-tree";
 
 const createGoogleAdapter = (...args: Parameters<typeof createGoogleAdapterProduction>) =>

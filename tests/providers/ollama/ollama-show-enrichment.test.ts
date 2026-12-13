@@ -13,7 +13,7 @@ afterEach(() => {
 
 const originalFetch = globalThis.fetch;
 import { ollamaShowMetadataFromPayload } from "../../../src/providers/ollama-show";
-import { withStubbedProviderFetch } from "../../helpers/catalog-provider-fetch";
+import { withStubbedProviderFetch } from "../../helpers/codex/catalog-provider-fetch";
 import type { EpxConfig } from "../../../src/types";
 
 /**

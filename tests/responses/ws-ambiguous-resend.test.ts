@@ -26,8 +26,8 @@ import { createSpendReservationLedger, DEFAULT_SPEND_RESERVATION_POLICY } from "
 import { createRequestSpendTracker } from "../../src/server/responses/request-spend";
 import type { RequestLogContext } from "../../src/server/request-log";
 import type { EpxConfig, EpxProviderConfig } from "../../src/types";
-import { BOUNDED_WS_RUNTIME, codexWsUpstreamFetch, streamingInit } from "../helpers/ws-upstream-fixtures";
-import { acquireOwnedSpendHome } from "../helpers/owned-spend-home";
+import { BOUNDED_WS_RUNTIME, codexWsUpstreamFetch, streamingInit } from "../helpers/responses/ws-upstream-fixtures";
+import { acquireOwnedSpendHome } from "../helpers/server/owned-spend-home";
 import { removeTreeWithRetry } from "../helpers/remove-tree";
 
 /**

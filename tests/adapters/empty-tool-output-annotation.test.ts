@@ -5,7 +5,7 @@ import { getProviderRegistryEntry } from "../../src/providers/registry";
 import { routedProviderConfig } from "../../src/router";
 import { handleResponses } from "../../src/server/responses/core";
 import type { EpxConfig, EpxMessage, EpxParsedRequest, EpxProviderConfig } from "../../src/types";
-import { acquireOwnedSpendHome } from "../helpers/owned-spend-home";
+import { acquireOwnedSpendHome } from "../helpers/server/owned-spend-home";
 
 const ANNOTATION =
   "[epx] empty tool output: the tool ran but produced no stdout or return value; do not treat this as success, failure, or user-provided input.";

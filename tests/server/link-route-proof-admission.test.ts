@@ -7,7 +7,7 @@ import { linkStorePath } from "../../src/link/paths";
 import { writeLinkStore } from "../../src/link/store";
 import { LINK_ROUTE_PROOF_HEADER, takeRouteProof } from "../../src/link/route-proof";
 import { createLinkListenerLifecycle } from "../../src/server/index/link-listener";
-import { installIsolatedCodexHome, type IsolatedCodexHome } from "../helpers/isolated-codex-home";
+import { installIsolatedCodexHome, type IsolatedCodexHome } from "../helpers/codex/isolated-codex-home";
 import { removeTreeWithRetry } from "../helpers/remove-tree";
 
 const LINKED_KEY = "link-linked-route-proof";

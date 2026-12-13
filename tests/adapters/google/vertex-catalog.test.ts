@@ -2,7 +2,7 @@ import { afterEach, describe, expect, spyOn, test } from "bun:test";
 import { gatherRoutedModels as gatherRoutedModelsDirect } from "../../../src/codex/catalog";
 import { clearModelCache, markModelsFetchFailure, setCached } from "../../../src/codex/model-cache";
 import type { EpxConfig } from "../../../src/types";
-import { withStubbedProviderFetch } from "../../helpers/catalog-provider-fetch";
+import { withStubbedProviderFetch } from "../../helpers/codex/catalog-provider-fetch";
 
 /** Discovery runs on the pinned transport; hand it back the stubbed global. */
 const gatherRoutedModels: typeof gatherRoutedModelsDirect = (config, options) =>

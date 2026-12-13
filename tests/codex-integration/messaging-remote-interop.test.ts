@@ -9,8 +9,8 @@ import { startRemoteOwner } from "../../src/messaging/remote-owner";
 import { remotePortCandidate } from "../../src/messaging/remote-ports";
 import { runRemoteHelper, spawnRemoteHelper } from "../../src/messaging/remote-process";
 import { sendRemoteMessage } from "../../src/messaging/remote-send";
-import { remoteMessagingPair } from "../helpers/messaging-remote";
-import { LOCAL_OTHER, LOCAL_TARGET } from "../helpers/messaging-local";
+import { remoteMessagingPair } from "../helpers/clients/messaging-remote";
+import { LOCAL_OTHER, LOCAL_TARGET } from "../helpers/clients/messaging-local";
 import { repoPath } from "../helpers/repo-root";
 
 // Opt-in binds a disposable sshd, generates fixture keys, and never reads user SSH config/agent.

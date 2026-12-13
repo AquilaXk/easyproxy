@@ -1,5 +1,5 @@
-import { registerWarmupRateLimitCases } from "../helpers/codex-warmup-rate-limit";
-import { registerResetCreditConsumeValidationTests } from "../helpers/reset-credit-consume-validation";
+import { registerWarmupRateLimitCases } from "../helpers/codex/codex-warmup-rate-limit";
+import { registerResetCreditConsumeValidationTests } from "../helpers/providers/reset-credit-consume-validation";
 import * as usageHistoryModule from "../../src/usage/log";
 import { getAccountQuotaHistory } from "../../src/codex/quota";
 import { afterEach, beforeEach, describe, expect, spyOn, test } from "bun:test";

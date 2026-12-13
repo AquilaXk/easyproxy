@@ -8,7 +8,7 @@ import { clearDebugSetting, getDebugSettings, setDebugSettings } from "../../../
 import { encodeMessage } from "../../../src/lib/eventstream-decoder";
 import { createRequestExecutionBudget } from "../../../src/lib/request-execution-budget";
 import type { AdapterEvent, EpxParsedRequest, EpxProviderConfig } from "../../../src/types";
-import { withTestTranslatorBudget } from "../../helpers/translator-budget";
+import { withTestTranslatorBudget } from "../../helpers/responses/translator-budget";
 
 const request: AdapterRequest = {
   url: "https://runtime.us-east-1.kiro.dev/", method: "POST", headers: { authorization: "Bearer old" }, body: "old-body",

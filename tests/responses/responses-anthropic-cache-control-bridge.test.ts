@@ -10,9 +10,9 @@ import { messagesToResponsesTranslation } from "../../src/protocols/codecs/messa
 import { parseEpxCacheControl, stripBridgeCacheControlsForResponsesWire } from "../../src/protocols/cache-control";
 import { parseRequest } from "../../src/responses/parser";
 import type { EpxProviderConfig } from "../../src/types";
-import { acquireOwnedSpendHome } from "../helpers/owned-spend-home";
+import { acquireOwnedSpendHome } from "../helpers/server/owned-spend-home";
 import { removeTreeWithRetry } from "../helpers/remove-tree";
-import { withTestTranslatorBudget } from "../helpers/translator-budget";
+import { withTestTranslatorBudget } from "../helpers/responses/translator-budget";
 
 const createResponsesPassthroughAdapter = (...args: Parameters<typeof createResponsesPassthroughAdapterProduction>) =>
   withTestTranslatorBudget(createResponsesPassthroughAdapterProduction(...args));

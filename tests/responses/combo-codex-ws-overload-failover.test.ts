@@ -14,8 +14,8 @@ import { createRequestExecutionBudget } from "../../src/lib/request-execution-bu
 import { clearPoolRecoveryState } from "../../src/routing/probe-lease";
 import type { RequestLogContext } from "../../src/server/request-log";
 import type { EpxConfig } from "../../src/types";
-import { BOUNDED_WS_RUNTIME } from "../helpers/ws-upstream-fixtures";
-import { acquireOwnedSpendHome } from "../helpers/owned-spend-home";
+import { BOUNDED_WS_RUNTIME } from "../helpers/responses/ws-upstream-fixtures";
+import { acquireOwnedSpendHome } from "../helpers/server/owned-spend-home";
 import { removeTreeWithRetry } from "../helpers/remove-tree";
 
 /**

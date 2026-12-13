@@ -5,9 +5,9 @@ import { join } from "node:path";
 import { getDefaultConfig } from "../../src/config";
 import { handleResponsesCompact } from "../../src/server/responses";
 import type { EpxProviderConfig } from "../../src/types";
-import { drainCompactionResponseState, removeCompactionFixture } from "../helpers/compaction-routing-fixtures";
-import { fakeChatGptJwt } from "../helpers/fake-chatgpt-jwt";
-import { acquireOwnedSpendHome } from "../helpers/owned-spend-home";
+import { drainCompactionResponseState, removeCompactionFixture } from "../helpers/responses/compaction-routing-fixtures";
+import { fakeChatGptJwt } from "../helpers/codex/fake-chatgpt-jwt";
+import { acquireOwnedSpendHome } from "../helpers/server/owned-spend-home";
 
 const originalFetch = globalThis.fetch;
 const previousHome = process.env.EASYPROXY_HOME;

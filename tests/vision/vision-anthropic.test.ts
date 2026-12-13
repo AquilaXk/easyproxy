@@ -508,4 +508,4 @@ describe("Anthropic vision planning and management config", () => {
     }
   });
 });
-import { ManagementRequest as Request } from "../helpers/management-auth";
+import { ManagementRequest as Request } from "../helpers/server/management-auth";

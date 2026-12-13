@@ -391,4 +391,4 @@ describe("GET /api/system/memory", () => {
     expect(wire).not.toContain("model/provider-id");
   });
 });
-import { ManagementRequest as Request } from "../helpers/management-auth";
+import { ManagementRequest as Request } from "../helpers/server/management-auth";

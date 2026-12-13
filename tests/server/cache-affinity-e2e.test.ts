@@ -28,7 +28,7 @@ import {
   sessionLaneIdFromRequest,
 } from "../../src/server/request-log-conversation";
 import { handleManagementAPI } from "../../src/server/management-api";
-import { ManagementRequest } from "../helpers/management-auth";
+import { ManagementRequest } from "../helpers/server/management-auth";
 import { SERVER_BUDGET_MS } from "../helpers/test-budget";
 import { resolveDataPlaneAdmissionSecret, type DataPlaneAdmission } from "../../src/server/auth-cors";
 

@@ -13,7 +13,7 @@ import { previewRouteModel } from "../../src/router";
 import { withLinkApply } from "../../src/client/link-home";
 import { RUNTIME_PROVIDER_FETCH, runtimeProviderFetch, type RuntimeProviderFetch } from "../../src/lib/provider-runtime-fetch";
 import type { EpxConfig } from "../../src/types";
-import { catalogConvergenceFactory } from "../helpers/catalog-convergence";
+import { catalogConvergenceFactory } from "../helpers/codex/catalog-convergence";
 import { createTempHome, type TempHome } from "../helpers/temp-home";
 
 let home: TempHome;

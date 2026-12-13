@@ -1,4 +1,4 @@
-import { rotateAnthropicAccountOn429 } from "../helpers/anthropic-shared-quota";
+import { rotateAnthropicAccountOn429 } from "../helpers/messages/anthropic-shared-quota";
 /**
  * 429 credential failover is a safety net, not a routing policy.
  *

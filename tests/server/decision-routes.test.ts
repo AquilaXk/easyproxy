@@ -1,8 +1,8 @@
 import { describe, expect, test } from "bun:test";
 import { handleManagementAPI } from "../../src/server/management-api";
 import type { EpxConfig, EpxProviderConfig } from "../../src/types";
-import { catalogConvergenceFactory } from "../helpers/catalog-convergence";
-import { ManagementRequest } from "../helpers/management-auth";
+import { catalogConvergenceFactory } from "../helpers/codex/catalog-convergence";
+import { ManagementRequest } from "../helpers/server/management-auth";
 
 const JEV_URL = "https://api.typesafe.ai/v1/systemone";
 

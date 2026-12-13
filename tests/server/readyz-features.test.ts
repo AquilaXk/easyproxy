@@ -25,9 +25,9 @@ import {
 import { parseRemoteReadyMetadata, readyProtocolMetadata } from "../../src/remote/protocol";
 import { SERVED_BY_HEADER, SERVED_BY_HEADER_EMITTED } from "../../src/remote/served-by";
 import { MANAGEMENT_ROUTES } from "../../src/server/management/route-registry";
-import { installIsolatedCodexHome, type IsolatedCodexHome } from "../helpers/isolated-codex-home";
+import { installIsolatedCodexHome, type IsolatedCodexHome } from "../helpers/codex/isolated-codex-home";
 import { removeTreeWithRetry } from "../helpers/remove-tree";
-import { currentServerFixtureConfig, settleServerAuthFixture, startManagementServerFixture, type ManagementServerFixture } from "../helpers/server-auth-fixture";
+import { currentServerFixtureConfig, settleServerAuthFixture, startManagementServerFixture, type ManagementServerFixture } from "../helpers/server/server-auth-fixture";
 
 const none: PeerFeatureSources = {
   managementRoutes: [],

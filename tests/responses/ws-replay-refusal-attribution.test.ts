@@ -7,7 +7,7 @@ import type { WsData } from "../../src/server/ws-bridge";
 import type { EpxConfig } from "../../src/types";
 import { resendPermission } from "../../src/lib/request-failure-model";
 import { runOptionalShutdownHooks } from "../../src/lib/optional-shutdown-hooks";
-import { acquireOwnedSpendHome } from "../helpers/owned-spend-home";
+import { acquireOwnedSpendHome } from "../helpers/server/owned-spend-home";
 import { createTempHome, type TempHome } from "../helpers/temp-home";
 
 const originalFetch = globalThis.fetch;

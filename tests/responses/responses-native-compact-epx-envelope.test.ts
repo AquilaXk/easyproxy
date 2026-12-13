@@ -7,8 +7,8 @@ import { clearCompactHandoffRoutesForTests } from "../../src/server/responses/co
 import { getDefaultConfig } from "../../src/config";
 import { encodeCompactionSummary, SUMMARY_PREFIX } from "../../src/responses/compaction";
 import { encodeRetainedCompaction } from "../../src/responses/retained-compaction";
-import { acquireOwnedSpendHome } from "../helpers/owned-spend-home";
-import { fakeChatGptJwt } from "../helpers/fake-chatgpt-jwt";
+import { acquireOwnedSpendHome } from "../helpers/server/owned-spend-home";
+import { fakeChatGptJwt } from "../helpers/codex/fake-chatgpt-jwt";
 import { removeTreeWithRetry } from "../helpers/remove-tree";
 
 // #8042: canonical and official native v1 compact forwarded EasyProxy's own `epx1:`/`epx2:`

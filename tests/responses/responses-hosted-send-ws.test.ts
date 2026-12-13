@@ -1,7 +1,7 @@
 import { expect, spyOn, test } from "bun:test";
 import { ADAPTER_REGISTRY } from "../../src/adapters/registry";
 import { getActiveTurnCount } from "../../src/server/lifecycle";
-import { hostedSendFixture } from "../helpers/hosted-send-fixture";
+import { hostedSendFixture } from "../helpers/responses/hosted-send-fixture";
 
 class HostedSocket {
   static frames = 0;

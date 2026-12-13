@@ -26,14 +26,14 @@ import { createRequestExecutionBudget } from "../../../src/lib/request-execution
 import { createSpendReservationLedger } from "../../../src/lib/spend-reservation-ledger";
 import { createRequestSpendTracker } from "../../../src/server/responses/request-spend";
 import { createInferenceSendBudget } from "../../../src/server/inference/context";
-import { spendTestJournal, spendTestPolicy, testSpendSalt } from "../../helpers/shipped-spend-ledger";
+import { spendTestJournal, spendTestPolicy, testSpendSalt } from "../../helpers/usage/shipped-spend-ledger";
 import { isNonReplayableResponse } from "../../../src/lib/upstream-retry";
 import { clearComboSelectionState } from "../../../src/combos/resolve";
 import { clearComboTargetCooldowns, isComboTargetInCooldown } from "../../../src/combos/failover";
 import { clearFallbackEventsForTests, recentFallbackEvents } from "../../../src/routing/fallback-policy";
 import { closeRequestHistoryIndex } from "../../../src/routing/history/indexer";
 import { clearResponseStateForTests, flushResponseState } from "../../../src/responses/state";
-import { acquireOwnedSpendHome } from "../../helpers/owned-spend-home";
+import { acquireOwnedSpendHome } from "../../helpers/server/owned-spend-home";
 import { removeTreeAfterBackgroundWork } from "../../helpers/remove-tree";
 
 const previousFetch = globalThis.fetch;

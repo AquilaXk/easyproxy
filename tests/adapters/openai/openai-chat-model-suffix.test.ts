@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { createOpenAIChatAdapter, stripBracketedModelSuffix } from "../../../src/adapters/openai-chat";
 import { createResponsesPassthroughAdapter } from "../../../src/adapters/openai-responses";
 import { parseRequest } from "../../../src/responses/parser";
-import { withTestTranslatorBudget } from "../../helpers/translator-budget";
+import { withTestTranslatorBudget } from "../../helpers/responses/translator-budget";
 import { createAnthropicAdapter } from "../../../src/adapters/anthropic";
 import { routeModel } from "../../../src/router";
 import type { EpxConfig, EpxParsedRequest, EpxProviderConfig } from "../../../src/types";

@@ -9,8 +9,8 @@ import * as destinationPolicy from "../../src/lib/destination-policy";
 import { providerEditorConfigDTO } from "../../src/server/auth-cors";
 import { handleManagementAPI } from "../../src/server/management-api";
 import type { EpxConfig } from "../../src/types";
-import { catalogConvergenceFactory } from "../helpers/catalog-convergence";
-import { ManagementRequest as Request } from "../helpers/management-auth";
+import { catalogConvergenceFactory } from "../helpers/codex/catalog-convergence";
+import { ManagementRequest as Request } from "../helpers/server/management-auth";
 import { removeTreeWithRetry } from "../helpers/remove-tree";
 
 function config(policy?: "compatible" | "reject-lossy"): EpxConfig {

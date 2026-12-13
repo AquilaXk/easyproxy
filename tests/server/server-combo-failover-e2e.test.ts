@@ -1,12 +1,12 @@
-import { registerComboForcedEffortCases } from "../helpers/combo-forced-effort-cases";
-import { registerComboToolRoutingCases } from "../helpers/combo-tool-routing-cases";
-import { comboProviderFactory } from "../helpers/combo-provider";
-import { registerComboContextOverflowCases } from "../helpers/combo-context-overflow-cases";
-import { registerComboContextHeadroomCases } from "../helpers/combo-context-headroom-cases";
+import { registerComboForcedEffortCases } from "../helpers/combos/combo-forced-effort-cases";
+import { registerComboToolRoutingCases } from "../helpers/combos/combo-tool-routing-cases";
+import { comboProviderFactory } from "../helpers/combos/combo-provider";
+import { registerComboContextOverflowCases } from "../helpers/combos/combo-context-overflow-cases";
+import { registerComboContextHeadroomCases } from "../helpers/combos/combo-context-headroom-cases";
 import { sessionLaneIdFromRequest } from "../../src/server/request-log-conversation";
 import { afterAll, afterEach, beforeEach, describe, expect, mock, setDefaultTimeout, test } from "bun:test";
-import { logsFromApiBody } from "../helpers/logs-api";
-import { managementFetch as fetch, ManagementRequest as Request } from "../helpers/management-auth";
+import { logsFromApiBody } from "../helpers/server/logs-api";
+import { managementFetch as fetch, ManagementRequest as Request } from "../helpers/server/management-auth";
 import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -22,7 +22,7 @@ import { saveCredential } from "../../src/oauth/store";
 import { XAI_OAUTH_DISCOVERY_URL } from "../../src/oauth/xai";
 import { XAI_GROK_CLI_BASE_URL } from "../../src/providers/xai-transport";
 import type { AdapterEvent, EpxConfig, EpxProviderConfig, EpxProviderContinuationState } from "../../src/types";
-import { installIsolatedCodexHome, type IsolatedCodexHome } from "../helpers/isolated-codex-home";
+import { installIsolatedCodexHome, type IsolatedCodexHome } from "../helpers/codex/isolated-codex-home";
 import { clearRequestLogsForTests, hydrateRequestLogsFromDisk, httpStatusForRequestLogTerminal, inspectResponseLogSsePayload, type RequestLogContext } from "../../src/server/request-log";
 import { responseWithDeferredRequestLog } from "../../src/server/relay";
 import { readUsageEntries } from "../../src/usage/log";
@@ -36,12 +36,12 @@ import {
 } from "../../src/codex/routing";
 import { clearAccountQuota, getAccountQuota } from "../../src/codex/quota";
 import { startServer } from "../../src/server";
-import { fakeChatGptJwt } from "../helpers/fake-chatgpt-jwt";
-import { catalogConvergenceFactory } from "../helpers/catalog-convergence";
+import { fakeChatGptJwt } from "../helpers/codex/fake-chatgpt-jwt";
+import { catalogConvergenceFactory } from "../helpers/codex/catalog-convergence";
 import { removeTreeWithRetry } from "../helpers/remove-tree";
-import { chatErrorStream, chatStream, chatSuccess, chatTruncatedZeroOutputStream, responsesSuccess } from "../helpers/combo-failover-upstream";
-import { acquireOwnedSpendHome } from "../helpers/owned-spend-home";
-import { heldResponse } from "../helpers/held-response";
+import { chatErrorStream, chatStream, chatSuccess, chatTruncatedZeroOutputStream, responsesSuccess } from "../helpers/combos/combo-failover-upstream";
+import { acquireOwnedSpendHome } from "../helpers/server/owned-spend-home";
+import { heldResponse } from "../helpers/server/held-response";
 import {
   clearResponseStateForTests,
   flushResponseState,

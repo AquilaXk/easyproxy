@@ -7,7 +7,7 @@ import { managementInferencePort } from "../../src/server/management/context";
 import { setIntegrationMutationFlightTestHooks, setIntegrationPathTestHooks } from "../../src/server/management/integration-routes";
 import { resetExportSnapshotForTests } from "../../src/server/management/model-rows";
 import type { EpxConfig } from "../../src/types";
-import { catalogConvergenceFactory } from "../helpers/catalog-convergence";
+import { catalogConvergenceFactory } from "../helpers/codex/catalog-convergence";
 import { createTempHome, type TempHome } from "../helpers/temp-home";
 
 let home: TempHome;

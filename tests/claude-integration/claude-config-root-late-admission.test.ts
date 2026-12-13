@@ -22,7 +22,7 @@ import { setWindowsOwnerAclRunnerForTests } from "../../src/lib/windows-owner-ac
 import { writeServiceApiTokenFile } from "../../src/lib/service-secrets";
 import type { EpxConfig } from "../../src/types";
 import { removeTreeWithRetry } from "../helpers/remove-tree";
-import { isolateClientLifecycleLock } from "../helpers/client-lifecycle-lock";
+import { isolateClientLifecycleLock } from "../helpers/clients/client-lifecycle-lock";
 
 const success: IcaclsResult = { success: true, exitCode: 0, timedOut: false, stdout: "" };
 const turn = () => new Promise<void>(done => setImmediate(done));

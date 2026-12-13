@@ -3,7 +3,7 @@ import type { AdapterEvent, EpxUsage } from "../../src/types";
 import type { ProviderAdapter } from "../../src/adapters/base";
 import { parseRequest } from "../../src/responses/parser";
 import { runWithWebSearch } from "../../src/web-search/loop";
-import { createTestTranslatorBudget } from "../helpers/translator-budget";
+import { createTestTranslatorBudget } from "../helpers/responses/translator-budget";
 
 /**
  * #7148: a refusal that ends an iteration carrying a complete web_search call must end the turn.

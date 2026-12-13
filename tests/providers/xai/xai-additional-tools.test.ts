@@ -5,7 +5,7 @@ import {
   isXaiResponsesUrl,
   promoteResponsesAdditionalTools,
 } from "../../../src/adapters/opencode-go-additional-tools";
-import { withTestTranslatorBudget } from "../../helpers/translator-budget";
+import { withTestTranslatorBudget } from "../../helpers/responses/translator-budget";
 import { CODEX_GPT5_IDENTITY_LINE, identifyRoutedModel } from "../../../src/adapters/identity";
 import { tagHistoricalInputItems } from "../../../src/responses/item-provenance";
 import { rewriteRoutedCustomToolsForUpstream } from "../../../src/responses/custom-tool-compat";

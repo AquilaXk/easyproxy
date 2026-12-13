@@ -22,7 +22,7 @@ import { createAnthropicThinkingRecovery } from "../../src/server/responses/anth
 import { deliverAdapterResponse } from "../../src/server/responses/adapter-delivery";
 import { peekReasoningForCall } from "../../src/responses/reasoning-replay-cache";
 import type { AdapterEvent, EpxConfig, EpxReasoningReplayScopeRef, EpxUsage } from "../../src/types";
-import { createTestTranslatorBudget } from "../helpers/translator-budget";
+import { createTestTranslatorBudget } from "../helpers/responses/translator-budget";
 
 const ON = { protocols: { rollout: { directEncoders: true } } } as Pick<EpxConfig, "protocols">;
 const OFF = {} as Pick<EpxConfig, "protocols">;

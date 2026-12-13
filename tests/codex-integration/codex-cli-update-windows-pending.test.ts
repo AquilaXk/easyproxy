@@ -9,8 +9,8 @@ import { codexCliUpdateRecoveryBlocksAdmission, codexCliUpdateRecoveryBlocksAdmi
 import { setWindowsOwnerAclRunnerForTests } from "../../src/lib/windows-owner-acl";
 import { startWindowsCliChild } from "../../src/codex/windows-cli-child";
 import * as lifetime from "../../src/codex/windows-cli-recovery";
-import { createCodexCliTestRoot } from "../helpers/codex-cli-fixture-root";
-import { trustWindowsTempFixtureAncestry } from "../helpers/windows-temp-ancestry";
+import { createCodexCliTestRoot } from "../helpers/codex/codex-cli-fixture-root";
+import { trustWindowsTempFixtureAncestry } from "../helpers/windows/windows-temp-ancestry";
 import { removeTreeWithRetry } from "../helpers/remove-tree";
 
 const native = process.platform === "win32" && process.arch === "x64";

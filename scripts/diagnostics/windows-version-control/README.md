@@ -1,7 +1,7 @@
 # Windows synchronous runtime-selection control
 
 This optional Rust control exercises `GET /v1/models` in a separate Bun process
-using the repository's `tests/helpers/native-main-owner-child.ts`.
+using the repository's `tests/helpers/native/native-main-owner-child.ts`.
 It does not connect to a running proxy, install accounts, or replay turns.
 It is a reproducer, not a runtime fix or proof of a historical production cause.
 
@@ -11,7 +11,7 @@ with no real credentials and one unavailable loopback provider. Other network
 egress is not blocked or audited.
 
 Every native-owner fixture server injects `nativeOwnerRestartService` from
-`tests/helpers/native-owner-restart-service.ts`. Codex desktop/app-server state
+`tests/helpers/native/native-owner-restart-service.ts`. Codex desktop/app-server state
 queries return a synthetic unknown result and restart requests fail without
 catalog synchronization, host process enumeration or process signalling. This
 boundary applies even when a client presents the fixture authentication values;

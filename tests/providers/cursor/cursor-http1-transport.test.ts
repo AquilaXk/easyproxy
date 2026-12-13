@@ -22,7 +22,7 @@ import {
 import { createLiveCursorTransport } from "../../../src/adapters/cursor/live-transport";
 import type { CursorRunRequest, CursorServerMessage } from "../../../src/adapters/cursor/types";
 import type { EpxProviderConfig } from "../../../src/types";
-import { createTestTranslatorBudget } from "../../helpers/translator-budget";
+import { createTestTranslatorBudget } from "../../helpers/responses/translator-budget";
 
 interface DecodedAppend {
   data: string;

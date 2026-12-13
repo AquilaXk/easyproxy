@@ -10,7 +10,7 @@ import { flushWindowsSecretAclReapsBeforeRemoval } from "../../src/lib/windows-s
 import { startServer } from "../../src/server";
 import { getActiveTurnCount } from "../../src/server/lifecycle";
 import type { EpxConfig, EpxProviderConfig } from "../../src/types";
-import { installIsolatedCodexHome, type IsolatedCodexHome } from "../helpers/isolated-codex-home";
+import { installIsolatedCodexHome, type IsolatedCodexHome } from "../helpers/codex/isolated-codex-home";
 import { removeTreeWithRetry } from "../helpers/remove-tree";
 
 const originalFetch = globalThis.fetch;

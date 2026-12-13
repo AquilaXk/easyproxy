@@ -692,7 +692,7 @@ describe("native feature children stay bound to the held home", () => {
     for (const childThrows of [false, true]) test(`${route}: alias retarget during child execution preserves B and stops parent publication (throws=${childThrows})`, async () => {
       const fs = await import("node:fs");
       const { handleManagementAPI } = await import("../../src/server/management-api");
-      const { catalogConvergenceFactory } = await import("../helpers/catalog-convergence");
+      const { catalogConvergenceFactory } = await import("../helpers/codex/catalog-convergence");
       const original = route === "v2"
         ? "[features.multi_agent_v2]\nenabled = true\nmax_concurrent_threads_per_session = 64\n"
         : "[features]\ndefault_mode_request_user_input = false\n";
@@ -750,7 +750,7 @@ for (const route of ["default-input", "v2"] as const) test(`${route}: a home ret
   const fs = await import("node:fs"), locks = await import("../../src/codex/config-write-lock");
   const { spyOn } = await import("bun:test");
   const { handleManagementAPI } = await import("../../src/server/management-api");
-  const { catalogConvergenceFactory } = await import("../helpers/catalog-convergence");
+  const { catalogConvergenceFactory } = await import("../helpers/codex/catalog-convergence");
   const original = "[features.multi_agent_v2]\nenabled = true\n";
   const a = fixtureConfig(original), b = fixtureConfig(original), aliasRoot = fs.mkdtempSync(join(tmpdir(), "epx-before-child-"));
   roots.push(aliasRoot); const alias = join(aliasRoot, "home");
@@ -875,7 +875,7 @@ test("a default .codex home alias is also bound to canonical A", () => {
     const fs=require('node:fs'),path=require('node:path'),os=require('node:os'),{spyOn}=require('bun:test');
     spyOn(os,'homedir').mockReturnValue(process.env.HOME);
     const {handleManagementAPI}=require('./src/server/management-api');
-    const {catalogConvergenceFactory}=require('./tests/helpers/catalog-convergence');let received;
+    const {catalogConvergenceFactory}=require('./tests/helpers/codex/catalog-convergence');let received;
     const url=new URL('http://localhost/api/codex-auth/features/default-mode-request-user-input');
     const req=new Request(url,{method:'PUT',headers:{host:'localhost','content-type':'application/json'},body:JSON.stringify({enabled:true})});
     const response=await handleManagementAPI(req,url,{providers:[]},{

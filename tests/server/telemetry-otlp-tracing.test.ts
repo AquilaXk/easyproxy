@@ -21,7 +21,7 @@ import { createOllamaNativeAdapter } from "../../src/adapters/ollama-native";
 import { createTranslatorBudget } from "../../src/lib/translator-budget";
 import type { EpxConfig, EpxProviderConfig } from "../../src/types";
 import { removeTreeWithRetry } from "../helpers/remove-tree";
-import { settleServerAuthFixture, startManagementServerFixture } from "../helpers/server-auth-fixture";
+import { settleServerAuthFixture, startManagementServerFixture } from "../helpers/server/server-auth-fixture";
 
 describe("optional OTLP tracing", () => {
   const homes: string[] = [];

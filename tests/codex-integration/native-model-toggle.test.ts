@@ -885,7 +885,7 @@ describe("native GPT model toggles (bare slugs in disabledModels)", () => {
     }
   });
 });
-import { ManagementRequest as Request } from "../helpers/management-auth";
+import { ManagementRequest as Request } from "../helpers/server/management-auth";
 
 describe("#2574 a stale on-disk row is what a subagent reads", () => {
   /**

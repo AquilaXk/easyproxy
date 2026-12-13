@@ -8,7 +8,7 @@ import {
   renderManagementSurfaces,
   validateSkillFrontmatter,
 } from "../../scripts/generate-epx-skill-surface";
-import { CAPABILITY_DATA_FILES } from "../helpers/cli-capability-data";
+import { CAPABILITY_DATA_FILES } from "../helpers/clients/cli-capability-data";
 import { repoPath } from "../helpers/repo-root";
 
 const INDEX = "01_management_surface.md";

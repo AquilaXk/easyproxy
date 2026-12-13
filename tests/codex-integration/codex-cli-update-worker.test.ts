@@ -1,4 +1,4 @@
-import { createCodexCliTestRoot } from "../helpers/codex-cli-fixture-root";
+import { createCodexCliTestRoot } from "../helpers/codex/codex-cli-fixture-root";
 /**
  * Worker-dispatch integration coverage for the Codex CLI update offload.
  *
@@ -25,7 +25,7 @@ import {
 } from "../../src/codex/cli-update-selection-gate";
 import { recoverClosedCodexCliUpdateWorker } from "../../src/codex/cli-update-worker-recovery";
 import { hardenSecretDirAsync } from "../../src/lib/windows-secret-acl";
-import { trustWindowsTempFixtureAncestry } from "../helpers/windows-temp-ancestry";
+import { trustWindowsTempFixtureAncestry } from "../helpers/windows/windows-temp-ancestry";
 import { codexCliUpdateInspectionDepsFromSnapshot } from "../../src/codex/cli-update-inspection-context";
 import { removeTreeAfterBackgroundWork } from "../helpers/remove-tree";
 import { spawnTestChild } from "../helpers/spawn-test-child";
@@ -35,7 +35,7 @@ import { WindowsApplyAcquisition, WindowsApplyAuthorityPins } from "../../src/co
 import {
   FIXTURE_ENTERED, FIXTURE_RELEASE, FIXTURE_RUNS, FIXTURE_FINISHED,
   FIXTURE_CONTROL_WORDS, type FixtureConfiguration,
-} from "../helpers/cli-update-fixture-worker";
+} from "../helpers/update/cli-update-fixture-worker";
 type Snapshot = TrustedNodeLaunchContext["codexCliInspectionEnv"];
 type RunMessage = {
   type: "run"; requestId: string; jobId: string; operation: "plan" | "apply";
@@ -127,7 +127,7 @@ function ownWorker(url: URL, config?: Omit<FixtureConfiguration, "type" | "contr
   return owner;
 }
 function fixture(config: Omit<FixtureConfiguration, "type" | "control"> = {}) {
-  const owner = ownWorker(new URL("../helpers/cli-update-fixture-worker.ts", import.meta.url), config);
+  const owner = ownWorker(new URL("../helpers/update/cli-update-fixture-worker.ts", import.meta.url), config);
   const configDir = home(), jobId = "fixture-job-" + (++jobSequence);
   const options = {
     jobId, snapshot: snapshot(configDir),
@@ -344,7 +344,7 @@ describe("process-wide selection commit gate and cancellation fence", () => {
 });
 describe("actual Worker dispatch and parent responsiveness", () => {
   test("fresh main-thread entry and fixture imports preserve the message sentinel", async () => {
-    const urls = ["../../src/codex/cli-update-worker.ts", "../helpers/cli-update-fixture-worker.ts"]
+    const urls = ["../../src/codex/cli-update-worker.ts", "../helpers/update/cli-update-fixture-worker.ts"]
       .map(path => new URL(path, import.meta.url).href);
     // A new main process has imported neither module before installing the sentinel;
     // no query-string cache assumption or extra production export is needed.

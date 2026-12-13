@@ -5,7 +5,7 @@ import { cancelKiroDeviceLogin, setKiroDevicePublishForTests, startKiroDeviceLog
 import { getAccountSet, mutateStore, oauthMutationTailSnapshot } from "../../src/oauth/store";
 import { handleManagementAPI } from "../../src/server/management-api";
 import type { EpxConfig } from "../../src/types";
-import { kiroDeviceFixture, profileArn, response, socialAuthorization } from "../helpers/kiro-device-fixture";
+import { kiroDeviceFixture, profileArn, response, socialAuthorization } from "../helpers/providers/kiro-device-fixture";
 
 let fixture: ReturnType<typeof kiroDeviceFixture> | undefined;
 afterEach(async () => { await fixture?.close(); fixture = undefined; });

@@ -510,7 +510,7 @@ describe("Windows tray packaging and command safety", () => {
   test("terminates and later reaps hung, overflowing, or failed tray probes without stacking", async () => {
     if (process.platform !== "win32") return;
     const psExe = windowsPowerShellPath();
-    const driver = helperPath("windows-tray-probe-lifecycle-driver.ps1");
+    const driver = helperPath("windows/windows-tray-probe-lifecycle-driver.ps1");
     const trayScript = repoPath("src", "tray", "windows-tray.ps1");
     const scenarios = ["Offline", "Online", "BadgeOffline", "BadgeOverflowStdout", "BadgeOverflowStderr", "BadgeStaleFailure"] as const;
     for (const scenario of scenarios) {
@@ -521,7 +521,7 @@ describe("Windows tray packaging and command safety", () => {
       mkdirSync(easyProxyHome, { recursive: true });
       // Production probes run Bun. A nested PowerShell cold start used to consume
       // the readiness deadline before any lifecycle assertion (run 38503986851).
-      const hangChild = helperPath("windows-tray-probe-child.ts");
+      const hangChild = helperPath("windows/windows-tray-probe-child.ts");
       const pidFile = join(directory, "pids.txt");
       const resultPath = join(directory, "verdict.json");
       let server: ReturnType<typeof Bun.serve> | undefined;
@@ -654,7 +654,7 @@ describe("Windows tray packaging and command safety", () => {
       const pidFile = join(directory, "pids.txt");
       // The delayed scenario holds open the empty-file window before PID publication.
       if (scenario === "Online") writeFileSync(pidFile, "");
-      const child = Bun.spawn([process.execPath, helperPath("windows-tray-probe-child.ts"), "__startup-health"], {
+      const child = Bun.spawn([process.execPath, helperPath("windows/windows-tray-probe-child.ts"), "__startup-health"], {
         env: { ...process.env, EPX_PROBE_TEST_PID_FILE: pidFile, EPX_PROBE_TEST_SCENARIO: scenario },
         stdout: "pipe", stderr: "pipe",
       });
@@ -723,7 +723,7 @@ describe("Windows tray packaging and command safety", () => {
     const directory = mkdtempSync(join(tmpdir(), "epx-tray-inheritance-"));
     const pidPath = join(directory, "child.pid");
     const childPath = join(directory, "child & %TEMP% 테스트.ts");
-    copyFileSync(helperPath("windows-tray-inheritance-child.ts"), childPath);
+    copyFileSync(helperPath("windows/windows-tray-inheritance-child.ts"), childPath);
     const previousPidPath = process.env.EPX_TRAY_TEST_PID_FILE;
     const server = Bun.serve({
       hostname: "127.0.0.1",
@@ -952,7 +952,7 @@ describe("Windows tray packaging and command safety", () => {
       const resultPath = join(root, "result.json");
       const run = Bun.spawnSync([
         windowsPowerShellPath(), "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass",
-        "-File", helperPath("windows-tray-i18n-driver.ps1"),
+        "-File", helperPath("windows/windows-tray-i18n-driver.ps1"),
         "-TrayScriptPath", repoPath("src", "tray", "windows-tray.ps1"),
         "-ResultPath", resultPath,
       ], { stdout: "pipe", stderr: "pipe" });
@@ -1020,4 +1020,4 @@ describe("Windows tray packaging and command safety", () => {
     }
   });
 });
-import { ManagementRequest as Request } from "../helpers/management-auth";
+import { ManagementRequest as Request } from "../helpers/server/management-auth";

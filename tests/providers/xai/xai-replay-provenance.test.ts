@@ -5,7 +5,7 @@ import { injectXaiResponsesXSearch } from "../../../src/adapters/xai-web-search"
 import { liftZedAdditionalTools } from "../../../src/adapters/zed-additional-tools";
 import { currentTurnWireToolCatalogBody } from "../../../src/server/responses-undeclared-tool-guard";
 import { hasItemProvenance, isHistoricalItem, tagHistoricalInputItems } from "../../../src/responses/item-provenance";
-import { withTestTranslatorBudget } from "../../helpers/translator-budget";
+import { withTestTranslatorBudget } from "../../helpers/responses/translator-budget";
 import { rememberBridgeSearchReplay } from "../../../src/responses/bridge-search-replay-cache";
 
 const live = { type: "function", name: "live", parameters: { type: "object", properties: {} } };

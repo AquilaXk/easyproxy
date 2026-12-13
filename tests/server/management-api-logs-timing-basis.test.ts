@@ -8,7 +8,7 @@ import { addRequestLog, clearRequestLogsForTests, hydrateRequestLogsFromDisk, ty
 import { usageLogPath } from "../../src/usage/log";
 import type { EpxConfig } from "../../src/types";
 import { removeTreeWithRetry } from "../helpers/remove-tree";
-import { ManagementRequest } from "../helpers/management-auth";
+import { ManagementRequest } from "../helpers/server/management-auth";
 
 const scalar: RequestLogEntry = {
   requestId: "timing-fixture", timestamp: 1_700_000_000_000,

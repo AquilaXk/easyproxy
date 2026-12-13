@@ -6,7 +6,7 @@ import type { ProtocolPlanInput } from "../../src/protocols/plan";
 import { handleChatCompletions } from "../../src/server/chat-completions";
 import { getRequestLogEntries } from "../../src/server/request-log";
 import type { EpxConfig } from "../../src/types";
-import { acquireOwnedSpendHome } from "../helpers/owned-spend-home";
+import { acquireOwnedSpendHome } from "../helpers/server/owned-spend-home";
 
 let server: ReturnType<typeof Bun.serve> | undefined;
 let releaseSpend: (() => void) | undefined;

@@ -8,7 +8,7 @@ import { clearCursorEnvelopeEchoRemintForTests, clearCursorThreadContinuityForTe
 import { AgentClientMessageSchema, GetBlobArgsSchema, KvServerMessageSchema } from "../../../src/adapters/cursor/gen/agent_pb";
 import type { CursorRunRequest, CursorServerMessage } from "../../../src/adapters/cursor/types";
 import type { AdapterEvent, EpxMessage, EpxParsedRequest, EpxProviderConfig } from "../../../src/types";
-import { withTestTranslatorBudget } from "../../helpers/translator-budget";
+import { withTestTranslatorBudget } from "../../helpers/responses/translator-budget";
 
 // #8538: after a successful client tool call, Cursor Auto asked to run the same command again
 // instead of answering. Auto continues with a bare resumeAction, and its model-visible prompt

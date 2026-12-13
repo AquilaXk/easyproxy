@@ -14,7 +14,7 @@ import { handleLive } from "../../src/server/live";
 import { handleSearch } from "../../src/server/search";
 import * as requestBodyModule from "../../src/server/request-decompress";
 import type { EpxConfig } from "../../src/types";
-import { fakeChatGptJwt } from "../helpers/fake-chatgpt-jwt";
+import { fakeChatGptJwt } from "../helpers/codex/fake-chatgpt-jwt";
 import { createTempHome, type TempHome } from "../helpers/temp-home";
 
 const install = "x-codex-installation-id";

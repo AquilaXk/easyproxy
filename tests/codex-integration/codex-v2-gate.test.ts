@@ -48,7 +48,7 @@ import { resetCodexRuntimeResolveCacheForTests, setCodexRuntimeResolveCacheForTe
 import { MULTI_AGENT_MODE_HINT_RECOMMENDATION } from "../../src/codex/multi-agent-mode-policy";
 import { cmdV2, codexFeaturesInvocation, v2StatusLine, multiAgentModeLine } from "../../src/cli/v2";
 import { handleManagementAPI } from "../../src/server/management-api";
-import { catalogConvergenceFactory } from "../helpers/catalog-convergence";
+import { catalogConvergenceFactory } from "../helpers/codex/catalog-convergence";
 
 // Independently pinned release presets: removing a production compatibility
 // entry must not silently remove its regression case too.
@@ -2106,4 +2106,4 @@ describe("3-state multi-agent mode", () => {
     expect(merged.find(e => e.slug === "gpt-5.6-sol")?.multi_agent_version).toBe("v1");
   });
 });
-import { ManagementRequest as Request } from "../helpers/management-auth";
+import { ManagementRequest as Request } from "../helpers/server/management-auth";

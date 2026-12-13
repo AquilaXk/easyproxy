@@ -17,9 +17,9 @@ import { startServer } from "../../src/server";
 import { providerEditorConfigDTO, providerManagementConfigError } from "../../src/server/auth-cors";
 import { handleManagementAPI } from "../../src/server/management-api";
 import type { EpxProviderConfig } from "../../src/types";
-import { withStubbedProviderFetch } from "../helpers/catalog-provider-fetch";
-import { ManagementRequest, managementFetch as fetch } from "../helpers/management-auth";
-import { config } from "../helpers/management-relative-send-paths";
+import { withStubbedProviderFetch } from "../helpers/codex/catalog-provider-fetch";
+import { ManagementRequest, managementFetch as fetch } from "../helpers/server/management-auth";
+import { config } from "../helpers/server/management-relative-send-paths";
 import { removeTreeWithRetry } from "../helpers/remove-tree";
 
 setDefaultTimeout(60_000);

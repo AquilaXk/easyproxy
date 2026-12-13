@@ -17,7 +17,7 @@ import type {
 } from "../../src/telemetry/contract";
 import { computeInstallDayHash } from "../../src/telemetry/install-id";
 import { buildTelemetryPayloadV1 } from "../../src/telemetry/payload";
-import { createInMemoryD1, postEventRequest, type InMemoryD1Harness } from "../helpers/telemetry-collector-d1";
+import { createInMemoryD1, postEventRequest, type InMemoryD1Harness } from "../helpers/usage/telemetry-collector-d1";
 
 // Small-cohort protection (D15) and rate-limit keying (D16) of the telemetry collector.
 // The cohort threshold must hold per (day, key) on a count of DISTINCT installs, so one

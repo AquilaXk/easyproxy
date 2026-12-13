@@ -19,8 +19,8 @@ const windowsServiceStopBeforeRestore: typeof stopBeforeRestore = io => stopBefo
 const windowsServiceRemovalStop: typeof removalStop = io => removalStop({ resolveTarget: async () => fixtureTarget, ...io });
 import type { WindowsStopProcessEntry } from "../../src/service/windows-process-evidence";
 import { runWindowsServiceStopPartA, serviceStopOutcomeFromWindows, setStopDeadlineMs, setWindowsServiceStopHooksForTests } from "../../src/service/windows-service-stop";
-import { CMD, PATHS, SCHEDULE_PID, VBS, entry, launcher, loop, proxy, scheduleHost } from "../helpers/windows-checked-stop-fixtures";
-import { ALL_PART_A_FAILURES, partAResult, partBResult } from "../helpers/windows-stop-caller-fixtures";
+import { CMD, PATHS, SCHEDULE_PID, VBS, entry, launcher, loop, proxy, scheduleHost } from "../helpers/windows/windows-checked-stop-fixtures";
+import { ALL_PART_A_FAILURES, partAResult, partBResult } from "../helpers/windows/windows-stop-caller-fixtures";
 
 afterEach(() => {
   setWindowsServiceStopHooksForTests(null);

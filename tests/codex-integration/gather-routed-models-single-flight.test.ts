@@ -10,7 +10,7 @@ import {
   clearModelCache, expireModelCache, getProviderDiscoveryStatus, getStaleCached,
   isModelsFetchCoolingDown, setCached,
 } from "../../src/codex/model-cache";
-import { withStubbedProviderFetch } from "../helpers/catalog-provider-fetch";
+import { withStubbedProviderFetch } from "../helpers/codex/catalog-provider-fetch";
 import type { EpxConfig } from "../../src/types";
 import { gatherRoutedModelsForCatalogGather } from "../../src/codex/catalog/routed-gather";
 import { CatalogGatherBusyError } from "../../src/codex/catalog/provider-fetch";

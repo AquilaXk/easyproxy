@@ -2,7 +2,7 @@ import { executeComboResponses } from "../../src/server/responses/core-combo";
 import { clearComboSelectionState, clearComboTargetCooldowns } from "../../src/combos";
 import { createTranslatorBudget } from "../../src/lib/translator-budget";
 import type { EpxConfig } from "../../src/types";
-import { createShippedSpendLedger } from "../helpers/shipped-spend-ledger";
+import { createShippedSpendLedger } from "../helpers/usage/shipped-spend-ledger";
 import { describe, expect, test } from "bun:test";
 import { mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -12,7 +12,7 @@ import {
   createSpendReservationLedger, configureSharedSpendLedger, DEFAULT_SPEND_RESERVATION_POLICY, parseSpendJournalRecord,
   sharedSpendLedger, type SpendJournal, type SpendReservationPolicy,
 } from "../../src/lib/spend-reservation-ledger";
-import { acquireOwnedSpendHome } from "../helpers/owned-spend-home";
+import { acquireOwnedSpendHome } from "../helpers/server/owned-spend-home";
 import { removeTreeWithRetry } from "../helpers/remove-tree";
 import { admitHttpWorkflowTurn, unboundPoolSpendRefusalMessage, unboundPoolSpendRefusalResponse } from "../../src/server/workflow-refusal";
 import { createResponsesSendBudget } from "../../src/server/responses/request-send-budget";

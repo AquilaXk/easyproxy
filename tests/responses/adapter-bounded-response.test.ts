@@ -19,7 +19,7 @@ import {
 } from "../../src/server/native-chat-bridge";
 import type { NativeFinalLog, NativeFinalOutcome } from "../../src/server/native-final-log";
 import type { EpxProviderConfig } from "../../src/types";
-import { createTestTranslatorBudget } from "../helpers/translator-budget";
+import { createTestTranslatorBudget } from "../helpers/responses/translator-budget";
 
 const anthropicProvider = {
   adapter: "anthropic",

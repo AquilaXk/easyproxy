@@ -1,8 +1,8 @@
 import { expect, spyOn, test } from "bun:test";
 import { createMessagesSseErrorFilter } from "../../src/server/messages-sse-error-filter";
 import { MessagesSseFrameContext, messagesSseFrameHooks, MESSAGES_SSE_ERROR_HOLD_BYTES } from "../../src/lib/messages-sse-error-presentation";
-import { pinnedMessagesObservation } from "../helpers/messages-sse-observer";
-import { messagesSseCases, SSE_SENTINEL } from "../helpers/messages-sse-cases";
+import { pinnedMessagesObservation } from "../helpers/messages/messages-sse-observer";
+import { messagesSseCases, SSE_SENTINEL } from "../helpers/messages/messages-sse-cases";
 const encode = (text: string) => new TextEncoder().encode(text);
 const generic = '{"type":"error","error":{"type":"api_error","message":"The provider failed to complete the request."}}';
 const run = (chunks: Uint8Array[]) => {

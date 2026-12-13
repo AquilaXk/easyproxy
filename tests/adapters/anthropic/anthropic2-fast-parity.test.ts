@@ -1,6 +1,6 @@
 /** Anthropic fast opt-in and downgrade use the same bridge for both OAuth instances. */
 import { afterEach, beforeEach, expect, test } from "bun:test";
-import { createAnthropicInstanceFixture, instanceFixtureUuid, type AnthropicInstanceFixture } from "../../helpers/anthropic-instance-fixture";
+import { createAnthropicInstanceFixture, instanceFixtureUuid, type AnthropicInstanceFixture } from "../../helpers/messages/anthropic-instance-fixture";
 import type { AnthropicInstanceId } from "../../../src/providers/anthropic-instance-id";
 import type { RequestLogContext } from "../../../src/server/request-log";
 
@@ -14,7 +14,7 @@ beforeEach(async () => {
   f = await createAnthropicInstanceFixture({ anthropic: { enabled: false }, anthropic2: { enabled: false } });
   await f.seed();
   ({ handleResponses } = await import("../../../src/server/responses"));
-  const { acquireOwnedSpendHome } = await import("../../helpers/owned-spend-home");
+  const { acquireOwnedSpendHome } = await import("../../helpers/server/owned-spend-home");
   releaseSpend = acquireOwnedSpendHome();
   bodies = []; headers = []; declineFirst = false;
   f.config.fastMode = true;

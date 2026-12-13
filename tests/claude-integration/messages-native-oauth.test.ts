@@ -1,4 +1,4 @@
-import { rotateAnthropicAccountOn429 } from "../helpers/anthropic-shared-quota";
+import { rotateAnthropicAccountOn429 } from "../helpers/messages/anthropic-shared-quota";
 /**
  * Anthropic OAuth on the managed native Messages lane (PF-10) against an in-process transport.
  * With `managedMessagesNative` and `managedMessagesNativeOAuth` on, an Anthropic OAuth
@@ -25,7 +25,7 @@ import { nativeOAuthBindingIsCurrent, resolveNativeOAuthBinding } from "../../sr
 import { getRequestLogEntries } from "../../src/server/request-log";
 import { providerRequestPacingStatus, resetProviderRequestPacingForTest, waitForProviderRequestSlot } from "../../src/providers/request-pacing";
 import type { EpxConfig, EpxProviderConfig } from "../../src/types";
-import { acquireOwnedSpendHome } from "../helpers/owned-spend-home";
+import { acquireOwnedSpendHome } from "../helpers/server/owned-spend-home";
 import { removeTreeWithRetry } from "../helpers/remove-tree";
 
 const ALLOWED_BETA = "interleaved-thinking-2025-05-14";

@@ -7,7 +7,7 @@ import { messagesToChatFormat, openAIChatSerializesThinking } from "../../../src
 import { rememberReasoningForCall, clearReasoningReplayCacheForTests } from "../../../src/responses/reasoning-replay-cache";
 import type { EpxReasoningReplayScopeRef } from "../../../src/types";
 import type { AdapterEvent } from "../../../src/types";
-import { createTestTranslatorBudget } from "../../helpers/translator-budget";
+import { createTestTranslatorBudget } from "../../helpers/responses/translator-budget";
 
 const BASE_URL = "https://api.mistral.ai/v1";
 const MODEL = "zai-glm-5-3";

@@ -42,8 +42,8 @@ import { mkdtempSync} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { removeTreeWithRetry } from "../helpers/remove-tree";
-import { acquireOwnedSpendHome } from "../helpers/owned-spend-home";
-import { log } from "../helpers/request-log-entry";
+import { acquireOwnedSpendHome } from "../helpers/server/owned-spend-home";
+import { log } from "../helpers/server/request-log-entry";
 import { decodeRequestLogCursor, selectRequestLogPoll } from "../../src/server/request-log-cursor";
 
 async function* replayAdapterEvents(events: AdapterEvent[]): AsyncGenerator<AdapterEvent> {

@@ -2,7 +2,7 @@ import { expect, test } from "bun:test";
 import { handleResponses } from "../../src/server/responses";
 import { responseTurnMembership } from "../../src/server/responses/turn-membership";
 import type { EpxConfig } from "../../src/types";
-import { acquireOwnedSpendHome } from "../helpers/owned-spend-home";
+import { acquireOwnedSpendHome } from "../helpers/server/owned-spend-home";
 
 test("authenticated signed history reaches the supplier as the exact buffered reference", async () => {
   const previousFetch = globalThis.fetch;

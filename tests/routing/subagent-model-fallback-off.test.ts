@@ -13,7 +13,7 @@ import { handleResponses } from "../../src/server/responses";
 import { clearFallbackEventsForTests } from "../../src/routing/fallback-policy";
 import type { EpxConfig } from "../../src/types";
 import type { EpxFallbackConfig } from "../../src/types/fallback";
-import { acquireOwnedSpendHome } from "../helpers/owned-spend-home";
+import { acquireOwnedSpendHome } from "../helpers/server/owned-spend-home";
 import { createTempHome, type TempHome } from "../helpers/temp-home";
 
 const originalFetch = globalThis.fetch;

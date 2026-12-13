@@ -4,7 +4,7 @@ import { dirname, join } from "node:path";
 import { MessageBudget } from "../../src/messaging/budget";
 import { LocalMessageRpc } from "../../src/messaging/rpc";
 import { localDaemonEndpoint, localSocket, trustedSocketPath, type SocketFilesystem } from "../../src/messaging/socket";
-import { localMessagingFixture } from "../helpers/messaging-local";
+import { localMessagingFixture } from "../helpers/clients/messaging-local";
 
 const uid = 1234;
 const socket = "/tmp/private/codex/app-server-control/app-server-control.sock";

@@ -1,4 +1,4 @@
-import { sameHomeRestartIo, absentHomeRestartIo } from "../helpers/update-home-fixtures";
+import { sameHomeRestartIo, absentHomeRestartIo } from "../helpers/update/update-home-fixtures";
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import type { ChildProcess } from "node:child_process";
 import { EventEmitter } from "node:events";
@@ -24,7 +24,7 @@ import {
 } from "../../src/update/job";
 import { checkUpdatePackageIntegrity, updateCommand, updateCommandStr } from "../../src/update/index";
 import { removeTreeWithRetry } from "../helpers/remove-tree";
-import { HOST_FREE_RECOVERY_IO, withoutHostProcesses } from "../helpers/update-recovery-host-free";
+import { HOST_FREE_RECOVERY_IO, withoutHostProcesses } from "../helpers/update/update-recovery-host-free";
 
 type SpawnResult = { status: number | null; stdout: string };
 function fakeSpawn(result: SpawnResult): typeof import("node:child_process").spawnSync {

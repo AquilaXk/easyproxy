@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { createOllamaNativeAdapter } from "../../../src/adapters/ollama-native";
 import { buildCatalogEntries, gatherRoutedModels as gatherRoutedModelsDirect } from "../../../src/codex/catalog";
-import { withStubbedProviderFetch } from "../../helpers/catalog-provider-fetch";
+import { withStubbedProviderFetch } from "../../helpers/codex/catalog-provider-fetch";
 import { REASONING_EFFORT_OMIT_SENTINEL } from "../../../src/reasoning-effort";
 import type { EpxParsedRequest, EpxProviderConfig } from "../../../src/types";
 

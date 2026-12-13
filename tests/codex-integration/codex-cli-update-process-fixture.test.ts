@@ -3,8 +3,8 @@ import { spawn, spawnSync } from "node:child_process";
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { scanCodexSessionProcessesAsync } from "../../src/codex/app-server-processes";
-import { createCodexCliApplyFixture } from "../helpers/codex-cli-apply-fixture";
-import { createCodexCliTestRoot } from "../helpers/codex-cli-fixture-root";
+import { createCodexCliApplyFixture } from "../helpers/codex/codex-cli-apply-fixture";
+import { createCodexCliTestRoot } from "../helpers/codex/codex-cli-fixture-root";
 import { removeTreeWithRetry } from "../helpers/remove-tree";
 import { repoPath } from "../helpers/repo-root";
 

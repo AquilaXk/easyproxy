@@ -8,7 +8,7 @@ import { reasoningMetadataMapping } from "../../src/providers/reasoning-metadata
 import { MANAGED_AGENTS_TABLE_MARKER, MANAGED_SUBAGENT_DEFAULT_MARKER } from "../../src/codex/subagent-defaults";
 import type { EpxConfig } from "../../src/types";
 import type { OrcaCodexHomeDiagnostic } from "../../src/codex/home";
-import { claimOwnedServiceHome, withOwnedServiceHomePreload } from "../helpers/owned-service-home";
+import { claimOwnedServiceHome, withOwnedServiceHomePreload } from "../helpers/server/owned-service-home";
 import { removeTreeWithRetry } from "../helpers/remove-tree";
 import { repoRoot as resolveRepoRoot } from "../helpers/repo-root";
 
@@ -854,4 +854,4 @@ describe("GUI/CLI Codex sync backend", () => {
     ]);
   });
 });
-import { ManagementRequest as Request } from "../helpers/management-auth";
+import { ManagementRequest as Request } from "../helpers/server/management-auth";

@@ -13,7 +13,7 @@ import { buildProviderPostBody } from "../../gui/src/provider-payload";
 import { en } from "../../gui/src/i18n/en";
 import { interpolate, type TFn } from "../../gui/src/i18n/shared";
 import { formatProviderDisplayName, isCatalogProviderId } from "../../gui/src/provider-icons";
-import { withTestTranslatorBudget } from "../helpers/translator-budget";
+import { withTestTranslatorBudget } from "../helpers/responses/translator-budget";
 
 const createOpenAIChatAdapter = (...args: Parameters<typeof createOpenAIChatAdapterProduction>) =>
   withTestTranslatorBudget(createOpenAIChatAdapterProduction(...args));

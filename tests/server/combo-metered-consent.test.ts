@@ -8,13 +8,13 @@ import { admissionMayUseMeteredComboTargets } from "../../src/server/admission-m
 import { parseComboTargets } from "../../src/cli/combo-input";
 import { comboConfigError, normalizeComboConfig } from "../../src/combos";
 import { handleManagementAPI } from "../../src/server/management-api";
-import { ManagementRequest } from "../helpers/management-auth";
-import { catalogConvergenceFactory } from "../helpers/catalog-convergence";
+import { ManagementRequest } from "../helpers/server/management-auth";
+import { catalogConvergenceFactory } from "../helpers/codex/catalog-convergence";
 import { removeTreeWithRetry } from "../helpers/remove-tree";
 import { handleResponses } from "../../src/server/responses";
 import { noteSubagentModelFailure, resetSubagentModelFallbackStateForTests } from "../../src/codex/subagent-model-fallback";
 import { clearComboTargetCooldowns, coolComboTarget } from "../../src/combos/failover";
-import { acquireOwnedSpendHome } from "../helpers/owned-spend-home";
+import { acquireOwnedSpendHome } from "../helpers/server/owned-spend-home";
 
 const key = { id: "issued", name: "issued", key: "epx_data_" + "a".repeat(40), createdAt: "2026-10-15T00:00:00Z" };
 const admission = { kind: "configured", keyId: key.id, source: "bearer" } as const;

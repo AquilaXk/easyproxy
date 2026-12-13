@@ -15,7 +15,7 @@ import { bindThreadAffinity, CODEX_THREAD_AFFINITY_IDLE_TTL_MS } from "../../src
 import { clearThreadAccountMap, clearCodexUpstreamHealth } from "../../src/codex/routing";
 import { getNativeMainProfileRequestCount, tryAdmitTurn } from "../../src/server/lifecycle";
 import type { EpxConfig, EpxParsedRequest, EpxProviderConfig } from "../../src/types";
-import { acquireOwnedSpendHome } from "../helpers/owned-spend-home";
+import { acquireOwnedSpendHome } from "../helpers/server/owned-spend-home";
 import { removeTreeWithRetry } from "../helpers/remove-tree";
 
 // A Claude client's typed web_search / web_fetch reach an Anthropic destination on the

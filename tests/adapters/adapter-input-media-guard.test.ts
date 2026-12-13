@@ -5,7 +5,7 @@ import { createRegisteredAdapter } from "../../src/adapters/registry";
 import { parseRequest } from "../../src/responses/parser";
 import { untranslatedResponsesInputMedia } from "../../src/responses/input-media";
 import type { AdapterEvent, EpxParsedRequest, EpxProviderConfig } from "../../src/types";
-import { createTestTranslatorBudget, withTestTranslatorBudget } from "../helpers/translator-budget";
+import { createTestTranslatorBudget, withTestTranslatorBudget } from "../helpers/responses/translator-budget";
 
 const AUDIO = { type: "input_audio", audio_url: "data:audio/wav;base64,YWJj" };
 // A reference this route cannot dereference: there are no bytes to carry anywhere.

@@ -26,7 +26,7 @@ import {
 import { candidateCapabilityEvidence } from "../../src/routing/capability";
 import { resolveProductionBehaviorValues } from "../../src/routing/compatibility/behavior";
 import type { EpxConfig, EpxProviderConfig } from "../../src/types";
-import { acquireOwnedSpendHome } from "../helpers/owned-spend-home";
+import { acquireOwnedSpendHome } from "../helpers/server/owned-spend-home";
 
 let releaseSpendHome: (() => void) | undefined;
 // Direct dispatch needs the writer lease that prevents spend-ledger ownership failures.

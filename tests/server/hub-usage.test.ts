@@ -8,7 +8,7 @@ import { handleHubUsage } from "../../src/server/hub-usage";
 import { parseHubUsage } from "../../src/remote/hub-usage";
 import * as aggregates from "../../src/server/management/usage-aggregate-cache";
 import { removeTreeWithRetry } from "../helpers/remove-tree";
-import { installIsolatedCodexHome, type IsolatedCodexHome } from "../helpers/isolated-codex-home";
+import { installIsolatedCodexHome, type IsolatedCodexHome } from "../helpers/codex/isolated-codex-home";
 
 const KEYS = ["usage-client-A", "usage-client-B"];
 const envKeys = ["EASYPROXY_HOME", "EASYPROXY_API_AUTH_TOKEN", "EASYPROXY_ADMIN_AUTH_TOKEN"] as const;

@@ -3,7 +3,7 @@ import type { AdapterEvent } from "../../src/types";
 import type { ProviderAdapter } from "../../src/adapters/base";
 import { parseRequest } from "../../src/responses/parser";
 import { runWithWebSearch } from "../../src/web-search/loop";
-import { createTestTranslatorBudget } from "../helpers/translator-budget";
+import { createTestTranslatorBudget } from "../helpers/responses/translator-budget";
 
 /**
  * #8044: the web-search sidecar bridges every inbound wire through the Responses SSE writer. A

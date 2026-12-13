@@ -12,15 +12,15 @@ import { writeLinkStore, type LinkStore } from "../../src/link/store";
 import type { LinkDiagnosticRecord } from "../../src/link/diagnostics";
 import { probeLinkRelayPreflight } from "../../src/client/link-relay-transport";
 import { forgetLinkWebsocketAdvertisementsForTests } from "../../src/client/link-ws-advertisement";
-import { installIsolatedCodexHome, type IsolatedCodexHome } from "../helpers/isolated-codex-home";
+import { installIsolatedCodexHome, type IsolatedCodexHome } from "../helpers/codex/isolated-codex-home";
 import { removeTreeWithRetry } from "../helpers/remove-tree";
-import { startChild } from "../helpers/link-ws-child";
-import { completed, expectCompleted, gate, runGateCodex, toolCall, untilOrExit } from "../helpers/link-gate-codex";
+import { startChild } from "../helpers/native/link-ws-child";
+import { completed, expectCompleted, gate, runGateCodex, toolCall, untilOrExit } from "../helpers/native/link-gate-codex";
 
 // The release-gate scenarios of design T4 11.1 item 13 and 11.2-8 (a), driven by the pinned Codex binary through the
 // real TypeScript Child (lane T6: src/client/machine-listener.ts, src/client/link-websocket.ts) in front of a real Home,
 // instead of the test-only relay stand-in the gate file uses. Opt-in and labelled exactly as the gate file
-// (tests/helpers/link-gate-codex.ts): skipped without EPX_LINK_GATE_CODEX, release evidence only for the reviewed digest.
+// (tests/helpers/native/link-gate-codex.ts): skipped without EPX_LINK_GATE_CODEX, release evidence only for the reviewed digest.
 // What each scenario observes: the Child's own diagnostics (link_ws_open, link_ws_close and link_ws_fallback records)
 // and the Home's request log. While the Home's link WebSocket is on, a link row carries the transport its request arrived
 // on (design 9.1); once a scenario has switched it off, the Home writes no link field, so such a row is "unmarked" and,

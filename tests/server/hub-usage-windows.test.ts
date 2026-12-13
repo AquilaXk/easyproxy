@@ -16,7 +16,7 @@ import { clearAccountQuota, setAccountQuotaFromParsed, updateAccountQuota } from
 import { linkRouteAllowed } from "../../src/link/routes";
 import type { EpxConfig } from "../../src/types";
 import { removeTreeWithRetry } from "../helpers/remove-tree";
-import { installIsolatedCodexHome, type IsolatedCodexHome } from "../helpers/isolated-codex-home";
+import { installIsolatedCodexHome, type IsolatedCodexHome } from "../helpers/codex/isolated-codex-home";
 
 const KEY = "windows-client-A";
 const SCOPED_KEY = "windows-client-scoped";

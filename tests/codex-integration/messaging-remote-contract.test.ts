@@ -5,8 +5,8 @@ import { startRemoteBridge } from "../../src/messaging/remote-bridge";
 import { admitRemoteRpc } from "../../src/messaging/remote-rpc-admission";
 import { capability, matchesProof, peerProof, RemoteCapacity, REMOTE_LIMITS } from "../../src/messaging/remote-contract";
 import { LocalMessageRpc } from "../../src/messaging/rpc";
-import { remoteMessagingPair } from "../helpers/messaging-remote";
-import { LOCAL_TARGET } from "../helpers/messaging-local";
+import { remoteMessagingPair } from "../helpers/clients/messaging-remote";
+import { LOCAL_TARGET } from "../helpers/clients/messaging-local";
 
 test("proofs bind direction, both machines, transaction and both fresh nonces", () => {
   const key = capability(), client = capability(), server = capability(), txn = crypto.randomUUID();

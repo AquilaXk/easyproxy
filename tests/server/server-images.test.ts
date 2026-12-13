@@ -17,8 +17,8 @@ import { handleImages, IMAGES_RESPONSE_MAX_BYTES, readImageResponseBytes, setXai
 import { MAX_ENCODED_BYTES_PER_IMAGE } from "../../src/images/artifacts";
 import { saveCredential } from "../../src/oauth/store";
 import type { EpxConfig } from "../../src/types";
-import { fakeChatGptJwt } from "../helpers/fake-chatgpt-jwt";
-import { installIsolatedCodexHome, type IsolatedCodexHome } from "../helpers/isolated-codex-home";
+import { fakeChatGptJwt } from "../helpers/codex/fake-chatgpt-jwt";
+import { installIsolatedCodexHome, type IsolatedCodexHome } from "../helpers/codex/isolated-codex-home";
 import { removeTreeWithRetry } from "../helpers/remove-tree";
 import { SERVER_BUDGET_MS } from "../helpers/test-budget";
 

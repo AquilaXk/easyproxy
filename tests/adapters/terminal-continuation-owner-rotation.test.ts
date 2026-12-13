@@ -19,7 +19,7 @@ import type {
   EpxParsedRequest,
   EpxProviderConfig,
 } from "../../src/types";
-import { acquireOwnedSpendHome } from "../helpers/owned-spend-home";
+import { acquireOwnedSpendHome } from "../helpers/server/owned-spend-home";
 import { removeTreeWithRetry } from "../helpers/remove-tree";
 
 interface BuildObservation {
@@ -117,7 +117,7 @@ mock.module("../../src/server/adapter-resolve", () => ({
   },
 }));
 
-const { handleOwnedResponses: handleResponses } = await import("../helpers/response-replay-owner");
+const { handleOwnedResponses: handleResponses } = await import("../helpers/responses/response-replay-owner");
 
 describe("terminal continuation provider-owner rotation", () => {
   let originalFetch: typeof fetch;

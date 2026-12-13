@@ -5,7 +5,7 @@ import { createServer as createTcp, type Socket } from "node:net";
 import { dialDesktopUpstream } from "../../src/lib/desktop-upstream-tunnel";
 import { desktopProxyFor } from "../../src/lib/desktop-proxy-route";
 import { createCertificateAuthority, issueServerLeaf } from "../../src/claude/intercept/local-ca";
-import { forwardProxy, listenFixture } from "../helpers/desktop-egress-fixture";
+import { forwardProxy, listenFixture } from "../helpers/clients/desktop-egress-fixture";
 import { mkdtempSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
@@ -84,7 +84,7 @@ for (const kind of ["http", "https", "socks5", "http-all", "https-all"] as const
   const env: Record<string, string | undefined> = Object.fromEntries(Object.entries(process.env)
     .filter(([name]) => !/^(https?_proxy|all_proxy|no_proxy)$/i.test(name)));
   Object.assign(env, { NODE_EXTRA_CA_CERTS: certificate }, kind.endsWith("-all") ? { ALL_PROXY: proxy.url } : { HTTPS_PROXY: proxy.url });
-  const child = Bun.spawn([process.execPath, repoPath("tests/helpers/desktop-egress-worker.ts")], {
+  const child = Bun.spawn([process.execPath, repoPath("tests/helpers/clients/desktop-egress-worker.ts")], {
     cwd: repoRoot(), stdout: "pipe", stderr: "pipe", env,
   });
   const timer = setTimeout(() => child.kill(), 10000);

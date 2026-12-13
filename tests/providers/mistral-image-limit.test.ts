@@ -7,7 +7,7 @@ import { providerConfigSeed } from "../../src/providers/derive";
 import { getProviderRegistryEntry } from "../../src/providers/registry";
 import { resetProviderRequestPacingForTest } from "../../src/providers/request-pacing";
 import type { EpxConfig, EpxProviderConfig } from "../../src/types";
-import { acquireOwnedSpendHome } from "../helpers/owned-spend-home";
+import { acquireOwnedSpendHome } from "../helpers/server/owned-spend-home";
 import { repoPath } from "../helpers/repo-root";
 
 const mistral = (overrides: Partial<EpxProviderConfig> = {}): EpxProviderConfig =>

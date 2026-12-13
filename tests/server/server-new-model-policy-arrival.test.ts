@@ -19,7 +19,7 @@ import {
 } from "../../src/codex/model-cache";
 import type { ManagementModelRow } from "../../src/server/management/model-rows";
 import type { EpxConfig } from "../../src/types";
-import { ownedServiceHomeInspection } from "../helpers/owned-service-home-inspection";
+import { ownedServiceHomeInspection } from "../helpers/server/owned-service-home-inspection";
 import { createTempHome, type TempHome } from "../helpers/temp-home";
 import { SERVER_BUDGET_MS } from "../helpers/test-budget";
 import { createTestCaseLifecycle } from "../helpers/test-sandbox-cleanup";

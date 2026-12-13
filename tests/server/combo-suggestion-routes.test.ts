@@ -8,7 +8,7 @@ import {
   managementSessionIssuance, requireManagementAuth,
 } from "../../src/server/management-auth";
 import { loadConfig, saveConfig } from "../../src/config";
-import { ManagementRequest } from "../helpers/management-auth";
+import { ManagementRequest } from "../helpers/server/management-auth";
 import { removeTreeWithRetry } from "../helpers/remove-tree";
 import { parseExcludedProviders } from "../../src/server/management/combo-suggestion-routes";
 import { setPersistedConfigMutationBeforeCommitForTests } from "../../src/config/persisted-mutation";

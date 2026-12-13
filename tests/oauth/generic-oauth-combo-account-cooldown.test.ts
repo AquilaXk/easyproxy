@@ -18,8 +18,8 @@ import { clearAccountQuotaCache } from "../../src/providers/quota";
 import { clearResponseStateForTests, flushResponseState } from "../../src/responses/state";
 import { handleResponses } from "../../src/server/responses";
 import type { EpxConfig } from "../../src/types";
-import { chatSuccess } from "../helpers/combo-failover-upstream";
-import { acquireOwnedSpendHome } from "../helpers/owned-spend-home";
+import { chatSuccess } from "../helpers/combos/combo-failover-upstream";
+import { acquireOwnedSpendHome } from "../helpers/server/owned-spend-home";
 import { removeTreeWithRetry } from "../helpers/remove-tree";
 
 const TARGET = { provider: "xai", model: "m1" };

@@ -27,7 +27,7 @@ import {
 } from "../../src/server/request-log";
 import { MAX_CONFIGURABLE_INBOUND_BODY_BYTES, readJsonRequestBody } from "../../src/server/request-decompress";
 import type { WsData } from "../../src/server/ws-bridge";
-import { acquireOwnedSpendHome } from "../helpers/owned-spend-home";
+import { acquireOwnedSpendHome } from "../helpers/server/owned-spend-home";
 import { removeTreeWithRetry } from "../helpers/remove-tree";
 
 type Frame = Record<string, any>;

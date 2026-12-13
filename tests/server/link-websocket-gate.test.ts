@@ -15,7 +15,7 @@ import { serviceApiTokenFingerprint } from "../../src/lib/service-secrets";
 import type { AdmissionReservation } from "../../src/lib/admission";
 import type { WsData } from "../../src/server/ws-bridge";
 import { removeTreeWithRetry } from "../helpers/remove-tree";
-import { LinkWireClient } from "../helpers/link-ws-client";
+import { LinkWireClient } from "../helpers/native/link-ws-client";
 import { createLinkRelaySessions } from "../../src/server/index/link-relay-sessions";
 import { LINK_RELAY_AUTH_PATH, LINK_RELAY_AUTH_VERSION, linkRelayProof } from "../../src/link/relay-auth";
 

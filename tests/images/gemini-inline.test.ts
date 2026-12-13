@@ -5,7 +5,7 @@ import { isAbsolute, join } from "node:path";
 import { createImageBudget, guessExtFromMagic, materializeInlineImage } from "../../src/images/artifacts";
 import { createGoogleAdapter as createGoogleAdapterProduction } from "../../src/adapters/google";
 import type { AdapterEvent, EpxProviderConfig } from "../../src/types";
-import { withTestTranslatorBudget } from "../helpers/translator-budget";
+import { withTestTranslatorBudget } from "../helpers/responses/translator-budget";
 import { removeTreeWithRetry } from "../helpers/remove-tree";
 
 const createGoogleAdapter = (...args: Parameters<typeof createGoogleAdapterProduction>) =>

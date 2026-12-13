@@ -1,7 +1,7 @@
 import { describe, expect, spyOn, test } from "bun:test";
 import { handleObserveCommand } from "../../src/cli/observe";
 import { queryRequestLogs } from "../../src/server/request-log-filter";
-import { log } from "../helpers/request-log-entry";
+import { log } from "../helpers/server/request-log-entry";
 
 /**
  * #4057: `epx logs` gained an `--account` filter so an operator running several accounts behind

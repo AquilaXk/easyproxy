@@ -9,7 +9,7 @@ import { routeModel } from "../../src/router";
 import { applyFinalRouteRequestNormalization } from "../../src/server/responses/core-normalize";
 import { handleResponses } from "../../src/server/responses/core";
 import type { AdapterEvent, EpxConfig, EpxProviderConfig } from "../../src/types";
-import { acquireOwnedSpendHome } from "../helpers/owned-spend-home";
+import { acquireOwnedSpendHome } from "../helpers/server/owned-spend-home";
 
 // The first request initializes the isolated runtime on cold Windows workers.
 setDefaultTimeout(30_000);

@@ -15,12 +15,12 @@ import * as upstreamRetry from "../../src/lib/upstream-retry";
 import {
   configureSharedSpendLedger, parseSpendJournalRecord, SPEND_LEDGER_JOURNAL_FILENAME, spendPolicyFromConfig,
 } from "../../src/lib/spend-reservation-ledger";
-import { acquireOwnedSpendHome } from "../helpers/owned-spend-home";
+import { acquireOwnedSpendHome } from "../helpers/server/owned-spend-home";
 import { createRequestExecutionBudget } from "../../src/lib/request-execution-budget";
 import { clearRequestLogsForTests, getRequestLogEntries, type RequestLogEntry } from "../../src/server/request-log";
 import { readUsageEntries, resetUsageReadCacheForTests, usageLogPath } from "../../src/usage/log";
 import type { EpxConfig } from "../../src/types";
-import { installIsolatedCodexHome, type IsolatedCodexHome } from "../helpers/isolated-codex-home";
+import { installIsolatedCodexHome, type IsolatedCodexHome } from "../helpers/codex/isolated-codex-home";
 import { removeTreeWithRetry } from "../helpers/remove-tree";
 
 // What Kiro itself reports for one turn, and what the usage ledger must record for it whichever

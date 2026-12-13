@@ -15,10 +15,10 @@ import { closeRequestHistoryIndex } from "../../src/routing/history/indexer";
 import { historyIndexPath } from "../../src/routing/history/schema";
 import { clearHealthHistoryCacheForTests } from "../../src/routing/health";
 import type { EpxConfig } from "../../src/types";
-import { fakeChatGptJwt } from "../helpers/fake-chatgpt-jwt";
-import { installIsolatedCodexHome, type IsolatedCodexHome } from "../helpers/isolated-codex-home";
+import { fakeChatGptJwt } from "../helpers/codex/fake-chatgpt-jwt";
+import { installIsolatedCodexHome, type IsolatedCodexHome } from "../helpers/codex/isolated-codex-home";
 import { removeTreeWithRetry } from "../helpers/remove-tree";
-import { acquireOwnedSpendHome } from "../helpers/owned-spend-home";
+import { acquireOwnedSpendHome } from "../helpers/server/owned-spend-home";
 
 const originalFetch = globalThis.fetch;
 const metadata = "user_test_account__session_conversation-native";

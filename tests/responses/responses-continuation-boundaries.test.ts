@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { createResponsesPassthroughAdapter } from "../../src/adapters/openai-responses";
 import { parseRequest } from "../../src/responses/parser";
 import type { EpxProviderConfig } from "../../src/types";
-import { withTestTranslatorBudget } from "../helpers/translator-budget";
+import { withTestTranslatorBudget } from "../helpers/responses/translator-budget";
 
 const call = { type: "custom_tool_call", call_id: "call_history", name: "exec", input: "text(1)" };
 const output = { type: "custom_tool_call_output", call_id: "call_history", output: "observed" };

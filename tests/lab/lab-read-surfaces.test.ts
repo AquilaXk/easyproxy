@@ -41,7 +41,7 @@ import {
 } from "../../src/lab/query";
 import { encodeLabCursor, verdictCursor } from "../../src/lab/query/cursor";
 import { handleManagementAPI } from "../../src/server/management-api";
-import { ManagementRequest } from "../helpers/management-auth";
+import { ManagementRequest } from "../helpers/server/management-auth";
 import type { EpxConfig } from "../../src/types";
 import { removeTreeWithRetry } from "../helpers/remove-tree";
 

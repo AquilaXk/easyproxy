@@ -26,8 +26,8 @@ import { handleResponses } from "../../src/server/responses";
 import { resetAgentTaskRecoveryState } from "../../src/server/responses/agent-task-recovery";
 import { runWithRequestPeer } from "../../src/lib/request-peer-scope";
 import type { EpxConfig } from "../../src/types";
-import { codexHeaders, encryptedInput, recoverySse } from "../helpers/agent-task-recovery";
-import { acquireOwnedSpendHome } from "../helpers/owned-spend-home";
+import { codexHeaders, encryptedInput, recoverySse } from "../helpers/usage/agent-task-recovery";
+import { acquireOwnedSpendHome } from "../helpers/server/owned-spend-home";
 import { removeTreeWithRetry } from "../helpers/remove-tree";
 
 setDefaultTimeout(30_000);

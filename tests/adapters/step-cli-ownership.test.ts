@@ -9,7 +9,7 @@ import { poolFor, clearStepCliSessions } from "../../src/adapters/step-cli/regis
 import { sessionHandlers } from "../../src/adapters/step-cli/events";
 import { resetOptionalShutdownHooksForTests, runOptionalShutdownHooks } from "../../src/lib/optional-shutdown-hooks";
 import type { AdapterEvent } from "../../src/types";
-import { attachTurn, event, host, incoming, parsed, provider, request, Session } from "../helpers/step-cli-ownership";
+import { attachTurn, event, host, incoming, parsed, provider, request, Session } from "../helpers/native/step-cli-ownership";
 
 describe("StepCode caller ownership", () => {
   test("failed handshakes release the session they opened", async () => {

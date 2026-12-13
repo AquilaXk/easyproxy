@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { PER_MESSAGE_EFFORT_BETA, resetPerMessageEffortStoreForTests } from "../../src/adapters/anthropic/per-message-effort";
 import { handleResponses } from "../../src/server/responses/core";
 import type { EpxConfig, EpxProviderConfig } from "../../src/types";
-import { acquireOwnedSpendHome } from "../helpers/owned-spend-home";
+import { acquireOwnedSpendHome } from "../helpers/server/owned-spend-home";
 
 const MODEL = "claude-sonnet-5-5";
 const NEW_META = JSON.stringify({ history_initialization: "New" });

@@ -12,7 +12,7 @@ import { getDefaultConfig, validateConfigCandidate } from "../../src/config";
 import { configSchema } from "../../src/config/schema/config-schema";
 import { warnDegradedMemoryModels } from "../../src/config/load-degrade";
 import { clearComboSelectionState, clearComboTargetCooldowns } from "../../src/combos";
-import { acquireOwnedSpendHome } from "../helpers/owned-spend-home";
+import { acquireOwnedSpendHome } from "../helpers/server/owned-spend-home";
 import type { EpxConfig, EpxParsedRequest } from "../../src/types";
 import type { ServerWebSocket } from "bun";
 import { createWebsocketHandler } from "../../src/server/index/websocket-handler";

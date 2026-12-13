@@ -25,8 +25,8 @@ import type { EpxConfig, EpxParsedRequest, TierObservationContext } from "../../
 import { estimateComboCost, serviceTierContextFromOutcome } from "../../src/usage/cost";
 import type { ExpectedPriceOverlay } from "../../src/usage/expected-prices";
 import { normalizeUsageEntryForTest } from "../../src/usage/log";
-import { createTestTranslatorBudget, withTestTranslatorBudget } from "../helpers/translator-budget";
-import { acquireOwnedSpendHome } from "../helpers/owned-spend-home";
+import { createTestTranslatorBudget, withTestTranslatorBudget } from "../helpers/responses/translator-budget";
+import { acquireOwnedSpendHome } from "../helpers/server/owned-spend-home";
 
 let releaseSpendHome: (() => void) | undefined;
 afterEach(() => {

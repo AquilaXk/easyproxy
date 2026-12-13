@@ -3,7 +3,7 @@ import { createAnthropicAdapter } from "../../../src/adapters/anthropic";
 import { createRegisteredAdapter } from "../../../src/adapters/registry";
 import { anthropicToResponsesBody } from "../../../src/claude/inbound";
 import { parseRequest } from "../../../src/responses/parser";
-import { createTestTranslatorBudget } from "../../helpers/translator-budget";
+import { createTestTranslatorBudget } from "../../helpers/responses/translator-budget";
 import type { EpxParsedRequest, EpxProviderConfig } from "../../../src/types";
 
 /**

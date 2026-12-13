@@ -9,7 +9,7 @@ import { remoteInspectRuntimeArgv } from "../../src/link/remote-plant";
 import { removeTreeWithRetry } from "../helpers/remove-tree";
 import { spawnTestChild, TEST_CHILD_REAP_RESERVE_MS } from "../helpers/spawn-test-child";
 import { SPAWN_BUDGET_MS } from "../helpers/test-budget";
-import { windowsServedHome as windowsServedHomeFixture } from "../helpers/windows-served-home";
+import { windowsServedHome as windowsServedHomeFixture } from "../helpers/windows/windows-served-home";
 
 const roots: string[] = [];
 // Keep any fixture whose child or inherited output pipes have not settled.

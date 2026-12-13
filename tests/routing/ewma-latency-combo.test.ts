@@ -19,7 +19,7 @@ import { getConfigPath, saveConfig } from "../../src/config";
 import { startServer } from "../../src/server";
 import type { ManagementAuthState } from "../../src/server/management-auth";
 import type { EpxConfig } from "../../src/types";
-import { catalogConvergenceFactory } from "../helpers/catalog-convergence";
+import { catalogConvergenceFactory } from "../helpers/codex/catalog-convergence";
 import { createTempHome, type TempHome } from "../helpers/temp-home";
 import { SPAWN_BUDGET_MS } from "../helpers/test-budget";
 

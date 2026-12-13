@@ -8,7 +8,7 @@ import { createAnthropicAdapter as createAnthropicAdapterProduction } from "../.
 import { parseRequest } from "../../../src/responses/parser";
 import { encodeReasoningEnvelope } from "../../../src/responses/reasoning-envelope";
 import type { EpxProviderConfig } from "../../../src/types";
-import { withTestTranslatorBudget } from "../../helpers/translator-budget";
+import { withTestTranslatorBudget } from "../../helpers/responses/translator-budget";
 
 const createAnthropicAdapter = (...args: Parameters<typeof createAnthropicAdapterProduction>) =>
   withTestTranslatorBudget(createAnthropicAdapterProduction(...args));

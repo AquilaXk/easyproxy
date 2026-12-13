@@ -4,7 +4,7 @@ import type { AdapterRequest, ProviderAdapter } from "../../src/adapters/base";
 import type { AttemptRecoveryKind } from "../../src/usage/log";
 import { parseRequest } from "../../src/responses/parser";
 import { runWithWebSearch } from "../../src/web-search/loop";
-import { createTestTranslatorBudget } from "../helpers/translator-budget";
+import { createTestTranslatorBudget } from "../helpers/responses/translator-budget";
 
 // Moved out of web-search.test.ts, which sits at its file-size ratchet cap.
 

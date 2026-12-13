@@ -9,8 +9,8 @@ import { afterEach, describe, expect, test } from "bun:test";
 import { createResponsesPassthroughAdapter as createResponsesPassthroughAdapterProduction } from "../../src/adapters/openai-responses";
 import { handleResponses } from "../../src/server/responses";
 import type { EpxConfig } from "../../src/types";
-import { withTestTranslatorBudget } from "../helpers/translator-budget";
-import { acquireOwnedSpendHome } from "../helpers/owned-spend-home";
+import { withTestTranslatorBudget } from "../helpers/responses/translator-budget";
+import { acquireOwnedSpendHome } from "../helpers/server/owned-spend-home";
 
 let releaseSpendHome: (() => void) | undefined;
 const takeSpendHome = (): void => { releaseSpendHome ??= acquireOwnedSpendHome(); };

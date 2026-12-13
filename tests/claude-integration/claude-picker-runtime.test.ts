@@ -1,4 +1,4 @@
-import { memoryPickerCaStore } from "../helpers/picker-ca-store";
+import { memoryPickerCaStore } from "../helpers/messages/picker-ca-store";
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { connect, createServer } from "node:net";
@@ -23,7 +23,7 @@ import type { SecurityRunner } from "../../src/claude/intercept/picker-trust";
 import { getClaudePickerController, getClaudePickerRuntime, startClaudeIntercept } from "../../src/claude/intercept/runtime";
 import type { EpxConfig } from "../../src/types";
 import { removeTreeWithRetry } from "../helpers/remove-tree";
-import { isolateClientLifecycleLock } from "../helpers/client-lifecycle-lock";
+import { isolateClientLifecycleLock } from "../helpers/clients/client-lifecycle-lock";
 
 let root = "";
 let lifecycleLock: ReturnType<typeof isolateClientLifecycleLock>;

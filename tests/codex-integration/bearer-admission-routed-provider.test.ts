@@ -16,9 +16,9 @@ import { waitForNativeMainStartupGate } from "../../src/codex/native-profile-sta
 import { handleNativeProfileAPI } from "../../src/codex/native-profile-api";
 import type { NativeProfileManager } from "../../src/codex/native-profile-manager";
 import type { EpxConfig } from "../../src/types";
-import { ownedServiceHomeInspection } from "../helpers/owned-service-home-inspection";
+import { ownedServiceHomeInspection } from "../helpers/server/owned-service-home-inspection";
 import { removeTreeAfterBackgroundWork } from "../helpers/remove-tree";
-import { fakeChatGptJwt } from "../helpers/fake-chatgpt-jwt";
+import { fakeChatGptJwt } from "../helpers/codex/fake-chatgpt-jwt";
 import { resetVisionDescriptionCache } from "../../src/vision";
 import { SERVER_BUDGET_MS } from "../helpers/test-budget";
 

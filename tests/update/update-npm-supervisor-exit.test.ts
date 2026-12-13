@@ -6,7 +6,7 @@ import { spawnSync } from "node:child_process";
 import { transactionalNpmUpdateAsync, UPDATE_OWNER_MARKER } from "../../src/update/transactional-install.mjs";
 import type { runNpmInstall } from "../../src/update/npm-install.mjs";
 import { fixturePath, repoPath } from "../helpers/repo-root";
-import { importUpdateModuleCopy } from "../helpers/update-module-data-url";
+import { importUpdateModuleCopy } from "../helpers/update/update-module-data-url";
 
 const alive = (pid: number) => {
   try { process.kill(pid, 0); return true; }

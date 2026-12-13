@@ -21,7 +21,7 @@ import { parseHomeCodexSettingsDocument } from "../../src/link/codex-settings";
 import { LINK_MANAGEMENT_READ_PATHS } from "../../src/link/management-routes";
 import { hubRelayDigest, hubRelayEnrollmentProof } from "../../src/remote/hub-management-relay";
 import { admitHubRelayRead, HUB_RELAY_IDLE_TTL_MS, issueHubRelayCredential } from "../../src/server/hub-relay-auth";
-import { installIsolatedCodexHome, type IsolatedCodexHome } from "../helpers/isolated-codex-home";
+import { installIsolatedCodexHome, type IsolatedCodexHome } from "../helpers/codex/isolated-codex-home";
 import { removeTreeWithRetry } from "../helpers/remove-tree";
 
 const ENV_KEY = "link-mgmt-env-admission";

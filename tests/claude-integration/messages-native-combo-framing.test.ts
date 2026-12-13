@@ -3,7 +3,7 @@ import { preflightNativeMessagesResponse } from "../../src/server/messages-nativ
 import { tapAnthropicSseForLog } from "../../src/server/messages-shared";
 import type { RequestLogContext } from "../../src/server/request-log";
 import { MAX_CLIENT_SSE_FRAME_BYTES } from "../../src/server/sse-frame-buffer";
-import { createTestTranslatorBudget } from "../helpers/translator-budget";
+import { createTestTranslatorBudget } from "../helpers/responses/translator-budget";
 
 const refusal = JSON.stringify({ type: "error", error: { type: "overloaded_error", message: "fixture-private-echo" } });
 const prelude = 'event: message_start\ndata: {"type":"message_start","message":{"content":[],"usage":{"input_tokens":5,"output_tokens":0}}}\n\n';

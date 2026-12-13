@@ -28,7 +28,7 @@ import {
   resetOutboundHygieneStatsForTests,
 } from "../../src/server/outbound-payload-hygiene";
 import type { EpxConfig } from "../../src/types";
-import { managementHeaders, ManagementRequest } from "../helpers/management-auth";
+import { managementHeaders, ManagementRequest } from "../helpers/server/management-auth";
 import { removeTreeWithRetry } from "../helpers/remove-tree";
 
 const cleanupDirs: string[] = [];

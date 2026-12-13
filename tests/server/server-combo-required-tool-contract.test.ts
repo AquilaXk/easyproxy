@@ -2,10 +2,10 @@ import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { ManagementRequest as Request } from "../helpers/management-auth";
-import { comboProviderFactory } from "../helpers/combo-provider";
-import { installIsolatedCodexHome, type IsolatedCodexHome } from "../helpers/isolated-codex-home";
-import { acquireOwnedSpendHome } from "../helpers/owned-spend-home";
+import { ManagementRequest as Request } from "../helpers/server/management-auth";
+import { comboProviderFactory } from "../helpers/combos/combo-provider";
+import { installIsolatedCodexHome, type IsolatedCodexHome } from "../helpers/codex/isolated-codex-home";
+import { acquireOwnedSpendHome } from "../helpers/server/owned-spend-home";
 import { removeTreeWithRetry } from "../helpers/remove-tree";
 import { clearComboSelectionState, clearComboTargetCooldowns, coolComboTarget } from "../../src/combos";
 import { clearComboRecallForTests } from "../../src/server/responses/combo-session-recall";
@@ -19,9 +19,9 @@ import {
 } from "../../src/responses/state";
 import type { EpxConfig } from "../../src/types";
 import { item as hostedImage } from "../fixtures/hosted-image-display";
-import { createTestTranslatorBudget } from "../helpers/translator-budget";
+import { createTestTranslatorBudget } from "../helpers/responses/translator-budget";
 import { deliverPassthroughResponse } from "../../src/server/responses/passthrough-delivery";
-import { encryptedInput } from "../helpers/agent-task-recovery";
+import { encryptedInput } from "../helpers/usage/agent-task-recovery";
 
 /**
  * #7456: a Responses combo child that answers a `tool_choice`-required request with a buffered

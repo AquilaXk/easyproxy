@@ -15,9 +15,9 @@ import {
   type ProviderKeychainEntry,
 } from "../../src/providers/key-store";
 import { routedProviderConfig } from "../../src/router";
-import { managementFetch as fetch } from "../helpers/management-auth";
+import { managementFetch as fetch } from "../helpers/server/management-auth";
 import { startServer } from "../../src/server";
-import { installIsolatedCodexHome, type IsolatedCodexHome } from "../helpers/isolated-codex-home";
+import { installIsolatedCodexHome, type IsolatedCodexHome } from "../helpers/codex/isolated-codex-home";
 import type { EpxConfig } from "../../src/types";
 import { removeTreeWithRetry } from "../helpers/remove-tree";
 

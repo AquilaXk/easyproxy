@@ -35,7 +35,7 @@ import {
   webSearchModelRejection,
 } from "../../src/server/management/web-search-sidecar-options";
 import { handleManagementAPI } from "../../src/server/management-api";
-import { ManagementRequest as Request } from "../helpers/management-auth";
+import { ManagementRequest as Request } from "../helpers/server/management-auth";
 import { MAIN_CODEX_ACCOUNT_ID } from "../../src/codex/account-id";
 import { xaiSearchOptionsFromConfig } from "../../src/web-search";
 import type { EpxConfig, EpxProviderConfig } from "../../src/types";

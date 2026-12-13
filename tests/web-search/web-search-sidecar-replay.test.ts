@@ -7,11 +7,11 @@ import { clearBridgeSearchReplayCacheForTests } from "../../src/responses/bridge
 import { runWithWebSearch } from "../../src/web-search/loop";
 import { rememberSidecarSearch, restoreSidecarSearchResults, stripReplayedSearchPairs } from "../../src/web-search/sidecar-search-replay";
 import { buildWebSearchTool } from "../../src/web-search/synthetic-tool";
-import { createTestTranslatorBudget } from "../helpers/translator-budget";
+import { createTestTranslatorBudget } from "../helpers/responses/translator-budget";
 import { handleResponses } from "../../src/server/responses/core";
 import type { EpxConfig } from "../../src/types";
 import type { RequestLogContext } from "../../src/server/request-log";
-import { acquireOwnedSpendHome } from "../helpers/owned-spend-home";
+import { acquireOwnedSpendHome } from "../helpers/server/owned-spend-home";
 
 // #7269: a routed model searched through the sidecar, then called a client tool, which ended the
 // turn. Codex replays only the hosted cell (query, no result), and the parser used to drop it, so the

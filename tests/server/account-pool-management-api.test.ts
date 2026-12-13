@@ -1,7 +1,7 @@
 import * as derivedRegistries from "../../src/config/derived-registries";
 import * as mutationLock from "../../src/config/mutation-lock";
 import { afterEach, beforeEach, describe, expect, spyOn, test } from "bun:test";
-import { managementFetch as fetch } from "../helpers/management-auth";
+import { managementFetch as fetch } from "../helpers/server/management-auth";
 import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -11,7 +11,7 @@ import { loadConfig, saveConfig } from "../../src/config";
 import { parseGenericPoolStrategy } from "../../src/oauth/pool-settings-capability";
 import { startServer } from "../../src/server";
 import type { EpxConfig } from "../../src/types";
-import { installIsolatedCodexHome, type IsolatedCodexHome } from "../helpers/isolated-codex-home";
+import { installIsolatedCodexHome, type IsolatedCodexHome } from "../helpers/codex/isolated-codex-home";
 import { removeTreeWithRetry } from "../helpers/remove-tree";
 
 function makeCodexConfig(overrides: Partial<EpxConfig> = {}): EpxConfig {

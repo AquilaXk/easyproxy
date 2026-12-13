@@ -19,8 +19,8 @@ import { getConfigDir } from "../../src/config/paths";
 import { readClaudeCliUsageQuota } from "../../src/providers/claude-cli-usage";
 import { handleResponses } from "../../src/server/responses";
 import type { AdapterEvent, EpxConfig, EpxParsedRequest, EpxProviderConfig } from "../../src/types";
-import { acquireOwnedSpendHome } from "../helpers/owned-spend-home";
-import { createTestTranslatorBudget } from "../helpers/translator-budget";
+import { acquireOwnedSpendHome } from "../helpers/server/owned-spend-home";
+import { createTestTranslatorBudget } from "../helpers/responses/translator-budget";
 
 const identity = () => ({ key: "test-identity", access: "test-access" });
 const freshQuota = { updatedAt: Date.now(), fiveHourPercent: 10, fiveHourResetAt: Date.now() + 3_600_000, weeklyPercent: 10, weeklyResetAt: Date.now() + 86_400_000 };

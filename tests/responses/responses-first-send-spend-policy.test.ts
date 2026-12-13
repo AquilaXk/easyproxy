@@ -19,10 +19,10 @@ import { createResponsesSendBudget } from "../../src/server/responses/request-se
 import { handleResponses } from "../../src/server/responses/core";
 import type { RequestLogContext } from "../../src/server/request-log";
 import type { EpxConfig } from "../../src/types";
-import { acquireOwnedSpendHome } from "../helpers/owned-spend-home";
-import { installIsolatedCodexHome, type IsolatedCodexHome } from "../helpers/isolated-codex-home";
+import { acquireOwnedSpendHome } from "../helpers/server/owned-spend-home";
+import { installIsolatedCodexHome, type IsolatedCodexHome } from "../helpers/codex/isolated-codex-home";
 import { removeTreeWithRetry } from "../helpers/remove-tree";
-import { responsesSuccess } from "../helpers/combo-failover-upstream";
+import { responsesSuccess } from "../helpers/combos/combo-failover-upstream";
 
 /**
  * A Combo child decides once per request whether its prepaid first send is settled by the

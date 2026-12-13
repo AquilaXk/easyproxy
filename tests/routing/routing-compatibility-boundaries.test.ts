@@ -9,7 +9,7 @@ import {
   resetCompatibilityVersionCacheForTests,
   setCompatibilityVersionOverrideForTests,
 } from "../../src/routing/compatibility/version";
-import { ManagementRequest } from "../helpers/management-auth";
+import { ManagementRequest } from "../helpers/server/management-auth";
 import type { EpxConfig } from "../../src/types";
 import { removeTreeWithRetry } from "../helpers/remove-tree";
 

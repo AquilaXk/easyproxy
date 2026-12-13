@@ -11,7 +11,7 @@ import { isOwnershipRecord } from "../../src/integrations/ownership";
 import { hermesProfileStore } from "../../src/integrations/hermes-profiles";
 import { parseConfig } from "../../src/integrations/config-io";
 import { removeTreeWithRetry } from "../helpers/remove-tree";
-import { namingConfig, namingModels, exportedKeys, ALIAS_KEYS, ROUTED_KEYS } from "../helpers/export-model-names";
+import { namingConfig, namingModels, exportedKeys, ALIAS_KEYS, ROUTED_KEYS } from "../helpers/providers/export-model-names";
 
 let root: string;
 let store: IntegrationStateStore;

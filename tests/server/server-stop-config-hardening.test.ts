@@ -9,7 +9,7 @@ import * as windowsPrincipal from "../../src/lib/windows-user-principal";
 import * as nativeStartup from "../../src/codex/native-profile-startup";
 import { startServer } from "../../src/server";
 import type { EpxConfig } from "../../src/types";
-import { installIsolatedCodexHome, type IsolatedCodexHome } from "../helpers/isolated-codex-home";
+import { installIsolatedCodexHome, type IsolatedCodexHome } from "../helpers/codex/isolated-codex-home";
 import { removeTreeWithRetry } from "../helpers/remove-tree";
 
 /**

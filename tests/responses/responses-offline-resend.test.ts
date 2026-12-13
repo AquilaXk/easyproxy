@@ -11,7 +11,7 @@ import {
 import { handleResponses } from "../../src/server/responses";
 import type { RequestLogContext } from "../../src/server/request-log";
 import type { EpxConfig } from "../../src/types";
-import { acquireOwnedSpendHome } from "../helpers/owned-spend-home";
+import { acquireOwnedSpendHome } from "../helpers/server/owned-spend-home";
 
 // #7958: an opt-in wait (default off) for reachability after a pre-connect DNS/connect failure,
 // then one resend under the existing send budget.

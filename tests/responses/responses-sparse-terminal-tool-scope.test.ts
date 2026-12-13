@@ -8,7 +8,7 @@ import {
 import { rewriteRoutedCustomToolsForUpstream } from "../../src/responses/custom-tool-compat";
 import { rewriteRoutedNamespaceToolsForUpstream } from "../../src/responses/namespace-tool-compat";
 import type { RequestToolScopeCorrespondence } from "../../src/server/responses-request-tool-scope";
-import { createTestTranslatorBudget } from "../helpers/translator-budget";
+import { createTestTranslatorBudget } from "../helpers/responses/translator-budget";
 
 function dataBlock(payload: unknown): string {
   return `data: ${JSON.stringify(payload)}`;

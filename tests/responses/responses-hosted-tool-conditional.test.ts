@@ -5,7 +5,7 @@ import { validateConfigCandidate } from "../../src/config/diagnostics";
 import { providerManagementConfigError } from "../../src/server/auth-cors";
 import { modelPreferHostedToolsConfigError } from "../../src/config/schema/leaf-validators";
 import type { EpxProviderConfig } from "../../src/types";
-import { withTestTranslatorBudget } from "../helpers/translator-budget";
+import { withTestTranslatorBudget } from "../helpers/responses/translator-budget";
 
 /**
  * #8204. An OpenAI-compatible Responses gateway in front of Gemini accepts hosted

@@ -14,9 +14,9 @@ import { handleClaudeMessages } from "../../src/server/claude-messages";
 import { tapAnthropicSseForLog } from "../../src/server/messages-shared";
 import { getRequestLogEntries, type RequestLogContext } from "../../src/server/request-log";
 import type { EpxConfig } from "../../src/types";
-import { acquireOwnedSpendHome } from "../helpers/owned-spend-home";
+import { acquireOwnedSpendHome } from "../helpers/server/owned-spend-home";
 import { removeTreeWithRetry } from "../helpers/remove-tree";
-import { createTestTranslatorBudget } from "../helpers/translator-budget";
+import { createTestTranslatorBudget } from "../helpers/responses/translator-budget";
 
 const encoder = new TextEncoder();
 const ev = (event: string, data: object) => "event: " + event + "\ndata: " + JSON.stringify(data) + "\n\n";

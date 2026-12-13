@@ -17,9 +17,9 @@ import { echoRequestedModel } from "../../src/server/messages-native";
 import { MessagesSseFrameContext } from "../../src/lib/messages-sse-error-presentation";
 import type { EpxConfig } from "../../src/types";
 import type { AdmissionLease } from "../../src/lib/admission";
-import { acquireOwnedSpendHome } from "../helpers/owned-spend-home";
+import { acquireOwnedSpendHome } from "../helpers/server/owned-spend-home";
 import { removeTreeWithRetry } from "../helpers/remove-tree";
-import { startTruncatedSseUpstream } from "../helpers/truncated-sse-upstream";
+import { startTruncatedSseUpstream } from "../helpers/responses/truncated-sse-upstream";
 import { configureSharedSpendLedger, spendPolicyFromConfig } from "../../src/lib/spend-reservation-ledger";
 
 interface Seen {

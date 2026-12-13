@@ -36,7 +36,7 @@ import { startServer } from "../../src/server";
 import { drainAndShutdown, resetLifecycleDrainStateForTests } from "../../src/server/lifecycle";
 import { observeRequestLogsForTests } from "../../src/server/request-log";
 import type { EpxConfig } from "../../src/types";
-import { installIsolatedCodexHome } from "../helpers/isolated-codex-home";
+import { installIsolatedCodexHome } from "../helpers/codex/isolated-codex-home";
 import {
   ALPHA,
   BRAVO,
@@ -62,7 +62,7 @@ import {
   startLiveWireUpstream,
   spawnClient,
   collectClientRun,
-} from "../helpers/client-export-live-wire";
+} from "../helpers/clients/client-export-live-wire";
 
 const OC_BIN = resolveOptInBin(process.env.EPX_TEST_OPENCODE_BIN);
 const OC_V1_BIN = resolveOptInBin(process.env.EPX_TEST_OPENCODE_V1_BIN);

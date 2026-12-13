@@ -13,7 +13,7 @@ import { encodeChatCompletionSse } from "../../src/protocols/encoders/chat";
 import { bridgeToResponsesSSE } from "../../src/bridge";
 import { buildResponseJSON } from "../../src/bridge/response-json";
 import type { AdapterEvent } from "../../src/types";
-import { createTestTranslatorBudget } from "../helpers/translator-budget";
+import { createTestTranslatorBudget } from "../helpers/responses/translator-budget";
 import { isAnthropicProgressMirror } from "../../src/responses/anthropic-progress";
 import { decodeReasoningEnvelope } from "../../src/responses/reasoning-envelope";
 

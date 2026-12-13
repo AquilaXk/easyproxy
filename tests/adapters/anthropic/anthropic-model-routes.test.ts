@@ -1,4 +1,4 @@
-import { rotateAnthropicAccountOn429 } from "../../helpers/anthropic-shared-quota";
+import { rotateAnthropicAccountOn429 } from "../../helpers/messages/anthropic-shared-quota";
 import { afterEach, beforeEach, expect, spyOn, test } from "bun:test";
 import { OAUTH_PROVIDERS } from "../../../src/oauth";
 import { REFRESH_SKEW_MS } from "../../../src/oauth/refresh-policy";
@@ -6,7 +6,7 @@ import { getAccountCredential, setAnthropicAccountThreshold } from "../../../src
 import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { acquireOwnedSpendHome } from "../../helpers/owned-spend-home";
+import { acquireOwnedSpendHome } from "../../helpers/server/owned-spend-home";
 import { removeTreeWithRetry } from "../../helpers/remove-tree";
 import { clearAnthropicAccountPoolState, bindAnthropicSessionAffinity, getAnthropicAccountHealthSnapshot, getAnthropicSidecarAccessToken, getAnthropicPoolAccessSnapshot, getAnthropicPoolRetryAfterSeconds, promoteAnthropicActiveAccount, resolveAnthropicAccountForSession,} from "../../../src/oauth/anthropic-routing";
 import { parseAnthropicModelRoutes, resolveAnthropicModelRoute } from "../../../src/oauth/anthropic-model-routes";

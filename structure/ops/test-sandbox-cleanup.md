@@ -132,7 +132,7 @@ cleanup does not depend on garbage collection. The real-home removal guard remai
 
 `tests/helpers/fixture-teardown.ts` owns management-auth, OAuth live-update, Codex quota-auto-refresh
 case roots (`tests/codex-integration/codex-quota-auto-refresh.test.ts`), and Anthropic instance
-root removal (`tests/helpers/anthropic-instance-fixture.ts`).
+root removal (`tests/helpers/messages/anthropic-instance-fixture.ts`).
 It settles producers, then each root's config flights, closes the request-history SQLite index,
 drains each root's ACL work, then asks `nativeMainOwnerHomesOpenAtOrBelow` whether a native-main
 owner at or below the root is still open, acquiring (descriptor and SQLite handle held while its hardener
@@ -157,7 +157,7 @@ which reserve time for termination and teardown. The shared warm-up regressions 
 interval after work completes and a descendant retaining stdout after its parent exits.
 
 The completed-drain fixture in `tests/server/system-restart-ownership.test.ts` uses
-`tests/helpers/restart-fixture-processes.ts` before loading the runner. On Windows each entry
+`tests/helpers/server/restart-fixture-processes.ts` before loading the runner. On Windows each entry
 joins a private Job before spawning; descendants inherit membership, including detached
 replacements. Teardown kills through the held Job handle and requires zero active members.
 The PID journal is diagnostic only. On POSIX a private stop file requests self-termination;
@@ -229,7 +229,7 @@ connection failure, the same answer an offline runner gives.
   returned function runs; only `tests/server/loopback-listener-integration.test.ts` needs it.
 - Child processes never run the preload. Pass `NETWORK_EGRESS_GUARD_PRELOAD` as `--preload` to a
   Bun child, or call `installNetworkEgressGuard()` first in a child entrypoint, as
-  `tests/helpers/native-profile-startup-child.ts` and the children of
+  `tests/helpers/native/native-profile-startup-child.ts` and the children of
   `tests/codex-integration/codex-retained-root-serialization.test.ts` do.
 
 Enforced by `tests/ci-workflows/test-network-egress-guard.test.ts`, whose refusal cases were red

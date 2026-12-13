@@ -1,8 +1,8 @@
 import { expect, test } from "bun:test";
 import { messagesRelayedOverflowPresentation, messagesSseErrorOverflowPresentation } from "../../src/lib/messages-error-body";
 import { messagesSseErrorPayload, messagesSseOversizePayload, messagesSseEchoRenamedError } from "../../src/lib/messages-sse-error-presentation";
-import { pinnedMessagesObservation } from "../helpers/messages-sse-observer";
-import { messagesSseCases, SSE_SENTINEL } from "../helpers/messages-sse-cases";
+import { pinnedMessagesObservation } from "../helpers/messages/messages-sse-observer";
+import { messagesSseCases, SSE_SENTINEL } from "../helpers/messages/messages-sse-cases";
 const bytes = (value: string) => new TextEncoder().encode(value);
 for (const input of messagesSseCases.filter(row => row.kind === "error-block" && !row.echo && !row.guard)) test(`full diagnostic selection: ${input.id}`, () => {
   const raw = input.chunks.join("");

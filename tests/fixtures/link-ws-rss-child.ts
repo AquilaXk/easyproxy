@@ -35,7 +35,7 @@ writeFileSync(join(home, "config.json"), JSON.stringify({ port: 0, hostname: "12
 
 const { setLinkChildRelayWaitObserverForTests } = await import("../../src/client/link-websocket-limits");
 const { probeLinkRelayPreflight } = await import("../../src/client/link-relay-transport");
-const { startChild } = await import("../helpers/link-ws-child");
+const { startChild } = await import("../helpers/native/link-ws-child");
 
 // Peak RSS, exactly as the Home fixture reads it: VmHWM, reset through /proc/self/clear_refs; elsewhere a sampled peak
 // that cannot satisfy the acceptance.

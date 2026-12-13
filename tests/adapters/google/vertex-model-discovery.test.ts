@@ -24,7 +24,7 @@ import type { EpxConfig, EpxParsedRequest, EpxProviderConfig } from "../../../sr
 import { gatherRoutedModels } from "../../../src/codex/catalog";
 import { gatherRoutedModelsForCatalogGather } from "../../../src/codex/catalog/routed-gather";
 import { clearModelCache, getProviderDiscoveryStatus } from "../../../src/codex/model-cache";
-import { withStubbedProviderFetch } from "../../helpers/catalog-provider-fetch";
+import { withStubbedProviderFetch } from "../../helpers/codex/catalog-provider-fetch";
 import { removeTreeWithRetry } from "../../helpers/remove-tree";
 
 const VERTEX_MODELS_URL = "https://aiplatform.googleapis.com/v1beta1/publishers/google/models?pageSize=300";

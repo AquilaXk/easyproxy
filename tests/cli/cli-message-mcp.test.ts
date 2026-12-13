@@ -3,7 +3,7 @@ import { Client, StdioClientTransport } from "../../src/lib/mcp-protocol";
 import { parseQueueMcpArgs } from "../../src/cli/message-mcp-command";
 import { appendFileSync } from "node:fs";
 import { join } from "node:path";
-import { QUEUE_MCP_TARGET, REPLY_MCP_CLIENT, queueMcpFixture } from "../helpers/messaging-mcp-queue";
+import { QUEUE_MCP_TARGET, REPLY_MCP_CLIENT, queueMcpFixture } from "../helpers/clients/messaging-mcp-queue";
 import { repoPath } from "../helpers/repo-root";
 
 test("message mcp requires exactly one explicit absolute CLI and home", () => {

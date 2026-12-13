@@ -7,7 +7,7 @@ import { ownedAnthropicErrorPayload, ownedAnthropicErrorResponse, messagesUnknow
 import { collectAnthropicMessage, responsesSseToAnthropicSse } from "../../src/claude/outbound";
 import { collectAnthropicMessageResponse, encodeAnthropicMessageSse } from "../../src/protocols/encoders/messages";
 import type { MessagesFailureVerdictSink } from "../../src/claude/failure-verdict";
-import { createTestTranslatorBudget } from "../helpers/translator-budget";
+import { createTestTranslatorBudget } from "../helpers/responses/translator-budget";
 import type { AdapterEvent } from "../../src/types";
 const sentinel = "zq7Vb2LmN4pX9tR1sK8wD3fH6jY0cA5e";
 const statusTypes = [

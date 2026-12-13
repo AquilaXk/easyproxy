@@ -3,7 +3,7 @@ import { isCodexReserveRequestEligible } from "../../src/codex/loopback-target";
 import type { DataPlaneAdmission } from "../../src/server/auth-cors";
 import { captureMainQuotaWriter } from "../../src/codex/main-account-cache";
 import { getMainReserveAuthorization, isMainReserveAuthorizationLive } from "../../src/codex/reserve-availability";
-import { ACCESS, ACCOUNT, EXTERNAL, PROXY_KEY, reserveIngressFixture, type Counters } from "../helpers/reserve-ingress-fixture";
+import { ACCESS, ACCOUNT, EXTERNAL, PROXY_KEY, reserveIngressFixture, type Counters } from "../helpers/server/reserve-ingress-fixture";
 import { SERVER_BUDGET_MS } from "../helpers/test-budget";
 
 type Credential = "dedicated" | "bearer" | "external";

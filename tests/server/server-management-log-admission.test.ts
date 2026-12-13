@@ -11,7 +11,7 @@ import {
 } from "../../src/lib/windows-secret-acl";
 import { setSystemRestartIoForTests } from "../../src/server/management/system-restart";
 import { drainAndRemoveFixtureRoots } from "../helpers/fixture-teardown";
-import { remoteConfig } from "../helpers/management-auth-fixture";
+import { remoteConfig } from "../helpers/server/management-auth-fixture";
 import { SERVER_BUDGET_MS } from "../helpers/test-budget";
 
 const previousHome = process.env.EASYPROXY_HOME;

@@ -10,8 +10,8 @@ import { parseRequest } from "../../src/responses/parser";
 import { resolveWireProtocolOverride } from "../../src/server/adapter-resolve";
 import { handleResponses } from "../../src/server/responses/core";
 import { MODEL_ADAPTER_OVERRIDE_ALLOWED, type EpxConfig, type EpxProviderConfig } from "../../src/types";
-import { acquireOwnedSpendHome } from "../helpers/owned-spend-home";
-import { withTestTranslatorBudget } from "../helpers/translator-budget";
+import { acquireOwnedSpendHome } from "../helpers/server/owned-spend-home";
+import { withTestTranslatorBudget } from "../helpers/responses/translator-budget";
 
 const MODEL = "gemini-4-argon-contributor";
 const ENDPOINT = `https://opencode.ai/inference/go/v1/models/${MODEL}`;

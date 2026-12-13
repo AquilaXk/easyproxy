@@ -12,8 +12,8 @@ import {
   providerResponse,
   recoverySse,
   routedConfig,
-} from "../helpers/agent-task-recovery";
-import { acquireOwnedSpendHome } from "../helpers/owned-spend-home";
+} from "../helpers/usage/agent-task-recovery";
+import { acquireOwnedSpendHome } from "../helpers/server/owned-spend-home";
 
 // Direct handler dispatch never takes the writer lease that startServer would take, so it is refused.
 let releaseSpendHome: (() => void) | undefined;

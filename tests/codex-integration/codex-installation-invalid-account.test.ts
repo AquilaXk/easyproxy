@@ -13,8 +13,8 @@ import { handleLive, resolveLiveSidebandUpgrade } from "../../src/server/live";
 import { tryAdmitTurn } from "../../src/server/lifecycle";
 import { handleResponses, handleResponsesCompact } from "../../src/server/responses";
 import { handleSearch } from "../../src/server/search";
-import { acquireOwnedSpendHome } from "../helpers/owned-spend-home";
-import { callerId, install, installationLiveFixture, liveConfig, metadata, turn } from "../helpers/codex-installation-live";
+import { acquireOwnedSpendHome } from "../helpers/server/owned-spend-home";
+import { callerId, install, installationLiveFixture, liveConfig, metadata, turn } from "../helpers/codex/codex-installation-live";
 
 const fixture = installationLiveFixture();
 const originalFetch = globalThis.fetch;

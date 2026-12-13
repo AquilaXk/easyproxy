@@ -40,7 +40,7 @@ import {
   VIRTUAL_MANIFEST_TEXT,
   VIRTUAL_ENTRYPOINT_TEXT,
   VIRTUAL_BACKING_TEXT,
-} from "../helpers/codex-cli-content-fs";
+} from "../helpers/codex/codex-cli-content-fs";
 
 const roots: string[] = [];
 

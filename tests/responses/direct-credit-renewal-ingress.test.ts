@@ -13,9 +13,9 @@ import { handleResponses } from "../../src/server/responses";
 import { codexWsPool } from "../../src/server/responses/codex-ws-pool";
 import { settleBackgroundWork } from "../../src/lib/background-work";
 import type { EpxConfig } from "../../src/types";
-import { acquireOwnedSpendHome } from "../helpers/owned-spend-home";
-import { installIsolatedCodexHome, type IsolatedCodexHome } from "../helpers/isolated-codex-home";
-import { completedPayload, drainCompactionResponseState, installCompactionRoutingAclFixture, sseResponse } from "../helpers/compaction-routing-fixtures";
+import { acquireOwnedSpendHome } from "../helpers/server/owned-spend-home";
+import { installIsolatedCodexHome, type IsolatedCodexHome } from "../helpers/codex/isolated-codex-home";
+import { completedPayload, drainCompactionResponseState, installCompactionRoutingAclFixture, sseResponse } from "../helpers/responses/compaction-routing-fixtures";
 import { removeTreeWithRetry } from "../helpers/remove-tree";
 
 // Real ingress, namespace resolution, auth admission, WHAM parser and terminal-response

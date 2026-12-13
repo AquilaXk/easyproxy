@@ -11,7 +11,7 @@ import {
   resolveMaxDescriptionsPerTurn,
   resolveVisionTimeoutMs,
 } from "../../src/vision";
-import { ManagementRequest as Request } from "../helpers/management-auth";
+import { ManagementRequest as Request } from "../helpers/server/management-auth";
 import { removeTreeWithRetry } from "../helpers/remove-tree";
 
 async function getSidecarSettings(config: EpxConfig): Promise<Response> {

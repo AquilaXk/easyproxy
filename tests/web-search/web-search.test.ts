@@ -12,9 +12,9 @@ import { providerFetch } from "../../src/server/responses/fetch-helpers";
 import type { AdapterEvent, EpxConfig, EpxProviderConfig } from "../../src/types";
 import type { AdapterFetchContext, ProviderAdapter } from "../../src/adapters/base";
 import type { EpxMessage, EpxParsedRequest } from "../../src/types";
-import { fakeChatGptJwt } from "../helpers/fake-chatgpt-jwt";
-import { createTestTranslatorBudget } from "../helpers/translator-budget";
-import { acquireOwnedSpendHome } from "../helpers/owned-spend-home";
+import { fakeChatGptJwt } from "../helpers/codex/fake-chatgpt-jwt";
+import { createTestTranslatorBudget } from "../helpers/responses/translator-budget";
+import { acquireOwnedSpendHome } from "../helpers/server/owned-spend-home";
 
 /** Run the web-search loop with a default test translator budget. */
 function runWithWebSearch(

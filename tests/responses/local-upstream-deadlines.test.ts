@@ -11,8 +11,8 @@ import { handleClaudeMessages } from "../../src/server/claude-messages";
 import type { EpxConfig } from "../../src/types";
 import { saveConfig } from "../../src/config";
 import { providerRequestPacingStatus, resetProviderRequestPacingForTest, waitForProviderRequestSlot } from "../../src/providers/request-pacing";
-import { acquireOwnedSpendHome } from "../helpers/owned-spend-home";
-import { compactionRequest, keyProviderConfig } from "../helpers/compaction-routing-fixtures";
+import { acquireOwnedSpendHome } from "../helpers/server/owned-spend-home";
+import { compactionRequest, keyProviderConfig } from "../helpers/responses/compaction-routing-fixtures";
 import { createCommandCodeAdapter } from "../../src/adapters/command-code";
 
 // Advance only the policy's clock, without a 200-second sleep or host-speed assumptions.

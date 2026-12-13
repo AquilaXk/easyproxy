@@ -5,7 +5,7 @@ import { adapterFailureFromMessage, bridgeToResponsesSSE, buildResponseJSON } fr
 import { adapterFailureFromEvent } from "../../src/bridge/internal";
 import { preflightComboStreamResponse } from "../../src/server/responses/combo-stream-preflight";
 import type { AdapterEvent } from "../../src/types";
-import { withTestTranslatorBudget } from "../helpers/translator-budget";
+import { withTestTranslatorBudget } from "../helpers/responses/translator-budget";
 
 const createOpenAIChatAdapter = (...args: Parameters<typeof createOpenAIChatAdapterProduction>) =>
   withTestTranslatorBudget(createOpenAIChatAdapterProduction(...args));

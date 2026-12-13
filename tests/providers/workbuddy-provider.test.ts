@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, expect, test } from "bun:test";
 import { createTempHome } from "../helpers/temp-home";
-import { acquireOwnedSpendHome } from "../helpers/owned-spend-home";
+import { acquireOwnedSpendHome } from "../helpers/server/owned-spend-home";
 import { saveCredential, getCredential } from "../../src/oauth/store";
 import { buildModelsRequest, getValidAccessTokenSnapshot, OAUTH_PROVIDERS } from "../../src/oauth";
 import { fetchProviderModels } from "../../src/codex/catalog/provider-models";

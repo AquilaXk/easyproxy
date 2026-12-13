@@ -25,7 +25,7 @@ import { runModelRenameStartupMigration } from "../../src/providers/model-rename
 import { startServer } from "../../src/server";
 import { resolveWireProtocolOverride } from "../../src/server/adapter-resolve";
 import { CURSOR_STATIC_MODELS, cursorModelIds } from "../../src/adapters/cursor/discovery";
-import { installIsolatedCodexHome, type IsolatedCodexHome } from "../helpers/isolated-codex-home";
+import { installIsolatedCodexHome, type IsolatedCodexHome } from "../helpers/codex/isolated-codex-home";
 import { removeTreeWithRetry } from "../helpers/remove-tree";
 import type { EpxConfig } from "../../src/types";
 

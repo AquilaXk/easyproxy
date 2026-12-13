@@ -22,7 +22,7 @@ import {
   resetOutboundHygieneStatsForTests,
 } from "../../src/server/outbound-payload-hygiene";
 import { saveConfig } from "../../src/config";
-import { ManagementRequest } from "../helpers/management-auth";
+import { ManagementRequest } from "../helpers/server/management-auth";
 import { removeTreeWithRetry } from "../helpers/remove-tree";
 
 // Construct synthetic token shapes dynamically so source files never contain literal credential strings.
@@ -1235,7 +1235,7 @@ describe("outbound-secret-guard", () => {
   test("live HTTP /v1/messages and /v1/responses SSE PII restore preserves event: frames and logs each turn once", async () => {
     const { startServer } = await import("../../src/server");
     const { clearRequestLogsForTests, getRequestLogEntries } = await import("../../src/server/request-log");
-    const { installIsolatedCodexHome } = await import("../helpers/isolated-codex-home");
+    const { installIsolatedCodexHome } = await import("../helpers/codex/isolated-codex-home");
     const prevHome = process.env.EASYPROXY_HOME;
     const home = mkdtempSync(join(tmpdir(), "epx-pii-live-sse-"));
     const codexHome = installIsolatedCodexHome("epx-pii-live-codex-");

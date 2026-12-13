@@ -9,7 +9,7 @@
  * a fix ships on one side only.
  */
 import { describe, expect, test } from "bun:test";
-import { updateSourceFunction } from "../helpers/update-source-body";
+import { updateSourceFunction } from "../helpers/update/update-source-body";
 import { readFileSync } from "node:fs";
 import { repoPath } from "../helpers/repo-root";
 import {

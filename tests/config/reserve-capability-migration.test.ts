@@ -18,8 +18,8 @@ import {
 } from "../../src/codex/loopback-target";
 import { createReserveCatalogProjection } from "../../src/codex/catalog/reserve";
 import { handleManagementAPI, type ManagementApiDeps } from "../../src/server/management-api";
-import { catalogConvergenceFactory } from "../helpers/catalog-convergence";
-import { startupHealthFixture } from "../helpers/startup-health";
+import { catalogConvergenceFactory } from "../helpers/codex/catalog-convergence";
+import { startupHealthFixture } from "../helpers/server/startup-health";
 import { removeTreeWithRetry } from "../helpers/remove-tree";
 import type { EpxConfig } from "../../src/types";
 

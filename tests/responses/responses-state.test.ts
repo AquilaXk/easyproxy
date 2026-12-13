@@ -199,7 +199,7 @@ async function runShutdownBudgetChild(
   const timeoutMs = watchdogMs(3_000);
   const child = Bun.spawn([
     process.execPath,
-    helperPath("responses-state-shutdown-budget-child.ts"),
+    helperPath("responses/responses-state-shutdown-budget-child.ts"),
     scenario,
   ], {
     cwd: repoRoot(),
@@ -239,7 +239,7 @@ async function runNeverSettlingAclChild(
   const timeoutMs = watchdogMs(8_000);
   const child = Bun.spawn([
     process.execPath,
-    helperPath("responses-state-never-settling-acl-child.ts"),
+    helperPath("responses/responses-state-never-settling-acl-child.ts"),
     mode,
   ], {
     cwd: repoRoot(),

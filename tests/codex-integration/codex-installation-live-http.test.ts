@@ -7,8 +7,8 @@ import { resolveAudioClient } from "../../src/server/audio-client";
 import { handleExternalLive } from "../../src/server/audio-live";
 import { LiveCallBindings } from "../../src/server/live-call-bindings";
 import { tryAdmitTurn } from "../../src/server/lifecycle";
-import { ownedServiceHomeInspection } from "../helpers/owned-service-home-inspection";
-import { callerId, clientKey, install, installationLiveFixture, liveConfig, metadata, turn, turnMetadataBytes } from "../helpers/codex-installation-live";
+import { ownedServiceHomeInspection } from "../helpers/server/owned-service-home-inspection";
+import { callerId, clientKey, install, installationLiveFixture, liveConfig, metadata, turn, turnMetadataBytes } from "../helpers/codex/codex-installation-live";
 
 const fixture = installationLiveFixture();
 const originalFetch = globalThis.fetch;

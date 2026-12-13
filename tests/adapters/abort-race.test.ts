@@ -2,7 +2,7 @@ import { afterAll, afterEach, describe, expect, mock, test } from "bun:test";
 import type { ProviderAdapter } from "../../src/adapters/base";
 import type { AdapterEvent, EpxConfig, EpxProviderConfig } from "../../src/types";
 import { TranslatorBudgetExceededError } from "../../src/lib/translator-budget";
-import { acquireOwnedSpendHome } from "../helpers/owned-spend-home";
+import { acquireOwnedSpendHome } from "../helpers/server/owned-spend-home";
 
 const actualResolver = { ...(await import("../../src/server/adapter-resolve")) };
 // Capture the real function before the override. `mock.module` rewrites the namespace's live

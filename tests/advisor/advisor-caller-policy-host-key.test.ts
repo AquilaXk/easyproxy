@@ -18,8 +18,8 @@ import { registerAdvisorAdmissionPolicy, ADVISOR_ADMISSION_POLICY_HEADER } from 
 import { captureAdmissionPolicy, captureSelfFetchCredentialPolicy, intersectAdmissionPolicies } from "../../src/server/capture-admission-policy";
 import { ADVISOR_INTERNAL_CAPABILITY_HEADER, internalCallCapability } from "../../src/lib/local-internal-call-capability";
 import { MODEL_NOT_ALLOWED_FOR_KEY } from "../../src/server/admission-model-scope";
-import { collectSse } from "../helpers/responses-conformance";
-import { acquireOwnedSpendHome } from "../helpers/owned-spend-home";
+import { collectSse } from "../helpers/responses/responses-conformance";
+import { acquireOwnedSpendHome } from "../helpers/server/owned-spend-home";
 import type { EpxConfig } from "../../src/types";
 
 const originalFetch = globalThis.fetch;

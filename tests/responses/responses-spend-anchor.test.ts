@@ -16,7 +16,7 @@ import { createTranslatorBudget } from "../../src/lib/translator-budget";
 import type { EpxConfig } from "../../src/types";
 import type { RequestLogContext } from "../../src/server/request-log";
 import type { RequestExecutionBudget } from "../../src/lib/request-execution-budget";
-import { acquireOwnedSpendHome } from "../helpers/owned-spend-home";
+import { acquireOwnedSpendHome } from "../helpers/server/owned-spend-home";
 import { removeTreeWithRetry } from "../helpers/remove-tree";
 import { resetProviderRequestPacingForTest } from "../../src/providers/request-pacing";
 import { acquireSpendLedgerServerLifecycle } from "../../src/server/index/spend-ledger-lifecycle";

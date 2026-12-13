@@ -11,8 +11,8 @@ import { handleResponses } from "../../src/server/responses/core";
 import type { EpxConfig, EpxProviderConfig } from "../../src/types";
 import { captureWireAdapterHardPinPrefixes, isWirePinnedModel, pinnedWireAdapter } from "../../src/types/wire";
 import { openCodeZenBaseUrl, openCodeZenGeminiEndpoint } from "../../src/types/opencode-zen";
-import { acquireOwnedSpendHome } from "../helpers/owned-spend-home";
-import { withTestTranslatorBudget } from "../helpers/translator-budget";
+import { acquireOwnedSpendHome } from "../helpers/server/owned-spend-home";
+import { withTestTranslatorBudget } from "../helpers/responses/translator-budget";
 
 const BASES = ["https://opencode.ai/zen/v1", "https://opencode.ai/inference/v1"];
 const MODELS = ["gemini-3.6-flash", "gemini-3.7-flash", "gemini-3.8-flash", "gemini-4-argon", "Gemini-future"];

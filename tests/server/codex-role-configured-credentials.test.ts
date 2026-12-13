@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { configuredCredentials } from "../../src/server/configured-credentials";
 import { safeConfigDTO } from "../../src/server/auth-cors";
 import { handleManagementAPI } from "../../src/server/management-api";
-import { ManagementRequest } from "../helpers/management-auth";
+import { ManagementRequest } from "../helpers/server/management-auth";
 import { redactSecrets } from "../../src/lib/redact";
 import { diagnosticValueAllowed } from "../../src/server/request-log-terminal-status";
 import { setProviderKeychainEntryFactoryForTests } from "../../src/providers/api-key-resolve";

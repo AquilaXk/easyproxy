@@ -146,7 +146,7 @@ function runProfilePlanChild(scenario: string): Record<string, unknown> {
   const owned = realpathSync.native(mkdtempSync(join(tmpdir(), "epx-profile-plan-")));
   let completed = false;
   try {
-    const child = Bun.spawnSync([process.execPath, helperPath("profile-plan-case.ts"), scenario], {
+    const child = Bun.spawnSync([process.execPath, helperPath("clients/profile-plan-case.ts"), scenario], {
       cwd: repoRoot(), env: { ...process.env, EPX_TEST_HOME_GUARD: "1", CODEX_HOME: owned,
         EPX_TEST_PROFILE_OWNED_HOME: owned, CODEX_SQLITE_HOME: owned, EASYPROXY_HOME: join(owned, "epx") },
       stdout: "pipe", stderr: "pipe", timeout: 4_000,

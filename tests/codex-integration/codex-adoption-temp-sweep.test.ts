@@ -106,7 +106,7 @@ test("an unreadable lock directory is not an error", () => {
 
 test("adopting the same database after a crash removes the temp the crash left", () => {
   const coordinatorPath = join(dir, DB);
-  const crash = spawnSync(process.execPath, [helperPath("codex-adoption-crash-child.ts")], {
+  const crash = spawnSync(process.execPath, [helperPath("codex/codex-adoption-crash-child.ts")], {
     cwd: repoRoot(),
     env: {
       ...process.env,

@@ -7,8 +7,8 @@ import { runWindowsServiceStopPartA, setWindowsServiceStopHooksForTests } from "
 import { windowsLauncherVbsPath } from "../../src/service/state";
 import { verifyWindowsTaskStopProof } from "../../src/service/windows-task-instance-stop";
 import { buildWindowsTaskXml, windowsTaskRegistrationHealthy } from "../../src/service/windows-taskxml";
-import { PATHS, SCHEDULE_PID, supervisedTree } from "../helpers/windows-checked-stop-fixtures";
-import { partAResult } from "../helpers/windows-stop-caller-fixtures";
+import { PATHS, SCHEDULE_PID, supervisedTree } from "../helpers/windows/windows-checked-stop-fixtures";
+import { partAResult } from "../helpers/windows/windows-stop-caller-fixtures";
 
 afterEach(() => {
   setWindowsServiceStopHooksForTests(null);

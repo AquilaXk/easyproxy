@@ -13,9 +13,9 @@ import { clearCodexUpstreamHealth, getCodexUpstreamHealth, clearThreadAccountMap
 import { clearResponseStateForTests } from "../../src/responses/state";
 import type { EpxConfig } from "../../src/types";
 import type { RequestLogContext } from "../../src/server/request-log";
-import { acquireOwnedSpendHome } from "../helpers/owned-spend-home";
-import { fakeChatGptJwt } from "../helpers/fake-chatgpt-jwt";
-import { responsesSuccess } from "../helpers/combo-failover-upstream";
+import { acquireOwnedSpendHome } from "../helpers/server/owned-spend-home";
+import { fakeChatGptJwt } from "../helpers/codex/fake-chatgpt-jwt";
+import { responsesSuccess } from "../helpers/combos/combo-failover-upstream";
 import { removeTreeWithRetry } from "../helpers/remove-tree";
 
 const originalFetch = globalThis.fetch;

@@ -6,9 +6,9 @@ import { frameCompactionHistory, HISTORICAL_REQUEST_END, HISTORICAL_REQUEST_STAR
 import { parseRequest } from "../../src/responses/parser";
 import { encodeRetainedCompaction } from "../../src/responses/retained-compaction";
 import { handleResponses } from "../../src/server/responses";
-import { completedPayload, compactionRequest, drainCompactionResponseState, installCompactionRoutingAclFixture, jsonResponse, keyProviderConfig, sseResponse } from "../helpers/compaction-routing-fixtures";
-import { acquireOwnedSpendHome } from "../helpers/owned-spend-home";
-import { withTestTranslatorBudget } from "../helpers/translator-budget";
+import { completedPayload, compactionRequest, drainCompactionResponseState, installCompactionRoutingAclFixture, jsonResponse, keyProviderConfig, sseResponse } from "../helpers/responses/compaction-routing-fixtures";
+import { acquireOwnedSpendHome } from "../helpers/server/owned-spend-home";
+import { withTestTranslatorBudget } from "../helpers/responses/translator-budget";
 
 const user = (text: string) => ({ type: "message", role: "user", content: [{ type: "input_text", text }] });
 const requestA = user("Inspect sample.txt and tell me whether it is readable.");

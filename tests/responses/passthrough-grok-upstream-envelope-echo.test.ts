@@ -9,7 +9,7 @@ import { isXaiGrokCliResponsesDestination } from "../../src/providers/xai-transp
 import { repoPath } from "../helpers/repo-root";
 import { relaySseWithBlockRewrite } from "../../src/server/sse-payload-rewrite";
 import { ToolEnvelopeEchoFilter, stripToolEnvelopeEcho } from "../../src/lib/tool-envelope-echo-filter";
-import { createTestTranslatorBudget } from "../helpers/translator-budget";
+import { createTestTranslatorBudget } from "../helpers/responses/translator-budget";
 import { TranslatorBudgetExceededError } from "../../src/lib/translator-budget";
 import { deliverPassthroughResponse } from "../../src/server/responses/passthrough-delivery";
 

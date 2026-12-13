@@ -4,7 +4,7 @@ import { isVertexTruncatedTurn, isVertexTruncationReason, vertexTruncationErrorM
 import { bridgeToResponsesSSE } from "../../../src/bridge";
 import { guardEmptyCompletionEventStream } from "../../../src/server/responses/empty-completion-guard";
 import type { AdapterEvent, EpxProviderConfig } from "../../../src/types";
-import { withTestTranslatorBudget } from "../../helpers/translator-budget";
+import { withTestTranslatorBudget } from "../../helpers/responses/translator-budget";
 
 const createGoogleAdapter = (...args: Parameters<typeof createGoogleAdapterProduction>) =>
   withTestTranslatorBudget(createGoogleAdapterProduction(...args));

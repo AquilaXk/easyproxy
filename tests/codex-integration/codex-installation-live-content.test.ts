@@ -3,8 +3,8 @@ import { saveConfig } from "../../src/config";
 import { waitForNativeMainStartupGate } from "../../src/codex/native-profile-startup";
 import { startServer } from "../../src/server";
 import { handleLive } from "../../src/server/live";
-import { ownedServiceHomeInspection } from "../helpers/owned-service-home-inspection";
-import { callerToken, install, installationLiveFixture, liveConfig, metadata, turn } from "../helpers/codex-installation-live";
+import { ownedServiceHomeInspection } from "../helpers/server/owned-service-home-inspection";
+import { callerToken, install, installationLiveFixture, liveConfig, metadata, turn } from "../helpers/codex/codex-installation-live";
 
 const fixture = installationLiveFixture();
 const originalFetch = globalThis.fetch;

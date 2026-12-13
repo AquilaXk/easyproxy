@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, test } from "bun:test";
-import { logsFromApiBody } from "../../helpers/logs-api";
-import { managementHeaders } from "../../helpers/management-auth";
+import { logsFromApiBody } from "../../helpers/server/logs-api";
+import { managementHeaders } from "../../helpers/server/management-auth";
 import { existsSync, mkdtempSync, readFileSync} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";

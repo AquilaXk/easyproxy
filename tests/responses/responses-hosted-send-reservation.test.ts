@@ -2,8 +2,8 @@ import { expect, spyOn, test } from "bun:test";
 import { ADAPTER_REGISTRY } from "../../src/adapters/registry";
 import { createAdapterPhysicalSend } from "../../src/adapters/physical-send";
 import { getActiveTurnCount } from "../../src/server/lifecycle";
-import { hostedSendFixture } from "../helpers/hosted-send-fixture";
-import { chatStream } from "../helpers/combo-failover-upstream";
+import { hostedSendFixture } from "../helpers/responses/hosted-send-fixture";
+import { chatStream } from "../helpers/combos/combo-failover-upstream";
 import * as keyFailover from "../../src/providers/key-failover";
 
 for (const kind of ["search", "image", "video"] as const) {

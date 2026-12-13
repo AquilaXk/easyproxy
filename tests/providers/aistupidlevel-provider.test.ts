@@ -17,8 +17,8 @@ import type { EpxConfig, EpxProviderConfig } from "../../src/types";
 import { resetVisionDescriptionCache } from "../../src/vision";
 import { isModelVisionSidecarConsumer, isVisionSidecarConsumer } from "../../src/vision/eligibility";
 import { requiresVisionPreprocessing } from "../../src/vision/plan";
-import { withStubbedProviderFetch } from "../helpers/catalog-provider-fetch";
-import { installIsolatedCodexHome, type IsolatedCodexHome } from "../helpers/isolated-codex-home";
+import { withStubbedProviderFetch } from "../helpers/codex/catalog-provider-fetch";
+import { installIsolatedCodexHome, type IsolatedCodexHome } from "../helpers/codex/isolated-codex-home";
 import { removeTreeAfterBackgroundWork } from "../helpers/remove-tree";
 import { SERVER_BUDGET_MS } from "../helpers/test-budget";
 

@@ -10,7 +10,7 @@ import type { LinkTunnelGate } from "../../src/client/link-relay";
 import type { ManagementAuthState } from "../../src/server/management-auth";
 import { removeTreeWithRetry } from "../helpers/remove-tree";
 import { startStandinHome, standinIdentity, type StandinHome } from "../fixtures/link-ws-standin-home";
-import { childConnection, CodexSocket, connectedTunnel, rawUpgrade } from "../helpers/link-ws-child";
+import { childConnection, CodexSocket, connectedTunnel, rawUpgrade } from "../helpers/native/link-ws-child";
 
 // Lane T6, design T4 9.3 and D4: the Child's own link WebSocket counters (opt-in ?transport=1) and the
 // Child-local opt-out that keeps one Child on HTTP whatever its Home advertises.

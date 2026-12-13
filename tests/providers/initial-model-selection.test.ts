@@ -15,10 +15,10 @@ import { handleManagementAPI } from "../../src/server/management-api";
 import { upsertOAuthProvider } from "../../src/oauth";
 import { commitKeyLoginProvider } from "../../src/oauth/login-cli";
 import type { EpxConfig, EpxProviderConfig } from "../../src/types";
-import { ManagementRequest } from "../helpers/management-auth";
-import { installIsolatedCodexHome, type IsolatedCodexHome } from "../helpers/isolated-codex-home";
+import { ManagementRequest } from "../helpers/server/management-auth";
+import { installIsolatedCodexHome, type IsolatedCodexHome } from "../helpers/codex/isolated-codex-home";
 import { removeTreeWithRetry } from "../helpers/remove-tree";
-import { catalogConvergenceFactory } from "../helpers/catalog-convergence";
+import { catalogConvergenceFactory } from "../helpers/codex/catalog-convergence";
 
 let home = "";
 let previousHome: string | undefined;

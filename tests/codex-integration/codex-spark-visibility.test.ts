@@ -9,7 +9,7 @@ import {
 import { codexPoolQuotaEvidence } from "../../src/routing/quota";
 import { loadConfig, saveConfig } from "../../src/config";
 import { handleManagementAPI } from "../../src/server/management-api";
-import { ManagementRequest } from "../helpers/management-auth";
+import { ManagementRequest } from "../helpers/server/management-auth";
 import * as observer from "../../src/quota/reset-observer";
 import type { EpxConfig } from "../../src/types";
 import { removeTreeWithRetry } from "../helpers/remove-tree";

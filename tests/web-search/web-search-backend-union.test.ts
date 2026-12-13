@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { parseRequest } from "../../src/responses/parser";
 import { planWebSearch, resolveSidecarBackend, shouldResolveOpenAiWebSearchSidecar } from "../../src/web-search";
 import { handleManagementAPI } from "../../src/server/management-api";
-import { ManagementRequest as Request } from "../helpers/management-auth";
+import { ManagementRequest as Request } from "../helpers/server/management-auth";
 import { redactSecrets } from "../../src/lib/redact";
 import type { EpxConfig, EpxProviderConfig } from "../../src/types";
 

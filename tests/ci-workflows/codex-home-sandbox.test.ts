@@ -1,5 +1,5 @@
 /**
- * tests/helpers/codex-home-sandbox.ts must resolve a test file's Codex paths into a temp directory
+ * tests/helpers/codex/codex-home-sandbox.ts must resolve a test file's Codex paths into a temp directory
  * this process owns, whatever the environment says, and refuse otherwise. Each no-preload case runs
  * a child from a cwd with no bunfig.toml (so tests/preload.ts never loads), with CODEX_HOME pointing
  * at a temp directory posing as a user's custom real Codex home; nothing here reaches a real home.
@@ -8,7 +8,7 @@ import { afterEach, describe, expect, test } from "bun:test";
 import { existsSync, mkdirSync, readdirSync, realpathSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { pathToFileURL } from "node:url";
-import { assertCodexHomeOwned, createdCodexHomeForTests } from "../helpers/codex-home-sandbox";
+import { assertCodexHomeOwned, createdCodexHomeForTests } from "../helpers/codex/codex-home-sandbox";
 import { CODEX_HOME } from "../../src/codex/paths";
 import { createTempHome, type TempHome } from "../helpers/temp-home";
 import { repoPath } from "../helpers/repo-root";
@@ -30,7 +30,7 @@ function runUnpreloaded(script: string, env: Record<string, string>) {
   return { customHome, status: result.exitCode, stdout: result.stdout.toString().trim(), stderr: result.stderr.toString() };
 }
 
-const helperUrl = pathToFileURL(repoPath("tests", "helpers", "codex-home-sandbox.ts")).href;
+const helperUrl = pathToFileURL(repoPath("tests", "helpers", "codex", "codex-home-sandbox.ts")).href;
 const pathsUrl = pathToFileURL(repoPath("src", "codex", "paths.ts")).href;
 const helperThenPaths = `
   const helper = await import(${JSON.stringify(helperUrl)});

@@ -44,7 +44,7 @@ const PNG_BYTES = Uint8Array.from(
 const PNG_DATA_URL = `data:image/png;base64,${Buffer.from(PNG_BYTES).toString("base64")}`;
 
 async function oversizedDecodablePng(): Promise<Uint8Array> {
-  const pngPath = new URL("../../helpers/cursor-grumpy-fixture.png", import.meta.url);
+  const pngPath = new URL("../../helpers/providers/cursor-grumpy-fixture.png", import.meta.url);
   const src = new Uint8Array(await Bun.file(pngPath).arrayBuffer());
   return new Uint8Array(await new Bun.Image(src).resize(2400, 2400).png().bytes());
 }
@@ -227,7 +227,7 @@ describe("Cursor opted-in trailing tool image preparation", () => {
   });
 
   test("retains detail-dependent JPEG soft caps in opted-in results", async () => {
-    const pngPath = new URL("../../helpers/cursor-grumpy-fixture.png", import.meta.url);
+    const pngPath = new URL("../../helpers/providers/cursor-grumpy-fixture.png", import.meta.url);
     const imageUrl = `data:image/png;base64,${Buffer.from(await Bun.file(pngPath).arrayBuffer()).toString("base64")}`;
     const prepared = await prepareCursorRawMessages([
       toolImageResult([{ type: "image", imageUrl, detail: "auto" }]),
@@ -462,7 +462,7 @@ describe("Cursor image resolver", () => {
   });
 
   test("prepareCursorImageForWire re-encodes large PNG as JPEG under the soft cap", async () => {
-    const pngPath = new URL("../../helpers/cursor-grumpy-fixture.png", import.meta.url);
+    const pngPath = new URL("../../helpers/providers/cursor-grumpy-fixture.png", import.meta.url);
     const png = new Uint8Array(await Bun.file(pngPath).arrayBuffer());
     expect(png.byteLength).toBeGreaterThan(CURSOR_VISION_SOFT_MAX_BYTES);
 
@@ -481,7 +481,7 @@ describe("Cursor image resolver", () => {
   });
 
   test("detail original/high uses a higher soft tier than auto", async () => {
-    const pngPath = new URL("../../helpers/cursor-grumpy-fixture.png", import.meta.url);
+    const pngPath = new URL("../../helpers/providers/cursor-grumpy-fixture.png", import.meta.url);
     const png = new Uint8Array(await Bun.file(pngPath).arrayBuffer());
     const auto = await prepareCursorImageForWire({
       data: png,
@@ -529,7 +529,7 @@ describe("Cursor image resolver", () => {
   });
 
   test("prepareCursorRawMessages JPEG-preps active-turn user data URLs", async () => {
-    const pngPath = new URL("../../helpers/cursor-grumpy-fixture.png", import.meta.url);
+    const pngPath = new URL("../../helpers/providers/cursor-grumpy-fixture.png", import.meta.url);
     const png = new Uint8Array(await Bun.file(pngPath).arrayBuffer());
     const imageUrl = `data:image/png;base64,${Buffer.from(png).toString("base64")}`;
     const prepared = await prepareCursorRawMessages([
@@ -843,7 +843,7 @@ describe("Cursor image resolver", () => {
   });
 
   test("prepareCursorImageForWire never returns ready JPEG above the detail soft cap", async () => {
-    const pngPath = new URL("../../helpers/cursor-grumpy-fixture.png", import.meta.url);
+    const pngPath = new URL("../../helpers/providers/cursor-grumpy-fixture.png", import.meta.url);
     const png = new Uint8Array(await Bun.file(pngPath).arrayBuffer());
     const oversized = await oversizedDecodablePng();
     for (const [label, input, detail, softMax] of [
@@ -864,7 +864,7 @@ describe("Cursor image resolver", () => {
   });
 
   test("omits when shrink ladder best JPEG still exceeds soft cap", async () => {
-    const pngPath = new URL("../../helpers/cursor-grumpy-fixture.png", import.meta.url);
+    const pngPath = new URL("../../helpers/providers/cursor-grumpy-fixture.png", import.meta.url);
     const png = new Uint8Array(await Bun.file(pngPath).arrayBuffer());
     const outcome = await prepareCursorImageForWire({
       data: png,

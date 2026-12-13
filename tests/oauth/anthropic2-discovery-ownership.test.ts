@@ -14,9 +14,9 @@ import type { OAuthCredentials } from "../../src/oauth/types";
 import { handleManagementAPI } from "../../src/server/management-api";
 import { buildLabProviderAuthHeaders } from "../../src/lib/lab-live-route-production";
 import type { EpxConfig, EpxProviderConfig } from "../../src/types";
-import { ManagementRequest } from "../helpers/management-auth";
+import { ManagementRequest } from "../helpers/server/management-auth";
 import { removeTreeWithRetry } from "../helpers/remove-tree";
-import { withRegistryDiscovery } from "../helpers/provider-registry-discovery";
+import { withRegistryDiscovery } from "../helpers/providers/provider-registry-discovery";
 
 const previousEnv = { HOME: process.env.HOME, EASYPROXY_HOME: process.env.EASYPROXY_HOME,
   CODEX_HOME: process.env.CODEX_HOME, CLAUDE_CONFIG_DIR: process.env.CLAUDE_CONFIG_DIR,

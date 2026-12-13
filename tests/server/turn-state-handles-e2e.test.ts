@@ -6,7 +6,7 @@ import { saveConfig } from "../../src/config";
 import { startServer } from "../../src/server";
 import { resetTurnStateHandlesForTests } from "../../src/server/turn-state-handles";
 import type { EpxConfig } from "../../src/types";
-import { fakeChatGptJwt } from "../helpers/fake-chatgpt-jwt";
+import { fakeChatGptJwt } from "../helpers/codex/fake-chatgpt-jwt";
 import { removeTreeWithRetry } from "../helpers/remove-tree";
 
 /**

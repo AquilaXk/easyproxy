@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { MessageBudget } from "../../src/messaging/budget";
 import { discoverLoaded, resolveLoaded } from "../../src/messaging/discovery";
 import { LocalMessageRpc } from "../../src/messaging/rpc";
-import { LOCAL_OTHER, LOCAL_TARGET, localFixtureThread, localMessagingFixture } from "../helpers/messaging-local";
+import { LOCAL_OTHER, LOCAL_TARGET, localFixtureThread, localMessagingFixture } from "../helpers/clients/messaging-local";
 
 describe.skipIf(process.platform === "win32")("local Codex discovery", () => {
   test("loaded-only metadata is projected without history, preview or paths", async () => {

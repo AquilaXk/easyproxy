@@ -7,7 +7,7 @@ import { launcherUsableAfterNpmUpdate, transactionalNpmUpdateAsync, UPDATE_OWNER
 import { npmInvocation } from "../../src/update/npm-invocation.mjs";
 import { runNpmInstall } from "../../src/update/npm-install.mjs";
 import { fixturePath, repoPath } from "../helpers/repo-root";
-import { importUpdateModuleCopy } from "../helpers/update-module-data-url";
+import { importUpdateModuleCopy } from "../helpers/update/update-module-data-url";
 
 function fixture() {
   const root = mkdtempSync(join(tmpdir(), "epx-npm-timeout-é-업데이트-"));

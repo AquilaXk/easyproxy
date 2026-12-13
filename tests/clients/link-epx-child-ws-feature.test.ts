@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { EPX_CHILD_CARGO_RUN_MS, epxChildCargoTest, epxChildLinkWsCargoSkipped, epxChildToolchain } from "../helpers/epx-child-cargo";
+import { EPX_CHILD_CARGO_RUN_MS, epxChildCargoTest, epxChildLinkWsCargoSkipped, epxChildToolchain } from "../helpers/native/epx-child-cargo";
 
 // The epx-child link WebSocket through the real binary, in a build with the link-ws-test-gate
 // feature (native/epx-child/tests/link_websocket.rs). Its own file, so its Cargo run has a process to itself;

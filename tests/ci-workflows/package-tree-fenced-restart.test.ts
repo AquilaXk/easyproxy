@@ -20,10 +20,10 @@ import { acquireTemporaryDrain, resetLifecycleDrainStateForTests, stopServerList
 import { setSystemRestartIoForTests } from "../../src/server/management/system-restart";
 import { findLiveProxy, type LivenessIo } from "../../src/server/proxy-liveness";
 import type { EpxConfig } from "../../src/types";
-import { installIsolatedCodexHome, type IsolatedCodexHome } from "../helpers/isolated-codex-home";
-import { ownedServiceHomeInspection } from "../helpers/owned-service-home-inspection";
+import { installIsolatedCodexHome, type IsolatedCodexHome } from "../helpers/codex/isolated-codex-home";
+import { ownedServiceHomeInspection } from "../helpers/server/owned-service-home-inspection";
 import { removeTreeWithRetry } from "../helpers/remove-tree";
-import { currentServerFixtureConfig, settleServerAuthFixture } from "../helpers/server-auth-fixture";
+import { currentServerFixtureConfig, settleServerAuthFixture } from "../helpers/server/server-auth-fixture";
 
 const TEST_DIR = join(import.meta.dir, ".tmp-package-tree-fenced-restart");
 const previousEasyproxyHome = process.env.EASYPROXY_HOME;

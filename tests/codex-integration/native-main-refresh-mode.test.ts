@@ -37,7 +37,7 @@ import { resolveNativeProfileContext } from "../../src/codex/native-profile-stor
 import type { EpxConfig } from "../../src/types";
 import type { ResolveCodexRuntimeResult } from "../../src/codex/runtime";
 import type { CodexExecBoundaryAsyncDeps } from "../../src/codex/exec-boundary";
-import { fakeChatGptJwt } from "../helpers/agent-task-recovery";
+import { fakeChatGptJwt } from "../helpers/usage/agent-task-recovery";
 import { removeTreeWithRetry } from "../helpers/remove-tree";
 
 const CODEX_MODE: NativeMainRefreshResolution = {

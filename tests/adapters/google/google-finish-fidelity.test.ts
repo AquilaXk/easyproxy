@@ -7,7 +7,7 @@ import { createGoogleAdapter as createGoogleAdapterProduction } from "../../../s
 import { googleStopReason, isGoogleTruncatedTurn } from "../../../src/adapters/google-truncation";
 import { providerFailureDetailOf } from "../../../src/lib/failure-detail";
 import type { AdapterEvent, EpxProviderConfig } from "../../../src/types";
-import { withTestTranslatorBudget } from "../../helpers/translator-budget";
+import { withTestTranslatorBudget } from "../../helpers/responses/translator-budget";
 
 const createGoogleAdapter = (...args: Parameters<typeof createGoogleAdapterProduction>) =>
   withTestTranslatorBudget(createGoogleAdapterProduction(...args));

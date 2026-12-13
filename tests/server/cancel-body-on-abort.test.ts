@@ -3,7 +3,7 @@ import { cancelBodyOnAbort } from "../../src/lib/abort";
 import { handleLive, readBodyCapped } from "../../src/server/live";
 import { handleResponses } from "../../src/server/responses";
 import type { EpxConfig } from "../../src/types";
-import { acquireOwnedSpendHome } from "../helpers/owned-spend-home";
+import { acquireOwnedSpendHome } from "../helpers/server/owned-spend-home";
 
 // Captured once so a test that never finishes (Bun's per-test timeout) cannot leave the stubbed
 // fetch installed for every later file in the same process.

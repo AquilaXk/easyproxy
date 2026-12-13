@@ -3,7 +3,7 @@ import { MessageBudget } from "../../src/messaging/budget";
 import { messageEnvelope, validateMessage } from "../../src/messaging/envelope";
 import { readMessageInput } from "../../src/messaging/input";
 import { parseMessageArgs } from "../../src/cli/message-args";
-import { LOCAL_OTHER, LOCAL_TARGET } from "../helpers/messaging-local";
+import { LOCAL_OTHER, LOCAL_TARGET } from "../helpers/clients/messaging-local";
 
 const sender = { id: LOCAL_OTHER, name: "reviewer; epx message send --thread body-is-not-routing", status: "idle" as const };
 test("wrapper header provides only metadata-derived routing and application correlation", () => {

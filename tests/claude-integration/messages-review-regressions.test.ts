@@ -4,7 +4,7 @@ import { dirname, join } from "node:path";
 import { tmpdir } from "node:os";
 import { helperPath, repoPath, repoRoot } from "../helpers/repo-root";
 import { encodeAdapterEventStream, isEncoderTransportFailure } from "../../src/protocols/encoders/adapter-events";
-import { createTestTranslatorBudget } from "../helpers/translator-budget";
+import { createTestTranslatorBudget } from "../helpers/responses/translator-budget";
 for (const kind of ["sink", "sink-direct", "deep", "usage"]) test(`Messages delivery ${kind}`, async () => {
   const d = mkdtempSync(join(tmpdir(), "epx-message-review-")); mkdirSync(join(d, "epx")); mkdirSync(join(d, "codex"));
   try {
@@ -18,7 +18,7 @@ for (const kind of ["sink", "sink-direct", "deep", "usage"]) test(`Messages deli
     const env = { ...process.env, EASYPROXY_HOME: join(d, "epx"), CODEX_HOME: join(d, "codex") };
     delete env.MESSAGES_RED_SOURCE;
     if (red) env.MESSAGES_RED_SOURCE = red;
-    const child = Bun.spawn([process.execPath, helperPath("messages-proxy-refusal-case.ts"), kind], { cwd: repoRoot(), env, stdout: "pipe", stderr: "pipe" });
+    const child = Bun.spawn([process.execPath, helperPath("messages/messages-proxy-refusal-case.ts"), kind], { cwd: repoRoot(), env, stdout: "pipe", stderr: "pipe" });
     const [exit, stdout, stderr] = await Promise.all([child.exited, new Response(child.stdout).text(), new Response(child.stderr).text()]);
     if (exit !== 0) throw new Error(`Delivery fixture failed ${exit}: ${stderr}`);
     const result = JSON.parse(stdout.split("REFUSAL_RESULT ").at(-1)!);

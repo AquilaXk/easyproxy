@@ -3,7 +3,7 @@ import type { ProviderAdapter } from "../../src/adapters/base";
 import type { AdapterEvent, EpxParsedRequest } from "../../src/types";
 import { runWithWebSearch } from "../../src/web-search/loop";
 import { buildWebSearchTool } from "../../src/web-search/synthetic-tool";
-import { createTestTranslatorBudget } from "../helpers/translator-budget";
+import { createTestTranslatorBudget } from "../helpers/responses/translator-budget";
 import { PROVIDER_INPUT_TOO_LARGE_MESSAGE } from "../../src/server/responses/context-overflow";
 import { markResponseNonReplayable } from "../../src/lib/upstream-retry";
 

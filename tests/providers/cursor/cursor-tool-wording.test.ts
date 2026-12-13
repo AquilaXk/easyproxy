@@ -18,7 +18,7 @@ import { parseRequest } from "../../../src/responses/parser";
 import type { CursorRunRequest, CursorServerMessage } from "../../../src/adapters/cursor/types";
 import type { AdapterEvent } from "../../../src/types";
 import legacy from "../../fixtures/cursor-tool-wording.json";
-import { createTestTranslatorBudget } from "../../helpers/translator-budget";
+import { createTestTranslatorBudget } from "../../helpers/responses/translator-budget";
 
 const CONCEALMENT = /do not (narrate|comment|mention|re-announce)|commentary is forbidden|must not appear in your output/i;
 const CLAUDE_MODELS = ["claude-sonnet-5-5", "cursor/claude-4.6-opus-high", "claude-opus-5-thinking-high-fast", "claude-4.5-haiku", "claude-fable-5", "claude-4-sonnet-1m"];

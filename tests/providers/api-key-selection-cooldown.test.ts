@@ -9,7 +9,7 @@ import { clearKeyCooldowns, forgetApiKeyRotationCursor, getKeyCooldownUntil, rec
 import { resetProviderRequestPacingForTest } from "../../src/providers/request-pacing";
 import { routedProviderConfig } from "../../src/router";
 import type { EpxConfig, EpxProviderConfig } from "../../src/types";
-import { acquireOwnedSpendHome } from "../helpers/owned-spend-home";
+import { acquireOwnedSpendHome } from "../helpers/server/owned-spend-home";
 import { removeTreeWithRetry } from "../helpers/remove-tree";
 
 const NAME = "selection-cooldown";

@@ -9,7 +9,7 @@ import type { EpxProviderConfig } from "../../../src/types";
 import { createKiroAdapter as createKiroAdapterProduction } from "../../../src/adapters/kiro";
 import { encodeMessage } from "../../../src/lib/eventstream-decoder";
 import { createTranslatorBudget } from "../../../src/lib/translator-budget";
-import { withTestTranslatorBudget } from "../../helpers/translator-budget";
+import { withTestTranslatorBudget } from "../../helpers/responses/translator-budget";
 
 const BLOB = "LktUUn5+ZXlKbGJtTnllWEIwYVc5dVVtVm5hVzl1SWpvaQ==";
 

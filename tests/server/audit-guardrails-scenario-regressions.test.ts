@@ -42,12 +42,12 @@ import {
   InjectionSocket,
   waitForInjection,
   type Frame,
-} from "../helpers/native-injection-fixture";
-import { fakeChatGptJwt } from "../helpers/fake-chatgpt-jwt";
-import { acquireOwnedSpendHome } from "../helpers/owned-spend-home";
+} from "../helpers/native/native-injection-fixture";
+import { fakeChatGptJwt } from "../helpers/codex/fake-chatgpt-jwt";
+import { acquireOwnedSpendHome } from "../helpers/server/owned-spend-home";
 import { removeTreeWithRetry } from "../helpers/remove-tree";
 import { repoRoot } from "../helpers/repo-root";
-import { managementHeaders, startManagementServerFixture } from "../helpers/server-auth-fixture";
+import { managementHeaders, startManagementServerFixture } from "../helpers/server/server-auth-fixture";
 
 const SYNTHETIC_SECRET = ["sk", "proj", `synthetic${"0".repeat(22)}`].join("-");
 

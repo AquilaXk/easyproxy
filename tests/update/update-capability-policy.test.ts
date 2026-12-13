@@ -5,9 +5,9 @@ import { mkdtempSync, mkdirSync, readFileSync, realpathSync, rmSync, writeFileSy
 import { spawnSync } from "node:child_process";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { lintSourceFile, openUpdateLintParser } from "../helpers/update-lint-parser";
-import { rawMutationViolations } from "../helpers/update-mutation-scanner";
-import { capabilityControlCalls } from "../helpers/update-helper-inventory";
+import { lintSourceFile, openUpdateLintParser } from "../helpers/update/update-lint-parser";
+import { rawMutationViolations } from "../helpers/update/update-mutation-scanner";
+import { capabilityControlCalls } from "../helpers/update/update-helper-inventory";
 import { repoPath } from "../helpers/repo-root";
 
 const api = openUpdateLintParser();

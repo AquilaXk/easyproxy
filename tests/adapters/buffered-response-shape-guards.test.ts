@@ -3,7 +3,7 @@ import { createAnthropicAdapter } from "../../src/adapters/anthropic";
 import { createCommandCodeAdapter } from "../../src/adapters/command-code";
 import { createGoogleAdapter } from "../../src/adapters/google";
 import { createOpenAIChatAdapter } from "../../src/adapters/openai-chat";
-import { createTestTranslatorBudget } from "../helpers/translator-budget";
+import { createTestTranslatorBudget } from "../helpers/responses/translator-budget";
 import { createTranslatorBudget, translatorObservedBufferSnapshot } from "../../src/lib/translator-budget";
 import type { AdapterEvent, EpxProviderConfig } from "../../src/types";
 

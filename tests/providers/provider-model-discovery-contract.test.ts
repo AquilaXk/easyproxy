@@ -25,8 +25,8 @@ import {
 } from "../../src/providers/registry";
 import { routeModel } from "../../src/router";
 import type { EpxConfig, EpxProviderConfig } from "../../src/types";
-import { withStubbedProviderFetch } from "../helpers/catalog-provider-fetch";
-import { withRegistryDiscovery } from "../helpers/provider-registry-discovery";
+import { withStubbedProviderFetch } from "../helpers/codex/catalog-provider-fetch";
+import { withRegistryDiscovery } from "../helpers/providers/provider-registry-discovery";
 import { fixturePath } from "../helpers/repo-root";
 import { removeTreeWithRetry } from "../helpers/remove-tree";
 

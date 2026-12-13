@@ -1,4 +1,4 @@
-import { handleOwnedResponses as handleResponses } from "../helpers/response-replay-owner";
+import { handleOwnedResponses as handleResponses } from "../helpers/responses/response-replay-owner";
 import type { EpxConfig } from "../../src/types";
 import { afterEach, describe, expect, test } from "bun:test";
 import {
@@ -10,7 +10,7 @@ import { createResponsesFunctionToolRepairBlockRewrite } from "../../src/server/
 import { createTranslatorBudget, TranslatorBudgetExceededError } from "../../src/lib/translator-budget";
 import { sseDataPayload } from "../../src/server/sse-payload-rewrite";
 import { currentTurnWireToolCatalogBody } from "../../src/server/responses-undeclared-tool-guard";
-import { acquireOwnedSpendHome } from "../helpers/owned-spend-home";
+import { acquireOwnedSpendHome } from "../helpers/server/owned-spend-home";
 
 let releaseSpendHome: (() => void) | undefined;
 

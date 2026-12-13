@@ -18,10 +18,10 @@ import { createLocalAttestationChallenge, LOCAL_ATTESTATION_CHALLENGE_HEADER, LO
 import { directLocalHttpFetch } from "../../src/server/direct-local-http";
 import { startServer } from "../../src/server";
 import { setIntegrationPathTestHooks } from "../../src/server/management/integration-routes";
-import { currentServerFixtureConfig, settleServerAuthFixture } from "../helpers/server-auth-fixture";
-import { serverAuthConfig } from "../helpers/server-auth-config";
-import { installIsolatedCodexHome, type IsolatedCodexHome } from "../helpers/isolated-codex-home";
-import { ownedServiceHomeInspection } from "../helpers/owned-service-home-inspection";
+import { currentServerFixtureConfig, settleServerAuthFixture } from "../helpers/server/server-auth-fixture";
+import { serverAuthConfig } from "../helpers/server/server-auth-config";
+import { installIsolatedCodexHome, type IsolatedCodexHome } from "../helpers/codex/isolated-codex-home";
+import { ownedServiceHomeInspection } from "../helpers/server/owned-service-home-inspection";
 import { removeTreeWithRetry } from "../helpers/remove-tree";
 
 const secret = "A".repeat(43);

@@ -7,7 +7,7 @@ import {
   MANAGED_SUBAGENT_DEFAULT_MARKER,
 } from "../../src/codex/subagent-defaults";
 import { EPX_ROUTING_MARKER_LINE } from "../../src/codex/injected-marker";
-import { runCodexEval, runInject, runRestore, withCodexHomes } from "../helpers/codex-inject-subprocess";
+import { runCodexEval, runInject, runRestore, withCodexHomes } from "../helpers/codex/codex-inject-subprocess";
 import { SPAWN_BUDGET_MS } from "../helpers/test-budget";
 
 setDefaultTimeout(SPAWN_BUDGET_MS);

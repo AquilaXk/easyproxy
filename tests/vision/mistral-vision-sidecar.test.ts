@@ -13,9 +13,9 @@ import { startServer } from "../../src/server";
 import type { EpxConfig } from "../../src/types";
 import { resetVisionDescriptionCache } from "../../src/vision";
 import { requiresVisionPreprocessing } from "../../src/vision/plan";
-import { fakeChatGptJwt } from "../helpers/fake-chatgpt-jwt";
-import { stubbedProviderFetch, withStubbedProviderFetch } from "../helpers/catalog-provider-fetch";
-import { installIsolatedCodexHome, type IsolatedCodexHome } from "../helpers/isolated-codex-home";
+import { fakeChatGptJwt } from "../helpers/codex/fake-chatgpt-jwt";
+import { stubbedProviderFetch, withStubbedProviderFetch } from "../helpers/codex/catalog-provider-fetch";
+import { installIsolatedCodexHome, type IsolatedCodexHome } from "../helpers/codex/isolated-codex-home";
 import { removeTreeWithRetry } from "../helpers/remove-tree";
 import * as removal from "../helpers/remove-tree";
 

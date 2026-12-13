@@ -9,9 +9,9 @@ import { startConnectProxy, type ConnectProxyOptions } from "../../src/claude/in
 import type { PickerRuntime } from "../../src/claude/intercept/picker-runtime";
 import { getClaudePickerRuntime, startClaudeIntercept } from "../../src/claude/intercept/runtime";
 import type { EpxConfig } from "../../src/types";
-import { memoryPickerCaStore } from "../helpers/picker-ca-store";
+import { memoryPickerCaStore } from "../helpers/messages/picker-ca-store";
 import { removeTreeWithRetry } from "../helpers/remove-tree";
-import { isolateClientLifecycleLock } from "../helpers/client-lifecycle-lock";
+import { isolateClientLifecycleLock } from "../helpers/clients/client-lifecycle-lock";
 
 const envKeys = ["EASYPROXY_HOME", "EASYPROXY_CLAUDE_DESKTOP_CONFIG_DIR", "CLAUDE_CONFIG_DIR"] as const;
 let previous: Array<string | undefined>;

@@ -4,7 +4,7 @@ import { createServer, type Server } from "node:net";
 import * as serverModule from "../../src/server";
 import * as ports from "../../src/server/ports";
 import { removeTreeWithRetry } from "../helpers/remove-tree";
-import { reserveIngressFixture } from "../helpers/reserve-ingress-fixture";
+import { reserveIngressFixture } from "../helpers/server/reserve-ingress-fixture";
 
 // The fixture probes its two ports before startServer binds them; on a shared runner another process
 // can take a probed port in between (EADDRINUSE, dev batch 43369456647). These cases hand the fixture

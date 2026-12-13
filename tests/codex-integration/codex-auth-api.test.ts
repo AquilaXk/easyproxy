@@ -1,7 +1,7 @@
-import { registerMainCollisionCases } from "../helpers/codex-main-collision";
-import { registerReloginPauseCases, registerWarmupRateLimitCases } from "../helpers/codex-warmup-rate-limit";
-import { registerResetCreditConsumeValidationTests } from "../helpers/reset-credit-consume-validation";
-import { registerPoolReauthCauseCases } from "../helpers/pool-reauth-cause";
+import { registerMainCollisionCases } from "../helpers/codex/codex-main-collision";
+import { registerReloginPauseCases, registerWarmupRateLimitCases } from "../helpers/codex/codex-warmup-rate-limit";
+import { registerResetCreditConsumeValidationTests } from "../helpers/providers/reset-credit-consume-validation";
+import { registerPoolReauthCauseCases } from "../helpers/providers/pool-reauth-cause";
 import * as usageHistoryModule from "../../src/usage/log";
 import { getAccountQuotaHistory } from "../../src/codex/quota";
 import { afterEach, beforeEach, describe, expect, spyOn, test } from "bun:test";

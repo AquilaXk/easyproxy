@@ -27,8 +27,8 @@ import { registerAdvisorAdmissionPolicy, SIDECAR_ADMISSION_POLICY_HEADER, SIDECA
 import { captureAdmissionPolicy } from "../../src/server/capture-admission-policy";
 import { internalCallCapability } from "../../src/lib/local-internal-call-capability";
 import { clearComboSelectionState, clearComboTargetCooldowns } from "../../src/combos";
-import { collectSse } from "../helpers/responses-conformance";
-import { acquireOwnedSpendHome } from "../helpers/owned-spend-home";
+import { collectSse } from "../helpers/responses/responses-conformance";
+import { acquireOwnedSpendHome } from "../helpers/server/owned-spend-home";
 import type { EpxApiKeyEntry, EpxConfig } from "../../src/types";
 
 const originalFetch = globalThis.fetch;

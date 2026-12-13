@@ -8,8 +8,8 @@ import { configSchema } from "../../src/config/schema/config-schema";
 import { comboDependsOnProviderRoute, decisionModelProviderPatchError, decisionModelRouteError, normalizeDecisionModelSelector } from "../../src/server/management/decision-model-validation";
 import { handleManagementAPI } from "../../src/server/management-api";
 import type { EpxComboConfig, EpxConfig } from "../../src/types";
-import { catalogConvergenceFactory } from "../helpers/catalog-convergence";
-import { ManagementRequest } from "../helpers/management-auth";
+import { catalogConvergenceFactory } from "../helpers/codex/catalog-convergence";
+import { ManagementRequest } from "../helpers/server/management-auth";
 import { removeTreeWithRetry } from "../helpers/remove-tree";
 
 const targets = [{ provider: "a", model: "m1" }];

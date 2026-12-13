@@ -38,11 +38,11 @@ import {
 } from "../../src/storage/worker-lifecycle";
 import type { EpxConfig } from "../../src/types";
 import { SERVER_BUDGET_MS } from "../helpers/test-budget";
-import { managementFetch } from "../helpers/management-auth";
+import { managementFetch } from "../helpers/server/management-auth";
 import {
   installIsolatedCodexHome,
   type IsolatedCodexHome,
-} from "../helpers/isolated-codex-home";
+} from "../helpers/codex/isolated-codex-home";
 import { removeTreeWithRetry } from "../helpers/remove-tree";
 import { INTERNAL_DEADLINE_MS } from "../helpers/test-budget";
 

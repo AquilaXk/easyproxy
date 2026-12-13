@@ -267,7 +267,7 @@ for (const policy of [
 ] as const) test(`key pacing keeps WebSocket requests on the guarded HTTP path: ${JSON.stringify(policy)}`, async () => {
   const { providerFetch } = await import("../../src/server/responses/fetch-helpers");
   const { resetProviderRequestPacingForTest } = await import("../../src/providers/request-pacing");
-  const { BOUNDED_WS_RUNTIME } = await import("../helpers/ws-upstream-fixtures");
+  const { BOUNDED_WS_RUNTIME } = await import("../helpers/responses/ws-upstream-fixtures");
   const previousSocket = globalThis.WebSocket;
   let sockets = 0; let overrides = 0; const sentKeys: (string | null)[] = [];
   globalThis.WebSocket = class { constructor() { sockets++; throw new Error("unexpected WebSocket dispatch"); } } as unknown as typeof WebSocket;

@@ -2,7 +2,7 @@ import { afterEach, expect, test } from "bun:test";
 import { spawnSync } from "node:child_process";
 import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, renameSync, symlinkSync, truncateSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { trustWindowsTempFixtureAncestry, windowsTempAncestryPreload } from "../helpers/windows-temp-ancestry";
+import { trustWindowsTempFixtureAncestry, windowsTempAncestryPreload } from "../helpers/windows/windows-temp-ancestry";
 import { dirname, isAbsolute, join, parse } from "node:path";
 import { hardenSecretDir } from "../../src/lib/windows-secret-acl";
 import { inspectCodexCliInstall, MAX_NATIVE_BACKING_BYTES } from "../../src/codex/cli-install-provenance";
@@ -19,8 +19,8 @@ import { initializeNodeLauncherContext, NODE_LAUNCH_CONTEXT_ENV, NODE_LAUNCH_PRO
 import { trackBackgroundWork } from "../../src/lib/background-work";
 import { CODEX_CLI_VERSION_MANAGER_ROOT_ENV_SLOTS } from "../../src/update/codex-cli-update-launch-policy.mjs";
 import { INTERNAL_DEADLINE_MS, SPAWN_BUDGET_MS } from "../helpers/test-budget";
-import { proveWindowsPlanJobExit } from "../helpers/windows-plan-job-proof";
-import { hostedWindowsQuarantine } from "../helpers/windows-ci-quarantine";
+import { proveWindowsPlanJobExit } from "../helpers/windows/windows-plan-job-proof";
+import { hostedWindowsQuarantine } from "../helpers/windows/windows-ci-quarantine";
 
 const native = process.platform === "win32" && process.arch === "x64" ? test : test.skip;
 const roots: string[] = [];
@@ -382,8 +382,8 @@ test.skipIf(process.platform !== "win32" || process.arch !== "x64")("an unsafe W
   // Register before spawning or awaiting. A failed or unsettled child retains its
   // independently owned root; only a successful, drained child releases it.
   const parentHome = process.env.EASYPROXY_HOME, parentAdmin = process.env.EASYPROXY_ADMIN_AUTH_TOKEN;
-  const child = Bun.spawn([process.execPath, "--preload", helperPath("windows-plan-child-processes.ts"),
-    helperPath("windows-cli-plan-unsafe-case.ts")], {
+  const child = Bun.spawn([process.execPath, "--preload", helperPath("windows/windows-plan-child-processes.ts"),
+    helperPath("windows/windows-cli-plan-unsafe-case.ts")], {
     cwd: f.root, env, stdin: "pipe", stdout: "pipe", stderr: "pipe",
   });
   ownedPlanChildren.set(f.root, child);
@@ -731,7 +731,7 @@ async function separateWorkerPlan(f: ReturnType<typeof separateWorkerFixture>, a
     spawnWorkerFn: (url, key) => {
       expect(key).toBe("cli-update-worker"); starts++;
       // Drift needs a test-only injection seam; the positive and arch refusals use the production entry.
-      const worker = new Worker(drift ? repoPath("tests", "helpers", "cli-windows-plan-drift-worker.ts") : url,
+      const worker = new Worker(drift ? repoPath("tests", "helpers", "windows", "cli-windows-plan-drift-worker.ts") : url,
         { type: "module", preload: windowsTempAncestryPreload(f.root) });
       liveWorkerRoots.add(f.root);
       const actualClose = Promise.withResolvers<void>();

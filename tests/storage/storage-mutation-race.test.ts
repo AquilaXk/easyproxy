@@ -2,7 +2,7 @@
  * Regression: cleanup and restore must not mutate CODEX_HOME concurrently.
  */
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
-import { managementFetch as fetch } from "../helpers/management-auth";
+import { managementFetch as fetch } from "../helpers/server/management-auth";
 import { Database } from "bun:sqlite";
 import {
   existsSync,
@@ -44,7 +44,7 @@ import {
   drainStorageWorkers,
   liveStorageWorkerCount,
 } from "../../src/storage/worker-lifecycle";
-import { installIsolatedCodexHome, type IsolatedCodexHome } from "../helpers/isolated-codex-home";
+import { installIsolatedCodexHome, type IsolatedCodexHome } from "../helpers/codex/isolated-codex-home";
 import { INTERNAL_DEADLINE_MS } from "../helpers/test-budget";
 
 let testDir = "";
@@ -127,7 +127,7 @@ async function enablePolicyAndRun(serverUrl: string): Promise<{ startedAt: numbe
 async function waitForPolicyJob(
   serverUrl: string,
   startedAt: number,
-  // Same wait as helpers/storage-policy-api waitForJobIdle: live server, worker-backed job.
+  // Same wait as helpers/server/storage-policy-api waitForJobIdle: live server, worker-backed job.
   timeoutMs = INTERNAL_DEADLINE_MS,
 ): Promise<{ job: { lastOutcome?: { ok?: boolean; error?: string; removed?: number } } }> {
   const deadline = Date.now() + timeoutMs;

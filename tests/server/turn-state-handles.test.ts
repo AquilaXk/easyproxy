@@ -9,9 +9,9 @@ import {
   resolveTurnStateHandle, runTurnStateCallerScope, TURN_STATE_MISMATCH_NOTICE, turnStateBinding,
 } from "../../src/server/turn-state-handles";
 import type { EpxConfig } from "../../src/types";
-import { ownedServiceHomeInspection } from "../helpers/owned-service-home-inspection";
-import { redirectCanonicalCodexTo } from "../helpers/pool-retry-harness";
-import { fakeChatGptJwt } from "../helpers/fake-chatgpt-jwt";
+import { ownedServiceHomeInspection } from "../helpers/server/owned-service-home-inspection";
+import { redirectCanonicalCodexTo } from "../helpers/providers/pool-retry-harness";
+import { fakeChatGptJwt } from "../helpers/codex/fake-chatgpt-jwt";
 import { removeTreeWithRetry } from "../helpers/remove-tree";
 
 // An upstream token with no recognizable prefix.

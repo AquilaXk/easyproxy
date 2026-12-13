@@ -22,7 +22,7 @@ import { CODEX_RESTART_PATH } from "../../lib/codex-restart-contract";
  * `maybeRequestStorageCleanupPolicyRun` (`src/storage/policy-job.ts`).
  *
  * Paths are compared through this table and a variable, never as a quoted pathname equality:
- * `tests/helpers/management-route-scan.ts` reads that form as a route declaration, and this file
+ * `tests/helpers/server/management-route-scan.ts` reads that form as a route declaration, and this file
  * declares no route of its own.
  */
 export const SIBLING_REFUSED_MANAGEMENT_PATHS: readonly { readonly path: string; readonly children: boolean }[] = [

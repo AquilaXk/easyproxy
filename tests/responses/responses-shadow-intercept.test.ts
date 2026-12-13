@@ -18,11 +18,11 @@ import { handleManagementAPI } from "../../src/server/management-api";
 import { ConfigWritePublishedError } from "../../src/config/persist-unlocked";
 import type { RequestLogContext } from "../../src/server/request-log";
 import type { EpxConfig } from "../../src/types";
-import { catalogConvergenceFactory } from "../helpers/catalog-convergence";
+import { catalogConvergenceFactory } from "../helpers/codex/catalog-convergence";
 import { removeTreeWithRetry } from "../helpers/remove-tree";
-import { acquireOwnedSpendHome } from "../helpers/owned-spend-home";
+import { acquireOwnedSpendHome } from "../helpers/server/owned-spend-home";
 import { repoPath } from "../helpers/repo-root";
-import { createTestTranslatorBudget } from "../helpers/translator-budget";
+import { createTestTranslatorBudget } from "../helpers/responses/translator-budget";
 import { prepareResponsesRequest } from "../../src/server/responses/request-prepare";
 
 const originalFetch = globalThis.fetch;

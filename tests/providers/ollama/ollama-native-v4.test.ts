@@ -1,6 +1,6 @@
 import { describe, expect, spyOn, test } from "bun:test";
 import { createOllamaNativeAdapter, OllamaLateAttributionBudgetError, OLLAMA_LATE_ATTRIBUTION_LIMIT_MESSAGE } from "../../../src/adapters/ollama-native";
-import { createTestTranslatorBudget } from "../../helpers/translator-budget";
+import { createTestTranslatorBudget } from "../../helpers/responses/translator-budget";
 import { REASONING_EFFORT_OMIT_SENTINEL } from "../../../src/reasoning-effort";
 import type { AdapterEvent } from "../../../src/types";
 import type { EpxParsedRequest, EpxProviderConfig } from "../../../src/types";

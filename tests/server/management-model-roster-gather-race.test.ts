@@ -3,7 +3,7 @@ import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { removeTreeWithRetry } from "../helpers/remove-tree";
-import { withStubbedProviderFetch } from "../helpers/catalog-provider-fetch";
+import { withStubbedProviderFetch } from "../helpers/codex/catalog-provider-fetch";
 import {
   loadExportModels,
   previewExportModels,

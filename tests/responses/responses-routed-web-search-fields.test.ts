@@ -5,7 +5,7 @@ import { getProviderRegistryEntry } from "../../src/providers/registry";
 import { resolveProviderTransport } from "../../src/providers/xai-transport";
 import { routedProviderConfig } from "../../src/router";
 import type { EpxProviderConfig } from "../../src/types";
-import { withTestTranslatorBudget } from "../helpers/translator-budget";
+import { withTestTranslatorBudget } from "../helpers/responses/translator-budget";
 
 const createResponsesPassthroughAdapter = (...args: Parameters<typeof createResponsesPassthroughAdapterProduction>) =>
   withTestTranslatorBudget(createResponsesPassthroughAdapterProduction(...args));

@@ -12,7 +12,7 @@ import type { ManagementContext } from "../../src/server/management/context";
 import { initializeNodeLauncherContext, NODE_LAUNCH_CONTEXT_ENV, NODE_LAUNCH_PROOF_PREFIX } from "../../src/cli/launcher-context";
 import { SIBLING_REFUSED_MANAGEMENT_PATHS, siblingRefusesManagementRequest } from "../../src/server/management/sibling-guard";
 import { markSiblingStart, resetSiblingStartForTests } from "../../src/codex/sibling-start";
-import { scanRoutes, distinctRoutes } from "../helpers/management-route-scan";
+import { scanRoutes, distinctRoutes } from "../helpers/server/management-route-scan";
 import { repoRoot as resolveRepoRoot } from "../helpers/repo-root";
 import { INTERNAL_DEADLINE_MS, SPAWN_BUDGET_MS } from "../helpers/test-budget";
 
@@ -707,7 +707,7 @@ describe("the sibling guard refuses only declared shared-state mutations", () =>
 
   test("handleManagementAPI answers 409 sibling_instance before any route runs, and only while marked", async () => {
     const { handleManagementAPI } = await import("../../src/server/management-api");
-    const { ManagementRequest } = await import("../helpers/management-auth");
+    const { ManagementRequest } = await import("../helpers/server/management-auth");
     const config = { port: 10199, hostname: "127.0.0.1", providers: {}, defaultProvider: "openai" } as unknown as Parameters<typeof handleManagementAPI>[2];
     const call = async (method: string, path: string, body?: unknown) => {
       const request = new ManagementRequest(`http://127.0.0.1:10199${path}`, {

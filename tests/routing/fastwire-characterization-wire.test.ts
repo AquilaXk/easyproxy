@@ -6,7 +6,7 @@ import * as adapterResolveModule from "../../src/server/adapter-resolve";
 import type { RequestLogContext } from "../../src/server/request-log";
 import { handleResponses } from "../../src/server/responses/core";
 import type { EpxConfig, EpxProviderConfig } from "../../src/types";
-import { acquireOwnedSpendHome } from "../helpers/owned-spend-home";
+import { acquireOwnedSpendHome } from "../helpers/server/owned-spend-home";
 
 const originalFetch = globalThis.fetch;
 let releaseSpendHome: (() => void) | undefined;

@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { runProviderCompletionTest, handleProviderCompletionTestRoute } from "../../src/server/management/provider-completion-test";
-import { fixture, chat } from "../helpers/provider-completion-fixture";
+import { fixture, chat } from "../helpers/providers/provider-completion-fixture";
 import { PROVIDER_REGISTRY } from "../../src/providers/registry";
 import { createOpenAIChatAdapter } from "../../src/adapters/openai-chat";
 import type { EpxProviderConfig } from "../../src/types";

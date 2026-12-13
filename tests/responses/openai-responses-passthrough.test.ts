@@ -21,9 +21,9 @@ import {
 } from "../../src/responses/compaction";
 import { createTranslatorBudget } from "../../src/lib/translator-budget";
 import type { AdapterEvent, EpxConfig } from "../../src/types";
-import { withTestTranslatorBudget } from "../helpers/translator-budget";
-import { acquireOwnedSpendHome } from "../helpers/owned-spend-home";
-import { buildKeyAuthUrl } from "../helpers/passthrough-key-url";
+import { withTestTranslatorBudget } from "../helpers/responses/translator-budget";
+import { acquireOwnedSpendHome } from "../helpers/server/owned-spend-home";
+import { buildKeyAuthUrl } from "../helpers/responses/passthrough-key-url";
 import { restoreRoutedNamespaceCalls } from "../../src/responses/namespace-tool-compat";
 import { restoreRoutedCustomCalls } from "../../src/responses/custom-tool-compat";
 

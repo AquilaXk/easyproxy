@@ -4,9 +4,9 @@ import { repoPath } from "../helpers/repo-root";
 import {
   RESPONSES_CORE_MODULES,
   readResponsesCoreModule,
-} from "../helpers/responses-core-source";
+} from "../helpers/responses/responses-core-source";
 import { createRequestExecutionBudget } from "../../src/lib/request-execution-budget";
-import { budgetOwner } from "../helpers/send-budget-owner";
+import { budgetOwner } from "../helpers/server/send-budget-owner";
 
 // Existing, separately owned siblings at the extraction boundary. A new owner
 // cannot silently disappear from source-oracle coverage by being absent from the inventory.

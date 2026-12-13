@@ -2,8 +2,8 @@ import { expect, test } from "bun:test";
 import { handleClaudeCountTokens, handleClaudeMessages } from "../../src/server/claude-messages";
 import { collectAnthropicMessage, responsesSseToAnthropicSse } from "../../src/claude/outbound";
 import { foldAnthropicMessage, encodeAnthropicMessageSse } from "../../src/protocols/encoders/messages";
-import { createTestTranslatorBudget } from "../helpers/translator-budget";
-import { acquireOwnedSpendHome } from "../helpers/owned-spend-home";
+import { createTestTranslatorBudget } from "../helpers/responses/translator-budget";
+import { acquireOwnedSpendHome } from "../helpers/server/owned-spend-home";
 import type { AdapterEvent, EpxConfig } from "../../src/types";
 
 const sentinel = "zq7Vb2LmN4pX9tR1sK8wD3fH6jY0cA5e";

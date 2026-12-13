@@ -9,7 +9,7 @@ import { applyIntegration, disableIntegration } from "../../src/integrations/wri
 import { handleManagementAPI } from "../../src/server/management-api";
 import { setIntegrationMutationFlightTestHooks, setIntegrationPathTestHooks } from "../../src/server/management/integration-routes";
 import type { EpxConfig } from "../../src/types";
-import { catalogConvergenceFactory } from "../helpers/catalog-convergence";
+import { catalogConvergenceFactory } from "../helpers/codex/catalog-convergence";
 import { createTempHome, type TempHome } from "../helpers/temp-home";
 
 let home: TempHome, output: ReturnType<typeof spyOn>, errors: ReturnType<typeof spyOn>, network: ReturnType<typeof spyOn>;

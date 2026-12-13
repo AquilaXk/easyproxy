@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 import baseline from "../fixtures/anthropic-continuation-spend-dev.json";
-import { completion, fixture } from "../helpers/anthropic-image-413-fixture";
+import { completion, fixture } from "../helpers/messages/anthropic-image-413-fixture";
 
 for (const stream of [false, true]) {
   for (const outcome of ["success", "unmetered400", "metered400"] as const) {

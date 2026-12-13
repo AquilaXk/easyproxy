@@ -26,7 +26,7 @@ import { mistralUnknownBudgetWindows } from "../../src/providers/quota-mistral-b
 import { detectQuotaResets } from "../../src/quota/reset-detector";
 import { ensureQuotaPoolIdentity } from "../../src/quota-pool/identity";
 import { readQuotaPool } from "../../src/quota-pool/assemble";
-import { QuotaPoolSchema } from "../helpers/quota-pool-schema";
+import { QuotaPoolSchema } from "../helpers/providers/quota-pool-schema";
 import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";

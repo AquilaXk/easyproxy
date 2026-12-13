@@ -8,7 +8,7 @@ import {
 import { isTranslatorBudgetExceededError } from "../../src/lib/translator-budget";
 import { encodeAnthropicMessageSse, foldAnthropicMessage } from "../../src/protocols/encoders/messages";
 import type { AdapterEvent } from "../../src/types";
-import { createTestTranslatorBudget } from "../helpers/translator-budget";
+import { createTestTranslatorBudget } from "../helpers/responses/translator-budget";
 
 /**
  * PF-09 golden parity: one AdapterEvent sequence through (a) the Responses bridge plus the

@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 import { findLiveProxy, observeProxyLiveness, START_OWNERSHIP_LIVENESS, type LivenessIo } from "../../src/server/proxy-liveness";
-import { localConnectTimeoutFetch } from "../helpers/local-connect-timeout";
+import { localConnectTimeoutFetch } from "../helpers/server/local-connect-timeout";
 import { decideStartWithLiveOwner } from "../../src/cli/dispatch";
 
 const refused = () => Object.assign(new Error("connect refused"), { code: "ECONNREFUSED" });

@@ -4,7 +4,7 @@ import { join } from "node:path";
 import {
   createAnthropicInstanceFixture, INSTANCE_FIXTURE_INSTANCES, anthropicInstanceBarrier,
   type AnthropicInstanceFixture,
-} from "../../helpers/anthropic-instance-fixture";
+} from "../../helpers/messages/anthropic-instance-fixture";
 import type { ProviderQuota } from "../../../src/providers/quota-types";
 import type { AnthropicInstanceId } from "../../../src/providers/anthropic-instance-id";
 import type { GenerationContext } from "../../../src/lib/state-store-sweeper";

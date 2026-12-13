@@ -3,7 +3,7 @@ import { createResponsesPassthroughAdapter } from "../../../src/adapters/openai-
 import { parseRequest } from "../../../src/responses/parser";
 import type { EpxParsedRequest, EpxProviderConfig } from "../../../src/types";
 import { CODEX_RESPONSES_LITE_HEADER, CODEX_RESPONSES_LITE_METADATA_KEY } from "../../../src/codex/forward-transport-headers";
-import { createTestTranslatorBudget } from "../../helpers/translator-budget";
+import { createTestTranslatorBudget } from "../../helpers/responses/translator-budget";
 import { clearBridgeSearchReplayCacheForTests } from "../../../src/responses/bridge-search-replay-cache";
 
 const canonical: EpxProviderConfig = { projectResponsesLiteHostedSearchHistory: true, adapter: "openai-responses", authMode: "forward", baseUrl: "https://chatgpt.com/backend-api/codex" };

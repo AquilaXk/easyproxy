@@ -1,4 +1,4 @@
-import { windowsTempAncestryPreload } from "../helpers/windows-temp-ancestry";
+import { windowsTempAncestryPreload } from "../helpers/windows/windows-temp-ancestry";
 import { expect } from "bun:test";
 import { copyFileSync, mkdirSync, readFileSync, existsSync } from "node:fs";
 import { join, dirname } from "node:path";
@@ -6,7 +6,7 @@ import { createCodexCliUpdatePlan } from "../../src/codex/cli-update-plan";
 import { applyCodexCliUpdate } from "../../src/codex/cli-update-apply";
 import { startWindowsCliChild } from "../../src/codex/windows-cli-child";
 import { createCodexCliUpdateFence, cancelCodexCliUpdateFence, createWorkerCommitWindow, codexCliUpdateIsCancelled, allocateCodexCliUpdateGateOwner } from "../../src/codex/cli-update-selection-gate";
-import { createWindowsApplyFixtures, native, WINDOWS_APPLY_BUDGET_MS, fixtureCleanupProven, type WorkerFixtureReply, artifacts, mainRoot, backingRoot, write } from "../helpers/codex-cli-windows-apply-fixture";
+import { createWindowsApplyFixtures, native, WINDOWS_APPLY_BUDGET_MS, fixtureCleanupProven, type WorkerFixtureReply, artifacts, mainRoot, backingRoot, write } from "../helpers/codex/codex-cli-windows-apply-fixture";
 
 const { liveFixtureRoots, fixture, approved } = createWindowsApplyFixtures();
 
@@ -18,7 +18,7 @@ native.each([false, true])("a fresh Worker closes after offline Windows apply, A
   try {
     const f = await fixture(undefined, created => { root = created; liveFixtureRoots.add(created); });
     const id = await approved(f);
-    worker = new Worker(new URL("../helpers/windows-apply-worker.ts", import.meta.url),
+    worker = new Worker(new URL("../helpers/windows/windows-apply-worker.ts", import.meta.url),
       { type: "module", preload: windowsTempAncestryPreload(f.root) });
     const joined = new Promise<void>((resolve, reject) => {
       worker!.addEventListener("message", event => { messages.push(event.data); });
@@ -71,7 +71,7 @@ native("a replacement lock survives while the original offline apply Worker clos
   try {
     const f = await fixture(undefined, created => { root = created; liveFixtureRoots.add(created); });
     const id = await approved(f);
-    worker = new Worker(new URL("../helpers/windows-apply-worker.ts", import.meta.url),
+    worker = new Worker(new URL("../helpers/windows/windows-apply-worker.ts", import.meta.url),
       { type: "module", preload: windowsTempAncestryPreload(f.root) });
     const joined = new Promise<void>((resolve, reject) => {
       worker!.addEventListener("message", event => { messages.push(event.data); });

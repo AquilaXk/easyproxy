@@ -4,7 +4,7 @@ import { createQoderAdapter } from "../../src/adapters/qoder/adapter";
 import { qoderCnImageInputSupported } from "../../src/adapters/qoder/image-input";
 import { clearQoderBinaryCache } from "../../src/adapters/qoder/profiles";
 import type { AdapterEvent, EpxParsedRequest, EpxProviderConfig } from "../../src/types";
-import { createTestTranslatorBudget } from "../helpers/translator-budget";
+import { createTestTranslatorBudget } from "../helpers/responses/translator-budget";
 
 // A complete 1x1 PNG, including IDAT and IEND, rather than a MIME-only fixture.
 const png = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+ip1sAAAAASUVORK5CYII=", "base64");

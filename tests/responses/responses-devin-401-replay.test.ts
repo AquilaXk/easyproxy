@@ -9,7 +9,7 @@ import { getAccountSet, replaceProviderAccountSet, saveCredential, setAccountPau
 import { forceRefreshOAuthAccessSnapshot, getValidAccessTokenSnapshot } from "../../src/oauth";
 import { clearGenericFailoverHealth } from "../../src/oauth/generic-account-failover";
 import { DEVIN_CLI_CREDENTIALS_ENV } from "../../src/oauth/devin/cli-import";
-import { acquireOwnedSpendHome } from "../helpers/owned-spend-home";
+import { acquireOwnedSpendHome } from "../helpers/server/owned-spend-home";
 import { createTempHome } from "../helpers/temp-home";
 
 const DEAD = "devin-session-token$synthetic-dead";

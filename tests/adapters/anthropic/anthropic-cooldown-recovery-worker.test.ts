@@ -4,7 +4,7 @@
  * this proxy. A read that keeps the cooldown backs off; a lifted or replaced refusal forgets it.
  */
 import { afterEach, beforeEach, expect, spyOn, test } from "bun:test";
-import { createAnthropicInstanceFixture, INSTANCE_FIXTURE_INSTANCES, type AnthropicInstanceFixture } from "../../helpers/anthropic-instance-fixture";
+import { createAnthropicInstanceFixture, INSTANCE_FIXTURE_INSTANCES, type AnthropicInstanceFixture } from "../../helpers/messages/anthropic-instance-fixture";
 import {
   ANTHROPIC_COOLDOWN_RECOVERY_PROBE_MAX_MS,
   ANTHROPIC_COOLDOWN_RECOVERY_PROBE_MIN_MS,

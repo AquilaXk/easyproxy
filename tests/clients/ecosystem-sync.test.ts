@@ -22,7 +22,7 @@ import {
 import { sanitizeMcpUrlForDisplay } from "../../src/ecosystem/cli-sync-mcp";
 import { handleManagementAPI } from "../../src/server/management-api";
 import { handleEcosystemSyncCommand } from "../../src/cli/ecosystem-sync";
-import { ManagementRequest } from "../helpers/management-auth";
+import { ManagementRequest } from "../helpers/server/management-auth";
 import { markSiblingStart, resetSiblingStartForTests } from "../../src/codex/sibling-start";
 import { getDefaultConfig } from "../../src/config";
 import { removeTreeWithRetry } from "../helpers/remove-tree";

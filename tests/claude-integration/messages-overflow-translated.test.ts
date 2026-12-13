@@ -1,3 +1,3 @@
-import { registerMessagesOverflowRows } from "../helpers/messages-overflow-assertions";
+import { registerMessagesOverflowRows } from "../helpers/messages/messages-overflow-assertions";
 
 registerMessagesOverflowRows(["translated-fold", "translated-json"]);

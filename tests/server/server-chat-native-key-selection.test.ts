@@ -11,8 +11,8 @@ import { providerRequestPacingStatus, resetProviderRequestPacingForTest, waitFor
 import { handleChatCompletions } from "../../src/server/chat-completions";
 import type { RequestLogContext } from "../../src/server/request-log";
 import type { EpxConfig } from "../../src/types";
-import { acquireOwnedSpendHome } from "../helpers/owned-spend-home";
-import { removeCompactionFixture } from "../helpers/compaction-routing-fixtures";
+import { acquireOwnedSpendHome } from "../helpers/server/owned-spend-home";
+import { removeCompactionFixture } from "../helpers/responses/compaction-routing-fixtures";
 
 const NAME = "native-chat-pacing";
 const KEYS = ["fixture-key-alpha", "fixture-key-beta", "fixture-key-gamma"];

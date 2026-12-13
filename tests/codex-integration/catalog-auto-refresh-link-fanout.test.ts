@@ -9,7 +9,7 @@ import * as processes from "../../src/codex/app-server-processes";
 import { lastCatalogAutoRefreshOutcome, resetCatalogAutoRefreshStatusForTests } from "../../src/codex/catalog-refresh-status";
 import { getConfigPath, getDefaultConfig } from "../../src/config";
 import type { CatalogOnlyOutcome } from "../../src/codex/convergence-types";
-import { installIsolatedCodexHome, type IsolatedCodexHome } from "../helpers/isolated-codex-home";
+import { installIsolatedCodexHome, type IsolatedCodexHome } from "../helpers/codex/isolated-codex-home";
 import { removeTreeWithRetry } from "../helpers/remove-tree";
 
 // The link slot (050): data-free, notified once per changed tick before the client delivery.

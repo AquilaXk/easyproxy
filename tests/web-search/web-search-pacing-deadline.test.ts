@@ -12,7 +12,7 @@ import { parseRequest } from "../../src/responses/parser";
 import { providerFetch, type ProviderFetch } from "../../src/server/responses/fetch-helpers";
 import type { EpxProviderConfig } from "../../src/types";
 import { runWithWebSearch, type WebSearchLoopDeps } from "../../src/web-search/loop";
-import { createTestTranslatorBudget } from "../helpers/translator-budget";
+import { createTestTranslatorBudget } from "../helpers/responses/translator-budget";
 
 // Every deadline, pacing interval and backoff here runs on Bun's fake clock, which also drives
 // Date.now() and performance.now(). Virtual time moves only in settle(), one millisecond per step

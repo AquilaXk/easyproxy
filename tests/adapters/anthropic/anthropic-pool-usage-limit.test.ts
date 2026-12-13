@@ -6,7 +6,7 @@
  * revalidation in flight, or a combo child whose combo owns the next hop.
  */
 import { afterEach, beforeEach, expect, spyOn, test } from "bun:test";
-import { acquireOwnedSpendHome } from "../../helpers/owned-spend-home";
+import { acquireOwnedSpendHome } from "../../helpers/server/owned-spend-home";
 import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";

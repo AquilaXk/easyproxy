@@ -10,8 +10,8 @@ import { setActiveProviderApiKey } from "../../../src/providers/api-keys";
 import { clearCopilotAutoModelsForTests } from "../../../src/providers/github-copilot-auto";
 import type { EpxConfig } from "../../../src/types";
 import { removeTreeWithRetry } from "../../helpers/remove-tree";
-import { acquireOwnedSpendHome } from "../../helpers/owned-spend-home";
-import { stubbedProviderFetch } from "../../helpers/catalog-provider-fetch";
+import { acquireOwnedSpendHome } from "../../helpers/server/owned-spend-home";
+import { stubbedProviderFetch } from "../../helpers/codex/catalog-provider-fetch";
 
 const ACCOUNT_A_ORIGIN = "https://a.githubcopilot.com";
 const ACCOUNT_B_ORIGIN = "https://b.githubcopilot.com";

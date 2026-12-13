@@ -35,7 +35,7 @@ function scenario(body: string, linked = false) {
       import { applyIntegration } from './src/integrations/writer';
       import { createIntegrationStateStore } from './src/integrations/store';
       import { INTEGRATION_CLIENTS } from './src/integrations/registry';
-      import { isolateClientLifecycleLock } from './tests/helpers/client-lifecycle-lock';
+      import { isolateClientLifecycleLock } from './tests/helpers/clients/client-lifecycle-lock';
       isolateClientLifecycleLock(process.env.HOME);
       writeFileSync(join(process.env.EASYPROXY_CLAUDE_DESKTOP_CONFIG_DIR,'_meta.json'),JSON.stringify({entries:[]}));
       const local = getDefaultConfig(); local.port=18274; local.hostname='127.0.0.1';

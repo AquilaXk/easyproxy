@@ -5,7 +5,7 @@ import type { SidecarPlan } from "../../src/web-search";
 import { runWithWebSearch } from "../../src/web-search/loop";
 import { runTurnWebSearchLoop } from "../../src/web-search/run-turn-loop";
 import { buildWebSearchTool } from "../../src/web-search/synthetic-tool";
-import { createTestTranslatorBudget } from "../helpers/translator-budget";
+import { createTestTranslatorBudget } from "../helpers/responses/translator-budget";
 
 const done: AdapterEvent = { type: "done" };
 const answer: AdapterEvent[] = [{ type: "text_delta", text: "answer" }, done];

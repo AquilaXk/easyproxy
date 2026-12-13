@@ -10,7 +10,7 @@ import {
 } from "../../src/config/multi-agent-surface";
 import { warnPlaintextV2AgentMessagesStartup } from "../../src/server/index/startup-warnings";
 import { handleManagementAPI } from "../../src/server/management-api";
-import { catalogConvergenceFactory } from "../helpers/catalog-convergence";
+import { catalogConvergenceFactory } from "../helpers/codex/catalog-convergence";
 import { createTempHome, type TempHome } from "../helpers/temp-home";
 import type { EpxConfig } from "../../src/types";
 

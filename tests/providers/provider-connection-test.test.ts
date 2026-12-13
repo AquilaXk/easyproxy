@@ -13,7 +13,7 @@ import { OAUTH_PROVIDERS } from "../../src/oauth";
 import { saveCredential } from "../../src/oauth/store";
 import { PROVIDER_REGISTRY } from "../../src/providers/registry";
 import type { OcxConfig } from "../../src/types";
-import { withRegistryDiscovery } from "../helpers/provider-registry-discovery";
+import { withRegistryDiscovery } from "../helpers/providers/provider-registry-discovery";
 import { removeTreeWithRetry } from "../helpers/remove-tree";
 
 const TEST_DIR = join(tmpdir(), "ocx-conn-test");
@@ -714,4 +714,4 @@ describe("POST /api/oauth/login/cancel (WP040)", () => {
     expect(ok.body).toEqual({ ok: true, cancelled: false });
   });
 });
-import { ManagementRequest as Request } from "../helpers/management-auth";
+import { ManagementRequest as Request } from "../helpers/server/management-auth";

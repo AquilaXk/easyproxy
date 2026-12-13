@@ -17,7 +17,7 @@ import { sessionLaneIdFromRequest } from "../../src/server/request-log-conversat
 import { captureConfigGeneration } from "../../src/lib/state-store-sweeper";
 import type { RequestLogContext } from "../../src/server/request-log";
 import type { EpxConfig } from "../../src/types";
-import { acquireOwnedSpendHome } from "../helpers/owned-spend-home";
+import { acquireOwnedSpendHome } from "../helpers/server/owned-spend-home";
 import { drainAndRemoveFixtureRoots } from "../helpers/fixture-teardown";
 
 const now = Date.UTC(2026, 8, 5);

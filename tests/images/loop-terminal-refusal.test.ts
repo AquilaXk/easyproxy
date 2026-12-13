@@ -6,7 +6,7 @@ import type { ProviderAdapter } from "../../src/adapters/base";
 import type { AdapterEvent, EpxParsedRequest, EpxUsage } from "../../src/types";
 import type { ImageBridgePlan } from "../../src/images/types";
 import { runWithImageBridge } from "../../src/images/loop";
-import { createTestTranslatorBudget } from "../helpers/translator-budget";
+import { createTestTranslatorBudget } from "../helpers/responses/translator-budget";
 import { removeTreeWithRetry } from "../helpers/remove-tree";
 
 /**

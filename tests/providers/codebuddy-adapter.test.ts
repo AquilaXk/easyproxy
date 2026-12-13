@@ -7,7 +7,7 @@ import { buildArgs, buildChildEnv, createCodeBuddyAdapter, type SpawnFn } from "
 import { guardCodeBuddyScaffolding } from "../../src/adapters/codebuddy/scaffold-guard";
 import { CODEBUDDY_CN_PROFILE, CODEBUDDY_GLOBAL_PROFILE, clearCodeBuddyBinaryCache } from "../../src/adapters/codebuddy/profiles";
 import type { AdapterEvent, EpxParsedRequest, EpxProviderConfig } from "../../src/types";
-import { createTestTranslatorBudget } from "../helpers/translator-budget";
+import { createTestTranslatorBudget } from "../helpers/responses/translator-budget";
 
 const enc = new TextEncoder();
 

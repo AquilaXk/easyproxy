@@ -4,7 +4,7 @@ import { createOllamaNativeAdapter, OLLAMA_LATE_ATTRIBUTION_LIMIT_MESSAGE } from
 import { parseRequest } from "../../../src/responses/parser";
 import { handleResponses } from "../../../src/server/responses/core";
 import type { RequestLogContext } from "../../../src/server/request-log";
-import { acquireOwnedSpendHome } from "../../helpers/owned-spend-home";
+import { acquireOwnedSpendHome } from "../../helpers/server/owned-spend-home";
 import type { EpxConfig, EpxParsedRequest, EpxProviderConfig } from "../../../src/types";
 
 const provider = { adapter: "ollama-native", baseUrl: "https://ollama.com/v1", authMode: "key",

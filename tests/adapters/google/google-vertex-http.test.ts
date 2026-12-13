@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, spyOn, test } from "bun:test";
 import * as retry from "../../../src/lib/upstream-retry";
 import { createRequestExecutionBudget } from "../../../src/lib/request-execution-budget";
-import { budgetOwner } from "../../helpers/send-budget-owner";
+import { budgetOwner } from "../../helpers/server/send-budget-owner";
 import type { AdapterRequest } from "../../../src/adapters/base";
 import { fetchDirectGeminiWithRetry, fetchVertexWithRetry } from "../../../src/adapters/google-http";
 import { safeVertexHttpErrorMessage, retryableGoogleStatus } from "../../../src/adapters/google-errors";

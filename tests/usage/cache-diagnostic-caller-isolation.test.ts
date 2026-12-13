@@ -12,9 +12,9 @@ import { closeRequestHistoryIndex } from "../../src/routing/history/indexer";
 import { clearResponseStateForTests, flushResponseState } from "../../src/responses/state";
 import { cacheDiagnosticPath, observeInbound, tagCacheDiagnosticValue, type PrefixComparison } from "../../src/usage/cache-diagnostic";
 import type { EpxConfig } from "../../src/types";
-import { responsesSuccess } from "../helpers/combo-failover-upstream";
-import { acquireOwnedSpendHome } from "../helpers/owned-spend-home";
-import { installIsolatedCodexHome, type IsolatedCodexHome } from "../helpers/isolated-codex-home";
+import { responsesSuccess } from "../helpers/combos/combo-failover-upstream";
+import { acquireOwnedSpendHome } from "../helpers/server/owned-spend-home";
+import { installIsolatedCodexHome, type IsolatedCodexHome } from "../helpers/codex/isolated-codex-home";
 import { removeTreeWithRetry } from "../helpers/remove-tree";
 
 type Protocol = "responses" | "chat" | "messages";

@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { fixturePath, repoPath } from "../helpers/repo-root";
-import { EPX_CHILD_CARGO_RUN_MS, epxChildCargoTest, epxChildLinkWsCargoSkipped, epxChildToolchain } from "../helpers/epx-child-cargo";
+import { EPX_CHILD_CARGO_RUN_MS, epxChildCargoTest, epxChildLinkWsCargoSkipped, epxChildToolchain } from "../helpers/native/epx-child-cargo";
 import { linkWebsocketStateProof } from "../../src/link/relay-auth";
 
 // epx-child's link WebSocket gate opens only in a build with the link-ws-test-gate Cargo

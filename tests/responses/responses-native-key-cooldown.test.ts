@@ -9,8 +9,8 @@ import { clearKeyCooldowns, forgetApiKeyRotationCursor, getKeyCooldownUntil, rec
 import { providerRequestPacingStatus, resetProviderRequestPacingForTest, setProviderRequestPacingLimitsForTest, waitForProviderRequestSlot } from "../../src/providers/request-pacing";
 import { handleResponses } from "../../src/server/responses";
 import type { EpxConfig } from "../../src/types";
-import { acquireOwnedSpendHome } from "../helpers/owned-spend-home";
-import { removeCompactionFixture } from "../helpers/compaction-routing-fixtures";
+import { acquireOwnedSpendHome } from "../helpers/server/owned-spend-home";
+import { removeCompactionFixture } from "../helpers/responses/compaction-routing-fixtures";
 
 const NAME = "native-key-fixture";
 const KEYS = ["fixture-key-alpha", "fixture-key-beta"];

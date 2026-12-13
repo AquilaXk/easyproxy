@@ -12,7 +12,7 @@ import { randomBytes } from "node:crypto";
 import { createGuiPairCapability, GUI_PAIR_BROWSER_ORIGIN_HEADER, GUI_PAIR_CAPABILITY_HEADER,
   GUI_PAIR_EXPECTED_PID_HEADER, GUI_PAIR_EXPIRES_AT_HEADER, GUI_PAIR_NONCE_HEADER, GUI_PAIR_PATH } from "../../src/lib/gui-pair-capability";
 import { GUI_PAIR_INTENT_HEADER } from "../../src/lib/gui-pair-intent";
-import { runtimeRootEnv } from "../helpers/runtime-root-env";
+import { runtimeRootEnv } from "../helpers/server/runtime-root-env";
 
 const DEADLINE = watchdogMs(30_000);
 

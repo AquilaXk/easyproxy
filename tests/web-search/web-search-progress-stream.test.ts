@@ -12,7 +12,7 @@ import {
   WEB_SEARCH_BRIDGE_ERROR_CODE,
 } from "../../src/web-search/passthrough-bridge";
 import type { AdapterEvent } from "../../src/types";
-import { createTestTranslatorBudget } from "../helpers/translator-budget";
+import { createTestTranslatorBudget } from "../helpers/responses/translator-budget";
 import { repoPath } from "../helpers/repo-root";
 
 type ParseStream = ProviderAdapter["parseStream"];

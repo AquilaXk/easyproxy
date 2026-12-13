@@ -9,7 +9,7 @@ import { handleResponses } from "../../src/server/responses/core";
 import type { EpxConfig, EpxProviderConfig } from "../../src/types";
 import { estimateComboCost, serviceTierContextFromOutcome } from "../../src/usage/cost";
 import { normalizeUsageEntryForTest } from "../../src/usage/log";
-import { acquireOwnedSpendHome } from "../helpers/owned-spend-home";
+import { acquireOwnedSpendHome } from "../helpers/server/owned-spend-home";
 
 const originalFetch = globalThis.fetch;
 let releaseSpendHome: (() => void) | undefined;

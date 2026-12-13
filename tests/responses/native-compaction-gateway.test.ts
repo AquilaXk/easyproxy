@@ -1,12 +1,12 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { createResponsesPassthroughAdapter } from "../../src/adapters/openai-responses/passthrough";
 import { handleResponses, handleResponsesCompact } from "../../src/server/responses";
-import { completedPayload } from "../helpers/compaction-routing-fixtures";
+import { completedPayload } from "../helpers/responses/compaction-routing-fixtures";
 import { providerEditorConfigDTO, parseProviderEditorConfigDTO } from "../../src/server/auth-cors";
 import { getDefaultConfig } from "../../src/config";
 import { createTranslatorBudget } from "../../src/lib/translator-budget";
-import { acquireOwnedSpendHome } from "../helpers/owned-spend-home";
-import { baseCompactionBody, compactionRequest, removeCompactionFixture } from "../helpers/compaction-routing-fixtures";
+import { acquireOwnedSpendHome } from "../helpers/server/owned-spend-home";
+import { baseCompactionBody, compactionRequest, removeCompactionFixture } from "../helpers/responses/compaction-routing-fixtures";
 import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";

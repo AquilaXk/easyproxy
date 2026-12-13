@@ -25,7 +25,7 @@ import { getAccountSet, saveCredential } from "../../src/oauth/store";
 import { clearAccountQuotaCache, clearProviderQuotaCache, fetchProviderQuotaReports, setCachedProviderAccountQuotaForTests } from "../../src/providers/quota";
 import { claudeSignedInIdentity, recordClaudeSignedInIdentity } from "../../src/providers/claude-cli-usage-state";
 import { captureReportOwner, setProviderQuotaReportCache, type ProviderQuotaReport } from "../../src/providers/quota/report-cache";
-import { nullPaths, QuotaPoolSchema } from "../helpers/quota-pool-schema";
+import { nullPaths, QuotaPoolSchema } from "../helpers/providers/quota-pool-schema";
 import { removeTreeWithRetry } from "../helpers/remove-tree";
 import { COLD_SPAWN_WARMUP_HOOK_BUDGET_MS, warmModuleGraph } from "../helpers/cold-spawn-warmup";
 

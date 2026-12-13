@@ -20,7 +20,7 @@ import { createResponsesPassthroughAdapter } from "../../src/adapters/openai-res
 import { anthropicMessagesNativeWireBody } from "../../src/adapters/anthropic/passthrough";
 import { planAnthropicServerTools } from "../../src/adapters/anthropic/advisor-tool";
 import { installGatewayToolSearchEmulation } from "../../src/responses/gateway-tool-search";
-import { withTestTranslatorBudget } from "../helpers/translator-budget";
+import { withTestTranslatorBudget } from "../helpers/responses/translator-budget";
 import { loadConfig, saveConfig } from "../../src/config";
 import * as destinationPolicy from "../../src/lib/destination-policy";
 import { parseRequest } from "../../src/responses/parser";
@@ -36,8 +36,8 @@ import {
   type ProviderCompatCarryField,
 } from "../../src/server/management/provider-overwrite-carry";
 import type { EpxProviderConfig } from "../../src/types";
-import { managementFetch as fetch } from "../helpers/management-auth";
-import { config } from "../helpers/management-relative-send-paths";
+import { managementFetch as fetch } from "../helpers/server/management-auth";
+import { config } from "../helpers/server/management-relative-send-paths";
 import { removeTreeWithRetry } from "../helpers/remove-tree";
 
 setDefaultTimeout(60_000);

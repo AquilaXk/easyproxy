@@ -8,7 +8,7 @@ import { extractProviderModelItems, resolveProviderModelDiscovery } from "../../
 import { PROVIDER_REGISTRY } from "../../src/providers/registry";
 import { routeModel } from "../../src/router";
 import type { EpxConfig, EpxProviderConfig } from "../../src/types";
-import { withStubbedProviderFetch } from "../helpers/catalog-provider-fetch";
+import { withStubbedProviderFetch } from "../helpers/codex/catalog-provider-fetch";
 
 const originalFetch = globalThis.fetch;
 const baseUrl = "https://api.tokenlab.sh/v1";

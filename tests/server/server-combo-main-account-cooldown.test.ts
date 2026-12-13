@@ -11,8 +11,8 @@ import { saveCodexAccountCredential } from "../../src/codex/account-store";
 import { handleResponses } from "../../src/server/responses";
 import { cooledPoolAccountLabel } from "../../src/server/responses/core-combo";
 import type { EpxConfig } from "../../src/types";
-import { responsesSuccess } from "../helpers/combo-failover-upstream";
-import { acquireOwnedSpendHome } from "../helpers/owned-spend-home";
+import { responsesSuccess } from "../helpers/combos/combo-failover-upstream";
+import { acquireOwnedSpendHome } from "../helpers/server/owned-spend-home";
 import { removeTreeWithRetry } from "../helpers/remove-tree";
 import { createTempHome, type TempHome } from "../helpers/temp-home";
 

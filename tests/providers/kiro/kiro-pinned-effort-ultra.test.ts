@@ -7,8 +7,8 @@ import { handleChatCompletions } from "../../../src/server/chat-completions";
 import { handleClaudeMessages } from "../../../src/server/claude-messages";
 import { handleResponses } from "../../../src/server/responses";
 import type { EpxConfig } from "../../../src/types";
-import { acquireOwnedSpendHome } from "../../helpers/owned-spend-home";
-import { installIsolatedCodexHome, type IsolatedCodexHome } from "../../helpers/isolated-codex-home";
+import { acquireOwnedSpendHome } from "../../helpers/server/owned-spend-home";
+import { installIsolatedCodexHome, type IsolatedCodexHome } from "../../helpers/codex/isolated-codex-home";
 import { removeTreeWithRetry } from "../../helpers/remove-tree";
 
 const realFetch = globalThis.fetch;

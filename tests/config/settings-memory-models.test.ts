@@ -14,7 +14,7 @@ import { getConfigPath, loadConfig, saveConfig } from "../../src/config";
 import { handleManagementAPI, type ManagementApiDeps } from "../../src/server/management-api";
 import { invalidateStartupHealthCache } from "../../src/server/startup-health-cache";
 import type { EpxConfig } from "../../src/types";
-import { startupHealthFixture } from "../helpers/startup-health";
+import { startupHealthFixture } from "../helpers/server/startup-health";
 import { removeTreeWithRetry } from "../helpers/remove-tree";
 
 let home = "";

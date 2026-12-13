@@ -12,7 +12,7 @@ import { rememberPausedTurn } from "../../src/lib/client-error-body";
 import type { RequestLogContext } from "../../src/server/request-log";
 import { MAX_CLIENT_SSE_FRAME_BYTES } from "../../src/server/sse-frame-buffer";
 import type { AdapterEvent } from "../../src/types";
-import { createTestTranslatorBudget } from "../helpers/translator-budget";
+import { createTestTranslatorBudget } from "../helpers/responses/translator-budget";
 import { markPacedStream } from "../../src/lib/paced-stream";
 
 const sse = (...payloads: unknown[]): Response => new Response(

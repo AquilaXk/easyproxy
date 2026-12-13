@@ -64,11 +64,11 @@ import {
   resolveCodexCoordinatorDatabasePath,
   resolveEffectiveUserIdentity,
 } from "../../src/codex/user-identity";
-import { claimOwnedServiceHome, withOwnedServiceHomePreload } from "../helpers/owned-service-home";
-import { HISTORY_BUSY_TIMEOUT_ENV } from "../helpers/history-busy-timeout-preload";
+import { claimOwnedServiceHome, withOwnedServiceHomePreload } from "../helpers/server/owned-service-home";
+import { HISTORY_BUSY_TIMEOUT_ENV } from "../helpers/codex/history-busy-timeout-preload";
 import { INTERNAL_DEADLINE_MS, SERVER_BUDGET_MS } from "../helpers/test-budget";
 import { repoRoot as resolveRepoRoot } from "../helpers/repo-root";
-import { runtimeRootEnv } from "../helpers/runtime-root-env";
+import { runtimeRootEnv } from "../helpers/server/runtime-root-env";
 
 /**
  * Bound for a request the fixture deliberately HOLDS open: the provider's /models response
@@ -83,8 +83,8 @@ const HELD_REQUEST_BUDGET_MS = SERVER_BUDGET_MS + INTERNAL_DEADLINE_MS;
 const repoRoot = resolveRepoRoot();
 const cliPath = resolve(repoRoot, "src/cli/index.ts");
 /** Preload that shortens only a spawned child's SQLite busy wait; see the helper's header. */
-const historyBusyTimeoutPreload = resolve(repoRoot, "tests/helpers/history-busy-timeout-preload.ts");
-const lockChildPath = resolve(repoRoot, "tests/helpers/codex-write-lock-child.ts");
+const historyBusyTimeoutPreload = resolve(repoRoot, "tests/helpers/codex/history-busy-timeout-preload.ts");
+const lockChildPath = resolve(repoRoot, "tests/helpers/codex/codex-write-lock-child.ts");
 const roots: Fixture[] = [];
 
 type CliResult = { exitCode: number; stdout: string; stderr: string };

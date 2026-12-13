@@ -11,7 +11,7 @@ import { resolvePublicAddresses } from "../../src/lib/destination-policy";
 import { setBespokeProbeAddressResolverForTests } from "../../src/lib/provider-outbound";
 import { handleManagementAPI } from "../../src/server/management-api";
 import type { EpxConfig } from "../../src/types";
-import { ManagementRequest } from "../helpers/management-auth";
+import { ManagementRequest } from "../helpers/server/management-auth";
 import { removeTreeWithRetry } from "../helpers/remove-tree";
 
 function configWithProvider(name: string, provider: EpxConfig["providers"][string]): EpxConfig {

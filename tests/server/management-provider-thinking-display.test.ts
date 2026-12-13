@@ -5,7 +5,7 @@
  * sits at its file-size ratchet cap (the same reason recorded in d3ca5522db and #4908).
  */
 import { afterEach, describe, expect, setDefaultTimeout, spyOn, test } from "bun:test";
-import { managementFetch as fetch } from "../helpers/management-auth";
+import { managementFetch as fetch } from "../helpers/server/management-auth";
 import { existsSync, mkdirSync, mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";

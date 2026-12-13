@@ -7,7 +7,7 @@ import { RemoteCapacity } from "../../src/messaging/remote-contract";
 import { enrollRemoteHost, handleEnrollmentControl, type RemoteControlRunner } from "../../src/messaging/remote-enrollment";
 import { abandonRemoteEnrollment, parseEnrollmentJournal, pendingRemoteEnrollment } from "../../src/messaging/remote-enrollment-recovery";
 import { readRemoteFile, writeRemoteFile } from "../../src/messaging/remote-files";
-import { remoteMessagingPair } from "../helpers/messaging-remote";
+import { remoteMessagingPair } from "../helpers/clients/messaging-remote";
 
 for (const mode of ["success", "lost", "malformed", "cancelled"] as const) {
   test.skipIf(process.platform === "win32")(`enrollment ${mode} keeps recovery semantics and removes only attempt-owned scratch`, async () => {

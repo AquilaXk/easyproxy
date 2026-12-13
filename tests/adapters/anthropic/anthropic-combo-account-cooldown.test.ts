@@ -26,7 +26,7 @@ import { handleResponses } from "../../../src/server/responses";
 import { createRequestExecutionBudget } from "../../../src/lib/request-execution-budget";
 import type { RequestExecutionBudget } from "../../../src/lib/request-execution-budget";
 import type { EpxConfig, EpxProviderConfig } from "../../../src/types";
-import { acquireOwnedSpendHome } from "../../helpers/owned-spend-home";
+import { acquireOwnedSpendHome } from "../../helpers/server/owned-spend-home";
 import { removeTreeWithRetry } from "../../helpers/remove-tree";
 
 const MODEL = "claude-sonnet-4-5";

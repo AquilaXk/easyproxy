@@ -14,7 +14,7 @@ import { recordOwnedConfigPath, CONFIG_OWNER_FILE, CONFIG_UNINSTALL_MANIFEST } f
 import type { ServiceDiagnostic } from "../../src/service/diagnostics";
 import { windowsEnvIndirectBatchValue } from "../../src/lib/win-paths";
 import { removeTreeWithRetry } from "../helpers/remove-tree";
-import { partAResult, partBResult } from "../helpers/windows-stop-caller-fixtures";
+import { partAResult, partBResult } from "../helpers/windows/windows-stop-caller-fixtures";
 import { repoPath } from "../helpers/repo-root";
 
 const runtime: DurableBunRuntime = { path: process.execPath, source: "override", overrideEnv: "EASYPROXY_BUN_PATH" };

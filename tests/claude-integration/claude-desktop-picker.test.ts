@@ -13,9 +13,9 @@ import type { SecurityResult, SecurityRunner } from "../../src/claude/intercept/
 import { pickerCaCertPath, pickerCaFingerprints } from "../../src/claude/intercept/picker-ca";
 import { createCertificateAuthority } from "../../src/claude/intercept/local-ca";
 import { PICKER_CA_COMMON_NAME, PICKER_HOST } from "../../src/claude/intercept/picker-ca";
-import { memoryPickerCaStore } from "../helpers/picker-ca-store";
+import { memoryPickerCaStore } from "../helpers/messages/picker-ca-store";
 import type { EpxConfig } from "../../src/types";
-import { isolateClientLifecycleLock } from "../helpers/client-lifecycle-lock";
+import { isolateClientLifecycleLock } from "../helpers/clients/client-lifecycle-lock";
 
 let root = "";
 let lifecycleLock: ReturnType<typeof isolateClientLifecycleLock>;

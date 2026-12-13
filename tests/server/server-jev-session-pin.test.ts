@@ -8,10 +8,10 @@ import { resolveProviderApiKey } from "../../src/providers/api-key-resolve";
 import { publishDecisionKeyQuota } from "../../src/providers/quota-decision-snapshot";
 import type { RequestLogContext } from "../../src/server/request-log";
 import { JEV_SESSION_PIN_ROUTE_REASON } from "../../src/server/responses/jev-session-pin";
-import { activateJevQuotaEvidence, deactivateJevQuotaEvidence } from "../helpers/jev-quota-activation";
+import { activateJevQuotaEvidence, deactivateJevQuotaEvidence } from "../helpers/providers/jev-quota-activation";
 import { createTempHome } from "../helpers/temp-home";
 
-import { LUNA, SOL, makeConfig, modelProvider, resetState, served, turn, perTurnConfig, offered, effortOf, type Child } from "../helpers/jev-session-pin";
+import { LUNA, SOL, makeConfig, modelProvider, resetState, served, turn, perTurnConfig, offered, effortOf, type Child } from "../helpers/providers/jev-session-pin";
 
 beforeEach(resetState);
 afterEach(resetState);

@@ -18,7 +18,7 @@ import { resolveCurrentWindowsPrincipal, setWindowsPrincipalRunnerForTests } fro
 import { setAsyncIcaclsRunnerForTests, setIcaclsRunnerForTests } from "../../src/lib/windows-secret-acl";
 import type { EpxConfig } from "../../src/types";
 import { removeTreeWithRetry } from "../helpers/remove-tree";
-import { ALL_PART_A_FAILURES, partAResult, partBResult } from "../helpers/windows-stop-caller-fixtures";
+import { ALL_PART_A_FAILURES, partAResult, partBResult } from "../helpers/windows/windows-stop-caller-fixtures";
 import { repoRoot } from "../helpers/repo-root";
 
 const TEST_WINDOWS_TASK_SID = "S-1-5-21-111-222-333-1001";

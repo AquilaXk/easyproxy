@@ -1,6 +1,6 @@
 /** Physical response attribution through the real adapter and response/search loops. */
 import { afterEach, beforeEach, expect, test } from "bun:test";
-import { acquireOwnedSpendHome } from "../../helpers/owned-spend-home";
+import { acquireOwnedSpendHome } from "../../helpers/server/owned-spend-home";
 import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";

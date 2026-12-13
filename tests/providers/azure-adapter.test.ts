@@ -6,7 +6,7 @@ import { createAzureAdapter as createAzureAdapterProduction } from "../../src/ad
 import { getConfigPath, loadConfig, readConfigDiagnostics } from "../../src/config";
 import { providerEditorConfigDTO, providerManagementConfigError } from "../../src/server/auth-cors";
 import type { EpxParsedRequest, EpxProviderConfig } from "../../src/types";
-import { withTestTranslatorBudget } from "../helpers/translator-budget";
+import { withTestTranslatorBudget } from "../helpers/responses/translator-budget";
 import { removeTreeWithRetry } from "../helpers/remove-tree";
 
 const createAzureAdapter = (...args: Parameters<typeof createAzureAdapterProduction>) =>

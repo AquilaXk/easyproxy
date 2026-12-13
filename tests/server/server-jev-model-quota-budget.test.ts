@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, expect, spyOn, test } from "bun:test";
-import { activateJevQuotaEvidence, deactivateJevQuotaEvidence } from "../helpers/jev-quota-activation";
+import { activateJevQuotaEvidence, deactivateJevQuotaEvidence } from "../helpers/providers/jev-quota-activation";
 import { buildJevState, JEV_MAX_REQUEST_BYTES, type JevCandidate } from "../../src/combos/jev";
 import { buildJevModelPrompt, JEV_MODEL_INSTRUCTIONS, type JevModelInvoke } from "../../src/combos/jev-model-backend";
 import { serializeJevModelRequest } from "../../src/combos/jev-model-request";

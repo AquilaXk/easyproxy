@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { delimiter, isAbsolute, join, resolve } from "node:path";
 import { createHash } from "node:crypto";
 import { removeTreeWithRetry } from "../helpers/remove-tree";
-import { preparePinnedCodex } from "../helpers/link-gate-binary";
+import { preparePinnedCodex } from "../helpers/native/link-gate-binary";
 
 // The link WebSocket release gate labels a run "release gate" when the sha256 of EPX_LINK_GATE_CODEX matches the
 // reviewed digest (tests/fixtures/link-gate-codex.json). That label is only honest if the bytes it hashed are the bytes

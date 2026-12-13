@@ -8,7 +8,7 @@ import { createUsageSummaryAccumulator, projectUsageSummary, summarizeUsage } fr
 import { parseUsageSource } from "../../src/usage/source-filter";
 import { createSourceFacetAccumulator } from "../../src/usage/source-facets";
 import { addFinalRequestLog, addRequestLog, aggregateAttemptUsage, clearRequestLogsForTests, getRequestLogEntries, requestLogEntryFromPersistedUsage, type RequestLogEntry } from "../../src/server/request-log";
-import { log } from "../helpers/request-log-entry";
+import { log } from "../helpers/server/request-log-entry";
 import { removeTreeWithRetry } from "../helpers/remove-tree";
 
 describe("usage client attribution", () => {

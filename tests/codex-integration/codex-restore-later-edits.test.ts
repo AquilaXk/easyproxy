@@ -8,7 +8,7 @@ import {
   SEED_CONFIG,
   makeRestoreHomes,
   runRestoreChild,
-} from "../helpers/codex-restore-child";
+} from "../helpers/codex/codex-restore-child";
 import { removeTreeWithRetry } from "../helpers/remove-tree";
 import { SPAWN_BUDGET_MS } from "../helpers/test-budget";
 

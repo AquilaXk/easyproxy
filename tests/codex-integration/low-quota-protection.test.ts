@@ -13,8 +13,8 @@ import { capturePoolQuotaWriter, removeCodexAccountCredential, saveCodexAccountC
 import { commitPoolQuotaResponse } from "../../src/codex/auth-api/pool-quota-probe";
 import * as authContextModule from "../../src/codex/auth-context";
 import { handleResponsesCompact } from "../../src/server/responses";
-import { baseCompactionBody, compactionRequest, completedPayload, drainCompactionResponseState } from "../helpers/compaction-routing-fixtures";
-import { acquireOwnedSpendHome } from "../helpers/owned-spend-home";
+import { baseCompactionBody, compactionRequest, completedPayload, drainCompactionResponseState } from "../helpers/responses/compaction-routing-fixtures";
+import { acquireOwnedSpendHome } from "../helpers/server/owned-spend-home";
 import { codexWsQuotaObserver } from "../../src/server/responses/core-codex-account";
 import { captureConfigGeneration } from "../../src/lib/state-store-sweeper";
 import { applyAccountQuotaFromUpstreamHeaders, clearAccountQuota, getAccountQuota, setAccountQuotaFromParsed, updateAccountQuota } from "../../src/codex/quota";

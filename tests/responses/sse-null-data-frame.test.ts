@@ -4,7 +4,7 @@ import { createGoogleAdapter as createGoogleAdapterProduction } from "../../src/
 import { createOpenAIChatAdapter as createOpenAIChatAdapterProduction } from "../../src/adapters/openai-chat";
 import type { AdapterEvent, EpxProviderConfig } from "../../src/types";
 import { parseSidecarSSE } from "../../src/web-search/parse";
-import { withTestTranslatorBudget } from "../helpers/translator-budget";
+import { withTestTranslatorBudget } from "../helpers/responses/translator-budget";
 
 // `JSON.parse` returns a value, not necessarily an object: `JSON.parse("null")` is `null` and
 // never throws, so a `try/catch` around the parse cannot see it. Every payload below is

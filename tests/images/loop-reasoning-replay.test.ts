@@ -6,7 +6,7 @@ import type { ProviderAdapter } from "../../src/adapters/base";
 import type { AdapterEvent, EpxParsedRequest } from "../../src/types";
 import type { ImageBridgePlan } from "../../src/images/types";
 import type { ImageBridgeDeps } from "../../src/images/loop";
-import { createTestTranslatorBudget } from "../helpers/translator-budget";
+import { createTestTranslatorBudget } from "../helpers/responses/translator-budget";
 
 /**
  * Issue #950 regression: the image bridge's synthetic tool round must preserve

@@ -273,17 +273,17 @@ and fresh authorization.
 The scanner and inventory cases are auxiliary best-effort regression lint over known patterns,
 explicitly not a security boundary or a completeness proof. JavaScript acquisition forms and
 transitive effects outside those patterns can escape this lint. A green scan does not establish
-that all effects are guarded. `tests/helpers/update-mutation-scanner.ts` shares known patterns
-with `tests/helpers/update-capability-policy.ts`; `tests/helpers/update-import-policy.ts` records
-dependency/binding snapshots, and `tests/helpers/update-primitive-allowlist.ts` records exact
+that all effects are guarded. `tests/helpers/update/update-mutation-scanner.ts` shares known patterns
+with `tests/helpers/update/update-capability-policy.ts`; `tests/helpers/update/update-import-policy.ts` records
+dependency/binding snapshots, and `tests/helpers/update/update-primitive-allowlist.ts` records exact
 probe and cleanup exceptions. The orchestrated-update modules keep their rows in two sidecars,
-`tests/helpers/update-review-orchestrated-entry.ts` and `tests/helpers/update-review-orchestrated-child.ts`
-(shape in `tests/helpers/update-review-table.ts`), which the base tables merge unchanged; a file's
+`tests/helpers/update/update-review-orchestrated-entry.ts` and `tests/helpers/update/update-review-orchestrated-child.ts`
+(shape in `tests/helpers/update/update-review-table.ts`), which the base tables merge unchanged; a file's
 static imports may be reviewed in only one table. These snapshots confer no runtime authority.
 The helper inventory scans update modules and the launcher's direct source imports using known
 function/call/count patterns; detected unclassified sites fail the regression check. The launcher
 resolver-body snapshot and `tests/update/update-capability-policy.test.ts` are likewise auxiliary.
-These lint cases parse through TypeScript 7's async client (`tests/helpers/update-lint-parser.ts`),
+These lint cases parse through TypeScript 7's async client (`tests/helpers/update/update-lint-parser.ts`),
 which starts under Bun on every platform; the sync client cannot start there. The cases have no
 skip path: a parser that fails to start fails the test file, so the gates job in `ci.yml` runs
 the lint on every push through its `tests/update/` step. In the package-manager launcher it permits exit 10 after

@@ -2,7 +2,7 @@ import { expect } from "bun:test";
 import { mkdirSync } from "node:fs";
 import { join } from "node:path";
 import { acquireSpendLedgerOwner } from "../../src/lib/spend-ledger-owner";
-import { createEndpointCase, installEndpointHooks, ownCleanup, test, testDir } from "../helpers/claude-endpoint-lifetime";
+import { createEndpointCase, installEndpointHooks, ownCleanup, test, testDir } from "../helpers/messages/claude-endpoint-lifetime";
 
 installEndpointHooks();
 

@@ -3,7 +3,7 @@ import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { queueMcpRpc } from "../../src/messaging/mcp-queue-rpc";
 import { queueMcpReadReply } from "../../src/messaging/mcp-reply-tools";
-import { QUEUE_MCP_TARGET, REPLY_MCP_CLIENT, REPLY_MCP_TURN, queueMcpFixture } from "../helpers/messaging-mcp-queue";
+import { QUEUE_MCP_TARGET, REPLY_MCP_CLIENT, REPLY_MCP_TURN, queueMcpFixture } from "../helpers/clients/messaging-mcp-queue";
 
 const input = { threadId: QUEUE_MCP_TARGET, clientMessageId: REPLY_MCP_CLIENT };
 const payload = (r: unknown) => r as Record<string, any>;

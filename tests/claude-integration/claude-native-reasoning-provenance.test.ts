@@ -12,9 +12,9 @@ import { bindRouteReasoningReplayScope, nativeReasoningOwnerForRoute } from "../
 import { parseRequest } from "../../src/responses/parser";
 import { clearReasoningReplayCacheForTests } from "../../src/responses/reasoning-replay-cache";
 import type { EpxConfig, EpxProviderConfig } from "../../src/types";
-import { acquireOwnedSpendHome } from "../helpers/owned-spend-home";
+import { acquireOwnedSpendHome } from "../helpers/server/owned-spend-home";
 import { removeTreeWithRetry } from "../helpers/remove-tree";
-import { createTestTranslatorBudget } from "../helpers/translator-budget";
+import { createTestTranslatorBudget } from "../helpers/responses/translator-budget";
 import { TranslatorBudgetExceededError } from "../../src/lib/translator-budget";
 
 const BLOB = "fixture-native-ciphertext";

@@ -14,7 +14,7 @@ import type { EpxParsedRequest } from "../../src/types";
 import { CODEX_ACCOUNT_BOUND_CATALOG_KIND, effectiveSubagentRoster } from "../../src/codex/catalog";
 import { collectCodexAppServerCatalogState, resetCodexAppServerCatalogStateCache } from "../../src/codex/app-server-processes";
 import { setTrustedWindowsElevationExecutablesForTests } from "../../src/lib/windows-elevation";
-import { createWindowsPowerShellFixture, type WindowsPowerShellFixture } from "../helpers/windows-power-shell-fixture";
+import { createWindowsPowerShellFixture, type WindowsPowerShellFixture } from "../helpers/windows/windows-power-shell-fixture";
 import { clearDebugSettings, setDebugSettings } from "../../src/lib/debug-settings";
 import {
   getInjectionDebugLogEntries,

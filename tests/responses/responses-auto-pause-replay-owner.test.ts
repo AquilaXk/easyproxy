@@ -11,7 +11,7 @@ import { createResponsesEffects } from "../../src/server/responses/response-effe
 import { commitReasoningReplayServingIdentity, reasoningReplayKeyCredentialIdentity, reasoningReplayOAuthCredentialIdentity } from "../../src/responses/reasoning-replay-cache";
 import { flushResponseState, clearResponseStateForTests } from "../../src/responses/state";
 import type { EpxParsedRequest, EpxProviderContinuationOwner } from "../../src/types";
-import { acquireOwnedSpendHome } from "../helpers/owned-spend-home";
+import { acquireOwnedSpendHome } from "../helpers/server/owned-spend-home";
 import { removeTreeWithRetry } from "../helpers/remove-tree";
 
 const originalHome = process.env.EASYPROXY_HOME;

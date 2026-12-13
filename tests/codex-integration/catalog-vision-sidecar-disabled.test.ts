@@ -4,7 +4,7 @@ import { gatherFlightKey } from "../../src/codex/catalog/gather-capture";
 import { fetchProviderModels } from "../../src/codex/catalog/provider-models";
 import { clearModelCache } from "../../src/codex/model-cache";
 import type { CatalogModel, EpxConfig } from "../../src/types";
-import { withStubbedProviderFetch } from "../helpers/catalog-provider-fetch";
+import { withStubbedProviderFetch } from "../helpers/codex/catalog-provider-fetch";
 
 const providerName = "vision-disabled-fixture";
 const originalFetch = globalThis.fetch;

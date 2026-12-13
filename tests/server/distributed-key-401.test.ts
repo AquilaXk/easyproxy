@@ -7,10 +7,10 @@ import { clearKeyCooldowns, forgetApiKeyRotationCursor, getKeyCooldownUntil } fr
 import { startServer } from "../../src/server";
 import { handleResponsesCompact } from "../../src/server/responses";
 import type { EpxConfig } from "../../src/types";
-import { installIsolatedCodexHome, type IsolatedCodexHome } from "../helpers/isolated-codex-home";
-import { acquireOwnedSpendHome } from "../helpers/owned-spend-home";
-import { baseCompactionBody, compactionRequest, completedPayload, jsonResponse, removeCompactionFixture } from "../helpers/compaction-routing-fixtures";
-import { fakeChatGptJwt } from "../helpers/fake-chatgpt-jwt";
+import { installIsolatedCodexHome, type IsolatedCodexHome } from "../helpers/codex/isolated-codex-home";
+import { acquireOwnedSpendHome } from "../helpers/server/owned-spend-home";
+import { baseCompactionBody, compactionRequest, completedPayload, jsonResponse, removeCompactionFixture } from "../helpers/responses/compaction-routing-fixtures";
+import { fakeChatGptJwt } from "../helpers/codex/fake-chatgpt-jwt";
 
 const originalFetch = globalThis.fetch;
 const DIRECT_CHATGPT_TOKEN = fakeChatGptJwt({ chatgpt_account_id: "fixture" });

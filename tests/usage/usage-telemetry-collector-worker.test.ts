@@ -19,7 +19,7 @@ import { computeInstallDayHash } from "../../src/telemetry/install-id";
 import { buildTelemetryPayloadV1 } from "../../src/telemetry/payload";
 import type { PersistedUsageEntry } from "../../src/usage/log";
 import { repoPath } from "../helpers/repo-root";
-import { createInMemoryD1, postEventRequest } from "../helpers/telemetry-collector-d1";
+import { createInMemoryD1, postEventRequest } from "../helpers/usage/telemetry-collector-d1";
 
 const NOW = Date.parse("2026-11-07T12:30:00.000Z");
 const DAY_MS = 86_400_000;

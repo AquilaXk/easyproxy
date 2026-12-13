@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { handleManagementAPI } from "../../src/server/management-api";
 import type { EpxConfig } from "../../src/types";
-import { ManagementRequest } from "../helpers/management-auth";
+import { ManagementRequest } from "../helpers/server/management-auth";
 
 const config = { port: 0, defaultProvider: "openai-apikey", providers: {} } as EpxConfig;
 

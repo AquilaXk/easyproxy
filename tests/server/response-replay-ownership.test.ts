@@ -6,7 +6,7 @@ import { handleResponses } from "../../src/server/responses";
 import { clearResponseStateForTests } from "../../src/responses/state";
 import { resolveDataPlaneAdmissionSecret } from "../../src/server/auth-cors";
 import { CODEX_FORWARD_BASE_URL } from "../../src/providers/openai-tiers";
-import { acquireOwnedSpendHome } from "../helpers/owned-spend-home";
+import { acquireOwnedSpendHome } from "../helpers/server/owned-spend-home";
 import { removeTreeWithRetry } from "../helpers/remove-tree";
 import type { EpxConfig } from "../../src/types";
 import { resetSubagentModelFallbackStateForTests, setSubagentQuotaPrimeForTests } from "../../src/codex/subagent-model-fallback";

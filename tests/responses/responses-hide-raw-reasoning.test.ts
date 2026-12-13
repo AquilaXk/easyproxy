@@ -5,7 +5,7 @@ import { routeModel } from "../../src/router";
 import { applyFinalRouteRequestNormalization } from "../../src/server/responses/core-normalize";
 import { handleResponses } from "../../src/server/responses/core";
 import type { EpxConfig, EpxProviderConfig } from "../../src/types";
-import { acquireOwnedSpendHome } from "../helpers/owned-spend-home";
+import { acquireOwnedSpendHome } from "../helpers/server/owned-spend-home";
 
 // Provider policy hideRawReasoning: a routed provider's chain of thought stops reaching the
 // client on the raw content channel, while provider-authored summaries keep streaming. Hidden

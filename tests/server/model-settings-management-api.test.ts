@@ -21,8 +21,8 @@ import { readFileSync } from "node:fs";
 import { MANAGEMENT_JSON_BODY_MAX_BYTES, managementBodyTooLargeResponse } from "../../src/server/management/body";
 import { saveConfig } from "../../src/config";
 import { startServer } from "../../src/server";
-import { catalogConvergenceFactory } from "../helpers/catalog-convergence";
-import { remoteConfig } from "../helpers/management-auth-fixture";
+import { catalogConvergenceFactory } from "../helpers/codex/catalog-convergence";
+import { remoteConfig } from "../helpers/server/management-auth-fixture";
 
 /**
  * `PUT /api/model-settings` writes per-model overrides onto a routed row.

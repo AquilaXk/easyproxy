@@ -6,7 +6,7 @@ import { parseRequest } from "../../src/responses/parser";
 import { routeModel } from "../../src/router";
 import { applyFinalRouteRequestNormalization } from "../../src/server/responses/core-normalize";
 import type { EpxConfig } from "../../src/types";
-import { createTestTranslatorBudget } from "../helpers/translator-budget";
+import { createTestTranslatorBudget } from "../helpers/responses/translator-budget";
 
 const pointerSchema = {
   type: "object", required: ["app"],

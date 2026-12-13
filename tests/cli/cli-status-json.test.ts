@@ -974,7 +974,7 @@ describe("status reports stale process records end to end", () => {
         if (observed?.proxy?.staleProcessState !== true) continue;
 
         const human = spawnSync(process.execPath, [
-          "--preload", join(repoRoot, "tests/helpers/status-stale-observation.ts"), cliPath, "status",
+          "--preload", join(repoRoot, "tests/helpers/server/status-stale-observation.ts"), cliPath, "status",
         ], {
           cwd: repoRoot,
           env: { ...process.env, EASYPROXY_HOME: home },

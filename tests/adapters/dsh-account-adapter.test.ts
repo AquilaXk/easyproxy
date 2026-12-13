@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { createDshAccountAdapter, resolveDshAccountMessagesUrl, DSH_ACCOUNT_DEFAULT_MESSAGES_URL } from "../../src/adapters/dsh-account";
 import { parseRequest } from "../../src/responses/parser";
 import type { EpxProviderConfig } from "../../src/types";
-import { createTestTranslatorBudget } from "../helpers/translator-budget";
+import { createTestTranslatorBudget } from "../helpers/responses/translator-budget";
 
 const dshProviderConfig: EpxProviderConfig = {
   adapter: "dsh-account",

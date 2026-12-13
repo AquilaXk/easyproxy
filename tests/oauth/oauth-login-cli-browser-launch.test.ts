@@ -31,7 +31,7 @@ import { readFileSync } from "node:fs";
 import type { OpenUrlResult } from "../../src/lib/open-url";
 import type { OAuthCredentials } from "../../src/oauth/types";
 import type { EpxConfig } from "../../src/types";
-import { installIsolatedCodexHome, type IsolatedCodexHome } from "../helpers/isolated-codex-home";
+import { installIsolatedCodexHome, type IsolatedCodexHome } from "../helpers/codex/isolated-codex-home";
 import { removeTreeWithRetry } from "../helpers/remove-tree";
 
 let testDir = "";

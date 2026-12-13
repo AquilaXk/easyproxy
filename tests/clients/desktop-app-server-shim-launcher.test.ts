@@ -184,7 +184,7 @@ describe("restore validates the discovered app before any quit or open", () => {
     const dir = mkdtempSync(join(tmpdir(), "epx-shim-command-"));
     try {
       writeFileSync(join(dir, "launcher.sh"), "preserve until restore succeeds");
-      const result = spawnSync(process.execPath, [helperPath("desktop-app-server-shim-command-child.ts"), dir, JSON.stringify(scenario)], {
+      const result = spawnSync(process.execPath, [helperPath("clients/desktop-app-server-shim-command-child.ts"), dir, JSON.stringify(scenario)], {
         encoding: "utf8", timeout: 10000, env: { ...process.env, CODEX_CLI_PATH: "inherited-override" },
       });
       expect(result.error).toBeUndefined();

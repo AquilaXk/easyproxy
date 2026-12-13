@@ -13,7 +13,7 @@ import { INTEGRATION_CAPABILITIES } from "../../src/cli/capabilities-integration
 import { OBSERVE_SYSTEM_CAPABILITIES } from "../../src/cli/capabilities-observe-system";
 import { ACCESS_REMOTE_CAPABILITIES } from "../../src/cli/capabilities-access-remote";
 import { LAB_CAPABILITIES } from "../../src/cli/capabilities-lab";
-import { CAPABILITY_DATA_FILES, capabilityDataBoundary } from "../helpers/cli-capability-data";
+import { CAPABILITY_DATA_FILES, capabilityDataBoundary } from "../helpers/clients/cli-capability-data";
 import { repoPath, repoRoot } from "../helpers/repo-root";
 import { removeTreeWithRetry } from "../helpers/remove-tree";
 import { SPAWN_BUDGET_MS } from "../helpers/test-budget";

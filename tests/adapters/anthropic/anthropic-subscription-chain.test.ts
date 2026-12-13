@@ -11,7 +11,7 @@ import { join } from "node:path";
 import type { ProviderAdapter } from "../../../src/adapters/base";
 import type { AdapterEvent, EpxConfig, EpxProviderConfig } from "../../../src/types";
 import type { DataPlaneAdmission } from "../../../src/server/auth-cors";
-import { acquireOwnedSpendHome } from "../../helpers/owned-spend-home";
+import { acquireOwnedSpendHome } from "../../helpers/server/owned-spend-home";
 import { removeTreeWithRetry } from "../../helpers/remove-tree";
 
 const MODEL = "claude-opus-5-5";

@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { createOpenAIChatAdapter } from "../../src/adapters/openai-chat";
 import { releaseTranslatedEvent } from "../../src/lib/translator-budget";
-import { createTestTranslatorBudget as createTranslatorBudget } from "../helpers/translator-budget";
+import { createTestTranslatorBudget as createTranslatorBudget } from "../helpers/responses/translator-budget";
 import { enrichProviderFromRegistry } from "../../src/providers/derive";
 import { routeModel } from "../../src/router";
 import type { EpxConfig, EpxParsedRequest, EpxProviderConfig } from "../../src/types";

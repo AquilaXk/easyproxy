@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { createResponsesPassthroughAdapter as createResponsesPassthroughAdapterProduction } from "../../src/adapters/openai-responses";
 import { preferConfiguredHostedTools } from "../../src/adapters/openai-responses/image-gen";
 import type { EpxProviderConfig } from "../../src/types";
-import { withTestTranslatorBudget } from "../helpers/translator-budget";
+import { withTestTranslatorBudget } from "../helpers/responses/translator-budget";
 
 /**
  * #5132. The pre-fix additional_tools restoration collected every stripped container index

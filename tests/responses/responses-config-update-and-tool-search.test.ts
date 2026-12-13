@@ -6,7 +6,7 @@ import { saveConfig } from "../../src/config";
 import { createResponsesPassthroughAdapter } from "../../src/adapters/openai-responses/passthrough";
 import { createTranslatorBudget } from "../../src/lib/translator-budget";
 import { clearRequestLogsForTests, type RequestLogContext } from "../../src/server/request-log";
-import { acquireOwnedSpendHome } from "../helpers/owned-spend-home";
+import { acquireOwnedSpendHome } from "../helpers/server/owned-spend-home";
 import { removeTreeWithRetry } from "../helpers/remove-tree";
 import { resetSharedSpendLedgerForTest } from "../../src/lib/spend-reservation-ledger";
 import { clearResponseStateForTests } from "../../src/responses/state";

@@ -1,4 +1,4 @@
-import { createCodexCliTestRoot } from "../helpers/codex-cli-fixture-root";
+import { createCodexCliTestRoot } from "../helpers/codex/codex-cli-fixture-root";
 import { expect, spyOn, test } from "bun:test";
 import * as fs from "node:fs";
 import { dirname, join } from "node:path";

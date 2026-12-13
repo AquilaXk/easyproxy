@@ -13,7 +13,7 @@ async function run(scenario: string) {
   try {
     mkdirSync(home.codexHome);
     writeFileSync(home.path("config.json"), JSON.stringify({ port: 23456, providers: {} }));
-    const child = Bun.spawn([process.execPath, helperPath("update-bun-ownership-child.ts"), home.root, scenario], {
+    const child = Bun.spawn([process.execPath, helperPath("update/update-bun-ownership-child.ts"), home.root, scenario], {
       cwd: repoRoot(), env: { ...process.env }, stdin: "ignore", stdout: "pipe", stderr: "pipe",
     });
     const [exit, out, err] = await Promise.all([child.exited, new Response(child.stdout).text(), new Response(child.stderr).text()]);

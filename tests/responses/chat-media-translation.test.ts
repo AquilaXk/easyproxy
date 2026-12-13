@@ -9,7 +9,7 @@ import { saveConfig } from "../../src/config";
 import { startServer } from "../../src/server";
 import type { RouteResult } from "../../src/router";
 import type { EpxConfig, EpxProviderConfig } from "../../src/types";
-import { installIsolatedCodexHome, type IsolatedCodexHome } from "../helpers/isolated-codex-home";
+import { installIsolatedCodexHome, type IsolatedCodexHome } from "../helpers/codex/isolated-codex-home";
 import { removeTreeWithRetry } from "../helpers/remove-tree";
 
 const provider: EpxProviderConfig = { adapter: "openai-chat", baseUrl: "https://example.invalid/v1", apiKey: "test-placeholder", authMode: "key" };

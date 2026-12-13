@@ -3,7 +3,7 @@ import { readRemoteFile, writeRemoteFile } from "../../src/messaging/remote-file
 import { MessageBudget } from "../../src/messaging/budget";
 import { capability, RemoteCapacity, REMOTE_PROTOCOL } from "../../src/messaging/remote-contract";
 import { enrollRemoteHost, handleEnrollmentControl, removeRemoteHost, type RemoteControlRunner } from "../../src/messaging/remote-enrollment";
-import { remoteMessagingPair } from "../helpers/messaging-remote";
+import { remoteMessagingPair } from "../helpers/clients/messaging-remote";
 import { join } from "node:path";
 import { abandonRemoteEnrollment, pendingRemoteEnrollment } from "../../src/messaging/remote-enrollment-recovery";
 import { parseRemoteMessageArgs } from "../../src/cli/message-remote-args";

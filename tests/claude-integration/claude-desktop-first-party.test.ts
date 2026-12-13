@@ -3,7 +3,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync
 import { tmpdir } from "node:os";
 import { isAbsolute, join, relative, sep } from "node:path";
 import * as userIdentity from "../../src/codex/user-identity";
-import { isolateClientLifecycleLock } from "../helpers/client-lifecycle-lock";
+import { isolateClientLifecycleLock } from "../helpers/clients/client-lifecycle-lock";
 import { ClientLifecycleError } from "../../src/client/lifecycle-lock";
 import {
   applyDesktopFirstParty,

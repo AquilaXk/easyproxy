@@ -12,7 +12,7 @@ import {
   type CodexModelEntitlementResolveOptions,
 } from "../../src/codex/model-entitlements";
 import { NativeProfileError } from "../../src/codex/native-profile-types";
-import { installIsolatedCodexHome } from "../helpers/isolated-codex-home";
+import { installIsolatedCodexHome } from "../helpers/codex/isolated-codex-home";
 
 const emptySnapshot = {
   modelsByAccount: new Map<string, ReadonlySet<string>>(),

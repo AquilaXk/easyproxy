@@ -14,10 +14,10 @@ import { linkStorePath } from "../../src/link/paths";
 import { writeLinkStore, type LinkStore } from "../../src/link/store";
 import { pendingLinkTurnTokens, registerLinkTurnToken, releaseLinkTurnToken, type LinkTurnObserver } from "../../src/server/link-turn";
 import type { WsData } from "../../src/server/ws-bridge";
-import { relayHarness } from "../helpers/link-relay-harness";
-import { installIsolatedCodexHome, type IsolatedCodexHome } from "../helpers/isolated-codex-home";
+import { relayHarness } from "../helpers/native/link-relay-harness";
+import { installIsolatedCodexHome, type IsolatedCodexHome } from "../helpers/codex/isolated-codex-home";
 import { removeTreeWithRetry } from "../helpers/remove-tree";
-import { LinkWireClient, frameType } from "../helpers/link-ws-client";
+import { LinkWireClient, frameType } from "../helpers/native/link-ws-client";
 
 // Lane T5d2: fingerprints of a running link turn's cut request and the rules that release them
 // (design T4 section 5, rules (a)-(d)).

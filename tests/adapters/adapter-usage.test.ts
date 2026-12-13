@@ -3,7 +3,7 @@ import { anthropicToolCallId, MAX_TOOL_CALL_ID_LENGTH } from "../../src/adapters
 import { createAnthropicAdapter as createAnthropicAdapterProduction } from "../../src/adapters/anthropic";
 import { createGoogleAdapter as createGoogleAdapterProduction } from "../../src/adapters/google";
 import { createOpenAIChatAdapter as createOpenAIChatAdapterProduction } from "../../src/adapters/openai-chat";
-import { withTestTranslatorBudget } from "../helpers/translator-budget";
+import { withTestTranslatorBudget } from "../helpers/responses/translator-budget";
 import type { EpxAssistantMessage, EpxContentPart, EpxToolResultMessage } from "../../src/types";
 
 const createAnthropicAdapter = (...args: Parameters<typeof createAnthropicAdapterProduction>) =>

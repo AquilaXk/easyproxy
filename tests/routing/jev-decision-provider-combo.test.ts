@@ -7,8 +7,8 @@ import { getConfigPath, loadConfig, readConfigDiagnostics, saveConfig } from "..
 import { providerEditorConfigDTO } from "../../src/server/auth-cors";
 import { handleManagementAPI } from "../../src/server/management-api";
 import type { EpxConfig, EpxProviderConfig } from "../../src/types";
-import { catalogConvergenceFactory } from "../helpers/catalog-convergence";
-import { ManagementRequest } from "../helpers/management-auth";
+import { catalogConvergenceFactory } from "../helpers/codex/catalog-convergence";
+import { ManagementRequest } from "../helpers/server/management-auth";
 import { removeTreeWithRetry } from "../helpers/remove-tree";
 
 const targets = [{ provider: "a", model: "m1" }, { provider: "b", model: "m2" }];

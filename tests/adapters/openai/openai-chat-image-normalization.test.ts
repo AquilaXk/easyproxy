@@ -18,7 +18,7 @@ import {
 import { bunImageEncode, bunImageValidate } from "../../../src/adapters/anthropic-image-codec";
 import { sniffImageDimensions } from "../../../src/adapters/anthropic-image-guard";
 import type { EpxMessage, EpxParsedRequest, EpxProviderConfig } from "../../../src/types";
-import { createTestTranslatorBudget } from "../../helpers/translator-budget";
+import { createTestTranslatorBudget } from "../../helpers/responses/translator-budget";
 import { phaseTimer } from "../../helpers/phase-timing";
 
 // Issue #4112 follow-up: chat-completions providers such as GitHub Copilot reject a body

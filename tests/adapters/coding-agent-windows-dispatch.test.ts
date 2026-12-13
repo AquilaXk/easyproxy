@@ -13,7 +13,7 @@ import { QODER_CN_PROFILE, QODER_GLOBAL_PROFILE } from "../../src/adapters/qoder
 import { CLAUDE_CLI_PROFILE } from "../../src/adapters/claude-cli/profiles";
 import { createClaudeCliAdapter } from "../../src/adapters/claude-cli/adapter";
 import type { AdapterEvent, EpxParsedRequest, EpxProviderConfig } from "../../src/types";
-import { createTestTranslatorBudget } from "../helpers/translator-budget";
+import { createTestTranslatorBudget } from "../helpers/responses/translator-budget";
 
 // #7518: the official Qoder CN installer puts entry\qodercn.cmd (a PowerShell dispatcher) and
 // bin\qoderclicn\qoderclicn.exe on PATH. The dispatcher drops empty argv entries, so

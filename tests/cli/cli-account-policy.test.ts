@@ -293,7 +293,7 @@ test("isolated real handlers persist one/all credits, thresholds, pool and selec
     let grantReads = 0;
     const {handleAccountPolicyCommand} = await import('./src/cli/account-policy.ts');
     const {saveConfig,loadConfig} = await import('./src/config.ts');
-    const {startupHealthFixture} = await import('./tests/helpers/startup-health.ts');
+    const {startupHealthFixture} = await import('./tests/helpers/server/startup-health.ts');
     const config = {port:10100, defaultProvider:'openai', providers:{
       openai:{adapter:'openai-chat',baseUrl:'https://example.test',authMode:'forward'},
       anthropic:{adapter:'anthropic',baseUrl:'https://example.test',authMode:'oauth'}},

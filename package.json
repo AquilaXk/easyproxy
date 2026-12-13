@@ -59,6 +59,8 @@
     "start": "bun run src/cli/index.ts start",
     "test": "bun scripts/test.ts",
     "test:changed": "bun scripts/test.ts --changed=main",
+    "test:layout:sync": "bun scripts/test-layout/sync.ts",
+    "test:layout:check": "bun scripts/test-layout/sync.ts --check",
     "typecheck": "bun check --no-script --noEmit",
     "typecheck:tsc": "bun x tsc --noEmit",
     "typecheck:scripts": "bun x tsc --noEmit -p tsconfig.scripts.json",

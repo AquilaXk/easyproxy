@@ -9,7 +9,7 @@ import { clearReasoningReplayCacheForTests } from "../../src/responses/reasoning
 import { resetThoughtSignatureReplayForTests } from "../../src/responses/thought-signature-replay";
 import { handleResponses } from "../../src/server/responses/core";
 import type { EpxConfig } from "../../src/types";
-import { acquireOwnedSpendHome } from "../helpers/owned-spend-home";
+import { acquireOwnedSpendHome } from "../helpers/server/owned-spend-home";
 import { removeTreeWithRetry } from "../helpers/remove-tree";
 
 // Retention deliberately forwards ciphertext another route minted. ChatGPT can refuse it inside a

@@ -21,10 +21,10 @@ import {
   resetLifecycleDrainStateForTests,
 } from "../../src/server/lifecycle";
 import type { EpxConfig } from "../../src/types";
-import { fakeChatGptJwt } from "../helpers/fake-chatgpt-jwt";
-import { ownedServiceHomeInspection } from "../helpers/owned-service-home-inspection";
+import { fakeChatGptJwt } from "../helpers/codex/fake-chatgpt-jwt";
+import { ownedServiceHomeInspection } from "../helpers/server/owned-service-home-inspection";
 
-import { redirectCanonicalCodexTo } from "../helpers/pool-retry-harness";
+import { redirectCanonicalCodexTo } from "../helpers/providers/pool-retry-harness";
 import { watchdogMs } from "../helpers/ci-watchdog";
 import { removeTreeWithRetry } from "../helpers/remove-tree";
 /** These cases sandbox CODEX_HOME/EASYPROXY_HOME, so the installed service is not their evidence. */

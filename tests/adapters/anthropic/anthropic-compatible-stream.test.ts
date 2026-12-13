@@ -3,7 +3,7 @@ import { createAnthropicAdapter as createAnthropicAdapterProduction } from "../.
 import { bridgeToResponsesSSE } from "../../../src/bridge";
 import { responsesSseToAnthropicSse as responsesSseToAnthropicSseProduction } from "../../../src/claude/outbound";
 import type { AdapterEvent, EpxProviderConfig } from "../../../src/types";
-import { createTestTranslatorBudget, withTestTranslatorBudget } from "../../helpers/translator-budget";
+import { createTestTranslatorBudget, withTestTranslatorBudget } from "../../helpers/responses/translator-budget";
 
 const createAnthropicAdapter = (...args: Parameters<typeof createAnthropicAdapterProduction>) =>
   withTestTranslatorBudget(createAnthropicAdapterProduction(...args));

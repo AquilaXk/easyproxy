@@ -6,11 +6,11 @@ import { grokConversationSessionId, withGrokSessionIdentity } from "../../../src
 import { handleResponses } from "../../../src/server/responses/core";
 import { tryAdmitTurn } from "../../../src/server/lifecycle";
 import type { EpxConfig } from "../../../src/types";
-import { fakeChatGptJwt } from "../../helpers/fake-chatgpt-jwt";
-import { installIsolatedCodexHome, type IsolatedCodexHome } from "../../helpers/isolated-codex-home";
+import { fakeChatGptJwt } from "../../helpers/codex/fake-chatgpt-jwt";
+import { installIsolatedCodexHome, type IsolatedCodexHome } from "../../helpers/codex/isolated-codex-home";
 import { removeTreeWithRetry } from "../../helpers/remove-tree";
 import { repoPath } from "../../helpers/repo-root";
-import { acquireOwnedSpendHome } from "../../helpers/owned-spend-home";
+import { acquireOwnedSpendHome } from "../../helpers/server/owned-spend-home";
 
 const CONVERSATION = "01a0ffed-6c20-7492-aff0-c9219016f2fb";
 

@@ -7,7 +7,7 @@ import { getAccountSet, saveCredential, setActiveAccount } from "../../src/oauth
 import { resetCommandCodeReasoningEffortsForTest } from "../../src/providers/command-code-efforts";
 import { handleResponses } from "../../src/server/responses";
 import type { EpxConfig } from "../../src/types";
-import { acquireOwnedSpendHome } from "../helpers/owned-spend-home";
+import { acquireOwnedSpendHome } from "../helpers/server/owned-spend-home";
 import { removeTreeWithRetry } from "../helpers/remove-tree";
 
 const GENERATE_URL = "https://api.commandcode.ai/alpha/generate";

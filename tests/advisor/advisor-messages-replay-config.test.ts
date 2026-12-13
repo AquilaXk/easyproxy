@@ -14,7 +14,7 @@ import type { ManagementContext } from "../../src/server/management/context";
 import {
   createRegisteredAdvisorPlan, linkAdvisorPlanConfig, setAdvisorPlanFactory, type AdvisorPlanInput,
 } from "../../src/server/responses/advisor-plan-slot";
-import { acquireOwnedSpendHome } from "../helpers/owned-spend-home";
+import { acquireOwnedSpendHome } from "../helpers/server/owned-spend-home";
 import type { EpxConfig, EpxParsedRequest } from "../../src/types";
 
 // The Advisor factory is registered on the live config object, but /v1/messages hands the

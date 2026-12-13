@@ -6,7 +6,7 @@ import { responsesJsonToChatCompletion, collectChatCompletion, responsesSseToCha
 import { jsonCompletionSse } from "../../src/server/chat-native-sse";
 import { getRequestLogEntries } from "../../src/server/request-log";
 import { readUsageEntries } from "../../src/usage/log";
-import { acquireOwnedSpendHome } from "../helpers/owned-spend-home";
+import { acquireOwnedSpendHome } from "../helpers/server/owned-spend-home";
 
 let upstream: ReturnType<typeof Bun.serve> | undefined;
 let releaseSpendHome: (() => void) | undefined;

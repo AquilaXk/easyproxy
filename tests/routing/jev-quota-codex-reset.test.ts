@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, expect, spyOn, test } from "bun:test";
-import { activateJevQuotaEvidence, deactivateJevQuotaEvidence } from "../helpers/jev-quota-activation";
+import { activateJevQuotaEvidence, deactivateJevQuotaEvidence } from "../helpers/providers/jev-quota-activation";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { fetchMainAccountInfoAttempt } from "../../src/codex/auth-api/main-account-probe";
 import { reconcileMainCodexAccountRuntimeState, resetMainCodexAccountIdentityTrackingForTests } from "../../src/codex/account-lifecycle";

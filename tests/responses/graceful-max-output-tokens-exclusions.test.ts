@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { bridgeToResponsesSSE, buildResponseJSON } from "../../src/bridge";
 import type { AdapterEvent, EpxProviderContinuationState } from "../../src/types";
-import { createTestTranslatorBudget } from "../helpers/translator-budget";
+import { createTestTranslatorBudget } from "../helpers/responses/translator-budget";
 
 type Options = NonNullable<Parameters<typeof bridgeToResponsesSSE>[7]>;
 type Frame = { type: string; response?: Record<string, any>; delta?: string; text?: string };

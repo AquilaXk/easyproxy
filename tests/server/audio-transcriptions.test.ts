@@ -17,10 +17,10 @@ import { handleAudioTranscriptions, AUDIO_BODY_MAX_BYTES, AUDIO_FILE_MAX_BYTES }
 import { resetLifecycleDrainStateForTests } from "../../src/server/lifecycle";
 import { acquireNativeMainProfileDrain, abortAndReleaseAllTurns, getActiveTurnCount, tryAdmitTurn } from "../../src/server/lifecycle";
 import type { EpxConfig } from "../../src/types";
-import { fakeChatGptJwt } from "../helpers/fake-chatgpt-jwt";
-import { installIsolatedCodexHome, type IsolatedCodexHome } from "../helpers/isolated-codex-home";
+import { fakeChatGptJwt } from "../helpers/codex/fake-chatgpt-jwt";
+import { installIsolatedCodexHome, type IsolatedCodexHome } from "../helpers/codex/isolated-codex-home";
 import { removeTreeWithRetry } from "../helpers/remove-tree";
-import { ownedServiceHomeInspection } from "../helpers/owned-service-home-inspection";
+import { ownedServiceHomeInspection } from "../helpers/server/owned-service-home-inspection";
 
 const KEY = "epx_data_audio_test_client";
 const originalFetch = globalThis.fetch;

@@ -13,7 +13,7 @@ import { resetSiblingStartForTests } from "../../src/codex/sibling-start";
 import { handleManagementAPI } from "../../src/server/management-api";
 import type { ManagementApiDeps } from "../../src/server/management/context";
 import type { EpxConfig } from "../../src/types";
-import { ManagementRequest } from "../helpers/management-auth";
+import { ManagementRequest } from "../helpers/server/management-auth";
 import { createTempHome, type TempHome } from "../helpers/temp-home";
 
 let home: TempHome;

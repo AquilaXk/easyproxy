@@ -3,7 +3,7 @@ import { parseRequest } from "../../src/responses/parser";
 import { cursorRequestUsesCodeMode } from "../../src/adapters/cursor/tool-definitions";
 import { bridgeToResponsesSSE, buildResponseJSON } from "../../src/bridge";
 import type { AdapterEvent } from "../../src/types";
-import { collectSse, jsonItemTypes, jsonToolItems, replay, streamedView } from "../helpers/responses-conformance";
+import { collectSse, jsonItemTypes, jsonToolItems, replay, streamedView } from "../helpers/responses/responses-conformance";
 
 /**
  * Responses tool round-trip conformance

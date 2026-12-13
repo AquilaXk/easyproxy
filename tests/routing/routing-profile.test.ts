@@ -6,7 +6,7 @@ import { validateConfigCandidate } from "../../src/config";
 import { updateAccountQuota } from "../../src/codex/quota";
 import { clearAccountQuotaCache } from "../../src/providers/quota";
 import { handleManagementAPI } from "../../src/server/management-api";
-import { ManagementRequest } from "../helpers/management-auth";
+import { ManagementRequest } from "../helpers/server/management-auth";
 import { closeRequestHistoryIndex } from "../../src/routing/history/indexer";
 import {
   getRoutingProfile,

@@ -370,7 +370,7 @@ function stdinFrom(value: string, isTTY = false): AccountStdin {
 
 test("the login URL reaches piped stdout before the polling window (#1007)", async () => {
   const child = Bun.spawn({
-    cmd: [process.execPath, "run", fileURLToPath(new URL("../helpers/account-login-pipe-child.ts", import.meta.url))],
+    cmd: [process.execPath, "run", fileURLToPath(new URL("../helpers/providers/account-login-pipe-child.ts", import.meta.url))],
     stdout: "pipe",
     stderr: "pipe",
   });
@@ -417,7 +417,7 @@ describe("account login --device", () => {
   test("prints the verification URL and device code to a piped stdout while polling", async () => {
     // The block is written to fd 1 directly (#1007), so it needs a real pipe.
     const child = Bun.spawn({
-      cmd: [process.execPath, "run", fileURLToPath(new URL("../helpers/account-login-device-child.ts", import.meta.url))],
+      cmd: [process.execPath, "run", fileURLToPath(new URL("../helpers/providers/account-login-device-child.ts", import.meta.url))],
       stdout: "pipe",
       stderr: "pipe",
     });

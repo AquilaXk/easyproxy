@@ -713,7 +713,7 @@ realNssTest("real NSS startup retries after the unbound delete succeeds and veri
     import { readFileSync } from "node:fs";
     import { preparePersistentPickerAuthority } from "./src/claude/intercept/picker-ca-startup";
     import { createLinuxCertutilRunner } from "./src/claude/intercept/picker-trust-linux";
-    import { memoryPickerCaStore } from "./tests/helpers/picker-ca-store";
+    import { memoryPickerCaStore } from "./tests/helpers/messages/picker-ca-store";
     const [configDir, journal, certutil] = process.argv.slice(1);
     const run = createLinuxCertutilRunner(certutil);
     const store = memoryPickerCaStore().store;

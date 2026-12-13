@@ -19,7 +19,7 @@ import { formatAdapterUpstreamFailure } from "../../src/server/responses/adapter
 import { consumeComboFailure } from "../../src/server/responses/core-combo-failure";
 import { deliverPassthroughResponse } from "../../src/server/responses/passthrough-delivery";
 import type { ConsumedComboFailure } from "../../src/server/responses/core-options";
-import { createTestTranslatorBudget } from "../helpers/translator-budget";
+import { createTestTranslatorBudget } from "../helpers/responses/translator-budget";
 import { deriveRequestFailureAttribution } from "../../src/lib/request-failure-attribution";
 import { resendPermission } from "../../src/lib/request-failure-model";
 import { classifyPermanentAccountRefusal } from "../../src/oauth/account-auto-pause-policy";

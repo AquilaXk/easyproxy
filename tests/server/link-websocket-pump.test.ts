@@ -3,7 +3,7 @@ import type { ServerWebSocket } from "bun";
 import { pumpResponsesSseToWebSocket, sendResponseToWebSocket, type WsData } from "../../src/server/ws-bridge";
 import { BoundedSseFrameBuffer, MAX_CLIENT_SSE_FRAME_BYTES } from "../../src/server/sse-frame-buffer";
 import { LINK_WS_LIMITS, setLinkPumpTimerForTests, setLinkRelayWaitObserverForTests } from "../../src/server/index/link-websocket-limits";
-import { chunkedResponse, relayHarness } from "../helpers/link-relay-harness";
+import { chunkedResponse, relayHarness } from "../helpers/native/link-relay-harness";
 import { createLinkWebsocketGate } from "../../src/server/index/link-websocket";
 
 // Lane T5c: the link-only bounded pump of design 6.2. A link socket waits for Bun's drain after any

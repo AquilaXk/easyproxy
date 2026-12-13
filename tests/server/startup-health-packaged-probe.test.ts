@@ -14,7 +14,7 @@ test("packaged startup probe is fresh before and after replacing its bundled exe
     const built = join(scratch, `build-${name}`);
     const bundled = join(scratch, "EasyProxy.app", "Contents", "MacOS", name);
     mkdirSync(join(bundled, ".."), { recursive: true });
-    const build = Bun.spawnSync([process.execPath, "build", "--compile", helperPath("startup-health-packaged-child.ts"), "--outfile", built], {
+    const build = Bun.spawnSync([process.execPath, "build", "--compile", helperPath("server/startup-health-packaged-child.ts"), "--outfile", built], {
       cwd: repoRoot(), stdout: "pipe", stderr: "pipe", timeout: 60_000,
     });
     expect(build.exitCode, build.stderr.toString()).toBe(0);

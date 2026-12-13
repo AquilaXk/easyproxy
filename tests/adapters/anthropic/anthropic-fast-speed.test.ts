@@ -7,7 +7,7 @@ import { fastPolicyForModel } from "../../../src/providers/service-tier";
 import { tierObservationContext } from "../../../src/providers/fastwire";
 import { fastRowEligible } from "../../../src/server/fast-row";
 import type { EpxParsedRequest, EpxProviderConfig } from "../../../src/types";
-import { createTestTranslatorBudget, withTestTranslatorBudget } from "../../helpers/translator-budget";
+import { createTestTranslatorBudget, withTestTranslatorBudget } from "../../helpers/responses/translator-budget";
 
 const FAST_BETA = "fast-mode-2026-02-01";
 

@@ -8,7 +8,7 @@ import {
 } from "../../src/providers/request-pacing";
 import type { RequestLogContext } from "../../src/server/request-log";
 import type { AdapterEvent, EpxConfig, EpxParsedRequest, EpxProviderConfig } from "../../src/types";
-import { acquireOwnedSpendHome } from "../helpers/owned-spend-home";
+import { acquireOwnedSpendHome } from "../helpers/server/owned-spend-home";
 
 const actualResolver = { ...(await import("../../src/server/adapter-resolve")) };
 const actualResolveAdapter = actualResolver.resolveAdapter;

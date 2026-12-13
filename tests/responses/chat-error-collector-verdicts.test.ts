@@ -4,7 +4,7 @@ import { nativeChatSse } from "../../src/server/chat-native-sse";
 import { encodeChatCompletionSse } from "../../src/protocols/encoders/chat";
 import { deliverClientEncodedResponse } from "../../src/server/inference/client-encoder-delivery";
 import type { FailureVerdictSink } from "../../src/chat/failure-verdict";
-import { createTestTranslatorBudget } from "../helpers/translator-budget";
+import { createTestTranslatorBudget } from "../helpers/responses/translator-budget";
 import type { AdapterEvent } from "../../src/types";
 const KEY = "zq7Vb2LmN4pX9tR1sK8wD3fH6jY0cA5e";
 const frame = (value: unknown) => `data: ${JSON.stringify(value)}\n\n`;

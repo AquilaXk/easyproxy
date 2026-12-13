@@ -29,7 +29,7 @@ import { WINDOWS_TASK_INSTANCE_STOP_SCRIPT } from "../../src/service/windows-tas
 import { buildWindowsTaskXml, windowsTaskRegistrationHealthy } from "../../src/service/windows-taskxml";
 import { resolveTrustedWindowsPowerShellExe } from "../../src/lib/windows-elevation";
 import { winswExePath } from "../../src/lib/winsw";
-import { PATHS, entry, launcher, loop, proxy, supervisedTree } from "../helpers/windows-checked-stop-fixtures";
+import { PATHS, entry, launcher, loop, proxy, supervisedTree } from "../helpers/windows/windows-checked-stop-fixtures";
 
 const result = (status: number | null, stdout = "", stderr = "", timedOut = false) => ({ status, stdout, stderr, timedOut });
 

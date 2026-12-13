@@ -4,7 +4,7 @@ import { anthropicToResponsesBody } from "../../src/claude/inbound";
 import { responsesJsonToAnthropicMessage, responsesSseToAnthropicSse } from "../../src/claude/outbound";
 import { decodeReasoningEnvelope, encodeReasoningEnvelope, EPX_REASONING_PREFIX } from "../../src/responses/reasoning-envelope";
 import { responsesRequestSchema } from "../../src/responses/schema";
-import { createTestTranslatorBudget } from "../helpers/translator-budget";
+import { createTestTranslatorBudget } from "../helpers/responses/translator-budget";
 
 const MODEL = "epx-claude-meta-muse--muse-spark-1.3-contributor";
 const OTHER_MODEL = "epx-claude-native--gpt-6.1-sol";

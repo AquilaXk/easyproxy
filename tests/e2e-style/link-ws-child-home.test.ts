@@ -9,9 +9,9 @@ import { writeLinkStore, type LinkStore } from "../../src/link/store";
 import { setLinkWebsocketTransportReadyForTests } from "../../src/server/index/link-websocket-limits";
 import { probeLinkRelayPreflight } from "../../src/client/link-relay-transport";
 import { forgetLinkWebsocketAdvertisementsForTests } from "../../src/client/link-ws-advertisement";
-import { installIsolatedCodexHome, type IsolatedCodexHome } from "../helpers/isolated-codex-home";
+import { installIsolatedCodexHome, type IsolatedCodexHome } from "../helpers/codex/isolated-codex-home";
 import { removeTreeWithRetry } from "../helpers/remove-tree";
-import { CodexSocket, rawUpgrade, startChild } from "../helpers/link-ws-child";
+import { CodexSocket, rawUpgrade, startChild } from "../helpers/native/link-ws-child";
 
 // Lane T6 with a real Home (lane T5, #8593): a turn the Child relays on the link WebSocket counts as
 // that link's activity on the Home, so activity-gated syncs and restarts wait for it, and a Codex socket

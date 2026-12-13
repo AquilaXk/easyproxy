@@ -8,7 +8,7 @@ import { ROLE_SIZING_SYSTEM_PROMPT } from "../../src/codex/role-sizing";
 import { handleManagementAPI } from "../../src/server/management-api";
 import type { RoleSizingCall } from "../../src/server/management/codex-role-auto-assign";
 import type { EpxConfig } from "../../src/types";
-import { ManagementRequest as Request } from "../helpers/management-auth";
+import { ManagementRequest as Request } from "../helpers/server/management-auth";
 import { removeTreeWithRetry } from "../helpers/remove-tree";
 
 const EXPLORER = 'name = "explorer"\ndescription = "Read-only search."\nmodel = "stub/big"\nmodel_reasoning_effort = "high"\n';

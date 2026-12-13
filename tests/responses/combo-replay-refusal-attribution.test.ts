@@ -17,7 +17,7 @@ import { createTranslatorBudget } from "../../src/lib/translator-budget";
 import { executeComboResponses } from "../../src/server/responses/core-combo";
 import { consumeComboFailure } from "../../src/server/responses/core-combo-failure";
 import { runOptionalShutdownHooks } from "../../src/lib/optional-shutdown-hooks";
-import { acquireOwnedSpendHome } from "../helpers/owned-spend-home";
+import { acquireOwnedSpendHome } from "../helpers/server/owned-spend-home";
 import { createTempHome, type TempHome } from "../helpers/temp-home";
 
 const originalFetch = globalThis.fetch;

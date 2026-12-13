@@ -11,8 +11,8 @@ import { providerRequestPacingStatus, resetProviderRequestPacingForTest, waitFor
 import { handleResponsesCompact } from "../../src/server/responses";
 import type { RequestLogContext } from "../../src/server/request-log";
 import type { EpxConfig } from "../../src/types";
-import { acquireOwnedSpendHome } from "../helpers/owned-spend-home";
-import { removeCompactionFixture } from "../helpers/compaction-routing-fixtures";
+import { acquireOwnedSpendHome } from "../helpers/server/owned-spend-home";
+import { removeCompactionFixture } from "../helpers/responses/compaction-routing-fixtures";
 import { registerUpstreamRewriter } from "../../src/plugins/upstream-hooks";
 import { wasAccountAutoPaused } from "../../src/oauth/account-auto-pause";
 

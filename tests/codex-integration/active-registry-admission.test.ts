@@ -24,7 +24,7 @@ import {
 } from "../../src/oauth/anthropic-routing";
 import type { EpxConfig } from "../../src/types";
 import { removeTreeWithRetry } from "../helpers/remove-tree";
-import { currentServerFixtureConfig, settleServerAuthFixture, startManagementServerFixture, type ManagementServerFixture } from "../helpers/server-auth-fixture";
+import { currentServerFixtureConfig, settleServerAuthFixture, startManagementServerFixture, type ManagementServerFixture } from "../helpers/server/server-auth-fixture";
 import { SERVER_BUDGET_MS } from "../helpers/test-budget";
 import { getAccountSet, saveCredential } from "../../src/oauth/store";
 import { flushAnthropicSessionAffinity } from "../../src/oauth/anthropic-session-affinity-store";

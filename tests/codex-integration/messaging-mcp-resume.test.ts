@@ -4,7 +4,7 @@ import { join, relative } from "node:path";
 import { MessageBudget } from "../../src/messaging/budget";
 import { LocalMessageRpc } from "../../src/messaging/rpc";
 import { queueMcpResume } from "../../src/messaging/mcp-resume-tools";
-import { LOCAL_TARGET, localFixtureThread, localMessagingFixture, LocalFixtureRpcError, NO_REPLY } from "../helpers/messaging-local";
+import { LOCAL_TARGET, localFixtureThread, localMessagingFixture, LocalFixtureRpcError, NO_REPLY } from "../helpers/clients/messaging-local";
 
 const input = { threadId: LOCAL_TARGET };
 const options = (f: ReturnType<typeof localMessagingFixture>) => ({ codex:"/unused",codexHome:f.codexHome,allowResume:true,resumePermissions:":read-only",resumeSocket:join(f.codexHome,"app-server-control/app-server-control.sock") });

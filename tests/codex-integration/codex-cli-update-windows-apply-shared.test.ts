@@ -1,5 +1,5 @@
-import { createCodexCliTestRoot } from "../helpers/codex-cli-fixture-root";
-import { windowsTempAncestryPreload } from "../helpers/windows-temp-ancestry";
+import { createCodexCliTestRoot } from "../helpers/codex/codex-cli-fixture-root";
+import { windowsTempAncestryPreload } from "../helpers/windows/windows-temp-ancestry";
 import { expect } from "bun:test";
 import { mkdirSync, readFileSync, writeFileSync, existsSync, symlinkSync, unlinkSync, linkSync } from "node:fs";
 import { join } from "node:path";
@@ -10,7 +10,7 @@ import { spawnTestChild } from "../helpers/spawn-test-child";
 import { SPAWN_BUDGET_MS } from "../helpers/test-budget";
 import { startWindowsCliChild, type WindowsCliChild } from "../../src/codex/windows-cli-child";
 import { windowsInstallNamespaceSupported } from "../../src/codex/cli-update-windows-observation";
-import { createWindowsApplyFixtures, native, WINDOWS_APPLY_BUDGET_MS, WINDOWS_APPLY_CHILD_BUDGET_MS, mainRoot, backingRoot, write } from "../helpers/codex-cli-windows-apply-fixture";
+import { createWindowsApplyFixtures, native, WINDOWS_APPLY_BUDGET_MS, WINDOWS_APPLY_CHILD_BUDGET_MS, mainRoot, backingRoot, write } from "../helpers/codex/codex-cli-windows-apply-fixture";
 
 const { roots, fixture, approved } = createWindowsApplyFixtures();
 

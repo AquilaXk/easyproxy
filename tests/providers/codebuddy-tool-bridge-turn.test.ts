@@ -11,13 +11,13 @@ import { buildCodeBuddyToolBridge } from "../../src/adapters/codebuddy/tool-brid
 import { CODEBUDDY_GLOBAL_PROFILE, clearCodeBuddyBinaryCache } from "../../src/adapters/codebuddy/profiles";
 import { runCodingAgentTurn } from "../../src/adapters/coding-agent/turn";
 import type { AdapterEvent, EpxParsedRequest, EpxProviderConfig, EpxTool } from "../../src/types";
-import { createTestTranslatorBudget } from "../helpers/translator-budget";
+import { createTestTranslatorBudget } from "../helpers/responses/translator-budget";
 
 import { createRequestExecutionBudget, CODEX_TEXT_GUARDED_BUDGET_POLICY } from "../../src/lib/request-execution-budget";
 import { createSpendReservationLedger } from "../../src/lib/spend-reservation-ledger";
 import { createRequestSpendTracker } from "../../src/server/responses/request-spend";
 import { SpendLedgerOwnerError } from "../../src/lib/spend-ledger-owner";
-import { spendTestJournal, spendTestPolicy, testSpendSalt } from "../helpers/shipped-spend-ledger";
+import { spendTestJournal, spendTestPolicy, testSpendSalt } from "../helpers/usage/shipped-spend-ledger";
 
 const enc = new TextEncoder();
 

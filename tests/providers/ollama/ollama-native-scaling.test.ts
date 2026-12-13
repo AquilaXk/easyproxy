@@ -1,7 +1,7 @@
 import { expect, spyOn, test } from "bun:test";
 import { createOllamaNativeAdapter } from "../../../src/adapters/ollama-native";
 import type { AdapterEvent } from "../../../src/types";
-import { createTestTranslatorBudget } from "../../helpers/translator-budget";
+import { createTestTranslatorBudget } from "../../helpers/responses/translator-budget";
 
 const encoder = new TextEncoder();
 const adapter = () => createOllamaNativeAdapter({ adapter: "ollama-native", baseUrl: "http://127.0.0.1:11434", models: ["fixture"] });

@@ -421,7 +421,7 @@ process.argv = [process.execPath, "epx", "stop", ...(options.json ? ["--json"] :
 if (options.windowsPartA || options.windowsPartAReject) {
   // The stop wiring acts for win32 while the host stays untouched: Part A and Part B answer here.
   (await import("../../src/cli/stop-windows-checked")).resetEpxWindowsStopForTests("win32");
-  const { partAResult, partBResult } = await import("../helpers/windows-stop-caller-fixtures");
+  const { partAResult, partBResult } = await import("../helpers/windows/windows-stop-caller-fixtures");
   (await import("../../src/service/windows-service-stop")).setWindowsServiceStopHooksForTests({
     partA: async () => { calls.service++; if (options.windowsPartAReject) throw new Error("wrapper watch rejected"); return partAResult(options.windowsPartA!); },
     partB: async () => { calls.partB++; return partBResult(options.windowsPartB ?? "freed"); },
@@ -434,7 +434,7 @@ if (options.windowsPartAUnderOwnWrapper) {
   // This stop runs under this home's wrapper: epx stop <- cmd.exe (.cmd) <- wscript.exe (.vbs),
   // with nothing registered. The real Part A answers the own-wrapper refusal.
   (await import("../../src/cli/stop-windows-checked")).resetEpxWindowsStopForTests("win32");
-  const { PATHS, launcher, loop } = await import("../helpers/windows-checked-stop-fixtures");
+  const { PATHS, launcher, loop } = await import("../helpers/windows/windows-checked-stop-fixtures");
   const self = { pid: process.pid, parentPid: 30, name: "epx.exe", commandLine: "epx stop", startTime: 6_000 };
   (await import("../../src/service/windows-service-stop")).setWindowsServiceStopHooksForTests({
     liveDeps: () => ({
@@ -456,7 +456,7 @@ if (options.handover) process.env.EPX_UPDATE_TEARDOWN_HANDOVER = "1";
 // no registered manager, or one that took the proxy down with it.
 const windowsWiring = process.platform === "win32" || options.windowsStopWiring === true;
 if (windowsWiring && !options.windowsPartA && !options.windowsPartAReject && !options.windowsPartAUnderOwnWrapper) {
-  const { partAResult, partBResult } = await import("../helpers/windows-stop-caller-fixtures");
+  const { partAResult, partBResult } = await import("../helpers/windows/windows-stop-caller-fixtures");
   (await import("../../src/service/windows-service-stop")).setWindowsServiceStopHooksForTests({
     partA: async () => {
       calls.service++;

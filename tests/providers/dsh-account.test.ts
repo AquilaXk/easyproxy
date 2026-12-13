@@ -20,7 +20,7 @@ import { stopServerListener } from "../../src/server/lifecycle";
 import { flushNativeMainStartupReleases } from "../../src/codex/native-profile-startup";
 import { flushConfigDirHardeningForTests } from "../../src/config/paths";
 import { removeTreeAfterBackgroundWork } from "../helpers/remove-tree";
-import { currentServerFixtureConfig } from "../helpers/server-auth-fixture";
+import { currentServerFixtureConfig } from "../helpers/server/server-auth-fixture";
 import { SERVER_BUDGET_MS } from "../helpers/test-budget";
 import type { EpxConfig, EpxProviderConfig } from "../../src/types";
 import { resolveAdapter, resolveWireProtocolOverride } from "../../src/server/adapter-resolve";
@@ -33,7 +33,7 @@ import { mayResolveModelsOAuth } from "../../src/oauth/model-discovery-auth";
 import { resolveModelsAuthToken } from "../../src/oauth";
 import { fetchProviderModels } from "../../src/codex/catalog/provider-models";
 import { parseRequest } from "../../src/responses/parser";
-import { createTestTranslatorBudget } from "../helpers/translator-budget";
+import { createTestTranslatorBudget } from "../helpers/responses/translator-budget";
 
 // Runner timeouts do not finish a case's finally block before teardown starts.
 // Keep listener ownership outside the case so teardown can release its spend lease.

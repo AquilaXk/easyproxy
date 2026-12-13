@@ -4,7 +4,7 @@ import { planVideoBridge } from "../../src/images/plan";
 import { runWithImageBridge } from "../../src/images/loop";
 import type { ProviderAdapter } from "../../src/adapters/base";
 import type { AdapterEvent, EpxConfig, EpxParsedRequest, EpxProviderConfig } from "../../src/types";
-import { createTestTranslatorBudget } from "../helpers/translator-budget";
+import { createTestTranslatorBudget } from "../helpers/responses/translator-budget";
 
 const XAI_KEY = "xai-secret-key";
 const BRIDGE_KEY = "bridge-key";

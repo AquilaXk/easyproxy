@@ -455,7 +455,7 @@ This decomposition changes ownership boundaries, not credential-selection or ret
 `tests/responses/responses-core-modules.test.ts` covers the owner inventory, the 1,999-line ceiling,
 acyclic dependencies, recursive dispatch, lease-transfer wiring, capture-name hygiene and live
 send-holder/permit behavior. Cross-owner source assertions read the actual implementations via
-`tests/helpers/responses-core-source.ts`; focused passthrough and subagent assertions read their
+`tests/helpers/responses/responses-core-source.ts`; focused passthrough and subagent assertions read their
 specific delivery/preparation owner. Existing runtime Lab-boundary tests still start at `core.ts`.
 
 ### Shared inference primitives

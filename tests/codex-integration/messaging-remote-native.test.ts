@@ -6,8 +6,8 @@ import { RemoteCapacity } from "../../src/messaging/remote-contract";
 import { spawnRemoteHelper } from "../../src/messaging/remote-process";
 import { localDaemonEndpoint, localSocket } from "../../src/messaging/socket";
 import { sendRemoteMessage } from "../../src/messaging/remote-send";
-import { remoteMessagingPair } from "../helpers/messaging-remote";
-import { LOCAL_OTHER } from "../helpers/messaging-local";
+import { remoteMessagingPair } from "../helpers/clients/messaging-remote";
+import { LOCAL_OTHER } from "../helpers/clients/messaging-local";
 
 const native = process.env.EPX_MESSAGE_CODEX_BINARY;
 class NativeFixtureHistoryUnavailable extends Error {}

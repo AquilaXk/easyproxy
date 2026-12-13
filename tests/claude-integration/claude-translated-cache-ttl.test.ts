@@ -5,11 +5,11 @@ import { join } from "node:path";
 import { handleClaudeMessages } from "../../src/server/claude-messages";
 import { callerCacheRetention } from "../../src/claude/inbound";
 import type { EpxConfig, EpxParsedRequest, EpxProviderConfig } from "../../src/types";
-import { acquireOwnedSpendHome } from "../helpers/owned-spend-home";
+import { acquireOwnedSpendHome } from "../helpers/server/owned-spend-home";
 import { removeTreeWithRetry } from "../helpers/remove-tree";
 import { NEUTRAL_IDENTITY_LINE } from "../../src/adapters/identity";
 import { createAnthropicAdapter } from "../../src/adapters/anthropic";
-import { withTestTranslatorBudget } from "../helpers/translator-budget";
+import { withTestTranslatorBudget } from "../helpers/responses/translator-budget";
 
 // A combo route declines the native Messages lane, so the anthropic adapter places its own
 // breakpoints. Their TTL follows the operator setting, then the caller's explicit TTLs, then the

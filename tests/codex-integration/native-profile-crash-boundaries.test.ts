@@ -172,7 +172,7 @@ async function reapSwitchChild(child: Bun.Subprocess): Promise<void> {
 }
 
 function spawnSwitch(f: Awaited<ReturnType<typeof fixture>>, options: { boundary?: NativeProfileSwitchBoundary; marker?: string; release?: string; contention?: string; result: string }) {
-  return Bun.spawn([process.execPath, helperPath("native-profile-switch-child.ts")], {
+  return Bun.spawn([process.execPath, helperPath("native/native-profile-switch-child.ts")], {
     cwd: repoRoot(),
     env: {
       ...process.env,
@@ -202,7 +202,7 @@ function spawnStartup(
   p: ReturnType<typeof startupPaths>,
   extraEnv: Record<string, string> = {},
 ) {
-  return Bun.spawn([process.execPath, helperPath("native-profile-startup-child.ts")], {
+  return Bun.spawn([process.execPath, helperPath("native/native-profile-startup-child.ts")], {
     cwd: repoRoot(),
     env: {
       ...process.env, HOME: f.home, USERPROFILE: f.home, CODEX_HOME: f.codexHome, EASYPROXY_HOME: f.configDir,

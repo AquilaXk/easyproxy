@@ -8,7 +8,7 @@ import { codexLaunchSystemNamespaceIsSafe } from "../../src/cli/codex-launch-own
 import { resolveTrustedWindowsPowerShellExe } from "../../src/lib/windows-elevation";
 import { buildProviderTableBlockForTarget } from "../../src/codex/inject/config-toml";
 import { standaloneCodexRoutingTarget } from "../../src/codex/inject/routing-target";
-import { createCodexLaunchFixtureRoot, codexLaunchFixtureHasProtectedAncestors } from "../helpers/codex-launch-private-fixture";
+import { createCodexLaunchFixtureRoot, codexLaunchFixtureHasProtectedAncestors } from "../helpers/codex/codex-launch-private-fixture";
 import { removeTreeWithRetry } from "../helpers/remove-tree";
 
 const secret = "epx_fixture_diagnostic_secret", contents = "fixture-key-file-content-never-log";

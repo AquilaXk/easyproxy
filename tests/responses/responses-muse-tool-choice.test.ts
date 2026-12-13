@@ -4,8 +4,8 @@ import { normalizeMuseToolCatalog } from "../../src/adapters/openai-responses/mu
 import { tagHistoricalInputItems } from "../../src/responses/item-provenance";
 import { handleResponses, handleResponsesCompact } from "../../src/server/responses";
 import type { EpxConfig, EpxProviderConfig } from "../../src/types";
-import { acquireOwnedSpendHome } from "../helpers/owned-spend-home";
-import { withTestTranslatorBudget } from "../helpers/translator-budget";
+import { acquireOwnedSpendHome } from "../helpers/server/owned-spend-home";
+import { withTestTranslatorBudget } from "../helpers/responses/translator-budget";
 
 const createAdapter = (...args: Parameters<typeof createResponsesPassthroughAdapterProduction>) =>
   withTestTranslatorBudget(createResponsesPassthroughAdapterProduction(...args));

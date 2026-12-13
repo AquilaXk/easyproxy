@@ -4,8 +4,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { loadConfig, saveConfig } from "../../src/config";
 import { startServer } from "../../src/server";
-import { installIsolatedCodexHome } from "../helpers/isolated-codex-home";
-import { managementFetch as fetch } from "../helpers/management-auth";
+import { installIsolatedCodexHome } from "../helpers/codex/isolated-codex-home";
+import { managementFetch as fetch } from "../helpers/server/management-auth";
 import { removeTreeWithRetry } from "../helpers/remove-tree";
 
 test("provider management validates verbosity records without replacing valid config", async () => {

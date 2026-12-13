@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, expect, test } from "bun:test";
-import { createAnthropicInstanceFixture, type AnthropicInstanceFixture } from "../helpers/anthropic-instance-fixture";
+import { createAnthropicInstanceFixture, type AnthropicInstanceFixture } from "../helpers/messages/anthropic-instance-fixture";
 let f: AnthropicInstanceFixture;
 beforeEach(async () => { f = await createAnthropicInstanceFixture(); await f.seed(); });
 afterEach(async () => { await f?.dispose(); });
@@ -33,7 +33,7 @@ test("selected empty B refuses instead of borrowing healthy A for search", async
 
 test("search executor sends the selected B snapshot and rejects a stale marked target", async () => {
   const { runAnthropicWebSearch } = await import("../../src/web-search/anthropic-executor");
-  const { instanceFixtureCredential } = await import("../helpers/anthropic-instance-fixture");
+  const { instanceFixtureCredential } = await import("../helpers/messages/anthropic-instance-fixture");
   const calls: string[] = [];
   globalThis.fetch = (async (_url, init) => {
     const token = new Headers(init?.headers).get("authorization")!.slice(7);

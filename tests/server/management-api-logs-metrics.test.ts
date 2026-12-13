@@ -13,7 +13,7 @@ import {
   type RequestLogEntry,
 } from "../../src/server/request-log";
 import type { EpxConfig } from "../../src/types";
-import { storedNativeGeminiTrace } from "../helpers/stored-native-gemini-trace";
+import { storedNativeGeminiTrace } from "../helpers/responses/stored-native-gemini-trace";
 import { buildRouteDecisionTrace } from "../../src/routing/trace";
 import { closeRequestHistoryIndex } from "../../src/routing/history/indexer";
 import { summarizeUsage } from "../../src/usage/summary";
@@ -346,7 +346,7 @@ describe("GET /api/logs display metrics", () => {
     }
   });
 });
-import { ManagementRequest as Request } from "../helpers/management-auth";
+import { ManagementRequest as Request } from "../helpers/server/management-auth";
 
 
 describe("GET /api/logs snapshot polling", () => {

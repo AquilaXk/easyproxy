@@ -7,7 +7,7 @@ import type { AdapterEvent, EpxParsedRequest, EpxUsage } from "../../src/types";
 import type { AttemptRecoveryKind } from "../../src/usage/log";
 import type { ImageBridgePlan, ImageCallResult } from "../../src/images/types";
 import type { ImageBridgeDeps } from "../../src/images/loop";
-import { createTestTranslatorBudget } from "../helpers/translator-budget";
+import { createTestTranslatorBudget } from "../helpers/responses/translator-budget";
 import { PROVIDER_INPUT_TOO_LARGE_MESSAGE } from "../../src/server/responses/context-overflow";
 import { SendBudgetExhaustedError, markResponseNonReplayable } from "../../src/lib/upstream-retry";
 import { RequestPacingQueueOverloadError } from "../../src/providers/request-pacing";

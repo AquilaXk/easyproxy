@@ -7,7 +7,7 @@ import { fetchWithTransientRetry, SendBudgetExhaustedError } from "../../src/lib
 import { createRequestSpendTracker } from "../../src/server/responses/request-spend";
 import { createResponsesSendBudget } from "../../src/server/responses/request-send-budget";
 import { bindResponsesSpendTarget } from "../../src/server/responses/request-spend-target";
-import { acquireOwnedSpendHome } from "../helpers/owned-spend-home";
+import { acquireOwnedSpendHome } from "../helpers/server/owned-spend-home";
 
 afterEach(() => { bindWorkflowBudgetConfig(null); resetWorkflowBudgetsForTest(); });
 

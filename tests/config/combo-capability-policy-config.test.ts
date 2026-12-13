@@ -6,7 +6,7 @@ import { comboConfigIssues } from "../../src/combos";
 import { getConfigPath, saveConfig } from "../../src/config";
 import { handleManagementAPI } from "../../src/server/management-api";
 import type { EpxConfig } from "../../src/types";
-import { catalogConvergenceFactory } from "../helpers/catalog-convergence";
+import { catalogConvergenceFactory } from "../helpers/codex/catalog-convergence";
 import { removeTreeWithRetry } from "../helpers/remove-tree";
 
 const previousHome = process.env.EASYPROXY_HOME;

@@ -7,10 +7,10 @@ import { remoteControl, peerEndpoint } from "../../src/messaging/remote-auth";
 import { remotePortCandidate } from "../../src/messaging/remote-ports";
 import { runRemoteHelper, spawnRemoteHelper } from "../../src/messaging/remote-process";
 import { resolveRemoteRoute, startRemoteOwner } from "../../src/messaging/remote-owner";
-import { remoteMessagingPair } from "../helpers/messaging-remote";
+import { remoteMessagingPair } from "../helpers/clients/messaging-remote";
 import { parseRemoteMessageArgs } from "../../src/cli/message-remote-args";
 import { repoPath } from "../helpers/repo-root";
-import { LocalFixtureRpcError } from "../helpers/messaging-local";
+import { LocalFixtureRpcError } from "../helpers/clients/messaging-local";
 
 test("every remote module remains inert on import", async () => {
   const modules = ["contract", "files", "store", "process", "auth", "rpc-admission", "bridge", "ports", "tunnels", "owner", "enrollment", "send"];

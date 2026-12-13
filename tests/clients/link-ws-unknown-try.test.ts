@@ -8,7 +8,7 @@ import type { LinkTunnelGate } from "../../src/client/link-relay";
 import type { LinkDiagnosticRecord } from "../../src/link/diagnostics";
 import { removeTreeWithRetry } from "../helpers/remove-tree";
 import { startStandinHome, standinIdentity, type StandinHome, type StandinHomeOptions } from "../fixtures/link-ws-standin-home";
-import { CodexSocket, rawUpgrade, startChild } from "../helpers/link-ws-child";
+import { CodexSocket, rawUpgrade, startChild } from "../helpers/native/link-ws-child";
 import type { LinkWebsocketRelayDeps } from "../../src/client/link-websocket";
 
 // Lane T6 (T6-7a): a Child that has applied no answer from its Home since it started (a restart, a new link) treats

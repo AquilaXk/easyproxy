@@ -12,7 +12,7 @@ import type { HandleResponsesOptions } from "../../src/server/responses/core-opt
 import { handleResponses } from "../../src/server/responses";
 import { createRequestExecutionBudget } from "../../src/lib/request-execution-budget";
 import type { EpxConfig, EpxProviderConfig } from "../../src/types";
-import { acquireOwnedSpendHome } from "../helpers/owned-spend-home";
+import { acquireOwnedSpendHome } from "../helpers/server/owned-spend-home";
 import { isNonReplayableResponse, isReplayRefusalResponse, markResponseNonReplayable, replayRefusalResponse, retainReplayRefusal } from "../../src/lib/upstream-retry";
 import { requestLogDto } from "../../src/server/management/shared";
 import { responseWithDeferredRequestLog } from "../../src/server/relay";

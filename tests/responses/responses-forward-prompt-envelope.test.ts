@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { anthropicToResponsesBody } from "../../src/claude/inbound";
 import { createResponsesPassthroughAdapter as createProductionAdapter } from "../../src/adapters/openai-responses";
 import type { EpxProviderConfig } from "../../src/types";
-import { withTestTranslatorBudget } from "../helpers/translator-budget";
+import { withTestTranslatorBudget } from "../helpers/responses/translator-budget";
 
 const createAdapter = (provider: EpxProviderConfig) =>
   withTestTranslatorBudget(createProductionAdapter(provider));

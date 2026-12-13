@@ -70,7 +70,7 @@ identity binding writes without it) and the reauthentication branch of
 `src/codex/auth-api/login-flow.ts`. A cleared pause publishes `publishOAuthAccountPauseChange` after the
 write commits. An operator pause has no details and stays. Coverage:
 `tests/oauth/oauth-account-resume-if-healthy.test.ts`, `tests/codex-integration/codex-resume-if-healthy.test.ts`,
-`tests/helpers/codex-relogin-pause.ts` and `tests/cli/cli-account-pool-verbs.test.ts`.
+`tests/helpers/codex/codex-relogin-pause.ts` and `tests/cli/cli-account-pool-verbs.test.ts`.
 
 ## Opt-in permanent refusal recovery
 
@@ -154,7 +154,7 @@ and pause details. OAuth upserts for dual-auth providers keep validated key paus
 the key; OAuth/Codex keep their existing resume actions.
 `src/server/management/route-registry.ts` declares key pause as an ordinary management mutation,
 covered by the existing account pause/resume CLI capabilities. Responses recovery and passthrough
-observation owners are included in `tests/helpers/responses-core-source.ts`; its graph guard checks
+observation owners are included in `tests/helpers/responses/responses-core-source.ts`; its graph guard checks
 inventory coverage, physical line limits, and acyclic dependencies including type-only imports.
 
 ## Permanent refusal pause indicators

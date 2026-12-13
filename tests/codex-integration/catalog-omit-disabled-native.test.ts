@@ -10,7 +10,7 @@ import { getConfigPath, loadConfig, saveConfig } from "../../src/config";
 import type { EpxConfig } from "../../src/types";
 import { CODEX_FORWARD_BASE_URL } from "../../src/providers/openai-tiers";
 import { startServer } from "../../src/server";
-import { ownedServiceHomeInspection } from "../helpers/owned-service-home-inspection";
+import { ownedServiceHomeInspection } from "../helpers/server/owned-service-home-inspection";
 import { buildCodexModelList } from "../../src/server/codex-model-list";
 import { desktopAllowlistSuppressedNativeSlugs } from "../../src/codex/catalog/metadata";
 import { NATIVE_OPENAI_MODELS } from "../../src/codex/catalog/native-models";

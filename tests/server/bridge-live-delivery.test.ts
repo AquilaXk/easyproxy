@@ -4,7 +4,7 @@ import { bridgeToResponsesSSE } from "../../src/bridge";
 import { responsesSseToAnthropicSse } from "../../src/claude/outbound";
 import { pumpResponsesSseToWebSocket, type WsData } from "../../src/server/ws-bridge";
 import type { AdapterEvent } from "../../src/types";
-import { createTestTranslatorBudget } from "../helpers/translator-budget";
+import { createTestTranslatorBudget } from "../helpers/responses/translator-budget";
 
 async function* burstGenerator(count: number): AsyncGenerator<AdapterEvent> {
   for (let i = 0; i < count; i++) {

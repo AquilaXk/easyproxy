@@ -10,9 +10,9 @@ import { handleNativeChatCompletions } from "../../src/server/chat-native";
 import { createOpenAIChatAdapter } from "../../src/adapters/openai-chat";
 import { parseRequest } from "../../src/responses/parser";
 import { routeModel } from "../../src/router";
-import { createTestTranslatorBudget, withTestTranslatorBudget } from "../helpers/translator-budget";
-import { installIsolatedCodexHome, type IsolatedCodexHome } from "../helpers/isolated-codex-home";
-import { acquireOwnedSpendHome } from "../helpers/owned-spend-home";
+import { createTestTranslatorBudget, withTestTranslatorBudget } from "../helpers/responses/translator-budget";
+import { installIsolatedCodexHome, type IsolatedCodexHome } from "../helpers/codex/isolated-codex-home";
+import { acquireOwnedSpendHome } from "../helpers/server/owned-spend-home";
 import { removeTreeWithRetry } from "../helpers/remove-tree";
 import type { EpxConfig, EpxParsedRequest, EpxProviderConfig } from "../../src/types";
 
@@ -228,7 +228,7 @@ describe("management API pinned reasoning effort configuration", () => {
     expect(config.modelPinnedEfforts).toEqual({ "claude-sonnet-4-6": "high", "gemini-3.7-flash": "high" });
   });
 });
-import { ManagementRequest as Request } from "../helpers/management-auth";
+import { ManagementRequest as Request } from "../helpers/server/management-auth";
 
 describe("native chat completions effort policy", () => {
 

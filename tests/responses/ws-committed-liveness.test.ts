@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, jest, test } from "bun:test";
 import { CODEX_WS_LIVENESS_PING_INTERVAL_MS, codexWsUpstreamFetch } from "../../src/server/responses/ws-upstream";
 import { codexWsPool } from "../../src/server/responses/codex-ws-pool";
-import { BOUNDED_WS_RUNTIME, streamingInit } from "../helpers/ws-upstream-fixtures";
+import { BOUNDED_WS_RUNTIME, streamingInit } from "../helpers/responses/ws-upstream-fixtures";
 
 /**
  * Pinging used to stop at the commit, so a path that died after `response.created` left the stream

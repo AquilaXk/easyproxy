@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, test } from "bun:test";
 import { kiroDeviceConfigBaseline, kiroDeviceFlowCountForTests, startKiroDeviceLogin, statusKiroDeviceLogin } from "../../../src/oauth/kiro-device-login";
 import { getAccountSet } from "../../../src/oauth/store";
-import { kiroDeviceFixture, profileArn, response, socialAuthorization } from "../../helpers/kiro-device-fixture";
+import { kiroDeviceFixture, profileArn, response, socialAuthorization } from "../../helpers/providers/kiro-device-fixture";
 import type { EpxConfig } from "../../../src/types";
 import { STORE_BUDGET_MS } from "../../helpers/test-budget";
 

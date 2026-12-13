@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { loadConfig } from "../../src/config";
 import { handleManagementAPI } from "../../src/server/management-api";
 import type { EpxConfig } from "../../src/types";
-import { ManagementRequest as Request } from "../helpers/management-auth";
+import { ManagementRequest as Request } from "../helpers/server/management-auth";
 import { removeTreeWithRetry } from "../helpers/remove-tree";
 
 async function getSidecarSettings(config: EpxConfig): Promise<Response> {

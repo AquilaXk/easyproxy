@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { messageCodexHome } from "../../src/cli/message-runtime";
 import { skipsCodexShimAutoRestore } from "../../src/cli/codex-shim-autorestore";
 import { CAPABILITIES } from "../../src/cli/capabilities";
-import { LOCAL_TARGET, LocalFixtureRpcError, localMessagingFixture, NO_REPLY } from "../helpers/messaging-local";
+import { LOCAL_TARGET, LocalFixtureRpcError, localMessagingFixture, NO_REPLY } from "../helpers/clients/messaging-local";
 import { repoPath } from "../helpers/repo-root";
 
 test("local commands stay registered and skip global repair even on malformed usage", () => {

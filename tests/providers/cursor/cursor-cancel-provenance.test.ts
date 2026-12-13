@@ -6,7 +6,7 @@ import {
   isCursorBenignCancelError,
 } from "../../../src/adapters/cursor/cursor-errors";
 import { resetCursorBlobStateForTests } from "../../../src/adapters/cursor/native-exec";
-import { createTestTranslatorBudget } from "../../helpers/translator-budget";
+import { createTestTranslatorBudget } from "../../helpers/responses/translator-budget";
 import type { CursorServerMessage } from "../../../src/adapters/cursor/types";
 
 type OpenFn = (

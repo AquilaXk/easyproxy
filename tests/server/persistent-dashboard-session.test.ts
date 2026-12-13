@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { initializeManagementAuthState, createManagementSessionControl, issueGuiSession, requireManagementAuth } from "../../src/server/management-auth";
 import { handleSessionRoutes } from "../../src/server/management/session-routes";
 import type { ManagementContext } from "../../src/server/management/context";
-import { remoteConfig } from "../helpers/management-auth-fixture";
+import { remoteConfig } from "../helpers/server/management-auth-fixture";
 import { createTempHome, type TempHome } from "../helpers/temp-home";
 
 let home: TempHome;

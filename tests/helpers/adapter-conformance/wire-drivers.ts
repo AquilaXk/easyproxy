@@ -18,7 +18,7 @@ import { prepareCursorRunRequest } from "../../../src/adapters/cursor/protobuf-r
 import { createCursorRequest } from "../../../src/adapters/cursor/request-builder";
 import { encodeMessage } from "../../../src/lib/eventstream-decoder";
 import type { EpxParsedRequest } from "../../../src/types";
-import { withTestTranslatorBudget } from "../translator-budget";
+import { withTestTranslatorBudget } from "../responses/translator-budget";
 
 export interface ToolWireDriver {
   observeOutbound(adapter: ProviderAdapter, parsed: EpxParsedRequest): Promise<string>;

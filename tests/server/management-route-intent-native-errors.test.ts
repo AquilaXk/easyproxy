@@ -18,7 +18,7 @@ import { linkStorePath } from "../../src/link/paths";
 import type { ManagementContext } from "../../src/server/management/context";
 import type { EpxConfig } from "../../src/types";
 import { createTempHome, type TempHome } from "../helpers/temp-home";
-import { isolateClientLifecycleLock } from "../helpers/client-lifecycle-lock";
+import { isolateClientLifecycleLock } from "../helpers/clients/client-lifecycle-lock";
 import { ClientLifecycleError, withClientLifecycle } from "../../src/client/lifecycle-lock";
 
 let home: TempHome;

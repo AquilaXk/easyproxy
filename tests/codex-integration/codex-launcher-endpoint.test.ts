@@ -7,7 +7,7 @@ import { proveLiveProxyOwnedByHome, type LiveProxy } from "../../src/server/prox
 import { createLocalAttestationProof, LOCAL_ATTESTATION_PROOF_HEADER } from "../../src/lib/local-management-attestation";
 import { buildProviderTableBlockForTarget } from "../../src/codex/inject/config-toml";
 import { standaloneCodexRoutingTarget, validateCodexRoutingTarget } from "../../src/codex/inject/routing-target";
-import { createCodexLaunchFixtureRoot, codexLaunchOwnershipTest, buildCodexPrivateFixtureLaunchEnv } from "../helpers/codex-launch-private-fixture";
+import { createCodexLaunchFixtureRoot, codexLaunchOwnershipTest, buildCodexPrivateFixtureLaunchEnv } from "../helpers/codex/codex-launch-private-fixture";
 import { removeTreeWithRetry } from "../helpers/remove-tree";
 
 const token = "epx_fixture_endpoint_bound", origin = "http://127.0.0.1:12199";

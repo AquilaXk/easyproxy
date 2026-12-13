@@ -8,7 +8,7 @@ import { serviceStatePathsForHomes } from "../../src/service/state-record.mjs";
 import { watchdogMs } from "../helpers/ci-watchdog";
 import { removeTreeWithRetry } from "../helpers/remove-tree";
 import { repoPath } from "../helpers/repo-root";
-import { captureStartupChildOutput } from "../helpers/startup-child-output";
+import { captureStartupChildOutput } from "../helpers/server/startup-child-output";
 
 const startWatchdogMs = watchdogMs(10_000);
 

@@ -15,7 +15,7 @@ import type { EpxConfig } from "../../src/types";
 import { beginRequestAttempt, noteAttemptSend, type RequestLogContext } from "../../src/server/request-log";
 import type { RouteDecisionTraceV1 } from "../../src/routing/trace";
 import { clearFallbackEventsForTests, recentFallbackEvents } from "../../src/routing/fallback-policy";
-import { fakeChatGptJwt } from "../helpers/fake-chatgpt-jwt";
+import { fakeChatGptJwt } from "../helpers/codex/fake-chatgpt-jwt";
 import { parseSyntheticRowId } from "../../src/server/fast-row";
 import { boundEntryIdForLane, clearProviderCacheAffinityForTests, recordProviderCacheAffinity } from "../../src/providers/cache-affinity";
 import { finalizeProviderCacheAffinity } from "../../src/server/request-log-cache-affinity";
@@ -1155,7 +1155,7 @@ describe("policy candidate fallback", () => {
   });
 
   test("preserves turn-scoped PII masking context across policy candidate failover and restores final response", async () => {
-    const { acquireOwnedSpendHome } = await import("../helpers/owned-spend-home");
+    const { acquireOwnedSpendHome } = await import("../helpers/server/owned-spend-home");
     const releaseSpend = acquireOwnedSpendHome();
     const config: EpxConfig = {
       ...fixtureConfig(),

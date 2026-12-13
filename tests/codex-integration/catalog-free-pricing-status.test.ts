@@ -3,7 +3,7 @@ import { catalogHintsFromModelsApiItem, discoveredPricingStatus } from "../../sr
 import { deriveEntry } from "../../src/codex/catalog/sync";
 import { clearModelCache } from "../../src/codex/model-cache";
 import { listManagementModelRows } from "../../src/server/management/model-rows";
-import { withStubbedProviderFetch } from "../helpers/catalog-provider-fetch";
+import { withStubbedProviderFetch } from "../helpers/codex/catalog-provider-fetch";
 import type { EpxConfig } from "../../src/types";
 
 /**

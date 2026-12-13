@@ -9,7 +9,7 @@ import { startServer } from "../../src/server";
 import { getRequestLogEntries, requestLogEntryFromPersistedUsage } from "../../src/server/request-log";
 import type { EpxConfig } from "../../src/types";
 import { readUsageEntries, usageLogPath } from "../../src/usage/log";
-import { acquireOwnedSpendHome } from "../helpers/owned-spend-home";
+import { acquireOwnedSpendHome } from "../helpers/server/owned-spend-home";
 import { removeTreeWithRetry } from "../helpers/remove-tree";
 
 // #8864 end to end on native /v1/chat/completions: a provider that rejects the developer role is named to the

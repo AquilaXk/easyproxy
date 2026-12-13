@@ -7,9 +7,9 @@ import { cancelLoginFlow, clearLoginState, getLoginStatus, OAUTH_PROVIDERS, publ
 import { loginMetaMuse, type MuseImportDeps } from "../../src/oauth/meta-muse";
 import { MuseLoginError } from "../../src/oauth/meta-muse-errors";
 import { handleManagementAPI } from "../../src/server/management-api";
-import { ManagementRequest } from "../helpers/management-auth";
+import { ManagementRequest } from "../helpers/server/management-auth";
 import type { EpxConfig } from "../../src/types";
-import { installIsolatedCodexHome, type IsolatedCodexHome } from "../helpers/isolated-codex-home";
+import { installIsolatedCodexHome, type IsolatedCodexHome } from "../helpers/codex/isolated-codex-home";
 import { removeTreeAfterBackgroundWork } from "../helpers/remove-tree";
 
 const original = OAUTH_PROVIDERS["meta-muse"].login;

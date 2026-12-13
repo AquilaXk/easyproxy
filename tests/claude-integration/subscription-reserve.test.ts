@@ -5,7 +5,7 @@ import { resolveApiAuth, safeConfigDTO } from "../../src/server/auth-cors";
 import { handleClaudeMessages } from "../../src/server/claude-messages";
 import type { RequestLogContext } from "../../src/server/request-log";
 import type { EpxConfig } from "../../src/types";
-import { acquireOwnedSpendHome } from "../helpers/owned-spend-home";
+import { acquireOwnedSpendHome } from "../helpers/server/owned-spend-home";
 import { createTempHome, type TempHome } from "../helpers/temp-home";
 
 const SOURCE = "claude-haiku-5-5";

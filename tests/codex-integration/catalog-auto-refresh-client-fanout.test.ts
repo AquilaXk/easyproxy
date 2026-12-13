@@ -12,7 +12,7 @@ import { lastCatalogAutoRefreshOutcome, resetCatalogAutoRefreshStatusForTests } 
 import { acquireServerBackgroundLifecycle, type ServerBackgroundLifecycleLease } from "../../src/server/background-lifecycle";
 import { getConfigPath, getDefaultConfig, loadConfig } from "../../src/config";
 import type { CatalogOnlyOutcome } from "../../src/codex/convergence-types";
-import { installIsolatedCodexHome, type IsolatedCodexHome } from "../helpers/isolated-codex-home";
+import { installIsolatedCodexHome, type IsolatedCodexHome } from "../helpers/codex/isolated-codex-home";
 import { removeTreeWithRetry } from "../helpers/remove-tree";
 
 function outcome(changed: boolean): CatalogOnlyOutcome {

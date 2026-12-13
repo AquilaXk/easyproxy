@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, setDefaultTimeout, spyOn, test } from "bun:test";
 import { readFileSync, writeFileSync } from "node:fs";
-import { managementFetch as fetch } from "../helpers/management-auth";
+import { managementFetch as fetch } from "../helpers/server/management-auth";
 import { saveConfig, loadConfig } from "../../src/config";
 import { startServer } from "../../src/server";
 import { deriveProviderPresets } from "../../src/providers/derive";
@@ -8,7 +8,7 @@ import { getStaleCached, setCached } from "../../src/codex/model-cache";
 import { handleProviderLifecycleRuntimeCommand as lifecycle } from "../../src/cli/provider-lifecycle-runtime";
 import type { RuntimeApiDeps } from "../../src/cli/runtime-api";
 import type { EpxConfig } from "../../src/types";
-import { installIsolatedCodexHome, type IsolatedCodexHome } from "../helpers/isolated-codex-home";
+import { installIsolatedCodexHome, type IsolatedCodexHome } from "../helpers/codex/isolated-codex-home";
 import { createTempHome, type TempHome } from "../helpers/temp-home";
 
 const KIMI_BASE = "https://api.kimi.com/coding/v1";

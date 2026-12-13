@@ -32,7 +32,7 @@ import { CONFIG_OWNER_FILE, CONFIG_UNINSTALL_MANIFEST, removeOwnedConfigState } 
 import { removeTreeWithRetry } from "../helpers/remove-tree";
 import { INTERNAL_DEADLINE_MS, SPAWN_BUDGET_MS } from "../helpers/test-budget";
 
-const childPath = helperPath("spend-ledger-owner-child.ts");
+const childPath = helperPath("usage/spend-ledger-owner-child.ts");
 /** The shape the ledger actually takes: scopes plus the two token figures it books against. */
 const reserveRequest = (sendId: string) => ({
   sendId,
@@ -552,8 +552,8 @@ describe("backing file identity", () => {
     symlinkSync(target, join(linkedHome, SPEND_LEDGER_OWNER_FILENAME));
     // A fresh process, so the preload can make other platforms create through the link as Windows
     // does before the owner module binds its file functions.
-    const preload = process.platform === "win32" ? [] : ["--preload", helperPath("windows-link-create-preload.ts")];
-    const result = Bun.spawnSync([process.execPath, ...preload, helperPath("spend-ledger-owner-link-worker.ts"), linkedHome], {
+    const preload = process.platform === "win32" ? [] : ["--preload", helperPath("windows/windows-link-create-preload.ts")];
+    const result = Bun.spawnSync([process.execPath, ...preload, helperPath("usage/spend-ledger-owner-link-worker.ts"), linkedHome], {
       env: { ...process.env, EASYPROXY_HOME: linkedHome }, stdout: "pipe", stderr: "pipe",
     });
     expect(result.exitCode, result.stderr.toString()).toBe(0);

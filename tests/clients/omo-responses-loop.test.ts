@@ -9,9 +9,9 @@ import { saveConfig } from "../../src/config";
 import { startServer } from "../../src/server";
 import { drainAndShutdown, resetLifecycleDrainStateForTests } from "../../src/server/lifecycle";
 import type { EpxConfig } from "../../src/types";
-import { installIsolatedCodexHome } from "../helpers/isolated-codex-home";
+import { installIsolatedCodexHome } from "../helpers/codex/isolated-codex-home";
 import { removeTreeWithRetry } from "../helpers/remove-tree";
-import { streamFromText } from "../helpers/sse-stream";
+import { streamFromText } from "../helpers/responses/sse-stream";
 
 /** Synthetic upstream credential for the fake upstream; never a real key. */
 const UPSTREAM_FIXTURE_KEY = "omo-upstream-fixture-key";

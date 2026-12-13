@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { deliverPassthroughResponse } from "../../src/server/responses/passthrough-delivery";
 import { guardBufferedComboRequiredTool } from "../../src/server/responses/combo-required-tool-contract";
-import { createTestTranslatorBudget } from "../helpers/translator-budget";
+import { createTestTranslatorBudget } from "../helpers/responses/translator-budget";
 
 const payload = {
   id: "resp_media_type", object: "response", status: "completed", model: "m1",

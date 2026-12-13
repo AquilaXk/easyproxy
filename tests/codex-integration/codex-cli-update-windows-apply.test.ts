@@ -17,7 +17,7 @@ import { restartCodexDesktopApp } from "../../src/codex/desktop-app-restart";
 import { recoverWindowsCodexCliInstallations } from "../../src/codex/cli-update-windows-apply";
 import { windowsNpmExecutionArgs } from "../../src/codex/windows-npm-execution";
 import { CodexRemoteWorkspaceRuntimeFactory, RemoteWorkspaceCoordinator } from "../../src/remote-control";
-import { createWindowsApplyFixtures, native, WINDOWS_APPLY_BUDGET_MS, fixtureCleanupProven, type WorkerFixtureReply, write } from "../helpers/codex-cli-windows-apply-fixture";
+import { createWindowsApplyFixtures, native, WINDOWS_APPLY_BUDGET_MS, fixtureCleanupProven, type WorkerFixtureReply, write } from "../helpers/codex/codex-cli-windows-apply-fixture";
 
 const { liveFixtureRoots, fixture, approved } = createWindowsApplyFixtures();
 

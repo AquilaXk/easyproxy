@@ -15,7 +15,7 @@ import {
 } from "../../src/responses/compaction";
 import type { AdapterEvent, EpxMessage } from "../../src/types";
 import { COMPACTION_IMAGE_NOTE, omitEarlierCompactionImages } from "../../src/responses/compaction-images";
-import { withTestTranslatorBudget } from "../helpers/translator-budget";
+import { withTestTranslatorBudget } from "../helpers/responses/translator-budget";
 import { bufferCompactResponse, COMPACT_RESPONSE_MAX_BYTES } from "../../src/server/responses/compact";
 
 const createResponsesPassthroughAdapter = (...args: Parameters<typeof createResponsesPassthroughAdapterProduction>) =>

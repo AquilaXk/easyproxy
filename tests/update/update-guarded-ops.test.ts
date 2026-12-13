@@ -3,7 +3,7 @@ import { guardedRun as run, materializeMutationData } from "../../src/update/mut
 import { createUpdateServiceHomePolicy } from "../../src/update/service-home-policy.mjs";
 import { readFileSync } from "node:fs";
 import { repoPath } from "../helpers/repo-root";
-import { guardedUpdateIo } from "../helpers/update-guarded-io.mjs";
+import { guardedUpdateIo } from "../helpers/update/update-guarded-io.mjs";
 import { guardedPublishJob } from "../../src/update/guarded-runtime-ops";
 import { atomicWriteFile, renameAtomicFile, type AtomicWriteHooks } from "../../src/config/atomic-write";
 import { mkdtempSync, rmSync } from "node:fs";

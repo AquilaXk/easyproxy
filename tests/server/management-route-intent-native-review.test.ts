@@ -7,7 +7,7 @@ test("legacy dashboard toggles durably decide Home intent without changing Child
   try {
     const script = `
       const { getDefaultConfig, loadConfig, saveConfig } = await import(${JSON.stringify(repoPath("src/config.ts"))});
-      const { isolateClientLifecycleLock } = await import(${JSON.stringify(repoPath("tests/helpers/client-lifecycle-lock.ts"))});
+      const { isolateClientLifecycleLock } = await import(${JSON.stringify(repoPath("tests/helpers/clients/client-lifecycle-lock.ts"))});
       isolateClientLifecycleLock(process.env.HOME);
       const { handleNativeIntegrationRoutes } = await import(${JSON.stringify(repoPath("src/server/management/native-integration-routes.ts"))});
       const { readHomeRouteIntentState, initializeHomeRouteIntentDefaults } = await import(${JSON.stringify(repoPath("src/routing/home-route-intent.ts"))});

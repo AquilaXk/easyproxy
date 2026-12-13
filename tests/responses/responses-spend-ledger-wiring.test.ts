@@ -14,7 +14,7 @@ import { createResponsesSendBudget } from "../../src/server/responses/request-se
 import { estimateTokens } from "../../src/lib/token-estimate";
 import { SendBudgetExhaustedError } from "../../src/lib/upstream-retry";
 import { SpendLedgerOwnerError, type SpendLedgerOwnerErrorCode } from "../../src/lib/spend-ledger-owner";
-import { acquireOwnedSpendHome } from "../helpers/owned-spend-home";
+import { acquireOwnedSpendHome } from "../helpers/server/owned-spend-home";
 import { removeTreeWithRetry } from "../helpers/remove-tree";
 import { parseRequest } from "../../src/responses/parser";
 import { routeModel } from "../../src/router";

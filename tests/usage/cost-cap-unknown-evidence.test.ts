@@ -38,7 +38,7 @@ import { NoEligiblePolicyCandidateError, routeModel } from "../../src/router";
 import { handleManagementAPI } from "../../src/server/management-api";
 import type { EpxConfig } from "../../src/types";
 import { refreshUserCostOverlays } from "../../src/usage/user-cost-overlays";
-import { ManagementRequest } from "../helpers/management-auth";
+import { ManagementRequest } from "../helpers/server/management-auth";
 import { removeTreeWithRetry } from "../helpers/remove-tree";
 
 let testDir = "";

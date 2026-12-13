@@ -13,14 +13,14 @@ import type { LinkTunnelGate } from "../../src/client/link-relay";
 import { startMachineListener } from "../../src/client/machine-listener";
 import { probeLinkRelayPreflight } from "../../src/client/link-relay-transport";
 import { forgetLinkWebsocketAdvertisementsForTests, linkWebsocketAdvertisement } from "../../src/client/link-ws-advertisement";
-import { installIsolatedCodexHome, type IsolatedCodexHome } from "../helpers/isolated-codex-home";
+import { installIsolatedCodexHome, type IsolatedCodexHome } from "../helpers/codex/isolated-codex-home";
 import { removeTreeWithRetry } from "../helpers/remove-tree";
-import { childConnection } from "../helpers/link-ws-child";
-import { completed, expectCompleted, gate, runGateCodex, toolCall, untilOrExit } from "../helpers/link-gate-codex";
+import { childConnection } from "../helpers/native/link-ws-child";
+import { completed, expectCompleted, gate, runGateCodex, toolCall, untilOrExit } from "../helpers/native/link-gate-codex";
 
 // Measurement for the link WebSocket release gate (design T4 11.2, a Child restart under a running turn; lane G item
 // 3 d-e): the pinned Codex through the real TypeScript Child relay in front of a real Home, while the Child restarts
-// between the two requests of a turn. Opt-in and labelled as the gate file (tests/helpers/link-gate-codex.ts).
+// between the two requests of a turn. Opt-in and labelled as the gate file (tests/helpers/native/link-gate-codex.ts).
 //
 // The restart is modelled in process, in the order the runtime follows since #8658: the tunnel gate's onStopping hook
 // drains the relay (open sockets close 1001, every upgrade gets the transient 503), the old listener stays bound for

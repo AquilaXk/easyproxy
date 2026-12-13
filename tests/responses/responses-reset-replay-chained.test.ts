@@ -1,12 +1,12 @@
 import { afterAll, afterEach, beforeEach, describe, expect, spyOn, test } from "bun:test";
 import type { EpxConfig, EpxProviderConfig } from "../../src/types";
-import { acquireOwnedSpendHome } from "../helpers/owned-spend-home";
+import { acquireOwnedSpendHome } from "../helpers/server/owned-spend-home";
 
 // #8453: a Codex turn chained with previous_response_id is expanded locally, and the native
 // adapter strips the id before the wire. The ambiguous-reset judgment has to look at that body,
 // not at the inbound one that still names the id, or an operator's retryOnReset opt-in never
 // applies to a chained turn.
-const { handleOwnedResponses: handleResponses } = await import("../helpers/response-replay-owner");
+const { handleOwnedResponses: handleResponses } = await import("../helpers/responses/response-replay-owner");
 
 const releaseSpendHome = acquireOwnedSpendHome();
 afterAll(() => releaseSpendHome());

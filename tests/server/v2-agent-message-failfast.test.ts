@@ -6,8 +6,8 @@ import {
   hasUnreadableEncryptedAgentTask,
 } from "../../src/server/responses";
 import type { EpxConfig } from "../../src/types";
-import { fakeChatGptJwt } from "../helpers/fake-chatgpt-jwt";
-import { acquireOwnedSpendHome } from "../helpers/owned-spend-home";
+import { fakeChatGptJwt } from "../helpers/codex/fake-chatgpt-jwt";
+import { acquireOwnedSpendHome } from "../helpers/server/owned-spend-home";
 
 const originalFetch = globalThis.fetch;
 let releaseSpendHome: (() => void) | undefined;

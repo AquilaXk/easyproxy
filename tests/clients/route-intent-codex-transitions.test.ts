@@ -31,7 +31,7 @@ async function scenario(body: string, initialCodex?: boolean | "absent") {
     let timer: ReturnType<typeof setTimeout> | undefined;
     try {
       const proc = Bun.spawn([process.execPath, "--eval", `
-      import './tests/helpers/windows-acl-process-stubs';
+      import './tests/helpers/windows/windows-acl-process-stubs';
       import { mkdirSync, writeFileSync, readFileSync, existsSync, unlinkSync } from 'node:fs';
       import { join } from 'node:path';
       import { getDefaultConfig, saveConfig, loadConfig } from './src/config';

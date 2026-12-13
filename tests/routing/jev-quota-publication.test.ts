@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, expect, spyOn, test } from "bun:test";
-import { activateJevQuotaEvidence, deactivateJevQuotaEvidence } from "../helpers/jev-quota-activation";
+import { activateJevQuotaEvidence, deactivateJevQuotaEvidence } from "../helpers/providers/jev-quota-activation";
 import { publishDecisionAccountQuota, publishDecisionQuotaRoster, readLoadedDecisionQuotaPool, publishDecisionKeyQuota, readLoadedDecisionKeyQuota, invalidateDecisionKeyQuotas, setDecisionAccountUsable } from "../../src/providers/quota-decision-snapshot";
 import { bindRawDecisionWindows, bindRawCodexDecisionResets, publishAnthropicDecisionQuota, publishCodexDecisionQuota } from "../../src/providers/quota-decision-publication";
 import { observeMainDecisionCredentialUsable, clearMainAccountInfoCache, observeMainQuotaIdentity, observeMainQuotaCredential, mainDecisionQuotaWriterGeneration, setMainAccountCredentialPresence } from "../../src/codex/main-account-cache";

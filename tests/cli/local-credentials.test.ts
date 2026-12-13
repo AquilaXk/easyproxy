@@ -2,7 +2,7 @@ import { expect, test, spyOn } from "bun:test";
 import { randomUUID } from "node:crypto";
 import { mkdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { withLocalCredentialFixture } from "../helpers/local-credentials";
+import { withLocalCredentialFixture } from "../helpers/server/local-credentials";
 
 const credential = { access: "fixture-access", refresh: "fixture-refresh", expires: 1 };
 

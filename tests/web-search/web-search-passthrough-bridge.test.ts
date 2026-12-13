@@ -38,7 +38,7 @@ import {
   waitForProviderRequestSlot,
 } from "../../src/providers/request-pacing";
 import type { EpxConfig, EpxParsedRequest, EpxProviderConfig, ProviderWebSearchBridgeBackend, ProviderWebSearchBridgeConfig } from "../../src/types";
-import { acquireOwnedSpendHome } from "../helpers/owned-spend-home";
+import { acquireOwnedSpendHome } from "../helpers/server/owned-spend-home";
 
 /** One SSE event block without its blank-line delimiter. */
 function frame(type: string, payload: Record<string, unknown>): string {

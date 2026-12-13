@@ -4,9 +4,9 @@ import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync
 import { tmpdir } from "node:os";
 import { isAbsolute, join, relative } from "node:path";
 import { repoPath } from "../helpers/repo-root";
-import { collectOverflowChild, finishOverflowScratch, overflowScratchBase, type OverflowChild } from "../helpers/messages-overflow-child";
+import { collectOverflowChild, finishOverflowScratch, overflowScratchBase, type OverflowChild } from "../helpers/messages/messages-overflow-child";
 import { TEST_TEMP_OWNER_FILE } from "../../scripts/test-temp";
-import { trackOverflowAsyncSpawns } from "../helpers/messages-overflow-spawn-tracker";
+import { trackOverflowAsyncSpawns } from "../helpers/messages/messages-overflow-spawn-tracker";
 import { setWindowsOwnerAclAsyncRunnerForTests, verifyWindowsEntriesAclAsync } from "../../src/lib/windows-owner-acl";
 
 const digest = (text: string | Uint8Array) => createHash("sha256").update(text).digest("hex");

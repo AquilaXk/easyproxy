@@ -9,7 +9,7 @@ import { MULTI_AGENT_MODE_HINT_RECOMMENDATION } from "../../src/codex/multi-agen
 import { SUBAGENT_SURFACE_GUIDE_URL } from "../../src/config/multi-agent-surface";
 import type { RuntimeApiDeps } from "../../src/cli/runtime-api";
 import { createTempHome, type TempHome } from "../helpers/temp-home";
-import { catalogConvergenceFactory } from "../helpers/catalog-convergence";
+import { catalogConvergenceFactory } from "../helpers/codex/catalog-convergence";
 
 let home: TempHome, out: string[], errors: string[], path: string;
 const epxConfigPath = () => home.path(".easyproxy", "config.json");

@@ -12,8 +12,8 @@ import {
   withProviderCatalogCapabilityDTO,
 } from "../../src/server/management/provider-capability-config";
 import type { EpxConfig } from "../../src/types";
-import { catalogConvergenceFactory } from "../helpers/catalog-convergence";
-import { ManagementRequest as Request } from "../helpers/management-auth";
+import { catalogConvergenceFactory } from "../helpers/codex/catalog-convergence";
+import { ManagementRequest as Request } from "../helpers/server/management-auth";
 import { removeTreeWithRetry } from "../helpers/remove-tree";
 
 setDefaultTimeout(60_000);

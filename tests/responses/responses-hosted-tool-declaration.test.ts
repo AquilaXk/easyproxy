@@ -10,7 +10,7 @@ import { HOSTED_TOOL_TYPES } from "../../src/responses/schema";
 import { modelPreferHostedToolsConfigError } from "../../src/config";
 import { providerManagementConfigError } from "../../src/server/auth-cors";
 import type { EpxProviderConfig } from "../../src/types";
-import { withTestTranslatorBudget } from "../helpers/translator-budget";
+import { withTestTranslatorBudget } from "../helpers/responses/translator-budget";
 
 /**
  * #5002. A gateway that speaks the Responses API but accepts a narrower capability set

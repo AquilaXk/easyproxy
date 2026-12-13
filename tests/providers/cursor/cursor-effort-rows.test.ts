@@ -21,7 +21,7 @@ import { startServer } from "../../../src/server";
 import type { RequestLogContext } from "../../../src/server/request-log";
 import type { EpxConfig } from "../../../src/types";
 import { removeTreeWithRetry } from "../../helpers/remove-tree";
-import { acquireOwnedSpendHome } from "../../helpers/owned-spend-home";
+import { acquireOwnedSpendHome } from "../../helpers/server/owned-spend-home";
 import { SERVER_BUDGET_MS } from "../../helpers/test-budget";
 
 setDefaultTimeout(SERVER_BUDGET_MS);

@@ -16,7 +16,7 @@ import { clearCodexUpstreamHealth, clearThreadAccountMap } from "../../src/codex
 import { CODEX_FORWARD_BASE_URL } from "../../src/providers/openai-tiers";
 import type { GatewayClientContext } from "../../src/integrations/gateway-clients";
 import type { EpxConfig } from "../../src/types";
-import { acquireOwnedSpendHome } from "../helpers/owned-spend-home";
+import { acquireOwnedSpendHome } from "../helpers/server/owned-spend-home";
 import { removeTreeWithRetry } from "../helpers/remove-tree";
 import { repoPath } from "../helpers/repo-root";
 

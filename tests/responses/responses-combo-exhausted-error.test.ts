@@ -14,7 +14,7 @@ import type { RequestLogContext } from "../../src/server/request-log";
 import { comboUnavailableResponse } from "../../src/server/responses/core-errors";
 import { normalizeMessagesProxyRefusal } from "../../src/lib/messages-error-body";
 import type { EpxConfig } from "../../src/types";
-import { acquireOwnedSpendHome } from "../helpers/owned-spend-home";
+import { acquireOwnedSpendHome } from "../helpers/server/owned-spend-home";
 
 /**
  * A spent primary followed by a fallback that refuses its own credential or plan must surface

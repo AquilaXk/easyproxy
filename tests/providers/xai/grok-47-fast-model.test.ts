@@ -3,7 +3,7 @@ import { createOpenAIChatAdapter } from "../../../src/adapters/openai-chat";
 import { createResponsesPassthroughAdapter } from "../../../src/adapters/openai-responses";
 import { parseRequest } from "../../../src/responses/parser";
 import { XAI_GROK_CLI_BASE_URL } from "../../../src/providers/xai-transport";
-import { withTestTranslatorBudget } from "../../helpers/translator-budget";
+import { withTestTranslatorBudget } from "../../helpers/responses/translator-budget";
 import { shouldExposeProviderModel } from "../../../src/codex/catalog/model-visibility";
 import { providerConfigSeed } from "../../../src/providers/derive";
 import {

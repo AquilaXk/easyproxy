@@ -41,8 +41,8 @@ import { handleResponses } from "../../src/server/responses";
 import type { EpxConfig } from "../../src/types";
 import { syncCatalogModels } from "../../src/codex/catalog";
 import { injectClaudeAgentDefs } from "../../src/claude/agents-inject";
-import { catalogConvergenceFactory } from "../helpers/catalog-convergence";
-import { acquireOwnedSpendHome } from "../helpers/owned-spend-home";
+import { catalogConvergenceFactory } from "../helpers/codex/catalog-convergence";
+import { acquireOwnedSpendHome } from "../helpers/server/owned-spend-home";
 import { removeTreeWithRetry } from "../helpers/remove-tree";
 
 const VALID_COMBO = { targets: [{ provider: "a", model: "m1" }] };
@@ -1869,7 +1869,7 @@ describe("combo response-path strategy accounting", () => {
     }
   }, 10_000);
 });
-import { ManagementRequest as Request } from "../helpers/management-auth";
+import { ManagementRequest as Request } from "../helpers/server/management-auth";
 
 
 describe("combo management temp homes", () => {

@@ -1,4 +1,4 @@
-import { readResponsesCoreSource } from "../helpers/responses-core-source";
+import { readResponsesCoreSource } from "../helpers/responses/responses-core-source";
 import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";

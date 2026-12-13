@@ -9,7 +9,7 @@ import {
   parseAuthorizationScheme,
 } from "../../src/lib/authorization-scheme";
 import { redactHeaders, redactSecretString, REDACTED_SECRET } from "../../src/lib/redact";
-import { fakeChatGptJwt } from "../helpers/fake-chatgpt-jwt";
+import { fakeChatGptJwt } from "../helpers/codex/fake-chatgpt-jwt";
 
 // Codex 0.164 runtime agent assertions are JWT-shaped; the bytes only have to be recognisable.
 const ASSERTION = fakeChatGptJwt({ agent: "runtime-agent-assertion-fixture" });

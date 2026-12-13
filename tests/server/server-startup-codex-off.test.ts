@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { saveConfig } from "../../src/config";
 import { startServer } from "../../src/server";
-import { installIsolatedCodexHome } from "../helpers/isolated-codex-home";
+import { installIsolatedCodexHome } from "../helpers/codex/isolated-codex-home";
 import { removeTreeWithRetry } from "../helpers/remove-tree";
 
 test("Codex OFF starts without service-manager probes or native-main preparation", async () => {

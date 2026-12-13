@@ -9,7 +9,7 @@ import {
 } from "../../src/chat/outbound";
 import { encodeChatCompletionSse, foldChatCompletion } from "../../src/protocols/encoders/chat";
 import type { AdapterEvent } from "../../src/types";
-import { createTestTranslatorBudget } from "../helpers/translator-budget";
+import { createTestTranslatorBudget } from "../helpers/responses/translator-budget";
 
 /**
  * PF-09 golden parity: one AdapterEvent sequence through (a) the Responses bridge plus the

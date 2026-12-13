@@ -7,8 +7,8 @@ import {
 import { handleResponses } from "../../src/server/responses";
 import type { EpxConfig } from "../../src/types";
 import { finalizeTranslatorBudgetResponse } from "../../src/lib/translator-budget";
-import { createTestTranslatorBudget } from "../helpers/translator-budget";
-import { acquireOwnedSpendHome } from "../helpers/owned-spend-home";
+import { createTestTranslatorBudget } from "../helpers/responses/translator-budget";
+import { acquireOwnedSpendHome } from "../helpers/server/owned-spend-home";
 
 let releaseSpendHome: (() => void) | undefined;
 

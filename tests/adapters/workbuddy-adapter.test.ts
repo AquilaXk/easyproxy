@@ -2,7 +2,7 @@ import { expect, test } from "bun:test";
 import { createWorkBuddyAdapter } from "../../src/adapters/workbuddy";
 import { workBuddyToolParameters } from "../../src/adapters/workbuddy-schema";
 import { parseRequest } from "../../src/responses/parser";
-import { createTestTranslatorBudget } from "../helpers/translator-budget";
+import { createTestTranslatorBudget } from "../helpers/responses/translator-budget";
 import { assertWorkBuddyDestination } from "../../src/providers/workbuddy";
 import type { EpxProviderConfig } from "../../src/types";
 

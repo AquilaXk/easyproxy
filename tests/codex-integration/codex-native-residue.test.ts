@@ -32,7 +32,7 @@ import {
   resolveEffectiveUserIdentity,
 } from "../../src/codex/user-identity";
 import type { EpxConfig } from "../../src/types";
-import { INVALID_HISTORY_BACKUP_FIXTURES, validHistoryBackupFixture } from "../helpers/codex-history-manifest-fixtures";
+import { INVALID_HISTORY_BACKUP_FIXTURES, validHistoryBackupFixture } from "../helpers/codex/codex-history-manifest-fixtures";
 import { removeTreeWithRetry } from "../helpers/remove-tree";
 
 let codexHome = "";

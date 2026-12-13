@@ -19,7 +19,7 @@ import {
 import { handleManagementAPI, type ManagementApiDeps } from "../../src/server/management-api";
 import { loadConfig, readConfigDiagnostics, validateConfigCandidate } from "../../src/config";
 import type { EpxConfig } from "../../src/types";
-import { startupHealthFixture } from "../helpers/startup-health";
+import { startupHealthFixture } from "../helpers/server/startup-health";
 import { saveCodexAccountCredential } from "../../src/codex/account-store";
 import { clearAccountNeedsReauth, isAccountNeedsReauth } from "../../src/codex/account-runtime-state";
 import { drainAndRemoveFixtureRoots } from "../helpers/fixture-teardown";

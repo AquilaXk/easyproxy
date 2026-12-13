@@ -14,7 +14,7 @@ import type { DesktopAppAdapter, DesktopProcess } from "../../src/codex/desktop-
 import { windowsDesktopAppAdapter } from "../../src/codex/desktop-app/windows";
 import { handleDesktopAppRestart } from "../../src/cli/restart-scope";
 import { darwinDefaultExec, darwinDesktopAppAdapter } from "../../src/codex/desktop-app/darwin";
-import { withKoreanLocale } from "../helpers/ps-locale";
+import { withKoreanLocale } from "../helpers/windows/ps-locale";
 import { setTrustedWindowsElevationExecutablesForTests } from "../../src/lib/windows-elevation";
 import { removeTreeWithRetry } from "../helpers/remove-tree";
 

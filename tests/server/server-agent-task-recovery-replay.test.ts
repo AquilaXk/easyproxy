@@ -6,8 +6,8 @@ import { bindTurnTerminationScope, rememberDeliveredFinalAnswer } from "../../sr
 import { conversationIdFromResponsesRequest } from "../../src/server/request-log-conversation";
 import type { EpxParsedRequest } from "../../src/types";
 import { recoverEncryptedAgentTask, resetAgentTaskRecoveryState, restoreCachedEncryptedAgentTasks } from "../../src/server/responses/agent-task-recovery";
-import { codexHeaders, encryptedInput, fakeChatGptJwt, FINAL_ANSWER_ENVELOPE, FERNET_TASK, SECOND_FERNET_TASK, originalFetch, recoverySse, routedConfig } from "../helpers/agent-task-recovery";
-import { acquireOwnedSpendHome } from "../helpers/owned-spend-home";
+import { codexHeaders, encryptedInput, fakeChatGptJwt, FINAL_ANSWER_ENVELOPE, FERNET_TASK, SECOND_FERNET_TASK, originalFetch, recoverySse, routedConfig } from "../helpers/usage/agent-task-recovery";
+import { acquireOwnedSpendHome } from "../helpers/server/owned-spend-home";
 afterEach(() => { globalThis.fetch = originalFetch; resetAgentTaskRecoveryState(); });
 
 // Direct handler dispatch never takes the writer lease that startServer would take, so it is refused.
@@ -79,7 +79,7 @@ test("a rotated token for the same account cannot reuse the previous credential'
 });
 
 test("Responses handler restores a cached task in a continued child turn", async () => {
-  const { post, providerResponse } = await import("../helpers/agent-task-recovery");
+  const { post, providerResponse } = await import("../helpers/usage/agent-task-recovery");
   let recoveries = 0;
   const bodies: string[] = [];
   globalThis.fetch = (async (url: unknown, init?: RequestInit) => {
@@ -114,7 +114,7 @@ function encryptedMessage(): unknown[] {
 }
 
 test.each([true, false, undefined])("fresh recovery and cache-only reparse preserve cohort marker %s and replay metadata", async (cohort) => {
-  const { post, providerResponse } = await import("../helpers/agent-task-recovery");
+  const { post, providerResponse } = await import("../helpers/usage/agent-task-recovery");
   const parentThread = `affinity-parent-${crypto.randomUUID()}`;
   const headers = codexHeaders("acct-caller", {
     "x-codex-parent-thread-id": parentThread,
@@ -197,7 +197,7 @@ test.each([true, false, undefined])("fresh recovery and cache-only reparse prese
 // #8787 review (PRRT_kwDOS-0Gi863ySFf): the recovery re-parse must keep Codex's own "new" turn
 // metadata, or a recovered first turn never starts a perMessageEffort history.
 test.each([true, false])("recovery re-parse keeps the Codex new-history receipt (%s)", async (isNew) => {
-  const { post, providerResponse } = await import("../helpers/agent-task-recovery");
+  const { post, providerResponse } = await import("../helpers/usage/agent-task-recovery");
   let recoveries = 0;
   globalThis.fetch = (async (url: unknown) => {
     if (String(url).includes("chatgpt.com")) {
@@ -233,7 +233,7 @@ test.each([true, false])("recovery re-parse keeps the Codex new-history receipt 
 });
 
 test("MESSAGE recovery reaches the provider and survives tool-result replay", async () => {
-  const { post, providerResponse } = await import("../helpers/agent-task-recovery");
+  const { post, providerResponse } = await import("../helpers/usage/agent-task-recovery");
   let recoveries = 0;
   const bodies: string[] = [];
   globalThis.fetch = (async (url: unknown, init?: RequestInit) => {
@@ -374,7 +374,7 @@ test("mixed history restores cached NEW_TASK and MESSAGE separately before recov
 });
 
 test("Responses handler restores known history and recovers only the new MESSAGE tail", async () => {
-  const { post, providerResponse } = await import("../helpers/agent-task-recovery");
+  const { post, providerResponse } = await import("../helpers/usage/agent-task-recovery");
   const assignments = ["Initial assignment.", "First message.", "Second message."];
   const recoveryBodies: string[] = [];
   const providerBodies: string[] = [];
@@ -430,7 +430,7 @@ test("Responses handler restores known history and recovers only the new MESSAGE
 });
 
 test("cached-history reparse preserves recorded final-answer scope without suppressing a user follow-up", async () => {
-  const { post, providerResponse } = await import("../helpers/agent-task-recovery");
+  const { post, providerResponse } = await import("../helpers/usage/agent-task-recovery");
   const sessionId = `recovery-final-replay-${crypto.randomUUID()}`;
   const headers = codexHeaders("acct-caller", { session_id: sessionId });
   const config = routedConfig({ enabled: true });

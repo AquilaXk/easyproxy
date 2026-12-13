@@ -2,7 +2,7 @@ import { expect, test } from "bun:test";
 
 // Module fixtures must not replace persistent key rotation in neighboring endpoint tests.
 if (process.env.EPX_BILLING_BUDGET_DRIVER === "1") {
-  await import("../helpers/anthropic-billing-send-budget-driver");
+  await import("../helpers/messages/anthropic-billing-send-budget-driver");
 } else {
   test("observe-only Anthropic mixed refusals retain the real send ceiling and terminal errors", async () => {
     const child = Bun.spawn([process.execPath, "test", import.meta.path], {

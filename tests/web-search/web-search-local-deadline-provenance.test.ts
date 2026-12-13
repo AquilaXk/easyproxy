@@ -5,7 +5,7 @@ import { responseWithDeferredRequestLog, type RequestLogEntry } from "../../src/
 import type { RequestLogContext } from "../../src/server/request-log";
 import type { AdapterEvent, EpxProviderConfig } from "../../src/types";
 import { runWithWebSearch, type WebSearchLoopDeps } from "../../src/web-search/loop";
-import { createTestTranslatorBudget } from "../helpers/translator-budget";
+import { createTestTranslatorBudget } from "../helpers/responses/translator-budget";
 import type { EpxConfig } from "../../src/types";
 import type { RouteDecisionTraceV1 } from "../../src/routing/trace";
 import { handleResponsesWithPolicyFallback } from "../../src/server/responses/policy-fallback";
@@ -17,7 +17,7 @@ import { handleChatCompletions } from "../../src/server/chat-completions";
 import { handleClaudeMessages } from "../../src/server/claude-messages";
 import { handleResponses } from "../../src/server/responses";
 import { createTempHome } from "../helpers/temp-home";
-import { acquireOwnedSpendHome } from "../helpers/owned-spend-home";
+import { acquireOwnedSpendHome } from "../helpers/server/owned-spend-home";
 
 /**
  * T04-b: a web-search deadline this proxy enforces must reach the request row as local failure

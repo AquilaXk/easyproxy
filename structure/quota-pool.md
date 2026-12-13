@@ -3,7 +3,7 @@
 `GET /api/quota-pool` serves the GOAT contract `epx.quota-pool/1`: one provider-neutral view of
 every account quota this Home already holds. GOAT owns the decoder
 (`packages/contracts/src/quotaPool.ts` in goat-si/goat); EasyProxy is the producer, and
-`tests/helpers/quota-pool-schema.ts` mirrors the contract strictly (strict objects, no `null`).
+`tests/helpers/providers/quota-pool-schema.ts` mirrors the contract strictly (strict objects, no `null`).
 
 ## Surfaces
 

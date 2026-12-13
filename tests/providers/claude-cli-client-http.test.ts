@@ -5,11 +5,11 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createClaudeCliAdapter } from "../../src/adapters/claude-cli/adapter";
 import { getAdapterDefinition } from "../../src/adapters/registry";
-import { handleOwnedResponses as handleResponses } from "../helpers/response-replay-owner";
+import { handleOwnedResponses as handleResponses } from "../helpers/responses/response-replay-owner";
 import { rememberResponseState } from "../../src/responses/state";
 import { handleChatCompletions } from "../../src/server/chat-completions";
 import { buildDshClientConfig } from "../../src/clients/config-export/dsh";
-import { acquireOwnedSpendHome } from "../helpers/owned-spend-home";
+import { acquireOwnedSpendHome } from "../helpers/server/owned-spend-home";
 import type { EpxConfig } from "../../src/types";
 
 test("Chat preserves the local Claude image refusal across direct and combo dispatch", async () => {

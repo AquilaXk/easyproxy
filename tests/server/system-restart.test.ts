@@ -971,5 +971,5 @@ describe("POST /api/system/restart", () => {
     expect(scheduled).toBe(1);
   });
 });
-import { ManagementRequest as Request } from "../helpers/management-auth";
+import { ManagementRequest as Request } from "../helpers/server/management-auth";
 import { removeTreeWithRetry } from "../helpers/remove-tree";

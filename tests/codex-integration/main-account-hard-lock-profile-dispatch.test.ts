@@ -8,8 +8,8 @@ import { clearFallbackEventsForTests, recentFallbackEvents } from "../../src/rou
 import { closeRequestHistoryIndex } from "../../src/routing/history/indexer";
 import { createRequestExecutionBudget } from "../../src/lib/request-execution-budget";
 import type { EpxConfig } from "../../src/types";
-import { fakeChatGptJwt } from "../helpers/fake-chatgpt-jwt";
-import { acquireOwnedSpendHome } from "../helpers/owned-spend-home";
+import { fakeChatGptJwt } from "../helpers/codex/fake-chatgpt-jwt";
+import { acquireOwnedSpendHome } from "../helpers/server/owned-spend-home";
 import { createTempHome, type TempHome } from "../helpers/temp-home";
 
 const originalFetch = globalThis.fetch;

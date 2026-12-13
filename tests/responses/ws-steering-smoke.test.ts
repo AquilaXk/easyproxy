@@ -4,7 +4,7 @@ import { probeTargets, runSteeringProbe, steeringProbeSelfTest } from "../../scr
 import { nativeResponseControlMode, nativeSteeringUnavailableReason } from "../../src/server/responses/native-response-control";
 import { createSteeringSettingsNormalizer } from "../../src/server/responses/native-steering-policy";
 import { validSteeringSettings } from "../../src/server/responses/native-steering-settings";
-import { injectionConfig } from "../helpers/native-injection-fixture";
+import { injectionConfig } from "../helpers/native/native-injection-fixture";
 
 const args = ["--direct", "wss://api.openai.com/v1/responses", "--proxy", "ws://127.0.0.1:1455/v1/responses", "--model", "fixture-model"];
 const created = (id: string, parent?: string) => ({ type: "response.created", response: { id, ...(parent ? { previous_response_id: parent } : {}) } });

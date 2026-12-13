@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 import { createSpendReservationLedger } from "../../src/lib/spend-reservation-ledger";
-import { createShippedSpendLedger, spendTestJournal, spendTestPolicy, testSpendSalt as salt } from "../helpers/shipped-spend-ledger";
+import { createShippedSpendLedger, spendTestJournal, spendTestPolicy, testSpendSalt as salt } from "../helpers/usage/shipped-spend-ledger";
 const req=(id:string,tokens=10)=>({sendId:id,scopes:{poolId:"P"},inputTokens:tokens,outputCeilingTokens:0});
 test("three unconfigured sends match shipped bytes for equal pool inputs",()=>{
   const oldDisk=spendTestJournal(),newDisk=spendTestJournal();const policy=spendTestPolicy({pool:{}});

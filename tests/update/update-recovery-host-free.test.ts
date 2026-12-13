@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { isTestScopedWindowsAcl, isWindowsIcaclsBinary } from "../helpers/update-recovery-host-free";
+import { isTestScopedWindowsAcl, isWindowsIcaclsBinary } from "../helpers/update/update-recovery-host-free";
 
 const ROOT = "C:\\Windows";
 const ICACLS = "C:\\Windows\\system32\\icacls.exe";

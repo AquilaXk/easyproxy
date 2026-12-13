@@ -1,4 +1,4 @@
-import { rotateAnthropicAccountOn429 } from "../helpers/anthropic-shared-quota";
+import { rotateAnthropicAccountOn429 } from "../helpers/messages/anthropic-shared-quota";
 /**
  * The quorum predicate must not read the auth store on every request.
  *

@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { createAnthropicAdapter } from "../../../src/adapters/anthropic";
 import { routedProviderConfig } from "../../../src/providers/routed-config";
 import type { EpxParsedRequest, EpxProviderConfig } from "../../../src/types";
-import { withTestTranslatorBudget } from "../../helpers/translator-budget";
+import { withTestTranslatorBudget } from "../../helpers/responses/translator-budget";
 
 // #8525: the omitted-output cap follows the Claude model id, not the provider row name.
 function row(baseUrl: string, extra: Partial<EpxProviderConfig> = {}): EpxProviderConfig {

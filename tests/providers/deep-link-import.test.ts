@@ -12,7 +12,7 @@ import {
 import { handleProviderImportUrlCommand, handleProviderShareUrlCommand } from "../../src/cli/provider-deep-link";
 import { getDefaultConfig, getConfigPath, saveConfig } from "../../src/config";
 import { handleManagementAPI } from "../../src/server/management-api";
-import { ManagementRequest } from "../helpers/management-auth";
+import { ManagementRequest } from "../helpers/server/management-auth";
 import { removeTreeWithRetry } from "../helpers/remove-tree";
 
 let sandboxRoot: string;

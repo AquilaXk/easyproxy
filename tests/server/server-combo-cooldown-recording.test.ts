@@ -8,11 +8,11 @@ import { clearComboTargetCooldowns, coolComboTarget, isComboTargetInCooldown, re
 import { captureConfigGeneration, type GenerationContext } from "../../src/lib/state-store-sweeper";
 import { handleResponses } from "../../src/server/responses";
 import type { EpxConfig } from "../../src/types";
-import { acquireOwnedSpendHome } from "../helpers/owned-spend-home";
-import { installIsolatedCodexHome, type IsolatedCodexHome } from "../helpers/isolated-codex-home";
+import { acquireOwnedSpendHome } from "../helpers/server/owned-spend-home";
+import { installIsolatedCodexHome, type IsolatedCodexHome } from "../helpers/codex/isolated-codex-home";
 import { removeTreeWithRetry } from "../helpers/remove-tree";
 import { clearResponseStateForTests, flushResponseState } from "../../src/responses/state";
-import { chatSuccess, responsesSuccess } from "../helpers/combo-failover-upstream";
+import { chatSuccess, responsesSuccess } from "../helpers/combos/combo-failover-upstream";
 import { saveCodexAccountCredential } from "../../src/codex/account-store";
 import { clearCodexUpstreamHealth, clearCodexUpstreamHealthForAccount, getCodexQuotaHealthSnapshot, recordCodexUpstreamOutcome } from "../../src/codex/routing";
 import { clearAccountQuota, flushQuotaObservationsForTests, setAccountQuotaFromParsed } from "../../src/codex/quota";

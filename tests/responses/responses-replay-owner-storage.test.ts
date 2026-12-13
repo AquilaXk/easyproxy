@@ -9,7 +9,7 @@ import {
   setResponseStateByteCapForTests, flushResponseState, responseStateMetrics,
   previousResponseReplayPrefixLength, previousResponseRestoredPrefixLength, copyPreviousResponseReplayProvenance,
 } from "../../src/responses/state";
-import { acquireOwnedSpendHome } from "../helpers/owned-spend-home";
+import { acquireOwnedSpendHome } from "../helpers/server/owned-spend-home";
 import { removeTreeWithRetry } from "../helpers/remove-tree";
 
 const ownerA = "a".repeat(64), ownerB = "b".repeat(64);

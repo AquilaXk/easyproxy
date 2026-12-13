@@ -8,7 +8,7 @@ import {
   MIN_CONFIGURABLE_INBOUND_BODY_BYTES,
 } from "../../src/server/request-decompress";
 import { startServer } from "../../src/server";
-import { installIsolatedCodexHome, type IsolatedCodexHome } from "../helpers/isolated-codex-home";
+import { installIsolatedCodexHome, type IsolatedCodexHome } from "../helpers/codex/isolated-codex-home";
 import { removeTreeWithRetry } from "../helpers/remove-tree";
 
 const bomb = zstdCompressSync(new Uint8Array(64 * 1024 * 1024));

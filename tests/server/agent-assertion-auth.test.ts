@@ -17,7 +17,7 @@ import {
 } from "../../src/server/auth-cors";
 import { selectForwardHeaders } from "../../src/server/ws-bridge";
 import type { EpxConfig, EpxProviderConfig } from "../../src/types";
-import { fakeChatGptJwt } from "../helpers/fake-chatgpt-jwt";
+import { fakeChatGptJwt } from "../helpers/codex/fake-chatgpt-jwt";
 
 /**
  * Codex 0.164 runtime agent instances (openai/codex#55402, #55636) authenticate in two modes:

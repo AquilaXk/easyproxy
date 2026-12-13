@@ -26,7 +26,7 @@ import {
 } from "../../src/codex/history-provider";
 import { EPX_ROUTING_MARKER_LINE } from "../../src/codex/injected-marker";
 import { standaloneCodexRoutingTarget } from "../../src/codex/inject/routing-target";
-import { validHistoryBackupFixture } from "../helpers/codex-history-manifest-fixtures";
+import { validHistoryBackupFixture } from "../helpers/codex/codex-history-manifest-fixtures";
 import { removeTreeWithRetry } from "../helpers/remove-tree";
 import { repoRoot as resolveRepoRoot } from "../helpers/repo-root";
 import { SPAWN_BUDGET_MS } from "../helpers/test-budget";

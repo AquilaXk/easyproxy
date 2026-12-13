@@ -3,7 +3,7 @@ import { getDefaultConfig } from "../../src/config/proxy-env";
 import { handleResponses } from "../../src/server/responses/core";
 import { resetSkillsSnapshotCacheForTests, resolveSkillsSnapshotScopeKey } from "../../src/server/responses/skills-snapshot";
 import type { EpxConfig } from "../../src/types";
-import { acquireOwnedSpendHome } from "../helpers/owned-spend-home";
+import { acquireOwnedSpendHome } from "../helpers/server/owned-spend-home";
 
 const originalFetch = globalThis.fetch;
 let releaseSpendHome: (() => void) | undefined;

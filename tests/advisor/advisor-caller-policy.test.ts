@@ -4,7 +4,7 @@ import { handleResponses } from "../../src/server/responses/core";
 import { handleChatCompletions } from "../../src/server/chat-completions";
 import { resolveDataPlaneAdmissionSecret } from "../../src/server/auth-cors";
 import { advisorBaseUrl, consultAdvisor } from "../../src/advisor/consult";
-import { acquireOwnedSpendHome } from "../helpers/owned-spend-home";
+import { acquireOwnedSpendHome } from "../helpers/server/owned-spend-home";
 import { clearComboSelectionState, clearComboTargetCooldowns } from "../../src/combos";
 import { noteSubagentModelFailure, resetSubagentModelFallbackStateForTests } from "../../src/codex/subagent-model-fallback";
 import type { EpxConfig, EpxProviderConfig } from "../../src/types";

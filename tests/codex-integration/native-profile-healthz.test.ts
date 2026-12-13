@@ -51,7 +51,7 @@ test("production healthz responds while a real profile switch waits for a peer p
   let switching: Promise<Response> | undefined;
   const cancel = new AbortController();
   try {
-    server = Bun.spawn([process.execPath, "--no-env-file", helperPath("native-profile-healthz-child.ts")], {
+    server = Bun.spawn([process.execPath, "--no-env-file", helperPath("native/native-profile-healthz-child.ts")], {
       cwd: repoRoot(), env, stdout: "ignore", stderr: "inherit",
       ipc(message) {
         if (message === "armed") armed.resolve();
@@ -65,7 +65,7 @@ test("production healthz responds while a real profile switch waits for a peer p
     const base = `http://127.0.0.1:${port}`;
     expect((await fetch(`${base}/healthz`)).status).toBe(200);
     const locked = deferred<void>();
-    owner = Bun.spawn([process.execPath, "--no-env-file", helperPath("native-profile-healthz-child.ts"), "hold"], {
+    owner = Bun.spawn([process.execPath, "--no-env-file", helperPath("native/native-profile-healthz-child.ts"), "hold"], {
       cwd: repoRoot(), env, stdout: "ignore", stderr: "inherit",
       ipc(message) { if (message === "locked") locked.resolve(); },
     });

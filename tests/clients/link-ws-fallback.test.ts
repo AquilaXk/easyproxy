@@ -8,11 +8,11 @@ import { forgetLinkWebsocketAdvertisementsForTests } from "../../src/client/link
 import type { LinkTunnelGate } from "../../src/client/link-relay";
 import { removeTreeWithRetry } from "../helpers/remove-tree";
 import { startStandinHome, standinIdentity, type StandinHome, type StandinHomeOptions, type StandinState } from "../fixtures/link-ws-standin-home";
-import { codexRequest, startChild } from "../helpers/link-ws-child";
+import { codexRequest, startChild } from "../helpers/native/link-ws-child";
 
 // Lane T6, design T4 3.2, 7.3 and 7.4: every failure ends in what Codex already handles (426, a 503
 // while the tunnel reconnects, or a closed socket followed by HTTP), never a hung or duplicated request.
-// The client follows codex-rs's policy (helpers/link-ws-child.ts codexRequest).
+// The client follows codex-rs's policy (helpers/native/link-ws-child.ts codexRequest).
 
 const COMPLETED = 'event: response.completed\ndata: {"type":"response.completed","response":{"id":"resp_http","status":"completed","output":[]}}\n\n';
 const WS_COMPLETED = '{"type":"response.completed","response":{"id":"resp_ws","status":"completed","output":[]}}';

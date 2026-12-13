@@ -3,7 +3,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync
 import { delimiter, join } from "node:path";
 import { tmpdir } from "node:os";
 import { helperPath, repoPath } from "../helpers/repo-root";
-import { claimOwnedServiceHome, withOwnedServiceHomePreload } from "../helpers/owned-service-home";
+import { claimOwnedServiceHome, withOwnedServiceHomePreload } from "../helpers/server/owned-service-home";
 import { parseSyncFanoutFlags } from "../../src/cli/sync-flags";
 import { runSyncCommand } from "../../src/cli/sync-command";
 import type { CliDispatchDeps } from "../../src/cli/dispatch";
@@ -11,7 +11,7 @@ import * as codexSync from "../../src/codex/sync";
 import * as statusApi from "../../src/cli/sync-link-status";
 import * as processApi from "../../src/cli/sync-fanout-process";
 
-const SSH_SENTINEL_PRELOAD = helperPath("ssh-spawn-sentinel-preload.ts");
+const SSH_SENTINEL_PRELOAD = helperPath("clients/ssh-spawn-sentinel-preload.ts");
 // Below the 15 s case budget, so a stalled child is reported with its stderr instead of a bare timeout.
 const CHILD_TIMEOUT_MS = 12_000;
 

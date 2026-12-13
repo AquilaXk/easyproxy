@@ -403,7 +403,7 @@ describe("Codex startup health", () => {
     invalidateStartupHealthCache();
   });
 });
-import { ManagementRequest as Request } from "../helpers/management-auth";
+import { ManagementRequest as Request } from "../helpers/server/management-auth";
 
 describe("routing visibility (#2411)", () => {
   test("formatStartupRoutingDetail renders the token doctor already prints", () => {

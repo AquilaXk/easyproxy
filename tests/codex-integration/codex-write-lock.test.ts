@@ -283,7 +283,7 @@ describe("two real processes contend for one lock", () => {
    * like a race and was not one. So: a real child process, calling the
    * production module.
    */
-  const childPath = helperPath("codex-write-lock-child.ts");
+  const childPath = helperPath("codex/codex-write-lock-child.ts");
 
   /*
    * Bun keeps its runtime transpiler cache under the user's home cache directory unless

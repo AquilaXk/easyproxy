@@ -9,8 +9,8 @@ import { handleResponses } from "../../src/server/responses";
 import { repairOrphanedInputItems, repairUnidentifiedToolOutputItems } from "../../src/adapters/openai-responses/tool-output-recovery";
 import { externalTaskInputResponsesContent } from "../../src/responses/task-input";
 import { parseRequest } from "../../src/responses/parser";
-import { compactionRequest, completedPayload, drainCompactionResponseState, installCompactionRoutingAclFixture, jsonResponse, keyProviderConfig } from "../helpers/compaction-routing-fixtures";
-import { acquireOwnedSpendHome } from "../helpers/owned-spend-home";
+import { compactionRequest, completedPayload, drainCompactionResponseState, installCompactionRoutingAclFixture, jsonResponse, keyProviderConfig } from "../helpers/responses/compaction-routing-fixtures";
+import { acquireOwnedSpendHome } from "../helpers/server/owned-spend-home";
 
 const DELEGATION = "<codex_delegation>Human-authorized task B</codex_delegation>";
 const seed = (extra: Record<string, unknown> = {}): Record<string, unknown> => ({

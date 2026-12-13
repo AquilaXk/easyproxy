@@ -97,7 +97,7 @@ import {
   remoteConfig,
   startEphemeralHubServer,
   websocketHandshakeOpens,
-} from "../helpers/management-auth-fixture";
+} from "../helpers/server/management-auth-fixture";
 import { drainAndRemoveFixtureRoots } from "../helpers/fixture-teardown";
 
 const previousHome = process.env.EASYPROXY_HOME;

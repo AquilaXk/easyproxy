@@ -4,7 +4,7 @@ import { createResponsesPassthroughAdapter as createResponsesPassthroughAdapterP
 import { applyProviderConfigHints } from "../../../src/codex/catalog/provider-fetch";
 import { applyGithubCopilotContextTier } from "../../../src/providers/github-copilot-context";
 import type { EpxParsedRequest, EpxProviderConfig } from "../../../src/types";
-import { withTestTranslatorBudget } from "../../helpers/translator-budget";
+import { withTestTranslatorBudget } from "../../helpers/responses/translator-budget";
 
 const createOpenAIChatAdapter = (...args: Parameters<typeof createOpenAIChatAdapterProduction>) =>
   withTestTranslatorBudget(createOpenAIChatAdapterProduction(...args));

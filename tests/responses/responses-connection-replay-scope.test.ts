@@ -48,7 +48,7 @@ import {
 import { writeResponseSpillDurably } from "../../src/responses/spill-store";
 import { isContextPrincipalCurrent, resolveDataPlaneAdmissionSecret } from "../../src/server/auth-cors";
 import { CODEX_WS_ID_MAX_BYTES } from "../../src/server/responses/codex-ws-correlation";
-import { acquireOwnedSpendHome } from "../helpers/owned-spend-home";
+import { acquireOwnedSpendHome } from "../helpers/server/owned-spend-home";
 import { removeTreeWithRetry } from "../helpers/remove-tree";
 import type { EpxConfig } from "../../src/types";
 

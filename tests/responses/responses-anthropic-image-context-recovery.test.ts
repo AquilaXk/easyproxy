@@ -8,7 +8,7 @@ import { createAnthropicImageRecovery, recoverAdapterImageContext } from "../../
 import { routeModel } from "../../src/router";
 import type { AdapterRequest, ProviderAdapter } from "../../src/adapters/base";
 import type { EpxConfig, EpxParsedRequest } from "../../src/types";
-import { completion, credential, fixture, image413, imageToolCall, providerName, target } from "../helpers/anthropic-image-413-fixture";
+import { completion, credential, fixture, image413, imageToolCall, providerName, target } from "../helpers/messages/anthropic-image-413-fixture";
 
 for (const lane of ["direct", "search", "media"] as const) {
   test(`image-context recovery uses the same credential and destination through the ${lane} path`, async () => {

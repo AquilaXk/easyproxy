@@ -20,10 +20,10 @@ import { sharedSpendLedger } from "../../src/lib/spend-reservation-ledger";
 import { comboExecutionBudgetPolicy } from "../../src/server/responses/core-combo";
 import type { RequestLogContext } from "../../src/server/request-log";
 import type { EpxConfig, EpxProviderConfig } from "../../src/types";
-import { acquireOwnedSpendHome } from "../helpers/owned-spend-home";
-import { installIsolatedCodexHome, type IsolatedCodexHome } from "../helpers/isolated-codex-home";
+import { acquireOwnedSpendHome } from "../helpers/server/owned-spend-home";
+import { installIsolatedCodexHome, type IsolatedCodexHome } from "../helpers/codex/isolated-codex-home";
 import { removeTreeWithRetry } from "../helpers/remove-tree";
-import { responsesSuccess, chatSuccess } from "../helpers/combo-failover-upstream";
+import { responsesSuccess, chatSuccess } from "../helpers/combos/combo-failover-upstream";
 
 let home: string, prior: string | undefined, codex: IsolatedCodexHome, release: () => void;
 const servers: Array<ReturnType<typeof Bun.serve>> = [];

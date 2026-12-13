@@ -1,4 +1,4 @@
-import { windowsTempAncestryPreload } from "../helpers/windows-temp-ancestry";
+import { windowsTempAncestryPreload } from "../helpers/windows/windows-temp-ancestry";
 import { expect } from "bun:test";
 import { mkdirSync, readFileSync, writeFileSync, existsSync, renameSync } from "node:fs";
 import { join, dirname } from "node:path";
@@ -9,7 +9,7 @@ import { holdWindowsCodexCliPlanToolchain, withWindowsCodexCliPlanToolchain } fr
 import { repoPath, repoRoot } from "../helpers/repo-root";
 import { spawnTestChild } from "../helpers/spawn-test-child";
 import { runCodexCliUpdateJobWork } from "../../src/codex/cli-update-job-execution";
-import { createWindowsApplyFixtures, native, WINDOWS_APPLY_BUDGET_MS, WINDOWS_APPLY_CHILD_BUDGET_MS, mainRoot, backingRoot, nativePath, write } from "../helpers/codex-cli-windows-apply-fixture";
+import { createWindowsApplyFixtures, native, WINDOWS_APPLY_BUDGET_MS, WINDOWS_APPLY_CHILD_BUDGET_MS, mainRoot, backingRoot, nativePath, write } from "../helpers/codex/codex-cli-windows-apply-fixture";
 
 const { fixture, approved } = createWindowsApplyFixtures();
 

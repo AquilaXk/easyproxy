@@ -6,7 +6,7 @@ import { collectChatCompletion } from "../../src/chat/outbound";
 import { collectAnthropicMessage } from "../../src/claude/outbound";
 import { createTranslatorBudget } from "../../src/lib/translator-budget";
 import type { AdapterEvent } from "../../src/types";
-import { withTestTranslatorBudget } from "../helpers/translator-budget";
+import { withTestTranslatorBudget } from "../helpers/responses/translator-budget";
 
 // #1170: the space after the colon is optional in text/event-stream. Several parsers required it
 // and silently dropped every frame from a compliant producer that omits it, which surfaced to the

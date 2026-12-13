@@ -20,7 +20,7 @@ import { removeTreeWithRetry } from "../helpers/remove-tree";
 import { helperPath, repoRoot } from "../helpers/repo-root";
 import { BULK_DURABLE_IO_BUDGET_MS, INTERNAL_DEADLINE_MS, SPAWN_BUDGET_MS } from "../helpers/test-budget";
 
-const nativeProfileLockChildPath = helperPath("native-profile-lock-child.ts");
+const nativeProfileLockChildPath = helperPath("native/native-profile-lock-child.ts");
 const roots: string[] = [];
 
 afterEach(() => {

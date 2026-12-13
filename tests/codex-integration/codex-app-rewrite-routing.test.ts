@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { codexConfigDrift } from "../../src/codex/config-drift-heal";
-import { ALL_LATER_EDITS_KEPT, NO_EASYPROXY_ROUTING, makeRestoreHomes, runRestoreChild } from "../helpers/codex-restore-child";
+import { ALL_LATER_EDITS_KEPT, NO_EASYPROXY_ROUTING, makeRestoreHomes, runRestoreChild } from "../helpers/codex/codex-restore-child";
 import { removeTreeWithRetry } from "../helpers/remove-tree";
 import { SPAWN_BUDGET_MS } from "../helpers/test-budget";
 

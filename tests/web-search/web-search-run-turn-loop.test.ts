@@ -2,7 +2,7 @@ import { describe, expect, spyOn, test } from "bun:test";
 import type { AdapterEvent, EpxParsedRequest } from "../../src/types";
 import type { SidecarPlan } from "../../src/web-search";
 import { runTurnWebSearchLoop } from "../../src/web-search/run-turn-loop";
-import { createTestTranslatorBudget } from "../helpers/translator-budget";
+import { createTestTranslatorBudget } from "../helpers/responses/translator-budget";
 
 const parsed: EpxParsedRequest = {
   modelId: "fixture", stream: true, options: {}, context: { messages: [], tools: [] },

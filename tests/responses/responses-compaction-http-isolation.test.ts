@@ -10,10 +10,10 @@ import { clearCodexUpstreamHealth } from "../../src/codex/routing";
 import { clearUpstreamHostHealth } from "../../src/codex/upstream-host-health";
 import type { EpxConfig } from "../../src/types";
 import type { RequestLogContext } from "../../src/server/request-log";
-import { acquireOwnedSpendHome } from "../helpers/owned-spend-home";
+import { acquireOwnedSpendHome } from "../helpers/server/owned-spend-home";
 import { providerFetch } from "../../src/server/responses/fetch-helpers";
 import * as proxyEnvironment from "../../src/lib/proxy-env";
-import { baseCompactionBody, compactionRequest, completedPayload, drainCompactionResponseState, installCompactionRoutingAclFixture, installCompactionHttpMock as installHttpMock, jsonResponse, removeCompactionFixture, sseResponse, twoAccountPoolConfig } from "../helpers/compaction-routing-fixtures";
+import { baseCompactionBody, compactionRequest, completedPayload, drainCompactionResponseState, installCompactionRoutingAclFixture, installCompactionHttpMock as installHttpMock, jsonResponse, removeCompactionFixture, sseResponse, twoAccountPoolConfig } from "../helpers/responses/compaction-routing-fixtures";
 
 installCompactionRoutingAclFixture();
 

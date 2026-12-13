@@ -11,7 +11,7 @@ import { clearAccountQuota, getAccountQuota, setAccountQuotaFromParsed } from ".
 import { resetQuotaQueryBackoffForTests } from "../../src/codex/quota-query-backoff";
 import { settleBackgroundWork } from "../../src/lib/background-work";
 import type { EpxConfig } from "../../src/types";
-import { installIsolatedCodexHome, type IsolatedCodexHome } from "../helpers/isolated-codex-home";
+import { installIsolatedCodexHome, type IsolatedCodexHome } from "../helpers/codex/isolated-codex-home";
 import { removeTreeWithRetry } from "../helpers/remove-tree";
 
 function deferred() {

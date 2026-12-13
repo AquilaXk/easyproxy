@@ -6,14 +6,14 @@ import { Readable } from "node:stream";
 import { handleProviderBatchCommand } from "../../src/cli/provider-batch";
 import type { RuntimeApiDeps } from "../../src/cli/runtime-api";
 import { MANAGEMENT_JSON_BODY_MAX_BYTES } from "../../src/server/management/body";
-import { installIsolatedCodexHome, type IsolatedCodexHome } from "../helpers/isolated-codex-home";
+import { installIsolatedCodexHome, type IsolatedCodexHome } from "../helpers/codex/isolated-codex-home";
 import { saveConfig, getConfigPath, loadConfig } from "../../src/config";
 import { safeConfigDTO } from "../../src/server/auth-cors";
 import { handleManagementAPI } from "../../src/server/management-api";
 import * as destinationPolicy from "../../src/lib/destination-policy";
 import type { EpxConfig } from "../../src/types";
-import { catalogConvergenceFactory } from "../helpers/catalog-convergence";
-import { ManagementRequest } from "../helpers/management-auth";
+import { catalogConvergenceFactory } from "../helpers/codex/catalog-convergence";
+import { ManagementRequest } from "../helpers/server/management-auth";
 import { removeTreeWithRetry } from "../helpers/remove-tree";
 
 const sentinel = "synthetic-private-value-do-not-print";

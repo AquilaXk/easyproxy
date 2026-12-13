@@ -13,7 +13,7 @@ import { parseDesktopProfile } from "../../src/claude/desktop-profile";
 import { desktopVisibleNativeSlugs, type CatalogModel } from "../../src/codex/catalog";
 import { MAIN_CODEX_ACCOUNT_ID } from "../../src/codex/main-account";
 import type { CodexModelEntitlementSnapshot } from "../../src/codex/model-entitlements";
-import { installIsolatedCodexHome, type IsolatedCodexHome } from "../helpers/isolated-codex-home";
+import { installIsolatedCodexHome, type IsolatedCodexHome } from "../helpers/codex/isolated-codex-home";
 import { removeTreeWithRetry } from "../helpers/remove-tree";
 import { SUBAGENT_MODELS_VERSION } from "../../src/config/subagent-models";
 

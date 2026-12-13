@@ -6,8 +6,8 @@ import {
 } from "../../src/responses/custom-tool-compat";
 import { compileCodeModeHelperInput } from "../../src/responses/code-mode-helper-compat";
 import { createRoutedCustomToolRestoreBlockRewrite } from "../../src/server/responses-custom-tool-repair";
-import { createTestTranslatorBudget } from "../helpers/translator-budget";
-import { CANONICAL_PATCH, DECORATED_PATCH, WRAPPED_DECORATED_PATCH, dataPayload, frame } from "../helpers/custom-tool-repair-fixtures";
+import { createTestTranslatorBudget } from "../helpers/responses/translator-budget";
+import { CANONICAL_PATCH, DECORATED_PATCH, WRAPPED_DECORATED_PATCH, dataPayload, frame } from "../helpers/responses/custom-tool-repair-fixtures";
 
 describe("routed Responses custom-tool compatibility", () => {
   test("restores legacy structured shell aliases as executable unified-exec input", () => {

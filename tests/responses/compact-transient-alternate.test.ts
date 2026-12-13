@@ -20,7 +20,7 @@ import { clearPoolRecoveryState } from "../../src/routing/probe-lease";
 import { configureSharedSpendLedger, DEFAULT_SPEND_RESERVATION_POLICY, sharedSpendLedger } from "../../src/lib/spend-reservation-ledger";
 import type { RequestLogContext } from "../../src/server/request-log";
 import type { EpxConfig } from "../../src/types";
-import { acquireOwnedSpendHome } from "../helpers/owned-spend-home";
+import { acquireOwnedSpendHome } from "../helpers/server/owned-spend-home";
 import { removeTreeWithRetry } from "../helpers/remove-tree";
 
 /**
@@ -512,7 +512,7 @@ describe("native compact moves a surviving transient 5xx to one alternate accoun
 });
 
 test.each([false, true])("caller-owned compact Pool-to-main retry scrubs continuation (affinity=%s)", async enabled => {
-  const { fakeChatGptJwt } = await import("../helpers/agent-task-recovery");
+  const { fakeChatGptJwt } = await import("../helpers/usage/agent-task-recovery");
   const { rememberServingConversationStateIssuer } = await import("../../src/server/responses/account-change-state");
   const { peekConversationStateIssuer } = await import("../../src/codex/routing/thread-affinity");
   const bearer = fakeChatGptJwt("caller-test");
@@ -556,7 +556,7 @@ test.each([false, true])("caller-owned compact Pool-to-main retry scrubs continu
 });
 
 test("caller-owned compact scrubs Pool to manually pinned main and back", async () => {
-  const { fakeChatGptJwt } = await import("../helpers/agent-task-recovery");
+  const { fakeChatGptJwt } = await import("../helpers/usage/agent-task-recovery");
   const { rememberServingConversationStateIssuer } = await import("../../src/server/responses/account-change-state");
   const bearer = fakeChatGptJwt("pin-caller");
   const headers = new Headers({ authorization: `Bearer ${bearer}`, "content-type": "application/json", "session-id": "session", "thread-id": "thread" });
@@ -587,7 +587,7 @@ test("caller-owned compact scrubs Pool to manually pinned main and back", async 
 });
 
 test("caller-owned compact main 429 releases only its conversation binding", async () => {
-  const { fakeChatGptJwt } = await import("../helpers/agent-task-recovery");
+  const { fakeChatGptJwt } = await import("../helpers/usage/agent-task-recovery");
   const { getThreadAffinity } = await import("../../src/codex/routing/thread-affinity");
   const { getCodexQuotaHealthSnapshot } = await import("../../src/codex/routing");
   const bearer = fakeChatGptJwt("owned-compact-failure");

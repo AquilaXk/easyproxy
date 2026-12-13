@@ -17,7 +17,7 @@ import type { CaseRecord } from "../../src/lab/conformance/types";
 import { queryLabObservations } from "../../src/lab/query";
 import { handleManagementAPI } from "../../src/server/management-api";
 import type { EpxConfig } from "../../src/types";
-import { ManagementRequest } from "../helpers/management-auth";
+import { ManagementRequest } from "../helpers/server/management-auth";
 import { removeTreeWithRetry } from "../helpers/remove-tree";
 
 const HOMES: string[] = [];

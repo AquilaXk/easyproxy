@@ -14,7 +14,7 @@ import {
   routedDescribeBaseUrl,
   VISION_DESCRIBE_TERMINAL_HEADER,
 } from "../../src/vision/routed-describe";
-import { installIsolatedCodexHome, type IsolatedCodexHome } from "../helpers/isolated-codex-home";
+import { installIsolatedCodexHome, type IsolatedCodexHome } from "../helpers/codex/isolated-codex-home";
 import { removeTreeWithRetry } from "../helpers/remove-tree";
 
 // Roadmap 180 (revised): the routed describer loops back through the proxy's

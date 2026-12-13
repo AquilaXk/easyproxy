@@ -1,4 +1,4 @@
-import { memoryPickerCaStore } from "../helpers/picker-ca-store";
+import { memoryPickerCaStore } from "../helpers/messages/picker-ca-store";
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -15,7 +15,7 @@ import { getClaudePickerRuntime, startClaudeIntercept, type ClaudeInterceptHandl
 import { handleManagementAPI } from "../../src/server/management-api";
 import type { EpxConfig } from "../../src/types";
 import { removeTreeWithRetry } from "../helpers/remove-tree";
-import { isolateClientLifecycleLock } from "../helpers/client-lifecycle-lock";
+import { isolateClientLifecycleLock } from "../helpers/clients/client-lifecycle-lock";
 
 // End to end over the management routes: a real picker runtime and controller behind the
 // dedicated egress proxy, with the keychain, the claude.ai listener and discovery faked.

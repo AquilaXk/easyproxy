@@ -1,4 +1,4 @@
-import { updateSourceFunction } from "../helpers/update-source-body";
+import { updateSourceFunction } from "../helpers/update/update-source-body";
 import { expect, test } from "bun:test";
 import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";

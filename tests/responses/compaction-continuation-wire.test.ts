@@ -14,7 +14,7 @@ import { createOpenAIChatAdapter } from "../../src/adapters/openai-chat";
 import { CHECKPOINT_CONTINUATION_NOTE, encodeCompactionSummary } from "../../src/responses/compaction";
 import { parseRequest } from "../../src/responses/parser";
 import { removeTreeWithRetry } from "../helpers/remove-tree";
-import { withTestTranslatorBudget } from "../helpers/translator-budget";
+import { withTestTranslatorBudget } from "../helpers/responses/translator-budget";
 
 const SENTINEL = "Existing instruction sentinel.";
 const OLD_REQUEST = "Old user request sentinel.";

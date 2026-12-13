@@ -45,7 +45,7 @@ import { setIcaclsRunnerForTests } from "../../src/lib/windows-secret-acl";
 import type { EpxConfig } from "../../src/types";
 import { COLD_SPAWN_WARMUP_HOOK_BUDGET_MS, warmModuleGraph } from "../helpers/cold-spawn-warmup";
 import { removeTreeWithRetry } from "../helpers/remove-tree";
-import { acquireOwnedSpendHome } from "../helpers/owned-spend-home";
+import { acquireOwnedSpendHome } from "../helpers/server/owned-spend-home";
 import { helperPath, repoRoot } from "../helpers/repo-root";
 import { INTERNAL_DEADLINE_MS, SPAWN_BUDGET_MS } from "../helpers/test-budget";
 
@@ -174,7 +174,7 @@ describe("startup policy binding read is bounded", () => {
   beforeAll(async () => {
     await warmModuleGraph({
       graph: "bounded-auth-read-child",
-      entry: helperPath("bounded-auth-read-child.ts"),
+      entry: helperPath("server/bounded-auth-read-child.ts"),
     });
   }, COLD_SPAWN_WARMUP_HOOK_BUDGET_MS);
 
@@ -182,7 +182,7 @@ describe("startup policy binding read is bounded", () => {
   const boundedReadCases: string[] = ["valid", "oversize", "directory", "missing",
     ...(process.platform === "win32" ? [] : ["fifo-retained", "fifo-hang-proof", "symlink"])];
   test.each(boundedReadCases)("bounded startup read handles %s", scenario => {
-    const child = Bun.spawnSync([process.execPath, helperPath("bounded-auth-read-child.ts")], {
+    const child = Bun.spawnSync([process.execPath, helperPath("server/bounded-auth-read-child.ts")], {
       cwd: repoRoot(),
       env: { ...process.env, EPX_BOUNDED_READ_CASE: scenario,
         HOME: home, USERPROFILE: home, TMP: home, TEMP: home, TMPDIR: home,
@@ -212,7 +212,7 @@ describe("main quota policy at native admission", () => {
   beforeAll(async () => {
     await warmModuleGraph({
       graph: "main-account-policy-startup-child",
-      entry: helperPath("main-account-policy-startup-child.ts"),
+      entry: helperPath("server/main-account-policy-startup-child.ts"),
     });
   }, COLD_SPAWN_WARMUP_HOOK_BUDGET_MS);
 
@@ -266,7 +266,7 @@ describe("main quota policy at native admission", () => {
       const fixturePath = join(home, "startup-fixture.json");
       writeFileSync(fixturePath, JSON.stringify({ scenario, accountId: restoredId, bearer: restoredBearer,
         originalAccountId: accountId, originalBearer: bearer() }));
-      const child = Bun.spawnSync([process.execPath, helperPath("main-account-policy-startup-child.ts")], {
+      const child = Bun.spawnSync([process.execPath, helperPath("server/main-account-policy-startup-child.ts")], {
         cwd: repoRoot(), env: { ...process.env, EPX_POLICY_STARTUP_FIXTURE: fixturePath,
           HOME: home, USERPROFILE: home, TMP: home, TEMP: home, TMPDIR: home,
           XDG_RUNTIME_DIR: home, LOCALAPPDATA: join(home, "LocalAppData") },

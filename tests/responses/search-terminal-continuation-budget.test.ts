@@ -11,7 +11,7 @@ import {
   configureSharedSpendLedger, parseSpendJournalRecord, SPEND_LEDGER_JOURNAL_FILENAME, spendPolicyFromConfig,
 } from "../../src/lib/spend-reservation-ledger";
 import type { AdapterEvent, EpxConfig, EpxUsage } from "../../src/types";
-import { acquireOwnedSpendHome } from "../helpers/owned-spend-home";
+import { acquireOwnedSpendHome } from "../helpers/server/owned-spend-home";
 import { removeTreeWithRetry } from "../helpers/remove-tree";
 
 // A hosted Chat terminal re-ask is one more physical send. It must be charged at guarded dispatch
@@ -285,7 +285,7 @@ test.each([
 ] as const)("hosted re-ask credits reach the usage ledger once (%p)", async (frames, credits, terminal) => {
   const { runWithWebSearch } = await import("../../src/web-search/loop");
   const { buildWebSearchTool } = await import("../../src/web-search/synthetic-tool");
-  const { createTestTranslatorBudget } = await import("../helpers/translator-budget");
+  const { createTestTranslatorBudget } = await import("../helpers/responses/translator-budget");
   const previousFetch = globalThis.fetch;
   const reported: (EpxUsage | undefined)[] = [];
   let iteration = 0;

@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { createGithubCopilotResponsesBlockRewrite } from "../../../src/server/github-copilot-responses-repair";
 import { relaySseWithBlockRewrite } from "../../../src/server/sse-payload-rewrite";
-import { createTestTranslatorBudget } from "../../helpers/translator-budget";
+import { createTestTranslatorBudget } from "../../helpers/responses/translator-budget";
 
 function streamFromChunks(...chunks: string[]): ReadableStream<Uint8Array> {
   const encoder = new TextEncoder();

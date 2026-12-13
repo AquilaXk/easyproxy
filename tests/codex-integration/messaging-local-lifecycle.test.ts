@@ -4,7 +4,7 @@ import { resolve } from "node:path";
 import { MessageBudget } from "../../src/messaging/budget";
 import { LocalMessageRpc } from "../../src/messaging/rpc";
 import { localDaemonEndpoint, localSocket } from "../../src/messaging/socket";
-import { LOCAL_TARGET, localMessagingFixture, NO_REPLY } from "../helpers/messaging-local";
+import { LOCAL_TARGET, localMessagingFixture, NO_REPLY } from "../helpers/clients/messaging-local";
 import { repoPath } from "../helpers/repo-root";
 
 test("transport rejects remote URLs and unsupported platforms without opening a socket", () => {

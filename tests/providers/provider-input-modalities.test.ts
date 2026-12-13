@@ -14,9 +14,9 @@ import { handleManagementAPI } from "../../src/server/management-api";
 import type { EpxConfig, EpxProviderConfig } from "../../src/types";
 import { isVisionSidecarConsumer } from "../../src/vision/eligibility";
 import { requiresVisionPreprocessing } from "../../src/vision/plan";
-import { catalogConvergenceFactory } from "../helpers/catalog-convergence";
-import { installIsolatedCodexHome, type IsolatedCodexHome } from "../helpers/isolated-codex-home";
-import { ManagementRequest } from "../helpers/management-auth";
+import { catalogConvergenceFactory } from "../helpers/codex/catalog-convergence";
+import { installIsolatedCodexHome, type IsolatedCodexHome } from "../helpers/codex/isolated-codex-home";
+import { ManagementRequest } from "../helpers/server/management-auth";
 import { removeTreeWithRetry } from "../helpers/remove-tree";
 
 const provider: EpxProviderConfig = { adapter: "openai-chat", baseUrl: "https://aistupidlevel.info/v1" };

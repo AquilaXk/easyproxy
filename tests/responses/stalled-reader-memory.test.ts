@@ -9,7 +9,7 @@ import { handleResponses } from "../../src/server/responses";
 import { setRelayPlatformForTests } from "../../src/server/responses/passthrough-delivery";
 import { LINK_TURN_HEADER, bindLinkTurnChild, linkTurnPacesReads, notifyLinkTurnFinal, observeLinkTurnExpansion, registerLinkTurnToken, type LinkTurnObserver } from "../../src/server/link-turn";
 import type { EpxConfig } from "../../src/types";
-import { acquireOwnedSpendHome } from "../helpers/owned-spend-home";
+import { acquireOwnedSpendHome } from "../helpers/server/owned-spend-home";
 
 // #8601: every relayed Remote Link turn (its observer asks for pacedReads, with the link WebSocket feature on or off) reads
 // its upstream body only as its client drains. Every other request keeps the shared pipeline's inspection read-ahead

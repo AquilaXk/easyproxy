@@ -19,7 +19,7 @@ import { resetContextRelayActivationForTests } from "../../src/codex/context-com
 const principal = "principal-a";
 const keyAdmission: DataPlaneAdmission = { kind: "configured", keyId: "k1", source: "dedicated", contextPrincipalId: principal };
 import type { EpxConfig } from "../../src/types";
-import { acquireOwnedSpendHome } from "../helpers/owned-spend-home";
+import { acquireOwnedSpendHome } from "../helpers/server/owned-spend-home";
 import { removeTreeWithRetry } from "../helpers/remove-tree";
 
 const destination = "https://chatgpt.com/backend-api/codex";

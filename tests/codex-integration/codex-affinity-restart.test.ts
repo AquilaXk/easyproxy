@@ -6,12 +6,12 @@ import { removeTreeWithRetry } from "../helpers/remove-tree";
 import { helperPath } from "../helpers/repo-root";
 import { Database } from "bun:sqlite";
 import { removeOwnedConfigState } from "../../src/lib/config-ownership";
-import { copySeededAffinityHome, removeSeededAffinityTemplates } from "../helpers/codex-affinity-seed";
+import { copySeededAffinityHome, removeSeededAffinityTemplates } from "../helpers/codex/codex-affinity-seed";
 
 afterAll(removeSeededAffinityTemplates);
 
 function run(home: string, mode: string) {
-  const result = Bun.spawnSync([process.execPath, helperPath("codex-affinity-restart-worker.ts"), mode], {
+  const result = Bun.spawnSync([process.execPath, helperPath("codex/codex-affinity-restart-worker.ts"), mode], {
     env: { ...process.env, EASYPROXY_HOME: home, CODEX_HOME: home }, stdout: "pipe", stderr: "pipe",
   });
   return { exit: result.exitCode, stdout: result.stdout.toString(), stderr: result.stderr.toString() };
@@ -77,7 +77,7 @@ test("a replacement identity invalidates the old pin and makes its issuer unknow
 });
 
 function matrix(home: string, action: string) {
-  const result = Bun.spawnSync([process.execPath, helperPath("codex-affinity-matrix-worker.ts"), action], {
+  const result = Bun.spawnSync([process.execPath, helperPath("codex/codex-affinity-matrix-worker.ts"), action], {
     env: { ...process.env, EASYPROXY_HOME: home, CODEX_HOME: home }, stdout: "pipe", stderr: "pipe",
   });
   expect(result.exitCode, result.stderr.toString()).toBe(0);

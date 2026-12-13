@@ -1,4 +1,4 @@
-import { rotateAnthropicAccountOn429 } from "../../helpers/anthropic-shared-quota";
+import { rotateAnthropicAccountOn429 } from "../../helpers/messages/anthropic-shared-quota";
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";

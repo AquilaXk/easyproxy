@@ -22,11 +22,11 @@ import { addFinalRequestLog, type RequestLogContext, type RequestLogEntry } from
 import type { EpxConfig } from "../../src/types";
 import { captureCallerDirectAuth } from "../../src/providers/caller-authorization";
 import * as requestPacing from "../../src/providers/request-pacing";
-import { fakeChatGptJwt } from "../helpers/agent-task-recovery";
+import { fakeChatGptJwt } from "../helpers/usage/agent-task-recovery";
 import { setNativeMainRefreshResolutionForTests } from "../../src/codex/native-main-refresh-mode";
 import { clearAccountQuota, getAccountQuota, getMainPolicyQuota } from "../../src/codex/quota";
 import { resetMainCodexAccountIdentityTrackingForTests } from "../../src/codex/account-lifecycle";
-import { acquireOwnedSpendHome } from "../helpers/owned-spend-home";
+import { acquireOwnedSpendHome } from "../helpers/server/owned-spend-home";
 import { removeTreeWithRetry } from "../helpers/remove-tree";
 import { setAsyncIcaclsRunnerForTests, setIcaclsRunnerForTests } from "../../src/lib/windows-secret-acl";
 import { setSyntheticWindowsPrincipalForTests } from "../../src/lib/windows-user-principal";

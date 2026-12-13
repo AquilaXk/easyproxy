@@ -4,7 +4,7 @@ import { createResponsesPassthroughAdapter } from "../../../src/adapters/openai-
 import { PROVIDER_REGISTRY } from "../../../src/providers/registry";
 import { routedProviderConfig } from "../../../src/router";
 import type { EpxParsedRequest, EpxProviderConfig } from "../../../src/types";
-import { withTestTranslatorBudget } from "../../helpers/translator-budget";
+import { withTestTranslatorBudget } from "../../helpers/responses/translator-budget";
 
 const XAI_NO_STOP_MODELS = [
   "grok-4.7",

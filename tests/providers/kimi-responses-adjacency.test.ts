@@ -5,7 +5,7 @@ import { enrichProviderFromRegistry, providerConfigSeed } from "../../src/provid
 import { getProviderRegistryEntry } from "../../src/providers/registry";
 import { routedProviderConfig } from "../../src/router";
 import type { EpxProviderConfig } from "../../src/types";
-import { withTestTranslatorBudget } from "../helpers/translator-budget";
+import { withTestTranslatorBudget } from "../helpers/responses/translator-budget";
 
 const MODEL = "kimi-k2.7-code";
 

@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { encodeChatCompletionSse } from "../../src/protocols/encoders/chat";
 import type { AdapterEvent } from "../../src/types";
-import { createTestTranslatorBudget } from "../helpers/translator-budget";
+import { createTestTranslatorBudget } from "../helpers/responses/translator-budget";
 
 // An explicit stallTimeoutSec of 0 disables the stall guard (#5876). The direct client encoders
 // run their own beat, so they must honour that too instead of stalling on the first silent tick.

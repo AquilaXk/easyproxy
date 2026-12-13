@@ -15,8 +15,8 @@ import { removeTreeWithRetry } from "../helpers/remove-tree";
 import { clearModelCache } from "../../src/codex/model-cache";
 import { PROVIDER_REGISTRY, type ProviderModelDiscoverySpec } from "../../src/providers/registry";
 import type { EpxConfig } from "../../src/types";
-import { withStubbedProviderFetch } from "../helpers/catalog-provider-fetch";
-import { withRegistryDiscovery } from "../helpers/provider-registry-discovery";
+import { withStubbedProviderFetch } from "../helpers/codex/catalog-provider-fetch";
+import { withRegistryDiscovery } from "../helpers/providers/provider-registry-discovery";
 
 const originalFetch = globalThis.fetch;
 

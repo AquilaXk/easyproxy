@@ -7,7 +7,7 @@ import { clearCodingAgentBinaryCache } from "../../src/adapters/coding-agent/pro
 import { createQoderAdapter } from "../../src/adapters/qoder/adapter";
 import { commandInvocation } from "../../src/lib/win-exec";
 import type { AdapterEvent, EpxParsedRequest, EpxProviderConfig } from "../../src/types";
-import { createTestTranslatorBudget } from "../helpers/translator-budget";
+import { createTestTranslatorBudget } from "../helpers/responses/translator-budget";
 
 // #7518 on a real Windows host: the official Qoder CN layout, a native receiver that records the
 // argv it was actually given, and real PATH resolution and spawn. Linux quoting fixtures cannot

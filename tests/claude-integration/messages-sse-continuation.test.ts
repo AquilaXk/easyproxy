@@ -2,8 +2,8 @@ import { expect, test } from "bun:test";
 import { mkdtempSync, mkdirSync, readFileSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
-import { CONTINUATION_STARTUP_MS, CONTINUATION_STREAM_MS, runContinuationFixture } from "../helpers/continuation-fixture-run";
-import { continuationLanes, continuationTails, continuationExpected } from "../helpers/messages-sse-continuation-cases";
+import { CONTINUATION_STARTUP_MS, CONTINUATION_STREAM_MS, runContinuationFixture } from "../helpers/responses/continuation-fixture-run";
+import { continuationLanes, continuationTails, continuationExpected } from "../helpers/messages/messages-sse-continuation-cases";
 for (const lane of continuationLanes) for (const tail of continuationTails) test(`${lane}: split error delimiter resumes ${tail[0]} and EOF`, async () => {
   const home = mkdtempSync(join(tmpdir(), "epx-sse-continuation-"));
   try {

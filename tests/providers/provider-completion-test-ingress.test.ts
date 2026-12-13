@@ -2,7 +2,7 @@ import { afterEach, beforeEach, expect, spyOn, test } from "bun:test";
 import { saveConfig } from "../../src/config";
 import { startServer } from "../../src/server";
 import { createTempHome, type TempHome } from "../helpers/temp-home";
-import { chat, fixture } from "../helpers/provider-completion-fixture";
+import { chat, fixture } from "../helpers/providers/provider-completion-fixture";
 import * as pinnedHttp from "../../src/lib/pinned-http";
 import * as destinationPolicy from "../../src/lib/destination-policy";
 

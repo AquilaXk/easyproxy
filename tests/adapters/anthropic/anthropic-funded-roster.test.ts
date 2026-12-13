@@ -6,8 +6,8 @@ import { createRequestExecutionBudget } from "../../../src/lib/request-execution
 import { setOfflineResendDependenciesForTests } from "../../../src/lib/offline-resend";
 import { markEgressTransparentExecutor } from "../../../src/lib/provider-egress";
 import * as inference from "../../../src/server/inference/context";
-import { createAnthropicInstanceFixture, type AnthropicInstanceFixture } from "../../helpers/anthropic-instance-fixture";
-import { acquireOwnedSpendHome } from "../../helpers/owned-spend-home";
+import { createAnthropicInstanceFixture, type AnthropicInstanceFixture } from "../../helpers/messages/anthropic-instance-fixture";
+import { acquireOwnedSpendHome } from "../../helpers/server/owned-spend-home";
 
 let fixture: AnthropicInstanceFixture;
 let provider: Server<undefined>;

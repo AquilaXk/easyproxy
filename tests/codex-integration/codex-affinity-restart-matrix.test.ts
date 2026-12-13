@@ -6,7 +6,7 @@ import { join } from "node:path";
 import { initializeConfigOwnership, removeOwnedConfigState } from "../../src/lib/config-ownership";
 import { helperPath } from "../helpers/repo-root";
 import { removeTreeWithRetry } from "../helpers/remove-tree";
-import { copySeededAffinityHome, removeSeededAffinityTemplates } from "../helpers/codex-affinity-seed";
+import { copySeededAffinityHome, removeSeededAffinityTemplates } from "../helpers/codex/codex-affinity-seed";
 
 afterAll(removeSeededAffinityTemplates);
 
@@ -14,7 +14,7 @@ const names = ["codex-affinity.sqlite", "codex-affinity.sqlite-journal", "codex-
 const memoryOnly = "Codex affinity persistence unavailable; continuing in memory.";
 // Windows creates a file THROUGH a link at its name; other platforms refuse. Workers that may create
 // the store run with that behaviour emulated, so a create-before-check mistake fails everywhere.
-const windowsCreate = process.platform === "win32" ? [] : ["--preload", helperPath("windows-link-create-preload.ts")];
+const windowsCreate = process.platform === "win32" ? [] : ["--preload", helperPath("windows/windows-link-create-preload.ts")];
 function spawnWorker(home: string, file: string, action: string, preload: string[] = []) {
   return Bun.spawnSync([process.execPath, ...preload, helperPath(file), action], { env: { ...process.env, EASYPROXY_HOME: home, CODEX_HOME: home }, stdout: "pipe", stderr: "pipe" });
 }
@@ -261,7 +261,7 @@ test("home switching drops pending writes and does not carry recorded anchors ac
     db.close();
   }
   expect(secrets[0]).not.toEqual(secrets[1]);
-  const result = Bun.spawnSync([process.execPath, helperPath("codex-affinity-home-switch-worker.ts"), homeB], {
+  const result = Bun.spawnSync([process.execPath, helperPath("codex/codex-affinity-home-switch-worker.ts"), homeB], {
     env: { ...process.env, EASYPROXY_HOME: homeA, CODEX_HOME: homeA }, stdout: "pipe", stderr: "pipe",
   });
   expect(result.exitCode, result.stderr.toString()).toBe(0);
@@ -300,7 +300,7 @@ for (const path of ["responses", "compact"] as const) {
 for (const path of ["responses", "compact"] as const) {
   test(`${path} permits a file for the same stored account with unknown issuer`, () => inHome(home => {
     copySeededAffinityHome("unknown-write", home);
-    const result = Bun.spawnSync([process.execPath, helperPath("codex-affinity-handler-worker.ts"), path, "same"], { env: { ...process.env, EASYPROXY_HOME: home, CODEX_HOME: home }, stdout: "pipe", stderr: "pipe" });
+    const result = Bun.spawnSync([process.execPath, helperPath("codex/codex-affinity-handler-worker.ts"), path, "same"], { env: { ...process.env, EASYPROXY_HOME: home, CODEX_HOME: home }, stdout: "pipe", stderr: "pipe" });
     expect(result.exitCode, result.stderr.toString()).toBe(0);
     const parsed = JSON.parse(result.stdout.toString());
     expect(parsed.status, parsed.responseBody).toBe(200);

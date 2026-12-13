@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { heldResponse } from "../helpers/held-response";
+import { heldResponse } from "../helpers/server/held-response";
 
 // Return the real handler so the fixture contract needs no sockets or timing sleeps.
 const fixture = () => heldResponse(handler => handler);

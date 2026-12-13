@@ -27,7 +27,7 @@ import { handleManagementAPI } from "../../src/server/management-api";
 import { previewClaudeModelDefaults } from "../../src/claude/model-default-settings";
 import type { EpxConfig } from "../../src/types";
 import { removeTreeWithRetry } from "../helpers/remove-tree";
-import { isolateClientLifecycleLock } from "../helpers/client-lifecycle-lock";
+import { isolateClientLifecycleLock } from "../helpers/clients/client-lifecycle-lock";
 
 const success: IcaclsResult = { success: true, exitCode: 0, timedOut: false, stdout: "" };
 const sid = "S-1-5-21-1-2-3-1001";

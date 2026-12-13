@@ -6,7 +6,7 @@ import type { EpxConfig } from "../../src/types";
 import { linkStorePath } from "../../src/link/paths";
 import { emptyLinkStore, writeLinkStore } from "../../src/link/store";
 import { requestPolicyView, resolveApiAuth } from "../../src/server/auth-cors";
-import { installIsolatedCodexHome, type IsolatedCodexHome } from "../helpers/isolated-codex-home";
+import { installIsolatedCodexHome, type IsolatedCodexHome } from "../helpers/codex/isolated-codex-home";
 import { removeTreeWithRetry } from "../helpers/remove-tree";
 import { repoPath } from "../helpers/repo-root";
 

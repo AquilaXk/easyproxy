@@ -23,7 +23,7 @@ import { createServeOptions, type ServeOptionsContext } from "../../src/server/i
 import { type WsData } from "../../src/server/ws-bridge";
 import { type DataPlaneAdmission } from "../../src/server/auth-cors";
 import { CODEX_FORWARD_BASE_URL } from "../../src/providers/openai-tiers";
-import { acquireOwnedSpendHome } from "../helpers/owned-spend-home";
+import { acquireOwnedSpendHome } from "../helpers/server/owned-spend-home";
 import { removeTreeWithRetry } from "../helpers/remove-tree";
 import type { EpxConfig } from "../../src/types";
 

@@ -11,7 +11,7 @@ import {
 import {
   CMD, OTHER_HOME_VBS, PATHS, SCHEDULE_PID, VBS,
   entry, launcher, loop, proxy, scheduleHost, supervisedTree,
-} from "../helpers/windows-checked-stop-fixtures";
+} from "../helpers/windows/windows-checked-stop-fixtures";
 
 const context = (overrides: Partial<WindowsStopBindingContext> = {}): WindowsStopBindingContext => ({
   processes: supervisedTree(),

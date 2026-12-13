@@ -305,7 +305,7 @@ function childPaths(f: Fixture) {
 
 function spawnChild(f: Fixture, paths: ReturnType<typeof childPaths>): StartupChild {
   const startedAt = Date.now();
-  const child = Bun.spawn([process.execPath, helperPath("native-profile-startup-child.ts")], {
+  const child = Bun.spawn([process.execPath, helperPath("native/native-profile-startup-child.ts")], {
     cwd: repoRoot(),
     env: {
       ...process.env,

@@ -25,11 +25,11 @@ import {
 import { startServer } from "../../src/server";
 import { directLocalHttpFetch } from "../../src/server/direct-local-http";
 import { requireManagementAuth, type ManagementAuthState } from "../../src/server/management-auth";
-import { installIsolatedCodexHome, type IsolatedCodexHome } from "../helpers/isolated-codex-home";
-import { ownedServiceHomeInspection } from "../helpers/owned-service-home-inspection";
+import { installIsolatedCodexHome, type IsolatedCodexHome } from "../helpers/codex/isolated-codex-home";
+import { ownedServiceHomeInspection } from "../helpers/server/owned-service-home-inspection";
 import { removeTreeWithRetry } from "../helpers/remove-tree";
-import { serverAuthConfig } from "../helpers/server-auth-config";
-import { currentServerFixtureConfig, settleServerAuthFixture } from "../helpers/server-auth-fixture";
+import { serverAuthConfig } from "../helpers/server/server-auth-config";
+import { currentServerFixtureConfig, settleServerAuthFixture } from "../helpers/server/server-auth-fixture";
 
 const SECRET = "A".repeat(43);
 const ADMIN = "epx-test-connected-stop-admin";

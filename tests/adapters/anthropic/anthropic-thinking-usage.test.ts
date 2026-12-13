@@ -3,7 +3,7 @@ import { createAnthropicAdapter as productionAdapter } from "../../../src/adapte
 import { bridgeToResponsesSSE, buildResponseJSON } from "../../../src/bridge";
 import { responsesJsonToChatCompletion, responsesSseToChatCompletionsSse } from "../../../src/chat/outbound";
 import type { AdapterEvent, EpxUsage } from "../../../src/types";
-import { createTestTranslatorBudget, withTestTranslatorBudget } from "../../helpers/translator-budget";
+import { createTestTranslatorBudget, withTestTranslatorBudget } from "../../helpers/responses/translator-budget";
 
 const adapter = () => withTestTranslatorBudget(productionAdapter({
   adapter: "anthropic", baseUrl: "https://example.test", apiKey: "synthetic-key", authMode: "key",

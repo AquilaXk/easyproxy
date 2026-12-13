@@ -8,7 +8,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { discardPickerCaKey, ensurePickerCa, pickerCaCertPath, pickerCaFingerprints, readPendingPickerCaUntrust } from "../../src/claude/intercept/picker-ca";
-import { memoryPickerCaStore } from "../helpers/picker-ca-store";
+import { memoryPickerCaStore } from "../helpers/messages/picker-ca-store";
 import { removeTreeWithRetry } from "../helpers/remove-tree";
 
 const roots: string[] = [];
@@ -24,7 +24,7 @@ function fileSymlink(target: string, path: string): boolean {
   }
 }
 const caUrl = pathToFileURL(join(import.meta.dir, "../../src/claude/intercept/picker-ca.ts")).href;
-const helperUrl = pathToFileURL(join(import.meta.dir, "../helpers/picker-ca-store.ts")).href;
+const helperUrl = pathToFileURL(join(import.meta.dir, "../helpers/messages/picker-ca-store.ts")).href;
 function fresh(dir: string, extra = "", timeout = 10_000) {
   const child = Bun.spawnSync({ cmd: [process.execPath, "-e", `
     import { ensurePickerCa } from ${JSON.stringify(caUrl)};

@@ -381,7 +381,7 @@ pub fn run() -> Result<(), Box<dyn std::error::Error>> {
         .args(["--no-env-file", "--no-orphans", "--cpu-prof"])
         .arg(format!("--cpu-prof-dir={}", root.display()))
         .arg("--cpu-prof-name=version.cpuprofile")
-        .arg(repo.join("tests/helpers/native-main-owner-child.ts"))
+        .arg(repo.join("tests/helpers/native/native-main-owner-child.ts"))
         .current_dir(&repo)
         .creation_flags(0x08000000 | 0x00000004)
         .stdin(Stdio::piped())

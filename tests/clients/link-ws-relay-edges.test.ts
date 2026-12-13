@@ -15,7 +15,7 @@ import { createLinkTrafficBook } from "../../src/link/traffic";
 import type { LinkDiagnosticRecord } from "../../src/link/diagnostics";
 import { removeTreeWithRetry } from "../helpers/remove-tree";
 import { startStandinHome, standinIdentity, type StandinHome, type StandinHomeOptions } from "../fixtures/link-ws-standin-home";
-import { CodexSocket, connectedTunnel, manualTimers, rawUpgrade, startChild } from "../helpers/link-ws-child";
+import { CodexSocket, connectedTunnel, manualTimers, rawUpgrade, startChild } from "../helpers/native/link-ws-child";
 
 // Lane T6-5: the Child's link WebSocket around its edges. A restart drains link sockets before the tunnel
 // goes (503, never 426), a local upgrade that never opened counts nothing, a Codex socket Bun never opens

@@ -13,7 +13,7 @@ import {
 import { createSpendReservationLedger, DEFAULT_SPEND_RESERVATION_POLICY } from "../../src/lib/spend-reservation-ledger";
 import { createRequestSpendTracker } from "../../src/server/responses/request-spend";
 import { fetchWithTransientRetry, SendBudgetExhaustedError } from "../../src/lib/upstream-retry";
-import { createShippedSpendLedger, spendTestJournal, testSpendSalt } from "../helpers/shipped-spend-ledger";
+import { createShippedSpendLedger, spendTestJournal, testSpendSalt } from "../helpers/usage/shipped-spend-ledger";
 import { SpendLedgerOwnerError } from "../../src/lib/spend-ledger-owner";
 
 /**

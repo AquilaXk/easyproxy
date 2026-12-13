@@ -13,7 +13,7 @@ import { setIcaclsRunnerForTests, resetHardenedStateForTests } from "../../src/l
 import { getValidAccessTokenSnapshot } from "../../src/oauth";
 import { saveCredential } from "../../src/oauth/store";
 import { removeTreeWithRetry } from "../helpers/remove-tree";
-import { withTestTranslatorBudget } from "../helpers/translator-budget";
+import { withTestTranslatorBudget } from "../helpers/responses/translator-budget";
 import {
   buildZedUserAuthHeader,
   clearZedCaches,

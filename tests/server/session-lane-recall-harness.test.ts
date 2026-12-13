@@ -16,7 +16,7 @@ import {
 import { sessionLaneIdFromRequest } from "../../src/server/request-log-conversation";
 import { startServer } from "../../src/server";
 import type { AdapterEvent, EpxConfig } from "../../src/types";
-import { withTestTranslatorBudget } from "../helpers/translator-budget";
+import { withTestTranslatorBudget } from "../helpers/responses/translator-budget";
 import { removeTreeWithRetry } from "../helpers/remove-tree";
 
 const provider = { adapter: "openai-chat", baseUrl: "https://example.test/v1", apiKey: "key" };

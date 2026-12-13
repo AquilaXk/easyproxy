@@ -6,7 +6,7 @@ import {
   relayResponsesSseWithTerminalRepair,
   type ResponsesTerminalRepairScheduler,
 } from "../../src/server/responses-terminal-repair";
-import { createTestTranslatorBudget } from "../helpers/translator-budget";
+import { createTestTranslatorBudget } from "../helpers/responses/translator-budget";
 
 const encoder = new TextEncoder();
 const decoder = new TextDecoder();

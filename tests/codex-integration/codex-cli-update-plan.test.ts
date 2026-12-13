@@ -1,4 +1,4 @@
-import { createCodexCliTestRoot } from "../helpers/codex-cli-fixture-root";
+import { createCodexCliTestRoot } from "../helpers/codex/codex-cli-fixture-root";
 import { describe, expect, spyOn, test } from "bun:test";
 
 import { spawnSync } from "node:child_process";
@@ -33,7 +33,7 @@ import {
   VIRTUAL_MANIFEST_TEXT,
   virtualInspectionDeps,
   virtualManagedNpmGlobal,
-} from "../helpers/codex-cli-content-fs";
+} from "../helpers/codex/codex-cli-content-fs";
 
 const REGISTRY_INTEGRITY = `sha512-${Buffer.alloc(64, 7).toString("base64")}`;
 function resolveArtifact(channel: "latest", spawn: CodexCliUpdateSpawn = spawnCodexCliUpdateMetadata, env?: NodeJS.ProcessEnv) {

@@ -139,7 +139,7 @@ describe("Codex tool mode configuration (#2106)", () => {
 
   test("gatherRoutedModels custom model inherits provider codexToolMode when undiscovered", async () => {
     const { gatherRoutedModels } = require("../../src/codex/catalog");
-    const { withStubbedProviderFetch } = require("../helpers/catalog-provider-fetch");
+    const { withStubbedProviderFetch } = require("../helpers/codex/catalog-provider-fetch");
     const config = {
       providers: {
         customprov: {
@@ -164,7 +164,7 @@ describe("Codex tool mode configuration (#2106)", () => {
 
   test("gatherRoutedModels custom model explicit codexToolMode overrides provider setting", async () => {
     const { gatherRoutedModels } = require("../../src/codex/catalog");
-    const { withStubbedProviderFetch } = require("../helpers/catalog-provider-fetch");
+    const { withStubbedProviderFetch } = require("../helpers/codex/catalog-provider-fetch");
     const config = {
       providers: {
         customprov: {

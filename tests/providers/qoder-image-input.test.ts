@@ -6,7 +6,7 @@ import { createQoderAdapter } from "../../src/adapters/qoder/adapter";
 import { buildQoderConversationInput as buildConversationInput } from "../../src/adapters/qoder/image-input";
 import { clearQoderBinaryCache } from "../../src/adapters/qoder/profiles";
 import type { AdapterEvent, EpxMessage, EpxParsedRequest, EpxProviderConfig } from "../../src/types";
-import { createTestTranslatorBudget } from "../helpers/translator-budget";
+import { createTestTranslatorBudget } from "../helpers/responses/translator-budget";
 
 const enc = new TextEncoder();
 const tinyPng = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+ip1sAAAAASUVORK5CYII=";

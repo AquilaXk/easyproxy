@@ -1,4 +1,4 @@
-import { sameHomeRestartIo, absentHomeRestartIo } from "../helpers/update-home-fixtures";
+import { sameHomeRestartIo, absentHomeRestartIo } from "../helpers/update/update-home-fixtures";
 /**
  * Dashboard update worker: manager-first recovery after a failed service refresh (#7043), the
  * src/update/job.ts port of what #7074 did for `epx update`. Every manager call is injected.

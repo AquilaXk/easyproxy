@@ -18,7 +18,7 @@ import { nativeMessagesDeclineReason } from "../../src/server/messages-native-el
 import { clearFallbackEventsForTests, recentFallbackEvents } from "../../src/routing/fallback-policy";
 import type { RouteResult } from "../../src/router";
 import type { EpxConfig } from "../../src/types";
-import { acquireOwnedSpendHome } from "../helpers/owned-spend-home";
+import { acquireOwnedSpendHome } from "../helpers/server/owned-spend-home";
 import { removeTreeWithRetry } from "../helpers/remove-tree";
 
 // #8997: Command Code lists its System One decision models (typesafe/jev*) in /provider/v1/models,

@@ -3,7 +3,7 @@ import { spawn, spawnSync, type ChildProcess } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { claimOwnedServiceHome } from "../helpers/owned-service-home";
+import { claimOwnedServiceHome } from "../helpers/server/owned-service-home";
 import { removeTreeWithRetry } from "../helpers/remove-tree";
 import { repoPath } from "../helpers/repo-root";
 import { EPX_ROUTING_MARKER_LINE } from "../../src/codex/injected-marker";

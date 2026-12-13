@@ -4,7 +4,7 @@ import { estimateTokens } from "../../../src/lib/token-estimate";
 import { createKiroAdapter } from "../../../src/adapters/kiro";
 import { encodeMessage } from "../../../src/lib/eventstream-decoder";
 import type { EpxParsedRequest, EpxProviderConfig } from "../../../src/types";
-import { withTestTranslatorBudget } from "../../helpers/translator-budget";
+import { withTestTranslatorBudget } from "../../helpers/responses/translator-budget";
 
 describe("kiro wire token estimate", () => {
   const model = "claude-opus-5";

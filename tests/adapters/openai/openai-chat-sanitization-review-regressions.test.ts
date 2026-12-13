@@ -2,7 +2,7 @@ import { expect, test } from "bun:test";
 import { createOpenAIChatAdapter } from "../../../src/adapters/openai-chat";
 import type { AdapterEvent, EpxParsedRequest, EpxTool } from "../../../src/types";
 import { namespacedToolName } from "../../../src/types/tools";
-import { createTestTranslatorBudget } from "../../helpers/translator-budget";
+import { createTestTranslatorBudget } from "../../helpers/responses/translator-budget";
 
 const provider = {
   adapter: "openai-chat",

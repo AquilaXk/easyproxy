@@ -26,7 +26,7 @@ import { handleManagementAPI } from "../../src/server/management-api";
 import { handleConfigCommand } from "../../src/cli/config-command";
 import { markSiblingStart, resetSiblingStartForTests } from "../../src/codex/sibling-start";
 import { createOAuthFileLock, getAuthStoreLockPath } from "../../src/oauth/store";
-import { ManagementRequest } from "../helpers/management-auth";
+import { ManagementRequest } from "../helpers/server/management-auth";
 import { removeTreeWithRetry } from "../helpers/remove-tree";
 
 let sandboxRoot: string;

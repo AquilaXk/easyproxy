@@ -6,7 +6,7 @@ import { saveConfig } from "../../src/config";
 import { httpStatusFromTerminalError } from "../../src/lib/errors";
 import { startServer } from "../../src/server";
 import type { EpxConfig } from "../../src/types";
-import { installIsolatedCodexHome, type IsolatedCodexHome } from "../helpers/isolated-codex-home";
+import { installIsolatedCodexHome, type IsolatedCodexHome } from "../helpers/codex/isolated-codex-home";
 import { removeTreeWithRetry } from "../helpers/remove-tree";
 
 // A 200 SSE that the upstream ends with a bare `error` frame declaring a client-class type

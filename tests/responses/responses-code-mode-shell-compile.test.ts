@@ -4,7 +4,7 @@ import { restoreRoutedCustomCallsInJson } from "../../src/responses/custom-tool-
 import { bridgeToResponsesSSE, buildResponseJSON } from "../../src/bridge";
 import type { AdapterEvent } from "../../src/types";
 import { createRoutedCustomToolRestoreBlockRewrite } from "../../src/server/responses-custom-tool-repair";
-import { dataPayload, frame } from "../helpers/custom-tool-repair-fixtures";
+import { dataPayload, frame } from "../helpers/responses/custom-tool-repair-fixtures";
 
 const CODE_MODE = new Set(["exec"]);
 const COMMAND = 'cd "/tmp/example repo" && git status --short';

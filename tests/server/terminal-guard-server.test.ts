@@ -13,7 +13,7 @@ import { responseWithDeferredRequestLog } from "../../src/server/relay";
 import type { AdapterEvent, EpxConfig } from "../../src/types";
 import * as resolver from "../../src/server/adapter-resolve";
 import { removeTreeWithRetry } from "../helpers/remove-tree";
-import { acquireOwnedSpendHome } from "../helpers/owned-spend-home";
+import { acquireOwnedSpendHome } from "../helpers/server/owned-spend-home";
 import { saveCredential, setActiveAccount, getAccountSet } from "../../src/oauth/store";
 import { clearAnthropicAccountPoolState, formatAnthropicProviderForLog } from "../../src/oauth/anthropic-routing";
 import { deriveOAuthProviderConfig } from "../../src/providers/derive";

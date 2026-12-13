@@ -4,7 +4,7 @@ import { saveConfig } from "../../src/config";
 import { getRequestLogEntries, nextRequestLogId } from "../../src/server/request-log";
 import { readRecentUsageEntries } from "../../src/usage/log";
 import { handleClaudeMessages } from "../../src/server/claude-messages";
-import { acquireOwnedSpendHome } from "../helpers/owned-spend-home";
+import { acquireOwnedSpendHome } from "../helpers/server/owned-spend-home";
 import { clearKeyCooldowns } from "../../src/providers/key-failover";
 import type { EpxConfig } from "../../src/types";
 const sentinel = "zq7Vb2LmN4pX9tR1sK8wD3fH6jY0cA5e";

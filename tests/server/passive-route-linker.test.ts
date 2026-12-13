@@ -1,4 +1,4 @@
-import { readResponsesCoreSource } from "../helpers/responses-core-source";
+import { readResponsesCoreSource } from "../helpers/responses/responses-core-source";
 import { describe, expect, test, beforeEach } from "bun:test";
 import {
   setPassiveRouteLinker,

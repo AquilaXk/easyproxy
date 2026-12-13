@@ -18,8 +18,8 @@ import {
   recoverySse,
   routedConfig,
   ROUTING_ENVELOPE,
-} from "../helpers/agent-task-recovery";
-import { acquireOwnedSpendHome } from "../helpers/owned-spend-home";
+} from "../helpers/usage/agent-task-recovery";
+import { acquireOwnedSpendHome } from "../helpers/server/owned-spend-home";
 
 const realDateNow = Date.now;
 

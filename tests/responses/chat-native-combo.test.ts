@@ -24,10 +24,10 @@ import { clearKeyCooldowns } from "../../src/providers/key-failover";
 import { clearReasoningReplayCacheForTests } from "../../src/responses/reasoning-replay-cache";
 import { clearResponseStateForTests, flushResponseState } from "../../src/responses/state";
 import { resetProviderRequestPacingForTest } from "../../src/providers/request-pacing";
-import { chatErrorStream, chatStream, responsesSuccess } from "../helpers/combo-failover-upstream";
-import { installIsolatedCodexHome, type IsolatedCodexHome } from "../helpers/isolated-codex-home";
-import { acquireOwnedSpendHome } from "../helpers/owned-spend-home";
-import { createTestTranslatorBudget } from "../helpers/translator-budget";
+import { chatErrorStream, chatStream, responsesSuccess } from "../helpers/combos/combo-failover-upstream";
+import { installIsolatedCodexHome, type IsolatedCodexHome } from "../helpers/codex/isolated-codex-home";
+import { acquireOwnedSpendHome } from "../helpers/server/owned-spend-home";
+import { createTestTranslatorBudget } from "../helpers/responses/translator-budget";
 import { removeTreeWithRetry } from "../helpers/remove-tree";
 import {
   ADVISOR_ADMISSION_SCOPE_HEADER,

@@ -10,8 +10,8 @@ import { pumpResponsesSseToWebSocket, type WsData } from "../../src/server/ws-br
 import { decodeServerSentEvents } from "../../src/lib/sse-decoder";
 import { BoundedSseFrameBuffer, joinSseFrameBytes, SseFrameTooLargeError } from "../../src/server/sse-frame-buffer";
 import { createSseBlockBuffer, nextSseBlock, relaySseWithBlockRewrite, replaceSseDataPayload, sseDataPayload } from "../../src/server/sse-payload-rewrite";
-import { createTestTranslatorBudget } from "../helpers/translator-budget";
-import { readAll } from "../helpers/sse-stream";
+import { createTestTranslatorBudget } from "../helpers/responses/translator-budget";
+import { readAll } from "../helpers/responses/sse-stream";
 
 const encoder = new TextEncoder();
 const decoder = new TextDecoder();

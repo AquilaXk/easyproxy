@@ -4,8 +4,8 @@ import { handleModelsCustomRuntimeCommand as command } from "../../src/cli/model
 import { parseReasoningArgs } from "../../src/cli/models-custom-input";
 import type { RuntimeApiDeps } from "../../src/cli/runtime-api";
 import { createTempHome, type TempHome } from "../helpers/temp-home";
-import { catalogConvergenceFactory } from "../helpers/catalog-convergence";
-import { ManagementRequest } from "../helpers/management-auth";
+import { catalogConvergenceFactory } from "../helpers/codex/catalog-convergence";
+import { ManagementRequest } from "../helpers/server/management-auth";
 import { handleManagementAPI } from "../../src/server/management-api";
 import { loadConfig, saveConfig } from "../../src/config";
 import type { CatalogDisposition } from "../../src/codex/convergence-types";

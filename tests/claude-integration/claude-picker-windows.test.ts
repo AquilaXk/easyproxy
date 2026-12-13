@@ -24,9 +24,9 @@ import {
   startClaudeIntercept,
 } from "../../src/claude/intercept/runtime";
 import type { SecurityResult, SecurityRunner } from "../../src/claude/intercept/picker-trust";
-import { filePickerCaStore, memoryPickerCaStore } from "../helpers/picker-ca-store";
+import { filePickerCaStore, memoryPickerCaStore } from "../helpers/messages/picker-ca-store";
 import type { EpxConfig } from "../../src/types";
-import { isolateClientLifecycleLock } from "../helpers/client-lifecycle-lock";
+import { isolateClientLifecycleLock } from "../helpers/clients/client-lifecycle-lock";
 
 const roots: string[] = [];
 let lifecycleLock: ReturnType<typeof isolateClientLifecycleLock>;

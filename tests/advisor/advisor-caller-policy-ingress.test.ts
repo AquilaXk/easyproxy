@@ -1,7 +1,7 @@
 import { afterAll, afterEach, expect, mock, test } from "bun:test";
 import * as slot from "../../src/server/responses/advisor-plan-slot";
 import type { AdvisorPlanInput } from "../../src/server/responses/advisor-plan-slot";
-import { acquireOwnedSpendHome } from "../helpers/owned-spend-home";
+import { acquireOwnedSpendHome } from "../helpers/server/owned-spend-home";
 import type { EpxConfig } from "../../src/types";
 
 // #7859: the Advisor plan must receive the caller policy admitted at ingress, captured before the

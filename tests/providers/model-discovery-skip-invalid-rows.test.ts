@@ -19,10 +19,10 @@ import { invalidModelDiscoveryHint } from "../../src/providers/model-discovery-d
 import { initializeProviderModelSelection } from "../../src/providers/initial-model-selection";
 import { handleManagementAPI } from "../../src/server/management-api";
 import type { EpxConfig, EpxProviderConfig } from "../../src/types";
-import { catalogConvergenceFactory } from "../helpers/catalog-convergence";
-import { withStubbedProviderFetch } from "../helpers/catalog-provider-fetch";
-import { installIsolatedCodexHome, type IsolatedCodexHome } from "../helpers/isolated-codex-home";
-import { ManagementRequest } from "../helpers/management-auth";
+import { catalogConvergenceFactory } from "../helpers/codex/catalog-convergence";
+import { withStubbedProviderFetch } from "../helpers/codex/catalog-provider-fetch";
+import { installIsolatedCodexHome, type IsolatedCodexHome } from "../helpers/codex/isolated-codex-home";
+import { ManagementRequest } from "../helpers/server/management-auth";
 import { removeTreeWithRetry } from "../helpers/remove-tree";
 
 /** The issue's reduced two-row example. */

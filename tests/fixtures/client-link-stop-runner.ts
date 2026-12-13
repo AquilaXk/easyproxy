@@ -604,7 +604,7 @@ if (options.mode === "retry") {
     };
     mock.module("../../src/service", () => ({ ...service, stopServiceIfInstalledDetailed: stopManager }));
     if (process.platform === "win32") {
-      const { partAResult } = await import("../helpers/windows-stop-caller-fixtures");
+      const { partAResult } = await import("../helpers/windows/windows-stop-caller-fixtures");
       (await import("../../src/service/windows-service-stop")).setWindowsServiceStopHooksForTests({
         partA: async () => partAResult(stopManager()),
       });

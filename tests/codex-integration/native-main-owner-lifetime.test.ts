@@ -223,7 +223,7 @@ class ChildHarness {
   private readonly waiters = new Set<() => void>();
 
   constructor(f: Fixture, extraEnv: Record<string, string> = {}) {
-    this.child = Bun.spawn([process.execPath, helperPath("native-main-owner-child.ts")], {
+    this.child = Bun.spawn([process.execPath, helperPath("native/native-main-owner-child.ts")], {
       cwd: repoRoot(),
       env: {
         ...process.env,

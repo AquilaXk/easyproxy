@@ -2,7 +2,7 @@ import { afterEach, expect, spyOn, test } from "bun:test";
 import { handleResponses } from "../../src/server/responses";
 import { explicitStallTimeoutMs } from "../../src/stall-timeout";
 import type { EpxConfig } from "../../src/types";
-import { acquireOwnedSpendHome } from "../helpers/owned-spend-home";
+import { acquireOwnedSpendHome } from "../helpers/server/owned-spend-home";
 
 // #8206: native Responses SSE honors stallTimeoutSec only when the operator set it explicitly.
 const originalFetch = globalThis.fetch;

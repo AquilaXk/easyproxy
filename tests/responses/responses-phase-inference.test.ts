@@ -1,6 +1,6 @@
 import { describe, expect, spyOn, test } from "bun:test";
 import { createResponsesPhaseInferenceBlockRewrite } from "../../src/server/responses-phase-inference";
-import { createTestTranslatorBudget } from "../helpers/translator-budget";
+import { createTestTranslatorBudget } from "../helpers/responses/translator-budget";
 import { relaySseWithBlockRewrite } from "../../src/server/sse-payload-rewrite";
 
 function sse(type: string, body: Record<string, unknown>): string {

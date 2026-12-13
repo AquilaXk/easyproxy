@@ -31,7 +31,7 @@ import { buildResponseJSON } from "../../src/bridge";
 import { formatUsageReport } from "../../src/cli/usage-report";
 import { addFinalRequestLog, clearRequestLogsForTests, type RequestLogContext } from "../../src/server/request-log";
 import type { AdapterEvent } from "../../src/types";
-import { withTestTranslatorBudget } from "../helpers/translator-budget";
+import { withTestTranslatorBudget } from "../helpers/responses/translator-budget";
 
 const NOW = Date.parse("2026-09-01T10:00:00.000Z");
 

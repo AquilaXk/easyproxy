@@ -21,7 +21,7 @@ import { clearComboRecallForTests } from "../../src/server/responses/combo-sessi
 import { handleResponsesCompact } from "../../src/server/responses/compact";
 import { handleResponses } from "../../src/server/responses/core";
 import type { EpxConfig } from "../../src/types";
-import { acquireOwnedSpendHome } from "../helpers/owned-spend-home";
+import { acquireOwnedSpendHome } from "../helpers/server/owned-spend-home";
 import { removeTreeWithRetry } from "../helpers/remove-tree";
 
 type Rec = Record<string, any>;

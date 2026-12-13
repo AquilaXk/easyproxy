@@ -2,7 +2,7 @@ import { afterEach, beforeEach, expect, test } from 'bun:test';
 import { handleResponses } from '../../src/server/responses';
 import { capRequestExecutionBudgetSends, capturePhysicalSendRecovery, createPhysicalSendReporter, createRequestExecutionBudget, type SingleUseDispatchPermit } from '../../src/lib/request-execution-budget';
 import { fetchWithResetRetry, fetchWithTransientRetry } from '../../src/lib/upstream-retry';
-import { acquireOwnedSpendHome } from '../helpers/owned-spend-home';
+import { acquireOwnedSpendHome } from '../helpers/server/owned-spend-home';
 import { codexWsPool } from '../../src/server/responses/codex-ws-pool';
 import { setCodexWsIncrementalUpload } from '../../src/server/responses/codex-ws-incremental';
 import { setCodexWsReuseAcrossTurns } from '../../src/config/codex-ws-reuse-setting';

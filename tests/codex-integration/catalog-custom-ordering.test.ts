@@ -6,7 +6,7 @@ import { CODEX_CUSTOM_MODEL_CATALOG_KIND } from "../../src/codex/catalog/parsing
 import { clearModelCache } from "../../src/codex/model-cache";
 import { providerConfigSeed } from "../../src/providers/derive";
 import { PROVIDER_REGISTRY } from "../../src/providers/registry";
-import { withStubbedProviderFetch } from "../helpers/catalog-provider-fetch";
+import { withStubbedProviderFetch } from "../helpers/codex/catalog-provider-fetch";
 import type { EpxConfig } from "../../src/types";
 
 // A custom row that replaces a discovered row of a provider with declared discovery order

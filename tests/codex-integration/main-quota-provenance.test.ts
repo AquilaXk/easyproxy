@@ -39,7 +39,7 @@ import {
   type WhamUsageResponse,
 } from "../../src/codex/quota";
 import { COLD_SPAWN_WARMUP_HOOK_BUDGET_MS, warmModuleGraph } from "../helpers/cold-spawn-warmup";
-import { formatClaimDiagnostics, observeNativeMainClaim, skipInvalidQuotaTag } from "../helpers/native-main-claim-diagnostics";
+import { formatClaimDiagnostics, observeNativeMainClaim, skipInvalidQuotaTag } from "../helpers/native/native-main-claim-diagnostics";
 import * as nativeMainLockFile from "../../src/codex/native-main-lock-file";
 import { withNativeMainExclusiveClaim, withNativeMainSharedClaim } from "../../src/codex/native-main-claim";
 import type { NativeProfileContext } from "../../src/codex/native-profile-store";
@@ -55,7 +55,7 @@ const KEYRING_QUOTA_RESTART_IMPORTS = `${QUOTA_PROVENANCE_IMPORT_PROLOGUE}
         import { resolveCodexAuthContext } from ${JSON.stringify(repoPath("src/codex/auth-context.ts"))};
         import { initializeMainAccountPolicyBinding } from ${JSON.stringify(repoPath("src/codex/account-lifecycle.ts"))};
         import { setNativeMainRefreshResolutionForTests } from ${JSON.stringify(repoPath("src/codex/native-main-refresh-mode.ts"))};
-        import { observeNativeMainClaim } from ${JSON.stringify(repoPath("tests/helpers/native-main-claim-diagnostics.ts"))};
+        import { observeNativeMainClaim } from ${JSON.stringify(repoPath("tests/helpers/native/native-main-claim-diagnostics.ts"))};
 `;
 
 let testDir: string;

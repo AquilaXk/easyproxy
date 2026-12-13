@@ -21,7 +21,7 @@ import {
 import { headersForCodexAuthContext, resolveCodexAuthContext } from "../../src/codex/auth-context";
 import { codexAccountSelectionForTurn, tryAdmitTurn } from "../../src/server/lifecycle";
 import { CODEX_MAIN_SIGN_IN_REQUIRED_MESSAGE, mapCodexAuthContextErrorToResponse } from "../../src/server/responses/codex-auth-error";
-import { fakeChatGptJwt } from "../helpers/agent-task-recovery";
+import { fakeChatGptJwt } from "../helpers/usage/agent-task-recovery";
 import type { EpxConfig } from "../../src/types";
 import { removeTreeWithRetry } from "../helpers/remove-tree";
 

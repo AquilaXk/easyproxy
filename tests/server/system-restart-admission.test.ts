@@ -19,7 +19,7 @@ import {
 } from "../../src/server/lifecycle";
 import { handleManagementAPI } from "../../src/server/management-api";
 import { handleSystemRoutes } from "../../src/server/management/system-routes";
-import { ManagementRequest } from "../helpers/management-auth";
+import { ManagementRequest } from "../helpers/server/management-auth";
 import type { EpxConfig } from "../../src/types";
 
 afterEach(() => setSystemRestartIoForTests());

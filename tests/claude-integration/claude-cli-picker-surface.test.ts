@@ -9,8 +9,8 @@ import { buildDesktop3pRegistry } from "../../src/claude/desktop-3p";
 import { startServer } from "../../src/server";
 import { clearRequestLogsForTests, getRequestLogEntries } from "../../src/server/request-log";
 import type { EpxConfig } from "../../src/types";
-import { managementFetch as fetch } from "../helpers/management-auth";
-import { installIsolatedCodexHome, type IsolatedCodexHome } from "../helpers/isolated-codex-home";
+import { managementFetch as fetch } from "../helpers/server/management-auth";
+import { installIsolatedCodexHome, type IsolatedCodexHome } from "../helpers/codex/isolated-codex-home";
 import { removeTreeWithRetry } from "../helpers/remove-tree";
 
 let testDir = "";

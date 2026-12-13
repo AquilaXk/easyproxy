@@ -6,7 +6,7 @@ import { handleManagementAPI } from "../../src/server/management-api";
 import * as modelRows from "../../src/server/management/model-rows";
 import type { EpxConfig } from "../../src/types";
 import { BASELINE_VISION_MODELS } from "../../src/vision/eligibility";
-import { ManagementRequest as Request } from "../helpers/management-auth";
+import { ManagementRequest as Request } from "../helpers/server/management-auth";
 import { removeTreeWithRetry } from "../helpers/remove-tree";
 
 async function getSidecarSettings(config: EpxConfig): Promise<Response> {

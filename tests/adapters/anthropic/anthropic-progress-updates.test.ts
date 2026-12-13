@@ -4,7 +4,7 @@ import { bridgeToResponsesSSE, buildResponseJSON } from "../../../src/bridge";
 import { parseRequest } from "../../../src/responses/parser";
 import { decodeReasoningEnvelope } from "../../../src/responses/reasoning-envelope";
 import { decodeCompactionSummary } from "../../../src/responses/compaction";
-import { createTestTranslatorBudget, withTestTranslatorBudget } from "../../helpers/translator-budget";
+import { createTestTranslatorBudget, withTestTranslatorBudget } from "../../helpers/responses/translator-budget";
 import { collectAnthropicMessage, responsesJsonToAnthropicMessage, responsesSseToAnthropicSse } from "../../../src/claude/outbound";
 import { buildContinuationRequest } from "../../../src/server/responses/terminal-guard";
 import { runWithWebSearch } from "../../../src/web-search/loop";

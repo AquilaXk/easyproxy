@@ -34,7 +34,7 @@ import type { EpxConfig } from "../../src/types";
 import {
   installIsolatedCodexHome,
   type IsolatedCodexHome,
-} from "../helpers/isolated-codex-home";
+} from "../helpers/codex/isolated-codex-home";
 import { removeTreeWithRetry } from "../helpers/remove-tree";
 
 const COMMITTED_CATALOG_ONLY = {

@@ -13,7 +13,7 @@ import type { EpxConfig } from "../../src/types";
 import { clearResponseStateForTests, rememberResponseState } from "../../src/responses/state";
 import { markHistoricalItem, REPLAY_HISTORICAL_ITEM } from "../../src/responses/item-provenance";
 import { createTempHome } from "../helpers/temp-home";
-import { ownedServiceHomeInspection } from "../helpers/owned-service-home-inspection";
+import { ownedServiceHomeInspection } from "../helpers/server/owned-service-home-inspection";
 
 /**
  * An eagerly expanded Codex MCP catalog is a diagnostic, never a refusal (#8133, ADR-0022): every

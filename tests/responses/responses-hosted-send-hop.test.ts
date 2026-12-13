@@ -4,8 +4,8 @@ import { createAdapterPhysicalSend } from "../../src/adapters/physical-send";
 import { getActiveTurnCount } from "../../src/server/lifecycle";
 import * as transport from "../../src/server/responses/request-transport";
 import * as oauth from "../../src/oauth/generic-account-failover";
-import { hostedSendFixture } from "../helpers/hosted-send-fixture";
-import { chatStream } from "../helpers/combo-failover-upstream";
+import { hostedSendFixture } from "../helpers/responses/hosted-send-fixture";
+import { chatStream } from "../helpers/combos/combo-failover-upstream";
 
 for (const kind of ["search", "image", "video"] as const) for (const owned of [false, true]) for (const unsent of [false, true]) {
   test(`${kind} ${owned ? "adapter" : "generic"} OAuth hop ${unsent ? "unsent cleanup refunds once" : "dispatch consumes its own booking once"}`, async () => hostedSendFixture(kind, "failover", async f => {

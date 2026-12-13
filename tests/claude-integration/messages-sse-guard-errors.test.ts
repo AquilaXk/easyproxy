@@ -7,7 +7,7 @@ import { createMessagesSseErrorFilter } from "../../src/server/messages-sse-erro
 import { MessagesSseFrameContext, messagesSseFrameHooks } from "../../src/lib/messages-sse-error-presentation";
 import { createTranslatorBudget } from "../../src/lib/translator-budget";
 import { claudeOverflowSsePayload } from "../../src/claude/outbound";
-import { SSE_SENTINEL, sseFrame } from "../helpers/messages-sse-cases";
+import { SSE_SENTINEL, sseFrame } from "../helpers/messages/messages-sse-cases";
 const encode = (text: string) => new TextEncoder().encode(text);
 for (const rewritten of [false, true]) for (const ending of ["", "\n", "\r", "\r\n"]) test(`local tail after unfinished upstream block: rewrite=${rewritten}, ending=${JSON.stringify(ending)}`, async () => {
   const frames = new MessagesSseFrameContext(), budget = createTranslatorBudget();

@@ -12,12 +12,12 @@ import { clearQoderBinaryCache } from "../../src/adapters/qoder/profiles";
 import type { IncomingMeta } from "../../src/adapters/base";
 import { createRequestExecutionBudget } from "../../src/lib/request-execution-budget";
 import type { AdapterEvent, EpxParsedRequest } from "../../src/types";
-import { createTestTranslatorBudget } from "../helpers/translator-budget";
+import { createTestTranslatorBudget } from "../helpers/responses/translator-budget";
 import { ADAPTER_REGISTRY } from "../../src/adapters/registry";
 import { handleResponses } from "../../src/server/responses";
 import type { RequestLogContext } from "../../src/server/request-log";
 import type { EpxConfig } from "../../src/types";
-import { acquireOwnedSpendHome } from "../helpers/owned-spend-home";
+import { acquireOwnedSpendHome } from "../helpers/server/owned-spend-home";
 import { createTempHome } from "../helpers/temp-home";
 import { saveConfig } from "../../src/config";
 

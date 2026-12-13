@@ -18,7 +18,7 @@ import {
 import { bridgeToResponsesSSE } from "../../../src/bridge";
 import { parseRequest } from "../../../src/responses/parser";
 import type { AdapterEvent, EpxParsedRequest, EpxProviderConfig } from "../../../src/types";
-import { createTestTranslatorBudget, withTestTranslatorBudget } from "../../helpers/translator-budget";
+import { createTestTranslatorBudget, withTestTranslatorBudget } from "../../helpers/responses/translator-budget";
 
 const MODEL = "claude-sonnet-5-5";
 const KEY_PROVIDER: EpxProviderConfig = {

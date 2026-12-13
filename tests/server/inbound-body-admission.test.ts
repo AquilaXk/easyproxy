@@ -25,8 +25,8 @@ import {
 import { configureInboundBodyBudget, createInboundBodyBudget, inboundBodyBudget } from "../../src/server/inbound-body-budget";
 import { OLLAMA_JSON_BODY_ROUTES } from "../../src/server/ollama-native-paths";
 import { drainAndRemoveFixtureRoots } from "../helpers/fixture-teardown";
-import { saturateInboundBodyBudget } from "../helpers/inbound-body-budget";
-import { installIsolatedCodexHome, type IsolatedCodexHome } from "../helpers/isolated-codex-home";
+import { saturateInboundBodyBudget } from "../helpers/server/inbound-body-budget";
+import { installIsolatedCodexHome, type IsolatedCodexHome } from "../helpers/codex/isolated-codex-home";
 import { repoPath } from "../helpers/repo-root";
 
 let testBudget: ReturnType<typeof createInboundBodyBudget>;

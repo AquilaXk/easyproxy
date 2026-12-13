@@ -4,7 +4,7 @@ import { getDebugLogEntries, resetDebugLogBufferForTests } from "../../../src/li
 import { resetDebugSettingsForTests, setDebugSettings } from "../../../src/lib/debug-settings";
 import { PROVIDER_REGISTRY } from "../../../src/providers/registry";
 import type { AdapterEvent, EpxParsedRequest, EpxProviderConfig } from "../../../src/types";
-import { withTestTranslatorBudget } from "../../helpers/translator-budget";
+import { withTestTranslatorBudget } from "../../helpers/responses/translator-budget";
 
 const createGoogleAdapter = (...args: Parameters<typeof createGoogleAdapterProduction>) =>
   withTestTranslatorBudget(createGoogleAdapterProduction(...args));

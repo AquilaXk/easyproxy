@@ -5,9 +5,9 @@ import { resetProviderRequestPacingForTest } from "../../src/providers/request-p
 import { clearResponseStateForTests, flushResponseState } from "../../src/responses/state";
 import { closeRequestHistoryIndex } from "../../src/routing/history/indexer";
 import * as adapterResolver from "../../src/server/adapter-resolve";
-import { expandOwnedResponseInput, handleOwnedResponses } from "../helpers/response-replay-owner";
+import { expandOwnedResponseInput, handleOwnedResponses } from "../helpers/responses/response-replay-owner";
 import { namespacedToolName, type AdapterEvent, type EpxConfig, type EpxParsedRequest } from "../../src/types";
-import { acquireOwnedSpendHome } from "../helpers/owned-spend-home";
+import { acquireOwnedSpendHome } from "../helpers/server/owned-spend-home";
 import { createTempHome } from "../helpers/temp-home";
 
 type Rec = Record<string, unknown>;

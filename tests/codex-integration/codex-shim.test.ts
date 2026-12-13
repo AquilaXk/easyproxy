@@ -4,7 +4,7 @@ import { chmodSync, copyFileSync, existsSync, linkSync, lstatSync, mkdirSync, mk
 import { dirname, join } from "node:path";
 import { tmpdir } from "node:os";
 import { autoRestoreCodexShim, buildUnixCodexShim, buildWindowsCodexShim, buildWindowsPowerShellCodexShim, diagnoseCodexShim, findCodexOnPath, inspectCodexShimBackingForCommand, installCodexShim, isLocalAbsoluteInspectionPath, isVersionManagerOwnedCodexPath, isWindowsInteropDir, lastCodexDiscoveryError, setCodexShimProbeHookForTests, setCodexShimProbeObservationMsForTests, setCodexShimProbeShellForTests, uninstallCodexShim } from "../../src/codex/shim";
-import { isolateCodexShimEnvironment, prependPath, withInstalledShim } from "../helpers/codex-shim-install-fixture";
+import { isolateCodexShimEnvironment, prependPath, withInstalledShim } from "../helpers/codex/codex-shim-install-fixture";
 import { removeTreeWithRetry } from "../helpers/remove-tree";
 import { repoPath, repoRoot } from "../helpers/repo-root";
 import { INTERNAL_DEADLINE_MS, SPAWN_BUDGET_MS } from "../helpers/test-budget";
@@ -687,7 +687,7 @@ os._exit(0)
     test.concurrent(name, async () => {
       if (process.platform === "win32") return;
 
-      const proc = Bun.spawn([process.execPath, repoPath("tests/helpers/codex-shim-timeout-worker.ts"), mode], {
+      const proc = Bun.spawn([process.execPath, repoPath("tests/helpers/codex/codex-shim-timeout-worker.ts"), mode], {
         cwd: repoRoot(),
         env: shimChildEnv(),
         stdin: "ignore",

@@ -11,14 +11,14 @@
  * ratchet cap (d3ca5522db, #4908).
  */
 import { afterEach, describe, expect, setDefaultTimeout, spyOn, test } from "bun:test";
-import { managementFetch as fetch } from "../helpers/management-auth";
+import { managementFetch as fetch } from "../helpers/server/management-auth";
 import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { loadConfig, saveConfig } from "../../src/config";
 import { startServer } from "../../src/server";
 import * as destinationPolicy from "../../src/lib/destination-policy";
-import { config } from "../helpers/management-relative-send-paths";
+import { config } from "../helpers/server/management-relative-send-paths";
 import { removeTreeWithRetry } from "../helpers/remove-tree";
 import type { EpxProviderConfig } from "../../src/types";
 

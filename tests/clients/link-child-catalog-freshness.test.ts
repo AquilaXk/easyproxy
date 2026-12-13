@@ -8,7 +8,7 @@ import { childObservationsPath, linkStorePath } from "../../src/link/paths";
 import { ConfigMutationLockError } from "../../src/config/mutation-lock";
 import { catalogEtag } from "../../src/server/catalog-download";
 import type { LinkCatalogServed } from "../../src/server/index/link-relay-sessions";
-import { chunkedResponse, relayHarness } from "../helpers/link-relay-harness";
+import { chunkedResponse, relayHarness } from "../helpers/native/link-relay-harness";
 
 const A = "lnk_0123456789abcdef", B = "lnk_fedcba9876543210";
 const dirs: string[] = [];

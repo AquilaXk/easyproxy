@@ -9,7 +9,7 @@ import { clearCodexUpstreamHealth, clearThreadAccountMap, getCodexUpstreamHealth
 import { clearPoolRotationState } from "../../src/codex/pool-rotation";
 import { clearPoolRecoveryState } from "../../src/routing/probe-lease";
 import { handleResponses, handleResponsesCompact } from "../../src/server/responses";
-import { acquireOwnedSpendHome } from "../helpers/owned-spend-home";
+import { acquireOwnedSpendHome } from "../helpers/server/owned-spend-home";
 import { drainAndRemoveFixtureRoots } from "../helpers/fixture-teardown";
 import type { EpxConfig } from "../../src/types";
 
@@ -114,7 +114,7 @@ for (const surface of ["search", "images", "live"] as const) test(`${surface} ma
 test("optional Responses helper disables itself on installation-secret refusal", async () => {
   writeFileSync(join(home, "codex-installation-secret"), "corrupt", { mode: 0o600 });
   const { prepareResponsesSidecarAuth } = await import("../../src/server/responses/request-sidecar-auth");
-  const { createTestTranslatorBudget } = await import("../helpers/translator-budget");
+  const { createTestTranslatorBudget } = await import("../helpers/responses/translator-budget");
   const provider = { adapter: "openai-chat", baseUrl: "https://example.test/v1", apiKey: "test-key" };
   const req = new Request("http://localhost/v1/responses", { headers: { [key]: original } });
   const result = await prepareResponsesSidecarAuth({ req, config: config(), options: {} }, {

@@ -15,7 +15,7 @@ import {
   type PersistedUsageEntry,
 } from "../../src/usage/log";
 import { removeTreeWithRetry } from "../helpers/remove-tree";
-import { log } from "../helpers/request-log-entry";
+import { log } from "../helpers/server/request-log-entry";
 
 test("upstream served model persists only when it is a model id the route or catalog already knows", () => {
   const home = mkdtempSync(join(tmpdir(), "epx-served-model-"));

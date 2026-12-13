@@ -28,9 +28,9 @@ import {
   routedConfig,
   ROUTING_ENVELOPE,
   SECOND_FERNET_TASK,
-} from "../helpers/agent-task-recovery";
-import { acquireOwnedSpendHome } from "../helpers/owned-spend-home";
-import { createAgentTaskRecoveryFixture } from "../helpers/agent-task-recovery-fixture";
+} from "../helpers/usage/agent-task-recovery";
+import { acquireOwnedSpendHome } from "../helpers/server/owned-spend-home";
+import { createAgentTaskRecoveryFixture } from "../helpers/usage/agent-task-recovery-fixture";
 import { resolveCachedAgentTaskRecoveryWithResult } from "../../src/server/responses/agent-task-recovery-cache";
 
 test("fixture rejects a foreign recovery before it can advance this case's counter", async () => {

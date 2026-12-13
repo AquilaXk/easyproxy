@@ -18,7 +18,7 @@ import { enrichProviderFromRegistry, providerConfigSeed } from "../../src/provid
 import { getProviderRegistryEntry } from "../../src/providers/registry";
 import { routeModel } from "../../src/router";
 import type { EpxConfig, EpxProviderConfig } from "../../src/types";
-import { withTestTranslatorBudget } from "../helpers/translator-budget";
+import { withTestTranslatorBudget } from "../helpers/responses/translator-budget";
 
 const createResponsesPassthroughAdapter = (...args: Parameters<typeof createResponsesPassthroughAdapterProduction>) =>
   withTestTranslatorBudget(createResponsesPassthroughAdapterProduction(...args));

@@ -59,9 +59,9 @@ import {
   FERNET_TASK,
   codexHeaders,
   encryptedInput,
-} from "../helpers/agent-task-recovery";
-import { installHarness, restorePool401Fetch } from "../helpers/pool-401-fetch";
-import { acquireOwnedSpendHome } from "../helpers/owned-spend-home";
+} from "../helpers/usage/agent-task-recovery";
+import { installHarness, restorePool401Fetch } from "../helpers/providers/pool-401-fetch";
+import { acquireOwnedSpendHome } from "../helpers/server/owned-spend-home";
 import { removeTreeWithRetry } from "../helpers/remove-tree";
 
 /**

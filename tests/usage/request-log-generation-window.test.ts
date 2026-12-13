@@ -2,7 +2,7 @@ import { expect, test } from "bun:test";
 import { mkdtempSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { storedNativeGeminiTrace } from "../helpers/stored-native-gemini-trace";
+import { storedNativeGeminiTrace } from "../helpers/responses/stored-native-gemini-trace";
 import { tapAnthropicSseForLog } from "../../src/server/claude-messages";
 import { decodeTokPerSecondResult } from "../../src/server/management/shared";
 import {

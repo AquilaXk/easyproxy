@@ -2,7 +2,7 @@ import { afterEach, describe, expect, test } from "bun:test";
 import { createAdapterPhysicalSend } from "../../src/adapters/physical-send";
 import { createRequestExecutionBudget } from "../../src/lib/request-execution-budget";
 import { SendBudgetExhaustedError } from "../../src/lib/upstream-retry";
-import { budgetOwner } from "../helpers/send-budget-owner";
+import { budgetOwner } from "../helpers/server/send-budget-owner";
 import { resetProviderRequestPacingForTest } from "../../src/providers/request-pacing";
 import { providerFetch } from "../../src/server/responses/fetch-helpers";
 import type { EpxProviderConfig } from "../../src/types";

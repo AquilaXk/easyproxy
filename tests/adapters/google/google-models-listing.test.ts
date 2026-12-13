@@ -3,7 +3,7 @@ import { gatherRoutedModels as gatherRoutedModelsDirect } from "../../../src/cod
 import { buildModelsRequest } from "../../../src/oauth";
 import { clearModelCache, getStaleCached } from "../../../src/codex/model-cache";
 import type { EpxConfig, EpxProviderConfig } from "../../../src/types";
-import { withStubbedProviderFetch } from "../../helpers/catalog-provider-fetch";
+import { withStubbedProviderFetch } from "../../helpers/codex/catalog-provider-fetch";
 
 /** Discovery runs on the pinned transport; hand it back the stubbed global. */
 const gatherRoutedModels: typeof gatherRoutedModelsDirect = (config, options) =>

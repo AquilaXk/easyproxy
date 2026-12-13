@@ -8,8 +8,8 @@ import { receiveRemoteEnvelope } from "../../src/messaging/remote-envelope";
 import { remoteSessions, sendRemoteMessage } from "../../src/messaging/remote-send";
 import { LocalMessageRpc } from "../../src/messaging/rpc";
 import { parseRemoteMessageArgs } from "../../src/cli/message-remote-args";
-import { LOCAL_OTHER, LOCAL_TARGET, localFixtureThread } from "../helpers/messaging-local";
-import { remoteMessagingPair } from "../helpers/messaging-remote";
+import { LOCAL_OTHER, LOCAL_TARGET, localFixtureThread } from "../helpers/clients/messaging-local";
+import { remoteMessagingPair } from "../helpers/clients/messaging-remote";
 
 for (const forged of ["origin", "reply-host", "reply-command", "guidance", "uuid", "duplicate-key"] as const) {
   test.skipIf(process.platform === "win32")(`authenticated ${forged} forgery never reaches native queue`, async () => {

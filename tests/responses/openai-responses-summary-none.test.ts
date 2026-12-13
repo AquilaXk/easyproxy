@@ -4,7 +4,7 @@ import { anthropicToResponsesBody } from "../../src/claude/inbound";
 import { chatCompletionsToResponsesBody } from "../../src/chat/inbound";
 import { parseRequest } from "../../src/responses/parser";
 import type { EpxProviderConfig } from "../../src/types";
-import { withTestTranslatorBudget } from "../helpers/translator-budget";
+import { withTestTranslatorBudget } from "../helpers/responses/translator-budget";
 
 const targets: EpxProviderConfig[] = [
   { adapter: "openai-responses", baseUrl: "https://chatgpt.com/backend-api/codex", authMode: "forward" as const },

@@ -7,7 +7,7 @@ import { afterEach, describe, expect, test } from "bun:test";
 import { createLiveCursorTransport, CursorMissingCredentialError, parseConnectEndStreamError, resolveCursorToken } from "../../../src/adapters/cursor/live-transport";
 import { safeCursorErrorMessage } from "../../../src/adapters/cursor/cursor-errors";
 import { isRetryableCursorError } from "../../../src/adapters/cursor/transport-retry";
-import { createTestTranslatorBudget } from "../../helpers/translator-budget";
+import { createTestTranslatorBudget } from "../../helpers/responses/translator-budget";
 import { CURSOR_EXTERNAL_ROOT_BLOB_LIMIT, CURSOR_EXTERNAL_ROOT_BYTE_LIMIT, CURSOR_EXTERNAL_CURRENT_REQUEST_GUIDANCE, CURSOR_EXTERNAL_TOOL_CONTINUATION_TEXT, prepareCursorRunRequest } from "../../../src/adapters/cursor/protobuf-request";
 import { classifyError, inferHttpStatusFromAdapterMessage } from "../../../src/lib/errors";
 import { estimateTokens } from "../../../src/lib/token-estimate";
@@ -498,7 +498,7 @@ describe("Cursor live transport context estimate wiring (#373)", () => {
   async function screenshotRequest(): Promise<{ request: CursorRunRequest; images: Uint8Array[] }> {
     // Encode real, distinct JPEG inputs independently of the adapter normalizer.
     // Unlike PNG, decoded JPEG below the soft cap is passed through byte-for-byte.
-    const png = new Uint8Array(await Bun.file(new URL("../../helpers/cursor-grumpy-fixture.png", import.meta.url)).arrayBuffer());
+    const png = new Uint8Array(await Bun.file(new URL("../../helpers/providers/cursor-grumpy-fixture.png", import.meta.url)).arrayBuffer());
     const images = await Promise.all([2, 3].map(async edge =>
       new Uint8Array(await new Bun.Image(png).resize(edge, edge).jpeg({ quality: 80 }).bytes())));
     for (const image of images) expect(image.byteLength).toBeLessThan(4096);

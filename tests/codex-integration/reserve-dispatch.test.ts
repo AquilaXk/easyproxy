@@ -27,7 +27,7 @@ import { flushConfigDirHardeningForTests } from "../../src/config/paths";
 import type { DataPlaneAdmission } from "../../src/server/auth-cors";
 import type { EpxConfig, EpxProviderConfig } from "../../src/types";
 import { removeTreeWithRetry } from "../helpers/remove-tree";
-import { acquireOwnedSpendHome } from "../helpers/owned-spend-home";
+import { acquireOwnedSpendHome } from "../helpers/server/owned-spend-home";
 
 const accountId = "reserve-dispatch-workspace";
 const accessToken = "reserve-dispatch-owned-fixture";

@@ -3,7 +3,7 @@ import { ADAPTER_REGISTRY } from "../../src/adapters/registry";
 import type { IncomingMeta } from "../../src/adapters/base";
 import { createAdapterPhysicalSend } from "../../src/adapters/physical-send";
 import { getActiveTurnCount } from "../../src/server/lifecycle";
-import { hostedSendFixture } from "../helpers/hosted-send-fixture";
+import { hostedSendFixture } from "../helpers/responses/hosted-send-fixture";
 import { existsSync } from "node:fs";
 import * as spendOwner from "../../src/lib/spend-ledger-owner";
 

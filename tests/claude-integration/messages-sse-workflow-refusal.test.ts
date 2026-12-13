@@ -8,7 +8,7 @@ for (const detail of ["unbound", "bound", "absent", "invalid"]) test(`native wor
   const home = mkdtempSync(join(tmpdir(), "epx-workflow-sse-"));
   try {
     mkdirSync(join(home, "epx")); mkdirSync(join(home, "codex"));
-    const child = Bun.spawn([process.execPath, helperPath("messages-sse-workflow-case.ts"), detail], { cwd: repoRoot(), env: { ...process.env, EASYPROXY_HOME: join(home, "epx"), CODEX_HOME: join(home, "codex") }, stdout: "pipe", stderr: "pipe" });
+    const child = Bun.spawn([process.execPath, helperPath("messages/messages-sse-workflow-case.ts"), detail], { cwd: repoRoot(), env: { ...process.env, EASYPROXY_HOME: join(home, "epx"), CODEX_HOME: join(home, "codex") }, stdout: "pipe", stderr: "pipe" });
     const [exit, stdout, stderr] = await Promise.all([child.exited, new Response(child.stdout).text(), new Response(child.stderr).text()]);
     if (exit !== 0) throw new Error(`${stdout}\n${stderr}`);
     const result = JSON.parse(stdout.trim().split("\n").find(line => line.startsWith("WORKFLOW "))!.slice(9));

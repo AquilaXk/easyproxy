@@ -16,7 +16,7 @@ import {
 import { removeTreeWithRetry } from "../helpers/remove-tree";
 import { helperPath, repoPath } from "../helpers/repo-root";
 import { createFixtureNamespaceOwner } from "../helpers/fixture-namespace-owner";
-import { captureStartupChildOutput, STARTUP_OUTPUT_TAIL_CHARS } from "../helpers/startup-child-output";
+import { captureStartupChildOutput, STARTUP_OUTPUT_TAIL_CHARS } from "../helpers/server/startup-child-output";
 
 const originalEnv = { ...process.env };
 const roots: string[] = [];
@@ -372,7 +372,7 @@ test("a secondary ensure parent preserves shared Grok, Codex and Claude agent by
     checkForUpdates: false, clientIntegrations: { codex: true, grok: true, "claude-desktop": false },
     claudeCode: { injectAgents: false, systemEnv: false }, providers: {}, defaultProvider: "openai",
   }));
-  const ensure = Bun.spawn([process.execPath, "--preload", helperPath("ensure-without-desktop-preload.ts"), repoPath("src/cli/index.ts"), "ensure"], {
+  const ensure = Bun.spawn([process.execPath, "--preload", helperPath("clients/ensure-without-desktop-preload.ts"), repoPath("src/cli/index.ts"), "ensure"], {
     cwd: fx.root, env: { ...process.env, NO_PROXY: "127.0.0.1,localhost" }, stdout: "pipe", stderr: "pipe",
   });
   trackChild(ensure);
@@ -390,7 +390,7 @@ test("a secondary ensure parent preserves shared Grok, Codex and Claude agent by
 
   // A fresh ensure parent sees this home's live sibling after the primary goes down.
   servers.pop()?.stop(true);
-  const again = Bun.spawn([process.execPath, "--preload", helperPath("ensure-without-desktop-preload.ts"), repoPath("src/cli/index.ts"), "ensure"], {
+  const again = Bun.spawn([process.execPath, "--preload", helperPath("clients/ensure-without-desktop-preload.ts"), repoPath("src/cli/index.ts"), "ensure"], {
     cwd: fx.root, env: { ...process.env, NO_PROXY: "127.0.0.1,localhost" }, stdout: "pipe", stderr: "pipe",
   });
   trackChild(again);
@@ -411,7 +411,7 @@ test("a lone custom-home start still syncs Grok and prunes its own Claude roster
     checkForUpdates: false, clientIntegrations: { codex: false, grok: true, "claude-desktop": false },
     claudeCode: { injectAgents: false, systemEnv: false }, providers: {}, defaultProvider: "openai",
   }));
-  const child = Bun.spawn([process.execPath, "--preload", helperPath("fixture-windows-runtime-preload.ts"), repoPath("src/cli/index.ts"), "start"], {
+  const child = Bun.spawn([process.execPath, "--preload", helperPath("windows/fixture-windows-runtime-preload.ts"), repoPath("src/cli/index.ts"), "start"], {
     cwd: fx.root, env: { ...process.env, ...namespaceOwner, NO_PROXY: "127.0.0.1,localhost" }, stdout: "pipe", stderr: "pipe",
   });
   trackChild(child);
@@ -422,7 +422,7 @@ test("a lone custom-home start still syncs Grok and prunes its own Claude roster
   expect(readFileSync(grokPath, "utf8")).toContain(`127.0.0.1:${runtime.port}`);
   expect(existsSync(claudePath)).toBe(false);
   writeFileSync(claudePath, "---\ngenerated-by: easyproxy\n---\nstale roster\n");
-  const ensure = Bun.spawn([process.execPath, "--preload", helperPath("fixture-windows-runtime-preload.ts"), repoPath("src/cli/index.ts"), "ensure"], {
+  const ensure = Bun.spawn([process.execPath, "--preload", helperPath("windows/fixture-windows-runtime-preload.ts"), repoPath("src/cli/index.ts"), "ensure"], {
     cwd: fx.root, env: { ...process.env, ...namespaceOwner, NO_PROXY: "127.0.0.1,localhost" }, stdout: "pipe", stderr: "pipe",
   });
   trackChild(ensure);

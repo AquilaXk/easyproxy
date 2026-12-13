@@ -18,9 +18,9 @@ import { formatPassthroughUpstreamError } from "../../src/server/responses/passt
 import { consumeComboFailure } from "../../src/server/responses/core";
 import { handleResponses } from "../../src/server/responses";
 import type { AdapterEvent, EpxConfig } from "../../src/types";
-import { acquireOwnedSpendHome } from "../helpers/owned-spend-home";
+import { acquireOwnedSpendHome } from "../helpers/server/owned-spend-home";
 import { isNonReplayableResponse, markResponseNonReplayable } from "../../src/lib/upstream-retry";
-import { createTestTranslatorBudget, withTestTranslatorBudget } from "../helpers/translator-budget";
+import { createTestTranslatorBudget, withTestTranslatorBudget } from "../helpers/responses/translator-budget";
 
 const createOpenAIChatAdapter = (...args: Parameters<typeof createOpenAIChatAdapterProduction>) =>
   withTestTranslatorBudget(createOpenAIChatAdapterProduction(...args));

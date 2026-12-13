@@ -21,15 +21,15 @@ import { handleLive, resolveLiveSidebandUpgrade, type LiveSidebandTarget } from 
 import { nativeLiveCalls } from "../../src/server/live-native-calls";
 import type { RequestLogContext } from "../../src/server/request-log";
 import type { EpxConfig } from "../../src/types";
-import { fakeChatGptJwt } from "../helpers/fake-chatgpt-jwt";
-import { installIsolatedCodexHome, type IsolatedCodexHome } from "../helpers/isolated-codex-home";
+import { fakeChatGptJwt } from "../helpers/codex/fake-chatgpt-jwt";
+import { installIsolatedCodexHome, type IsolatedCodexHome } from "../helpers/codex/isolated-codex-home";
 import { removeTreeWithRetry } from "../helpers/remove-tree";
 import {
   expectSidebandUpgrade,
   openSidebandClient,
   redirectSidebandWebSocket,
   sidebandRelayUpstream,
-} from "../helpers/sideband-relay-probe";
+} from "../helpers/server/sideband-relay-probe";
 
 const TEST_DIR = join(import.meta.dir, ".tmp-server-live-existing-call-test");
 const CALLER_TOKEN = fakeChatGptJwt({ chatgpt_account_id: "acct-123" });

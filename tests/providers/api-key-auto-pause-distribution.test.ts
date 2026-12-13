@@ -9,8 +9,8 @@ import { providerApiKeySelectionIsCurrent, resolveCurrentProviderApiKeyTransport
 import { clearKeyCooldowns, forgetApiKeyRotationCursor, selectProactiveApiKeyTransport } from "../../src/providers/key-failover";
 import { routedProviderConfig } from "../../src/router";
 import { OPENAI_API_PROVIDER_ID } from "../../src/providers/openai-tiers";
-import { catalogConvergenceFactory } from "../helpers/catalog-convergence";
-import { acquireOwnedSpendHome } from "../helpers/owned-spend-home";
+import { catalogConvergenceFactory } from "../helpers/codex/catalog-convergence";
+import { acquireOwnedSpendHome } from "../helpers/server/owned-spend-home";
 import { removeTreeWithRetry } from "../helpers/remove-tree";
 
 let home: string;
@@ -564,7 +564,7 @@ for (const variant of [
 test("default openai-apikey fallback with all keys paused returns 403 permission_error when no alternative upstream is usable, and still allows usable ChatGPT forward", async () => {
   const { handleImages } = await import("../../src/server/images");
   const { selectOpenAiImagesProvider } = await import("../../src/providers/openai-sidecar");
-  const { fakeChatGptJwt } = await import("../helpers/fake-chatgpt-jwt");
+  const { fakeChatGptJwt } = await import("../helpers/codex/fake-chatgpt-jwt");
   const previousFetch = globalThis.fetch;
   const sentUrls: string[] = [];
   const sentAuths: string[] = [];

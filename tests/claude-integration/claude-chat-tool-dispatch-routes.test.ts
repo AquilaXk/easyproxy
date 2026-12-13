@@ -11,7 +11,7 @@ import { rewriteProviderReferences } from "../../src/providers/provider-id-rewri
 import { noteSubagentModelFailure, resetSubagentModelFallbackStateForTests } from "../../src/codex/subagent-model-fallback";
 import type { AdapterEvent, EpxConfig, EpxParsedRequest } from "../../src/types";
 import { createTempHome, type TempHome } from "../helpers/temp-home";
-import { acquireOwnedSpendHome } from "../helpers/owned-spend-home";
+import { acquireOwnedSpendHome } from "../helpers/server/owned-spend-home";
 
 // Routing boundaries of claudeCode.chatToolDispatchModels: the projection applies only on the
 // physical direct openai-chat adapter that the selector names, and is byte-identical when off.

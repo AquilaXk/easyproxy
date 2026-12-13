@@ -12,7 +12,7 @@ import { decodeAvailableConnectFrames, encodeConnectFrame } from "../../../src/a
 import {
   AgentClientMessageSchema, AgentServerMessageSchema, ExecServerMessageSchema, ShellArgsSchema,
 } from "../../../src/adapters/cursor/gen/agent_pb";
-import { createTestTranslatorBudget } from "../../helpers/translator-budget";
+import { createTestTranslatorBudget } from "../../helpers/responses/translator-budget";
 import type { CursorRunRequest } from "../../../src/adapters/cursor/types";
 
 const dirs: string[] = [];

@@ -8,7 +8,7 @@ import type { Desktop3pModelEntry } from "../../src/claude/desktop-3p";
 import { repoPath, fixturePath } from "../helpers/repo-root";
 import { removeTreeWithRetry } from "../helpers/remove-tree";
 import { SERVER_BUDGET_MS, SPAWN_BUDGET_MS } from "../helpers/test-budget";
-import { runtimeRootEnv } from "../helpers/runtime-root-env";
+import { runtimeRootEnv } from "../helpers/server/runtime-root-env";
 
 const DATA_KEY = "test-key";
 const cliPath = repoPath("src/cli/index.ts");

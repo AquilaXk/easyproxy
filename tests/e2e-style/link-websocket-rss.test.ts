@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { serviceApiTokenFingerprint } from "../../src/lib/service-secrets";
 import { LINK_WS_LIMITS } from "../../src/server/index/link-websocket-limits";
-import { LinkWireClient } from "../helpers/link-ws-client";
+import { LinkWireClient } from "../helpers/native/link-ws-client";
 import { removeTreeWithRetry } from "../helpers/remove-tree";
 import { repoPath } from "../helpers/repo-root";
 

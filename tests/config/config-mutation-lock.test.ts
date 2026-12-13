@@ -10,7 +10,7 @@ import { InitialConfigPublicationError, publishInitialConfigNoReplace } from "..
 import { nextAtomicTempSequence } from "../../src/config/atomic-write";
 import { CodexCredentialRefreshLockTimeoutError, getCodexAccountCredential, saveCodexAccountCredential } from "../../src/codex/account-store";
 import type { EpxConfig } from "../../src/types";
-import { ManagementRequest, managementHeaders } from "../helpers/management-auth";
+import { ManagementRequest, managementHeaders } from "../helpers/server/management-auth";
 import { watchdogMs } from "../helpers/ci-watchdog";
 import { removeTreeWithRetry } from "../helpers/remove-tree";
 import { repoPath, repoRoot } from "../helpers/repo-root";

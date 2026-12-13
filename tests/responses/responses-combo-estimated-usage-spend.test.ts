@@ -8,7 +8,7 @@ import { clearRequestLogsForTests, getRequestLogEntries } from "../../src/server
 import { ESTIMATED_USAGE_HEADER } from "../../src/server/responses/estimated-usage";
 import { setRelayPlatformForTests } from "../../src/server/responses/passthrough-delivery";
 import type { EpxConfig } from "../../src/types";
-import { ownedServiceHomeInspection } from "../helpers/owned-service-home-inspection";
+import { ownedServiceHomeInspection } from "../helpers/server/owned-service-home-inspection";
 import { createTempHome, type TempHome } from "../helpers/temp-home";
 
 // Use the real HTTP finalizer and durable ledger: a display-only estimate must not release

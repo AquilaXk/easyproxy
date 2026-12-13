@@ -6,9 +6,9 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createServeOptions } from "../../src/server/index/serve-options";
 import { reasoningArchiveErrorResponse } from "../../src/server/responses/reasoning-archive-error";
-import { acquireOwnedSpendHome } from "../helpers/owned-spend-home";
+import { acquireOwnedSpendHome } from "../helpers/server/owned-spend-home";
 import { drainCompactionResponseState, installCompactionRoutingAclFixture,
-  keyProviderConfig, removeCompactionFixture } from "../helpers/compaction-routing-fixtures";
+  keyProviderConfig, removeCompactionFixture } from "../helpers/responses/compaction-routing-fixtures";
 
 installCompactionRoutingAclFixture();
 const previousHome = process.env.EASYPROXY_HOME;

@@ -6,10 +6,10 @@ import { saveCodexAccountCredential } from "../../src/codex/account-store";
 import { saveConfig } from "../../src/config";
 import { startServer } from "../../src/server";
 import type { EpxConfig } from "../../src/types";
-import { installIsolatedCodexHome, type IsolatedCodexHome } from "../helpers/isolated-codex-home";
+import { installIsolatedCodexHome, type IsolatedCodexHome } from "../helpers/codex/isolated-codex-home";
 import { removeTreeWithRetry } from "../helpers/remove-tree";
-import { redirectCanonicalCodexTo } from "../helpers/pool-retry-harness";
-import { ownedServiceHomeInspection } from "../helpers/owned-service-home-inspection";
+import { redirectCanonicalCodexTo } from "../helpers/providers/pool-retry-harness";
+import { ownedServiceHomeInspection } from "../helpers/server/owned-service-home-inspection";
 
 const inspectNativeCodexOwnership = ownedServiceHomeInspection("chat completions pool-mode test");
 

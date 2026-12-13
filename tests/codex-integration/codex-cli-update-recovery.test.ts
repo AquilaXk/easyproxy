@@ -1,4 +1,4 @@
-import { createCodexCliTestRoot } from "../helpers/codex-cli-fixture-root";
+import { createCodexCliTestRoot } from "../helpers/codex/codex-cli-fixture-root";
 import { afterEach, beforeEach, expect, spyOn, test } from "bun:test";
 import * as childProcess from "node:child_process";
 import { EventEmitter } from "node:events";
@@ -12,8 +12,8 @@ import { removeTreeWithRetry } from "../helpers/remove-tree";
 import { helperPath, repoRoot } from "../helpers/repo-root";
 import { SPAWN_BUDGET_MS } from "../helpers/test-budget";
 import { hardenSecretDirAsync } from "../../src/lib/windows-secret-acl";
-import { trustWindowsTempFixtureAncestry } from "../helpers/windows-temp-ancestry";
-import { createCodexCliRecoveryTestHome } from "../helpers/codex-cli-recovery-home";
+import { trustWindowsTempFixtureAncestry } from "../helpers/windows/windows-temp-ancestry";
+import { createCodexCliRecoveryTestHome } from "../helpers/codex/codex-cli-recovery-home";
 
 let recoveryHome: string, savedHome: string | undefined;
 beforeEach(() => {
@@ -29,7 +29,7 @@ afterEach(() => {
 
 test.each(["macos-temp", "macos-unsafe", "linux-tmp", "linux-tmp-unsafe", "linux-home-755", "linux-home-700"])(
   "recovery fixture and admission honor the %s layout", async scenario => {
-    const child = childProcess.spawn(process.execPath, [helperPath("codex-cli-recovery-layout.ts"), scenario], {
+    const child = childProcess.spawn(process.execPath, [helperPath("codex/codex-cli-recovery-layout.ts"), scenario], {
       cwd: repoRoot(), env: process.env, windowsHide: true, stdio: ["ignore", "pipe", "pipe"],
     });
     let output = "";
@@ -50,7 +50,7 @@ test.each([
   "child-competing-armed", "parent-competing-armed", "child-competing-malformed", "parent-competing-malformed",
   "child-competing-terminal", "parent-competing-terminal", "worker-armed-terminal",
 ])("fresh-process interrupted terminal publication: %s", async scenario => {
-  const child = childProcess.spawn(process.execPath, [helperPath("codex-cli-recovery-restart.ts"), scenario], {
+  const child = childProcess.spawn(process.execPath, [helperPath("codex/codex-cli-recovery-restart.ts"), scenario], {
     cwd: repoRoot(), env: process.env, windowsHide: true, stdio: ["ignore", "pipe", "pipe"],
   });
   let output = "";
@@ -64,7 +64,7 @@ test.each([
   "alias-armed", "alias-terminal", "alias-unsafe", "linked-store", "dangling-store",
   "canonical-absent", "canonical-armed",
 ])("isolated recovery publication and home admission: %s", async scenario => {
-  const child = childProcess.spawn(process.execPath, [helperPath("codex-cli-recovery-publication.ts"), scenario], {
+  const child = childProcess.spawn(process.execPath, [helperPath("codex/codex-cli-recovery-publication.ts"), scenario], {
     cwd: repoRoot(), env: process.env, windowsHide: true, stdio: ["ignore", "pipe", "pipe"],
   });
   let output = "";
@@ -132,7 +132,7 @@ test("terminal admission cleanup retries after a transient durable publication f
 });
 
 test("restart recovery uses durable group evidence and retains armed or inaccessible owners", async () => {
-  const child = childProcess.spawn(process.execPath, [helperPath("codex-cli-recovery-store.ts")], {
+  const child = childProcess.spawn(process.execPath, [helperPath("codex/codex-cli-recovery-store.ts")], {
     cwd: repoRoot(), env: process.env, windowsHide: true, stdio: ["ignore", "pipe", "pipe"],
   });
   let output = "";
@@ -175,7 +175,7 @@ test.each([false, true])("worker close recovers precommit only (committed=%s)", 
     await hardenSecretDirAsync(root, { required: true }); await hardenSecretDirAsync(configDir, { required: true });
     trustWindowsTempFixtureAncestry(root);
   }
-  const worker = new Worker(new URL("../helpers/cli-update-recovery-worker.ts", import.meta.url));
+  const worker = new Worker(new URL("../helpers/update/cli-update-recovery-worker.ts", import.meta.url));
   const post = worker.postMessage.bind(worker);
   worker.postMessage = (message => post({ ...message, fixtureCommitted: committed })) as Worker["postMessage"];
   const result = await runCodexCliUpdateApplyInWorker("a".repeat(32), { snapshot: null,

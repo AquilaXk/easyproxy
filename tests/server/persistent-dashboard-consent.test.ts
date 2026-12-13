@@ -3,7 +3,7 @@ import { createHash } from "node:crypto";
 import { readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 import { createTempHome, type TempHome } from "../helpers/temp-home";
-import { remoteConfig } from "../helpers/management-auth-fixture";
+import { remoteConfig } from "../helpers/server/management-auth-fixture";
 import { handleManagementAPI, type ManagementApiDeps } from "../../src/server/management-api";
 import {
   createManagementSessionControl, initializeManagementAuthState, issueGuiSession,

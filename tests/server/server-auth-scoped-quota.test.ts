@@ -6,14 +6,14 @@ import { resetCodexModelEntitlementCacheForTests } from "../../src/codex/model-e
 import { clearCodexUpstreamHealth, clearThreadAccountMap, getCodexUpstreamHealth } from "../../src/codex/routing";
 import { resetDebugLogBufferForTests } from "../../src/lib/debug-log-buffer";
 import { resetDebugSettingsForTests } from "../../src/lib/debug-settings";
-import { fakeChatGptJwt } from "../helpers/fake-chatgpt-jwt";
-import { installIsolatedCodexHome, type IsolatedCodexHome } from "../helpers/isolated-codex-home";
-import { createPoolRetryHarness } from "../helpers/codex-pool-retry";
+import { fakeChatGptJwt } from "../helpers/codex/fake-chatgpt-jwt";
+import { installIsolatedCodexHome, type IsolatedCodexHome } from "../helpers/codex/isolated-codex-home";
+import { createPoolRetryHarness } from "../helpers/codex/codex-pool-retry";
 import {
   POOL_RETRY_TEST_DIR,
   canonicalDirect,
   redirectCanonicalCodexTo,
-} from "../helpers/pool-retry-harness";
+} from "../helpers/providers/pool-retry-harness";
 import { removeTreeWithRetry } from "../helpers/remove-tree";
 import { SERVER_BUDGET_MS } from "../helpers/test-budget";
 

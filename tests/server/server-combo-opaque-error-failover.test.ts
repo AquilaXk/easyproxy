@@ -2,10 +2,10 @@ import { afterEach, beforeEach, describe, expect, setDefaultTimeout, test } from
 import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { ManagementRequest as Request } from "../helpers/management-auth";
-import { comboProviderFactory } from "../helpers/combo-provider";
-import { installIsolatedCodexHome, type IsolatedCodexHome } from "../helpers/isolated-codex-home";
-import { acquireOwnedSpendHome } from "../helpers/owned-spend-home";
+import { ManagementRequest as Request } from "../helpers/server/management-auth";
+import { comboProviderFactory } from "../helpers/combos/combo-provider";
+import { installIsolatedCodexHome, type IsolatedCodexHome } from "../helpers/codex/isolated-codex-home";
+import { acquireOwnedSpendHome } from "../helpers/server/owned-spend-home";
 import { removeTreeWithRetry } from "../helpers/remove-tree";
 import { clearComboSelectionState, clearComboTargetCooldowns, isComboTargetInCooldown } from "../../src/combos";
 import { clearComboRecallForTests } from "../../src/server/responses/combo-session-recall";
@@ -14,15 +14,15 @@ import { clearCodexUpstreamHealth } from "../../src/codex/routing";
 import { clearRequestLogsForTests, type RequestLogContext } from "../../src/server/request-log";
 import { responseWithDeferredRequestLog } from "../../src/server/relay";
 import { readUsageEntries } from "../../src/usage/log";
-import { logsFromApiBody } from "../helpers/logs-api";
+import { logsFromApiBody } from "../helpers/server/logs-api";
 import { handleManagementAPI } from "../../src/server/management-api";
-import { catalogConvergenceFactory } from "../helpers/catalog-convergence";
+import { catalogConvergenceFactory } from "../helpers/codex/catalog-convergence";
 import {
   clearResponseStateForTests,
   flushResponseState,
   responseStatePersistPendingForTests,
 } from "../../src/responses/state";
-import { chatSuccess } from "../helpers/combo-failover-upstream";
+import { chatSuccess } from "../helpers/combos/combo-failover-upstream";
 import type { EpxConfig } from "../../src/types";
 
 setDefaultTimeout(30_000);

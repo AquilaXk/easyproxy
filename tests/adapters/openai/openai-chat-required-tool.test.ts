@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test";
 import { createOpenAIChatAdapter } from "../../../src/adapters/openai-chat";
 import { withRequiredChatToolResult } from "../../../src/adapters/openai-chat/required-tool-result";
-import { createTestTranslatorBudget } from "../../helpers/translator-budget";
+import { createTestTranslatorBudget } from "../../helpers/responses/translator-budget";
 import type { AdapterEvent, EpxParsedRequest, EpxToolChoice } from "../../../src/types";
 
 const usage = { prompt_tokens: 7, completion_tokens: 2, total_tokens: 9 };

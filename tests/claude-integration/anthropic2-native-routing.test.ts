@@ -8,7 +8,7 @@ import type { GenerationContext } from "../../src/lib/state-store-sweeper";
 import {
   anthropicInstanceBarrier, createAnthropicInstanceFixture, instanceFixtureCredential, instanceFixtureUuid,
   type AnthropicInstanceFixture,
-} from "../helpers/anthropic-instance-fixture";
+} from "../helpers/messages/anthropic-instance-fixture";
 
 type Rec = Record<string, unknown>;
 type Sent = { instance: AnthropicInstanceId; url: string; headers: Headers; body: Rec };
@@ -36,7 +36,7 @@ beforeEach(async () => {
     import("../../src/protocols/settings"), import("../../src/oauth/anthropic-identity"),
     import("../../src/providers/request-pacing"), import("../../src/server/request-log"),
   ]);
-  releaseSpend = (await import("../helpers/owned-spend-home")).acquireOwnedSpendHome();
+  releaseSpend = (await import("../helpers/server/owned-spend-home")).acquireOwnedSpendHome();
   (await import("../../src/responses/reasoning-replay-cache")).clearReasoningReplayCacheForTests();
   sent = [];
   f.config.protocols = { rollout: { managedMessagesNative: true, managedMessagesNativeOAuth: true } };

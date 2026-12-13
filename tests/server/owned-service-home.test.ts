@@ -3,7 +3,7 @@ import { copyFileSync, mkdirSync, mkdtempSync} from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 
-import { claimOwnedServiceHome, withOwnedServiceHomePreload } from "../helpers/owned-service-home";
+import { claimOwnedServiceHome, withOwnedServiceHomePreload } from "../helpers/server/owned-service-home";
 import { removeTreeWithRetry } from "../helpers/remove-tree";
 import { helperPath, repoRoot as resolveRepoRoot } from "../helpers/repo-root";
 
@@ -26,7 +26,7 @@ test("Windows owned-service-home fixture masks manager queries in a real child",
     const spacedCheckout = join(root, "checkout with spaces");
     mkdirSync(spacedCheckout, { recursive: true });
     const spacedPreload = join(spacedCheckout, "owned-service-home-preload.ts");
-    copyFileSync(helperPath("owned-service-home-preload.ts"), spacedPreload);
+    copyFileSync(helperPath("server/owned-service-home-preload.ts"), spacedPreload);
 
     const child = Bun.spawn([process.execPath, ...withOwnedServiceHomePreload(["--eval", `
       import { join } from "node:path";

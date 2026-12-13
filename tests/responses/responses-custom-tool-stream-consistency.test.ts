@@ -6,7 +6,7 @@ import {
   createRoutedCustomToolRestoreBlockRewrite,
   RoutedCustomToolProgressError,
 } from "../../src/server/responses-custom-tool-repair";
-import { createTestTranslatorBudget } from "../helpers/translator-budget";
+import { createTestTranslatorBudget } from "../helpers/responses/translator-budget";
 
 function dataPayload(block: string): Record<string, unknown> {
   const line = block.split(/\r?\n/).find(entry => entry.startsWith("data:"));

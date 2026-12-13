@@ -8,9 +8,9 @@ import { PROVIDER_REGISTRY } from "../../src/providers/registry";
 import type { EpxConfig } from "../../src/types";
 import { parseRequest } from "../../src/responses/parser";
 import { resetVisionDescriptionCache, stripImagesInPlace } from "../../src/vision";
-import { installIsolatedCodexHome, type IsolatedCodexHome } from "../helpers/isolated-codex-home";
+import { installIsolatedCodexHome, type IsolatedCodexHome } from "../helpers/codex/isolated-codex-home";
 import { removeTreeWithRetry } from "../helpers/remove-tree";
-import { fakeChatGptJwt } from "../helpers/fake-chatgpt-jwt";
+import { fakeChatGptJwt } from "../helpers/codex/fake-chatgpt-jwt";
 
 // Issue #88: text-only input models (DeepSeek, ...) get "eyes" — the vision sidecar describes
 // attached images via a vision-capable forward model and replaces them with text BEFORE the main

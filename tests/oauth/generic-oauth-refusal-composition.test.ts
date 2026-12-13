@@ -13,10 +13,10 @@ import { clearAccountQuotaCache } from "../../src/providers/quota";
 import { clearReasoningReplayCacheForTests, reasoningReplayOAuthCredentialIdentity } from "../../src/responses/reasoning-replay-cache";
 import { clearResponseStateForTests, clearResponseStateMemoryForTests, flushResponseState, previousResponseProviderState } from "../../src/responses/state";
 import { flushThoughtSignatureReplayForTests, resetThoughtSignatureReplayForTests } from "../../src/responses/thought-signature-replay";
-import { handleOwnedResponses as handleResponses } from "../helpers/response-replay-owner";
+import { handleOwnedResponses as handleResponses } from "../helpers/responses/response-replay-owner";
 import type { RequestLogContext } from "../../src/server/request-log";
 import type { AdapterEvent, EpxParsedRequest } from "../../src/types";
-import { acquireOwnedSpendHome } from "../helpers/owned-spend-home";
+import { acquireOwnedSpendHome } from "../helpers/server/owned-spend-home";
 import { removeTreeWithRetry } from "../helpers/remove-tree";
 
 const originalHome = process.env.EASYPROXY_HOME;

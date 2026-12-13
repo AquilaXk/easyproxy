@@ -15,7 +15,7 @@ import { clearKeyCooldowns } from "../../../src/providers/key-failover";
 import { fastPolicyForModel } from "../../../src/providers/service-tier";
 import { handleChatCompletions } from "../../../src/server/chat-completions";
 import type { EpxConfig, EpxParsedRequest, EpxProviderConfig } from "../../../src/types";
-import { acquireOwnedSpendHome } from "../../helpers/owned-spend-home";
+import { acquireOwnedSpendHome } from "../../helpers/server/owned-spend-home";
 import { removeTreeWithRetry } from "../../helpers/remove-tree";
 
 const PROVIDER_NAME = "native-tier-fixture";

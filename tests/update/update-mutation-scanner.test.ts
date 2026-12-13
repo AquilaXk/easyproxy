@@ -4,9 +4,9 @@ import { afterAll, expect, test } from "bun:test";
 import { mkdtempSync, mkdirSync, writeFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { lintSourceFile, openUpdateLintParser } from "../helpers/update-lint-parser";
-import { rawMutationViolations, updateModuleFiles } from "../helpers/update-mutation-scanner";
-import { capabilityControlCalls } from "../helpers/update-helper-inventory";
+import { lintSourceFile, openUpdateLintParser } from "../helpers/update/update-lint-parser";
+import { rawMutationViolations, updateModuleFiles } from "../helpers/update/update-mutation-scanner";
+import { capabilityControlCalls } from "../helpers/update/update-helper-inventory";
 
 // Reuse the parser service; each mutant still gets its own file and snapshot.
 // Repeated compiler subprocess startup is unrelated to the scanner contract.

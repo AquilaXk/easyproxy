@@ -4,7 +4,7 @@ import { enrichProviderFromRegistry, providerConfigSeed } from "../../../src/pro
 import { getProviderRegistryEntry } from "../../../src/providers/registry";
 import { routedProviderConfig } from "../../../src/router";
 import type { EpxProviderConfig } from "../../../src/types";
-import { withTestTranslatorBudget } from "../../helpers/translator-budget";
+import { withTestTranslatorBudget } from "../../helpers/responses/translator-budget";
 
 const MODEL = "grok-4.6";
 

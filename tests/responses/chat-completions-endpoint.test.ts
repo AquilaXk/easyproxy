@@ -4,16 +4,16 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { loadConfig, saveConfig } from "../../src/config";
 import { createServerTracker } from "../helpers/leftover-servers";
-import { guardWebSocketDials } from "../helpers/websocket-dial-guard";
-import { acquireOwnedSpendHome } from "../helpers/owned-spend-home";
-import { ownedServiceHomeInspection } from "../helpers/owned-service-home-inspection";
+import { guardWebSocketDials } from "../helpers/responses/websocket-dial-guard";
+import { acquireOwnedSpendHome } from "../helpers/server/owned-spend-home";
+import { ownedServiceHomeInspection } from "../helpers/server/owned-service-home-inspection";
 import { OPENAI_PROVIDER_TIER_VERSION, type EpxConfig, type EpxProviderConfig } from "../../src/types";
-import { installIsolatedCodexHome, type IsolatedCodexHome } from "../helpers/isolated-codex-home";
+import { installIsolatedCodexHome, type IsolatedCodexHome } from "../helpers/codex/isolated-codex-home";
 import { removeTreeWithRetry } from "../helpers/remove-tree";
 import { chatCompletionsToResponsesBody, ChatCompletionsRequestError } from "../../src/chat/inbound";
 import { chatCompletionsUsage } from "../../src/chat/outbound";
 import { parseRequest } from "../../src/responses/parser";
-import { createTestTranslatorBudget } from "../helpers/translator-budget";
+import { createTestTranslatorBudget } from "../helpers/responses/translator-budget";
 import type { TranslatorBudget } from "../../src/lib/translator-budget";
 import {
   resetProviderRequestPacingForTest,

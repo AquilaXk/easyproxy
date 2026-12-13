@@ -13,7 +13,7 @@ import {
 } from "../../src/adapters/coding-agent/protocol";
 import type { EpxParsedRequest } from "../../src/types";
 import { normalizeCostTokens } from "../../src/usage/cost";
-import { createTestTranslatorBudget } from "../helpers/translator-budget";
+import { createTestTranslatorBudget } from "../helpers/responses/translator-budget";
 
 // The stream-json protocol for coding-agent CLIs
 // (src/adapters/coding-agent/protocol.ts); these fixtures exercise it via CodeBuddy frames.

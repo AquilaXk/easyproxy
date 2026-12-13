@@ -1,6 +1,6 @@
 import type { Server, ServerWebSocket } from "bun";
 import { LINK_RELAY_SESSION_HEADER } from "../../src/link/relay-auth";
-import { LinkWireClient } from "../helpers/link-ws-client";
+import { LinkWireClient } from "../helpers/native/link-ws-client";
 
 /**
  * A test-only stand-in for the Child's part of design T4 section 3.2, used by the link WebSocket release gate. Codex

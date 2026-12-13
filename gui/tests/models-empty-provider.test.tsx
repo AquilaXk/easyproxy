@@ -10,7 +10,7 @@ import Models from "../src/pages/Models";
 import { EmptyProviderHint } from "../src/pages/models-provider-hints";
 import type { ProviderDiscoverySummary } from "../src/models-groups";
 import { gatherRoutedModels as gatherRoutedModelsDirect } from "../../src/codex/catalog";
-import { withStubbedProviderFetch } from "../../tests/helpers/catalog-provider-fetch";
+import { withStubbedProviderFetch } from "../../tests/helpers/codex/catalog-provider-fetch";
 import {
   clearModelCache,
   getProviderDiscoveryStatus,

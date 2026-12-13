@@ -11,8 +11,8 @@ import { SUMMARY_PREFIX } from "../../src/responses/compaction";
 import * as thoughtReplay from "../../src/responses/thought-signature-replay";
 import { handleResponsesCompact } from "../../src/server/responses";
 import type { EpxConfig } from "../../src/types";
-import { acquireOwnedSpendHome } from "../helpers/owned-spend-home";
-import { baseCompactionBody, completedPayload, installCompactionRoutingAclFixture, removeCompactionFixture } from "../helpers/compaction-routing-fixtures";
+import { acquireOwnedSpendHome } from "../helpers/server/owned-spend-home";
+import { baseCompactionBody, completedPayload, installCompactionRoutingAclFixture, removeCompactionFixture } from "../helpers/responses/compaction-routing-fixtures";
 
 installCompactionRoutingAclFixture();
 

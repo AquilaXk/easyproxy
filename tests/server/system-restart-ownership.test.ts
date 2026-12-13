@@ -2,7 +2,7 @@ import { afterEach, expect, test } from "bun:test";
 import { appendFileSync, existsSync, mkdirSync, readFileSync, symlinkSync, writeFileSync } from "node:fs";
 import { createTempHome, type TempHome } from "../helpers/temp-home";
 import { fixturePath, helperPath, repoRoot } from "../helpers/repo-root";
-import { ownRestartFixture } from "../helpers/restart-fixture-processes";
+import { ownRestartFixture } from "../helpers/server/restart-fixture-processes";
 import {
   getPidPath, getRuntimePortPath, readPidFileValue, readRuntimePort, writePid, writeRuntimePort,
 } from "../../src/config/process-state";
@@ -83,7 +83,7 @@ test("cleanup joins an admitted detached descendant after its parent exits", asy
   const ready = owned.path("descendant-ready"), entry = owned.path("owned-role.ts");
   writeFileSync(entry, `import { spawn } from "node:child_process";
 import { existsSync, writeFileSync } from "node:fs";
-import { enterRestartFixture } from ${JSON.stringify(helperPath("restart-fixture-processes.ts"))};
+import { enterRestartFixture } from ${JSON.stringify(helperPath("server/restart-fixture-processes.ts"))};
 await enterRestartFixture(${JSON.stringify(pidsPath)}, ${JSON.stringify(stopPath)});
 setTimeout(() => process.exit(97), 20_000).unref();
 if (process.argv.includes("descendant")) {
@@ -120,7 +120,7 @@ async function completedDrain(injectReusedPid = false): Promise<void> {
   // The real process identity verifier recognizes this source-launch path.
   const pidsPath = owned.path("fixture-pids");
   const stopPath = owned.path("fixture-stop");
-  writeFileSync(entry, `import { enterRestartFixture } from ${JSON.stringify(helperPath("restart-fixture-processes.ts"))};
+  writeFileSync(entry, `import { enterRestartFixture } from ${JSON.stringify(helperPath("server/restart-fixture-processes.ts"))};
 await enterRestartFixture(${JSON.stringify(pidsPath)}, ${JSON.stringify(stopPath)});
 console.error("[restart-fixture " + process.pid + "] loading runner");
 await import(${JSON.stringify(fixturePath("restart-parent-ownership-runner.ts"))});\n`);

@@ -7,7 +7,7 @@ import {
 } from "../../src/adapters/registry";
 import { resolveAdapter } from "../../src/server/adapter-resolve";
 import type { EpxParsedRequest, EpxProviderConfig } from "../../src/types";
-import { withTestTranslatorBudget } from "../helpers/translator-budget";
+import { withTestTranslatorBudget } from "../helpers/responses/translator-budget";
 
 const EXPECTED_ADAPTER_NAMES = {
   "m365-copilot": "m365-copilot",

@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, expect, test } from "bun:test";
-import { createAnthropicInstanceFixture, type AnthropicInstanceFixture } from "../helpers/anthropic-instance-fixture";
+import { createAnthropicInstanceFixture, type AnthropicInstanceFixture } from "../helpers/messages/anthropic-instance-fixture";
 import type { EpxProviderConfig } from "../../src/types";
 let fixture: AnthropicInstanceFixture;
 let auth: typeof import("../../src/sidecar/auth");

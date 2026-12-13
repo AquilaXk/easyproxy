@@ -13,7 +13,7 @@ import { getAccountSet, saveCredential, setActiveAccount } from "../../src/oauth
 import { addFinalRequestLog, type RequestLogContext, type RequestLogEntry } from "../../src/server/request-log";
 import type { EpxConfig } from "../../src/types";
 import { removeTreeWithRetry } from "../helpers/remove-tree";
-import { acquireOwnedSpendHome } from "../helpers/owned-spend-home";
+import { acquireOwnedSpendHome } from "../helpers/server/owned-spend-home";
 
 const previousHome = process.env.EASYPROXY_HOME;
 let testHome = "";

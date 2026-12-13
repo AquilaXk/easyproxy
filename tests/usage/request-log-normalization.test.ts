@@ -7,7 +7,7 @@ import { requestLogDto } from "../../src/server/management/shared";
 import { normalizeUsageEntryForTest, readUsageEntries, resetUsageReadCacheForTests } from "../../src/usage/log";
 import { failureSummary } from "../../gui/src/pages/logs-failure-summary";
 import { removeTreeWithRetry } from "../helpers/remove-tree";
-import { log } from "../helpers/request-log-entry";
+import { log } from "../helpers/server/request-log-entry";
 
 describe("request log metadata", () => {
   test.each(["unknown", "codex_cli", "claude_code"] as const)("direct ingress retains an immutable normalized %s row", client => {

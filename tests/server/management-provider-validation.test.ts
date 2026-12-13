@@ -1,6 +1,6 @@
-import { config, registerRelativeSendPathTests } from "../helpers/management-relative-send-paths";
+import { config, registerRelativeSendPathTests } from "../helpers/server/management-relative-send-paths";
 import { afterEach, beforeEach, describe, expect, setDefaultTimeout, spyOn, test } from "bun:test";
-import { managementFetch as fetch, ManagementRequest as Request } from "../helpers/management-auth";
+import { managementFetch as fetch, ManagementRequest as Request } from "../helpers/server/management-auth";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -44,11 +44,11 @@ import {
   type CodexModelEntitlementCredentialSnapshot,
 } from "../../src/codex/model-entitlements";
 import type { EpxConfig } from "../../src/types";
-import { fakeChatGptJwt } from "../helpers/fake-chatgpt-jwt";
-import { installIsolatedCodexHome, type IsolatedCodexHome } from "../helpers/isolated-codex-home";
+import { fakeChatGptJwt } from "../helpers/codex/fake-chatgpt-jwt";
+import { installIsolatedCodexHome, type IsolatedCodexHome } from "../helpers/codex/isolated-codex-home";
 import * as destinationPolicy from "../../src/lib/destination-policy";
 import * as providerOutbound from "../../src/lib/provider-outbound";
-import { catalogConvergenceFactory } from "../helpers/catalog-convergence";
+import { catalogConvergenceFactory } from "../helpers/codex/catalog-convergence";
 import { LOCAL_PROVIDER_RELOAD_NAME_HEADER, LOCAL_PROVIDER_RELOAD_PATH } from "../../src/lib/local-provider-reload-contract";
 import { getAccountSet, saveCredential } from "../../src/oauth/store";
 import { fastPolicyForModel } from "../../src/providers/service-tier";

@@ -7,7 +7,7 @@ import { executeComboResponses } from "../../src/server/responses/core-combo";
 import type { HandleResponsesOptions } from "../../src/server/responses/core-options";
 import type { RequestLogContext } from "../../src/server/request-log";
 import type { EpxConfig, EpxUsage } from "../../src/types";
-import { acquireOwnedSpendHome } from "../helpers/owned-spend-home";
+import { acquireOwnedSpendHome } from "../helpers/server/owned-spend-home";
 
 /**
  * A combo child logs into its own context and the combo copies it into the request context when

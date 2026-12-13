@@ -16,7 +16,7 @@ import { applyApiKeyBudgetPatch, projectApiKeyBudgetDto } from "../../src/server
 import { createAdmittedHttpTurn } from "../../src/server/admitted-http-turn";
 import { saveConfig, getDefaultConfig } from "../../src/config";
 import { handleManagementAPI } from "../../src/server/management-api";
-import { ManagementRequest } from "../helpers/management-auth";
+import { ManagementRequest } from "../helpers/server/management-auth";
 import { removeTreeWithRetry } from "../helpers/remove-tree";
 import { MAX_CONFIGURABLE_INBOUND_BODY_BYTES } from "../../src/server/request-decompress";
 import { clearRequestLogsForTests, getRequestLogEntries } from "../../src/server/request-log";
@@ -510,7 +510,7 @@ describe("api-key-budget", () => {
   test("GET /v1/key/self over live HTTP enforces auth/origin/expiry and never leaks short key secrets; live chat PII masking masks upstream and restores SSE", async () => {
     const { startServer } = await import("../../src/server");
     const { getDefaultConfig, saveConfig } = await import("../../src/config");
-    const { installIsolatedCodexHome } = await import("../helpers/isolated-codex-home");
+    const { installIsolatedCodexHome } = await import("../helpers/codex/isolated-codex-home");
     const prevHome = process.env.EASYPROXY_HOME;
     const home = mkdtempSync(join(tmpdir(), "epx-key-self-live-"));
     const codexHome = installIsolatedCodexHome("epx-key-self-codex-");

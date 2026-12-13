@@ -17,7 +17,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { removeTreeWithRetry } from "../helpers/remove-tree";
 import { createRequestExecutionBudget } from "../../src/lib/request-execution-budget";
-import { budgetOwner } from "../helpers/send-budget-owner";
+import { budgetOwner } from "../helpers/server/send-budget-owner";
 
 for (const phase of ["bootstrap", "chat", "401-replay"] as const) test.each([307, 308])(`MiMo ${phase} never follows %i`, async status => {
   const nativeFetch = globalThis.fetch;

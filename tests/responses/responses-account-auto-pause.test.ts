@@ -8,7 +8,7 @@ import { handleResponses } from "../../src/server/responses/core";
 import * as transport from "../../src/server/responses/request-transport";
 import { flushResponseState, clearResponseStateForTests } from "../../src/responses/state";
 import { clearGenericFailoverHealth } from "../../src/oauth/generic-account-failover";
-import { acquireOwnedSpendHome } from "../helpers/owned-spend-home";
+import { acquireOwnedSpendHome } from "../helpers/server/owned-spend-home";
 import { removeTreeWithRetry } from "../helpers/remove-tree";
 import type { EpxConfig } from "../../src/types";
 import { createAutoPauseRefreshErrorMapper, recoverAutoPausedAccount } from "../../src/server/responses/account-auto-pause-recovery";

@@ -3,7 +3,7 @@ import { comboFailureCooldownScope, comboFailureDecision, isProviderModerationRe
 import { consumeComboFailure } from "../../src/server/responses/core-combo-failure";
 import { preflightComboStreamResponse } from "../../src/server/responses/combo-stream-preflight";
 import { preflightNativeMessagesResponse } from "../../src/server/messages-native-preflight";
-import { createTestTranslatorBudget } from "../helpers/translator-budget";
+import { createTestTranslatorBudget } from "../helpers/responses/translator-budget";
 import type { RequestLogContext } from "../../src/server/request-log";
 
 /**

@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { findCodexOnPath, installCodexShim, lastCodexDiscoveryError, setCodexShimProbeObservationMsForTests } from "../../src/codex/shim";
 import { SHIM_MARKER } from "../../src/codex/shim-templates";
-import { isolateCodexShimEnvironment, prependPath } from "../helpers/codex-shim-install-fixture";
+import { isolateCodexShimEnvironment, prependPath } from "../helpers/codex/codex-shim-install-fixture";
 import { removeTreeWithRetry } from "../helpers/remove-tree";
 
 isolateCodexShimEnvironment();

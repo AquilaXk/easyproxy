@@ -9,10 +9,10 @@ import { prepareCompactionRetention } from "../../src/server/responses/compactio
 import { bridgeToResponsesSSE } from "../../src/bridge";
 import { createTranslatorBudget } from "../../src/lib/translator-budget";
 import { parseRequest } from "../../src/responses/parser";
-import { acquireOwnedSpendHome } from "../helpers/owned-spend-home";
+import { acquireOwnedSpendHome } from "../helpers/server/owned-spend-home";
 import { compactionRequest, completedPayload, drainCompactionResponseState,
   installCompactionRoutingAclFixture, jsonResponse, keyProviderConfig,
-  removeCompactionFixture, sseResponse } from "../helpers/compaction-routing-fixtures";
+  removeCompactionFixture, sseResponse } from "../helpers/responses/compaction-routing-fixtures";
 
 const originalFetch = globalThis.fetch;
 const previousHome = process.env.EASYPROXY_HOME;

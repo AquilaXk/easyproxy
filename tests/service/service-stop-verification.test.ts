@@ -171,7 +171,7 @@ describe("orphan discovery is capped by the caller, not hard-coded (#7771)", () 
   test("an absent Part A still names the cap: discovery is the only port proof left", async () => {
     const { windowsServiceRemovalStop, windowsServiceStopBeforeRestore } = await import("../../src/service/cli-windows-stop");
     const { setWindowsServiceStopHooksForTests } = await import("../../src/service/windows-service-stop");
-    const { partAResult } = await import("../helpers/windows-stop-caller-fixtures");
+    const { partAResult } = await import("../helpers/windows/windows-stop-caller-fixtures");
     setWindowsServiceStopHooksForTests({ partA: async () => partAResult("absent") });
     try {
       // The endpoint probes are injected: both callers would otherwise fall through to

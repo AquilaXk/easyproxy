@@ -11,7 +11,7 @@ import type { AdapterEvent, EpxConfig, EpxProviderConfig } from "../../src/types
 import { clearRequestLogsForTests, type RequestLogContext } from "../../src/server/request-log";
 import { readUsageEntries } from "../../src/usage/log";
 import { removeTreeWithRetry } from "../helpers/remove-tree";
-import { acquireOwnedSpendHome } from "../helpers/owned-spend-home";
+import { acquireOwnedSpendHome } from "../helpers/server/owned-spend-home";
 
 const MODEL = "policy/daily";
 const EXPECTED_RICH_EVIDENCE = {

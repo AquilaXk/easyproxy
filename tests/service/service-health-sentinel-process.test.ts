@@ -34,7 +34,7 @@ async function waitFor(check: () => boolean, ms: number): Promise<boolean> {
 
 function startFixture(mode: "hang" | "exit") {
   home = createTempHome("epx-sentinel-process-");
-  fixture = Bun.spawn([process.execPath, helperPath("health-sentinel-hung-proxy.ts")], {
+  fixture = Bun.spawn([process.execPath, helperPath("server/health-sentinel-hung-proxy.ts")], {
     stdin: "ignore",
     stdout: "pipe",
     stderr: "pipe",

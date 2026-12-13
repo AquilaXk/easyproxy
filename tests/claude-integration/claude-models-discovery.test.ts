@@ -11,8 +11,8 @@ import { startServer } from "../../src/server";
 import { NativeProfileManager } from "../../src/codex/native-profile-manager";
 import { waitForNativeMainStartupGate } from "../../src/codex/native-profile-startup";
 import type { EpxConfig } from "../../src/types";
-import { installIsolatedCodexHome, type IsolatedCodexHome } from "../helpers/isolated-codex-home";
-import { ManagementRequest } from "../helpers/management-auth";
+import { installIsolatedCodexHome, type IsolatedCodexHome } from "../helpers/codex/isolated-codex-home";
+import { ManagementRequest } from "../helpers/server/management-auth";
 import { removeTreeWithRetry } from "../helpers/remove-tree";
 
 // Full-suite Windows load: startServer + discovery GETs exceed the default 5s budget

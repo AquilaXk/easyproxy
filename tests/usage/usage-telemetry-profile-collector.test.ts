@@ -3,7 +3,7 @@ import { handleCollectorFetch } from "../../services/telemetry-collector/src/ind
 import { computeHourlyIpHash, formatBucketHour } from "../../services/telemetry-collector/src/ingest";
 import { pruneCollectorTables } from "../../services/telemetry-collector/src/prune";
 import { parseProfileRankV1 } from "../../src/telemetry/profile/contract";
-import { createInMemoryD1, type InMemoryD1Harness } from "../helpers/telemetry-collector-d1";
+import { createInMemoryD1, type InMemoryD1Harness } from "../helpers/usage/telemetry-collector-d1";
 
 const DAY_MS = 86_400_000;
 const NOW = Date.parse("2026-11-09T12:00:00.000Z");

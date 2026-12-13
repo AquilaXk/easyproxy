@@ -15,8 +15,8 @@ import { clearGenericFailoverHealth } from "../../src/oauth/generic-account-fail
 import { handleResponses } from "../../src/server/responses";
 import type { AdapterEvent, EpxConfig, EpxParsedRequest, EpxProviderConfig } from "../../src/types";
 import { removeTreeWithRetry } from "../helpers/remove-tree";
-import { createTestTranslatorBudget } from "../helpers/translator-budget";
-import { acquireOwnedSpendHome } from "../helpers/owned-spend-home";
+import { createTestTranslatorBudget } from "../helpers/responses/translator-budget";
+import { acquireOwnedSpendHome } from "../helpers/server/owned-spend-home";
 
 const provider: EpxProviderConfig = {
   adapter: "command-code",

@@ -26,11 +26,11 @@ import { startServer } from "../../src/server";
 import type { RequestLogContext } from "../../src/server/request-log";
 import { handleResponses } from "../../src/server/responses";
 import type { EpxConfig } from "../../src/types";
-import { installIsolatedCodexHome, type IsolatedCodexHome } from "../helpers/isolated-codex-home";
+import { installIsolatedCodexHome, type IsolatedCodexHome } from "../helpers/codex/isolated-codex-home";
 import { handleManagementAPI } from "../../src/server/management-api";
-import { ManagementRequest } from "../helpers/management-auth";
-import { withStubbedProviderFetch } from "../helpers/catalog-provider-fetch";
-import { acquireOwnedSpendHome } from "../helpers/owned-spend-home";
+import { ManagementRequest } from "../helpers/server/management-auth";
+import { withStubbedProviderFetch } from "../helpers/codex/catalog-provider-fetch";
+import { acquireOwnedSpendHome } from "../helpers/server/owned-spend-home";
 import { removeTreeWithRetry } from "../helpers/remove-tree";
 
 const TOKEN_ENDPOINT = "https://auth.x.ai/oauth/token";

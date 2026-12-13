@@ -13,7 +13,7 @@ import { FabricTaskError, type FabricTaskRunResult, type SyntheticPatchV1 } from
 import { runFabricSyntheticPatchTaskForRoute } from "../../src/lab/fabric/executor";
 import { createSyntheticScratch } from "../../src/lab/fabric/scratch";
 import { createLabDestination } from "../../src/lab/live/destination";
-import { fabricCorrectPatchExecutor, fabricMockRoute } from "../helpers/fabric-task-test";
+import { fabricCorrectPatchExecutor, fabricMockRoute } from "../helpers/usage/fabric-task-test";
 
 // Hand-written valid fixture: an always-reject supervisor must fail the controls.
 const PATCH: SyntheticPatchV1 = {

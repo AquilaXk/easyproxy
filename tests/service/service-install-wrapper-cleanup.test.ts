@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { installServiceSafely, prepareServiceInstall } from "../../src/service";
-import { partAResult, partBResult } from "../helpers/windows-stop-caller-fixtures";
+import { partAResult, partBResult } from "../helpers/windows/windows-stop-caller-fixtures";
 
 // #7771: on Windows, install and backend switch stop the old installation through the checked
 // stop. Part A ends the managers and the bound wrappers (or refuses with nothing replaced),

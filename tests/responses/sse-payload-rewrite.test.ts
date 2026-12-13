@@ -15,7 +15,7 @@ import {
   relaySseWithPayloadRewrite,
   sseDataPayload,
 } from "../../src/server/sse-payload-rewrite";
-import { createTestTranslatorBudget } from "../helpers/translator-budget";
+import { createTestTranslatorBudget } from "../helpers/responses/translator-budget";
 import { relaySseWithFailedTail } from "../../src/server/relay";
 
 function streamFromText(text: string): ReadableStream<Uint8Array> {

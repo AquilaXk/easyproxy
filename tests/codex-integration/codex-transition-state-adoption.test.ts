@@ -12,7 +12,7 @@ import {
 import { removeTreeWithRetry } from "../helpers/remove-tree";
 import { helperPath, repoRoot } from "../helpers/repo-root";
 
-const CHILD = helperPath("codex-adoption-crash-child.ts");
+const CHILD = helperPath("codex/codex-adoption-crash-child.ts");
 let root = "";
 let codexHome = "";
 let easyproxyHome = "";

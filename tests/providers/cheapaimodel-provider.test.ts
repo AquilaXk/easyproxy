@@ -10,7 +10,7 @@ import { routeModel } from "../../src/router";
 import { resolveWireProtocolOverride } from "../../src/server/adapter-resolve";
 import type { EpxConfig, EpxParsedRequest, EpxProviderConfig } from "../../src/types";
 import { isModelVisionSidecarConsumer } from "../../src/vision/eligibility";
-import { withStubbedProviderFetch } from "../helpers/catalog-provider-fetch";
+import { withStubbedProviderFetch } from "../helpers/codex/catalog-provider-fetch";
 
 const originalFetch = globalThis.fetch;
 const baseUrl = "https://api.cheapaimodel.ai/v1";

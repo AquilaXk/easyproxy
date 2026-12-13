@@ -16,7 +16,7 @@ beforeAll(async () => {
     for (const mode of ["head"]) {
       const home = join(scratch, mode); mkdirSync(join(home, "epx"), { recursive: true }); mkdirSync(join(home, "codex"));
       const output = join(home, "results.json");
-      const child = Bun.spawn([process.execPath, helperPath("messages-stream-differential.ts"), mode, home, output], { cwd: repoRoot(), env: { ...process.env, EASYPROXY_HOME: join(home, "epx"), CODEX_HOME: join(home, "codex") }, stdout: "pipe", stderr: "pipe" });
+      const child = Bun.spawn([process.execPath, helperPath("messages/messages-stream-differential.ts"), mode, home, output], { cwd: repoRoot(), env: { ...process.env, EASYPROXY_HOME: join(home, "epx"), CODEX_HOME: join(home, "codex") }, stdout: "pipe", stderr: "pipe" });
       const [exit, stdout, stderr] = await Promise.all([child.exited, new Response(child.stdout).text(), new Response(child.stderr).text()]);
       if (exit !== 0) throw new Error(`${mode} fixture exited ${exit}\n${stdout}\n${stderr}`);
       const fixture = JSON.parse(readFileSync(output, "utf8"));

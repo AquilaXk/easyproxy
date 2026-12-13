@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { createResponsesPassthroughAdapter as createProductionAdapter } from "../../../src/adapters/openai-responses";
 import { normalizeXaiResponsesWebSearch } from "../../../src/adapters/xai-web-search";
-import { withTestTranslatorBudget } from "../../helpers/translator-budget";
+import { withTestTranslatorBudget } from "../../helpers/responses/translator-budget";
 
 function createXaiAdapter() {
   return withTestTranslatorBudget(createProductionAdapter({

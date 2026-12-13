@@ -3,13 +3,13 @@ import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { removeTreeWithRetry } from "../helpers/remove-tree";
-import { acquireOwnedSpendHome } from "../helpers/owned-spend-home";
+import { acquireOwnedSpendHome } from "../helpers/server/owned-spend-home";
 import { CODEX_TEXT_GUARDED_BUDGET_POLICY } from "../../src/lib/request-execution-budget";
 import { createInferenceSendBudget, expandInferenceOAuthSendBudget } from "../../src/server/inference/context";
 import type { RequestLogContext } from "../../src/server/request-log";
 import { createRequestExecutionBudget, deriveRequestExecutionBudget } from "../../src/lib/request-execution-budget";
 import { fetchWithTransientRetry, TRANSIENT_RETRY_MAX_ATTEMPTS } from "../../src/lib/upstream-retry";
-import { budgetOwner } from "../helpers/send-budget-owner";
+import { budgetOwner } from "../helpers/server/send-budget-owner";
 
 let home: string;
 let originalHome: string | undefined;

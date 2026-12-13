@@ -62,7 +62,7 @@ import {
   replaceCachedProviderQuotas,
   setCachedProviderQuotaForTests,
 } from "../../src/providers/quota-routing-cache";
-import { catalogConvergenceFactory } from "../helpers/catalog-convergence";
+import { catalogConvergenceFactory } from "../helpers/codex/catalog-convergence";
 import { removeTreeWithRetry } from "../helpers/remove-tree";
 import * as publicCombos from "../../src/combos";
 import * as comboIdentifiers from "../../src/combos/identifiers";

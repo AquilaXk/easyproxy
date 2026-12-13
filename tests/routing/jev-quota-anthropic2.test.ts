@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, expect, spyOn, test } from "bun:test";
-import { activateJevQuotaEvidence, deactivateJevQuotaEvidence } from "../helpers/jev-quota-activation";
-import { createAnthropicInstanceFixture, type AnthropicInstanceFixture } from "../helpers/anthropic-instance-fixture";
+import { activateJevQuotaEvidence, deactivateJevQuotaEvidence } from "../helpers/providers/jev-quota-activation";
+import { createAnthropicInstanceFixture, type AnthropicInstanceFixture } from "../helpers/messages/anthropic-instance-fixture";
 import { readLoadedDecisionQuotaPool } from "../../src/providers/quota-decision-snapshot";
 import { anthropicCooldownRecoveryFor } from "../../src/providers/quota/anthropic-cooldown-recovery";
 import { recordAnthropicAccountQuotaFromHeadersForInstance } from "../../src/providers/quota/account-cache";

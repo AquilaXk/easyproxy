@@ -31,9 +31,9 @@ import {
 } from "../../src/server/responses/ws-upstream";
 import type { EpxConfig, EpxProviderConfig } from "../../src/types";
 import { resolveTurnStateHandle, TURN_STATE_BINDING_INIT } from "../../src/server/turn-state-handles";
-import { BOUNDED_WS_RUNTIME, codexWsUpstreamFetch, shouldUseCodexWsUpstream, streamingInit } from "../helpers/ws-upstream-fixtures";
-import { acquireOwnedSpendHome } from "../helpers/owned-spend-home";
-import { installCompactionRoutingAclFixture as installRoutingAclFixture } from "../helpers/compaction-routing-fixtures";
+import { BOUNDED_WS_RUNTIME, codexWsUpstreamFetch, shouldUseCodexWsUpstream, streamingInit } from "../helpers/responses/ws-upstream-fixtures";
+import { acquireOwnedSpendHome } from "../helpers/server/owned-spend-home";
+import { installCompactionRoutingAclFixture as installRoutingAclFixture } from "../helpers/responses/compaction-routing-fixtures";
 // Quota headers under families this proxy does not know: ten per family, all of them dropped.
 const quotaFamilyHeaders = (count: number) => Object.fromEntries(Array.from({ length: count }, (_, i) => [`x-codex-family-${Math.floor(i / 10)}-${["primary-used-percent", "primary-window-minutes", "primary-reset-at", "secondary-used-percent", "secondary-window-minutes", "secondary-reset-at", "tertiary-used-percent", "tertiary-window-minutes", "tertiary-reset-at", "limit-name"][i % 10]}`, "1"]));
 installRoutingAclFixture();

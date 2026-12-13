@@ -13,8 +13,8 @@ import { resetCodexRoutingForManualSelection } from "../../src/codex/routing";
 import { saveConfig } from "../../src/config";
 import { waitForNativeMainStartupGate } from "../../src/codex/native-profile-startup";
 import { startServer } from "../../src/server";
-import { ownedServiceHomeInspection } from "../helpers/owned-service-home-inspection";
-import { callerId, callerToken, clientKey, install, installationLiveFixture, liveConfig, metadata, turn, turnMetadataBytes, type AuthKind } from "../helpers/codex-installation-live";
+import { ownedServiceHomeInspection } from "../helpers/server/owned-service-home-inspection";
+import { callerId, callerToken, clientKey, install, installationLiveFixture, liveConfig, metadata, turn, turnMetadataBytes, type AuthKind } from "../helpers/codex/codex-installation-live";
 
 const fixture = installationLiveFixture();
 class Upstream extends EventTarget {

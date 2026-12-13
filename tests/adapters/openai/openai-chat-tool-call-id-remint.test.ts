@@ -3,7 +3,7 @@ import { createOpenAIChatAdapter } from "../../../src/adapters/openai-chat";
 import { createToolCallIdReminter, reservedToolCallIdsFromHistory } from "../../../src/adapters/openai-chat/tool-call-id-remint";
 import { MAX_TOOL_CALL_ID_LENGTH } from "../../../src/adapters/tool-call-id";
 import { withUniqueToolCallIds } from "../../../src/adapters/unique-tool-call-ids";
-import { createTestTranslatorBudget, withTestTranslatorBudget } from "../../helpers/translator-budget";
+import { createTestTranslatorBudget, withTestTranslatorBudget } from "../../helpers/responses/translator-budget";
 import type { EpxMessage } from "../../../src/types";
 
 /**

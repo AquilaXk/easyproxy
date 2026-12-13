@@ -1,4 +1,4 @@
-import { isolateCodexShimEnvironment, withInstalledShim } from "../helpers/codex-shim-install-fixture";
+import { isolateCodexShimEnvironment, withInstalledShim } from "../helpers/codex/codex-shim-install-fixture";
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { spawnSync } from "node:child_process";
 import {

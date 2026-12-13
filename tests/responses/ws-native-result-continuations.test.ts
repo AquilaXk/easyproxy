@@ -3,7 +3,7 @@ import {
   beginInjection, injectionConfig, installInjectionFixture, advertiseInjection, savedResult,
   acknowledgeInjection, completeInjection, continuationFrame, waitForInjection, InjectionSocket, fallbackCalls,
   type Frame,
-} from "../helpers/native-injection-fixture";
+} from "../helpers/native/native-injection-fixture";
 import { NativeInjectionChannel } from "../../src/server/responses/native-injection";
 import { NativeInjectionReplay } from "../../src/server/responses/native-injection-replay";
 import { NativeSteeringChannel } from "../../src/server/responses/native-steering";

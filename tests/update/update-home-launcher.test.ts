@@ -1,4 +1,4 @@
-import { updateSourceFunction } from "../helpers/update-source-body";
+import { updateSourceFunction } from "../helpers/update/update-source-body";
 import { expect, test } from "bun:test";
 import { readFileSync, writeFileSync } from "node:fs";
 import { createTempHome } from "../helpers/temp-home";
@@ -312,7 +312,7 @@ for (const [parent, observed, exit] of [
     const command = { bin: "node", args: [repoPath("bin/epx.mjs"), "update"], display: "" };
     expect(prepareWorkerUpdateHome(command, "npm", command.args[0]!, "node", "latest", () => {},
       () => ({ kind: parent, ...(parent === "foreign" ? { subject: "a".repeat(64) } : {}) }), () => true)).not.toBeNull();
-    const child = Bun.spawnSync(["node", helperPath("update-node-home-child.mjs"), box.root, observed, ...command.args.slice(2)],
+    const child = Bun.spawnSync(["node", helperPath("update/update-node-home-child.mjs"), box.root, observed, ...command.args.slice(2)],
       { env: { ...process.env }, stdout: "pipe", stderr: "pipe", timeout: 10_000 });
     const log = child.stdout.toString() + child.stderr.toString();
     expect(child.exitCode, log).toBe(exit);
@@ -329,7 +329,7 @@ for (const baseline of [["--update-worker-home"], ["--update-worker-home=same"],
   ["--update-worker-home", "same", "--update-worker-home", "unknown"]]) test(`the real Node child refuses malformed baseline ${baseline.join(" ")}`, () => {
   const box = createTempHome("epx-node-home-invalid-");
   try {
-    const child = Bun.spawnSync(["node", helperPath("update-node-home-child.mjs"), box.root, "unknown", ...baseline],
+    const child = Bun.spawnSync(["node", helperPath("update/update-node-home-child.mjs"), box.root, "unknown", ...baseline],
       { env: { ...process.env }, stdout: "pipe", stderr: "pipe", timeout: 10_000 });
     const log = child.stdout.toString() + child.stderr.toString();
     expect(child.exitCode, log).toBe(1);
@@ -341,7 +341,7 @@ for (const baseline of [["--update-worker-home"], ["--update-worker-home=same"],
 for (const scenario of ["post-refusal-running", "post-refusal-stopped", "post-refusal-unverified"]) test(`the real Node updater restores only an own stopped tray on ${scenario}`, () => {
   const box = createTempHome("epx-node-home-tray-refusal-");
   try {
-    const child = Bun.spawnSync(["node", helperPath("update-node-home-child.mjs"), box.root, scenario,
+    const child = Bun.spawnSync(["node", helperPath("update/update-node-home-child.mjs"), box.root, scenario,
       "--update-worker-home", "absent", "--update-worker-result"],
       { env: { ...process.env }, stdout: "pipe", stderr: "pipe", timeout: 10_000 });
     const log = child.stdout.toString() + child.stderr.toString();

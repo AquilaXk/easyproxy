@@ -11,13 +11,13 @@ import { getDebugLogEntries, resetDebugLogBufferForTests } from "../../src/lib/d
 import { resetDebugSettingsForTests } from "../../src/lib/debug-settings";
 import { setDraining } from "../../src/server/lifecycle";
 import { startServer } from "../../src/server";
-import { ownedServiceHomeInspection } from "../helpers/owned-service-home-inspection";
+import { ownedServiceHomeInspection } from "../helpers/server/owned-service-home-inspection";
 import { findAvailablePort } from "../../src/server/ports";
 import { readDisplaySafeErrorText } from "../../src/server/responses/core";
 import { formatPassthroughUpstreamError } from "../../src/server/responses/passthrough-error";
 import type { EpxConfig, EpxParsedRequest } from "../../src/types";
-import { installIsolatedCodexHome, type IsolatedCodexHome } from "../helpers/isolated-codex-home";
-import { redirectCanonicalCodexTo } from "../helpers/pool-retry-harness";
+import { installIsolatedCodexHome, type IsolatedCodexHome } from "../helpers/codex/isolated-codex-home";
+import { redirectCanonicalCodexTo } from "../helpers/providers/pool-retry-harness";
 import { SERVER_BUDGET_MS } from "../helpers/test-budget";
 import { removeTreeWithRetry } from "../helpers/remove-tree";
 

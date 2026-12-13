@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { Readable } from "node:stream";
 import { handleRoutePolicyWriteCommand } from "../../src/cli/route-policy-write";
 import type { RuntimeApiDeps } from "../../src/cli/runtime-api";
-import { installIsolatedCodexHome, type IsolatedCodexHome } from "../helpers/isolated-codex-home";
+import { installIsolatedCodexHome, type IsolatedCodexHome } from "../helpers/codex/isolated-codex-home";
 import { COLD_SPAWN_WARMUP_HOOK_BUDGET_MS, warmModuleGraph } from "../helpers/cold-spawn-warmup";
 import { removeTreeWithRetry } from "../helpers/remove-tree";
 import { repoPath, repoRoot } from "../helpers/repo-root";
@@ -200,7 +200,7 @@ const ROUTING_EDITOR_SCRIPT = `
     globalThis.fetch = () => { throw new Error("network prohibited"); };
     const { handleRoutePolicyWriteCommand: command } = await import(${JSON.stringify(repoPath("src/cli/route-policy-write.ts"))});
     const { handleManagementAPI } = await import(${JSON.stringify(repoPath("src/server/management-api.ts"))});
-    const { ManagementRequest } = await import(${JSON.stringify(repoPath("tests/helpers/management-auth.ts"))});
+    const { ManagementRequest } = await import(${JSON.stringify(repoPath("tests/helpers/server/management-auth.ts"))});
     const { getRoutingProfile } = await import(${JSON.stringify(repoPath("src/routing/profile.ts"))});
     const { isLabActivated, labAutomationEnabledOnDisk, resetLabActivationForTests } = await import(${JSON.stringify(repoPath("src/lib/lab-activation.ts"))});
     const home = process.env.EASYPROXY_HOME;

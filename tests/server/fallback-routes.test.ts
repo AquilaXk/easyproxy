@@ -12,7 +12,7 @@ import { writeLinkStore } from "../../src/link/store";
 import { linkStorePath } from "../../src/link/paths";
 import { clearFallbackEventsForTests, guardFallbackHop } from "../../src/routing/fallback-policy";
 import type { EpxConfig } from "../../src/types";
-import { catalogConvergenceFactory } from "../helpers/catalog-convergence";
+import { catalogConvergenceFactory } from "../helpers/codex/catalog-convergence";
 import { createTempHome, type TempHome } from "../helpers/temp-home";
 
 const LINK = "lnk_0123456789abcdef";

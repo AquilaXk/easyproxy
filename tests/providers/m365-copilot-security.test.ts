@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import net from "node:net";
-import { listen, TunnelFixtureScope } from "../helpers/opaque-proxy-tunnel";
+import { listen, TunnelFixtureScope } from "../helpers/server/opaque-proxy-tunnel";
 import { credentialPinnedProviderConfigError, modelAdapterRecordConfigError } from "../../src/config/provider-validation";
 import { pinnedWireAdapter } from "../../src/types/wire";
 import { M365_COPILOT_BASE_URL } from "../../src/providers/m365-copilot-models";

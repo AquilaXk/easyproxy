@@ -8,7 +8,7 @@ import { runWithImageBridge } from "../../src/images/loop";
 import type { ImageBridgePlan } from "../../src/images/types";
 import { runWithWebSearch } from "../../src/web-search/loop";
 import type { ProviderAdapter } from "../../src/adapters/base";
-import { createTestTranslatorBudget } from "../helpers/translator-budget";
+import { createTestTranslatorBudget } from "../helpers/responses/translator-budget";
 import { isVerifiedModelNotInPlanResponse, MODEL_NOT_IN_PLAN_CODE } from "../../src/lib/errors";
 import { clearComboSelectionState, clearComboTargetCooldowns } from "../../src/combos";
 import { clearGenericFailoverHealth } from "../../src/oauth/generic-account-failover";
@@ -21,7 +21,7 @@ import { handleClaudeMessages } from "../../src/server/claude-messages";
 import { handleResponses } from "../../src/server/responses";
 import { clearComboRecallForTests } from "../../src/server/responses/combo-session-recall";
 import type { EpxConfig, EpxParsedRequest, EpxProviderConfig } from "../../src/types";
-import { acquireOwnedSpendHome } from "../helpers/owned-spend-home";
+import { acquireOwnedSpendHome } from "../helpers/server/owned-spend-home";
 import { removeTreeWithRetry } from "../helpers/remove-tree";
 
 // Combo and policy routes each make two loopback-free sends; suite load can push past 5s.

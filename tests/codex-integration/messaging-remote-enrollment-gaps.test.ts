@@ -8,8 +8,8 @@ import { RemoteCapacity } from "../../src/messaging/remote-contract";
 import { enrollRemoteHost, handleEnrollmentControl, probeRemoteHost, type RemoteControlRunner } from "../../src/messaging/remote-enrollment";
 import { readRemoteFile, writeRemoteFile } from "../../src/messaging/remote-files";
 import { startRemoteTunnels, type RemoteTunnelPair } from "../../src/messaging/remote-tunnels";
-import { LOCAL_TARGET } from "../helpers/messaging-local";
-import { remoteMessagingPair } from "../helpers/messaging-remote";
+import { LOCAL_TARGET } from "../helpers/clients/messaging-local";
+import { remoteMessagingPair } from "../helpers/clients/messaging-remote";
 
 const fingerprint = "SHA256:fixture";
 const pinnedPath = (argv: readonly string[]) => argv.find(arg => arg.startsWith("UserKnownHostsFile="))!.slice(19);

@@ -5,7 +5,7 @@ import {
   stripClinePassDeepSeekV4ToolReplayNarration,
 } from "../../src/adapters/cline-pass-deepseek-v4-tool-replay";
 import type { EpxParsedRequest, EpxProviderConfig } from "../../src/types";
-import { createTestTranslatorBudget } from "../helpers/translator-budget";
+import { createTestTranslatorBudget } from "../helpers/responses/translator-budget";
 
 const TARGET_MODELS = [
   "cline-pass/deepseek-v4-flash",

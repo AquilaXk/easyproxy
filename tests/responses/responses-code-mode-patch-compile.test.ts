@@ -3,7 +3,7 @@ import { compileCodeModeHelperInput, resolveCodeModeHelperName } from "../../src
 import { restoreRoutedCustomCallsInJson } from "../../src/responses/custom-tool-compat";
 import { bridgeToResponsesSSE, buildResponseJSON } from "../../src/bridge";
 import type { AdapterEvent } from "../../src/types";
-import { dataPayload } from "../helpers/custom-tool-repair-fixtures";
+import { dataPayload } from "../helpers/responses/custom-tool-repair-fixtures";
 
 /**
  * Recognition and compilation must read ONE canonical body (#5046).

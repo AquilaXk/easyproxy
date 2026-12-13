@@ -11,7 +11,7 @@ import { gzipSync } from "node:zlib";
 import { PassThrough } from "node:stream";
 import type { IncomingMessage } from "node:http";
 import { fetchBoundLinkRelay, linkResponseOnConnectionForTests } from "../../src/client/link-relay-transport";
-import { holdLargeSocketWrites, restoreSocketWrites } from "../helpers/held-socket-writes";
+import { holdLargeSocketWrites, restoreSocketWrites } from "../helpers/server/held-socket-writes";
 
 const key = `epx_data_${"a".repeat(40)}`;
 const keyId = "test-link-key", linkId = "lnk_0123456789abcdef";

@@ -17,8 +17,8 @@ import { handleManagementAPI } from "../../src/server/management-api";
 import { sidecarAnthropicPoolOptions, sidecarOptionsAuth } from "../../src/server/management/web-search-sidecar-options";
 import type { EpxConfig } from "../../src/types";
 import type { ProviderAccountSet } from "../../src/oauth/types";
-import { anthropicInstanceConfig, instanceFixtureCredential } from "../helpers/anthropic-instance-fixture";
-import { ManagementRequest } from "../helpers/management-auth";
+import { anthropicInstanceConfig, instanceFixtureCredential } from "../helpers/messages/anthropic-instance-fixture";
+import { ManagementRequest } from "../helpers/server/management-auth";
 import { createTempHome, type TempHome } from "../helpers/temp-home";
 
 let home: TempHome;

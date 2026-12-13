@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fixturePath, repoPath } from "../helpers/repo-root";
 import { removeTreeWithRetry } from "../helpers/remove-tree";
-import { runStop, withClientLinkStopSlot } from "../helpers/client-link-stop";
+import { runStop, withClientLinkStopSlot } from "../helpers/clients/client-link-stop";
 
 setDefaultTimeout(45_000);
 import { isClientStopArgv, isClientStopCommandLine, observeClientStopOwner, readClientStopProcessStart } from "../../src/client/stop-teardown-owner";

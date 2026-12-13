@@ -11,7 +11,7 @@ import { installFreshWindowsSchedulerSafely, installServiceSafely } from "../../
 import { repairService } from "../../src/service/repair";
 import { buildWindowsTaskXml } from "../../src/service/windows-taskxml";
 import { removeTreeWithRetry } from "../helpers/remove-tree";
-import { partAResult, partBResult } from "../helpers/windows-stop-caller-fixtures";
+import { partAResult, partBResult } from "../helpers/windows/windows-stop-caller-fixtures";
 
 const roots: string[] = [];
 afterEach(() => { for (const root of roots.splice(0)) removeTreeWithRetry(root); });

@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
-import { logsFromApiBody } from "../helpers/logs-api";
-import { managementFetch as fetch } from "../helpers/management-auth";
+import { logsFromApiBody } from "../helpers/server/logs-api";
+import { managementFetch as fetch } from "../helpers/server/management-auth";
 import { mkdtempSync} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -9,7 +9,7 @@ import { classifyError } from "../../src/lib/errors";
 import { startServer } from "../../src/server";
 import { clearRequestLogsForTests } from "../../src/server/request-log";
 import type { EpxConfig } from "../../src/types";
-import { installIsolatedCodexHome, type IsolatedCodexHome } from "../helpers/isolated-codex-home";
+import { installIsolatedCodexHome, type IsolatedCodexHome } from "../helpers/codex/isolated-codex-home";
 import { removeTreeWithRetry } from "../helpers/remove-tree";
 
 const SUBSCRIPTION_MESSAGE =

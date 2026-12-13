@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { checkHostedChatCompletion, checkHostedRecoveryIteration, type CompletionCase } from "../helpers/hosted-chat-completion";
+import { checkHostedChatCompletion, checkHostedRecoveryIteration, type CompletionCase } from "../helpers/responses/hosted-chat-completion";
 
 const cases: CompletionCase[] = [
   { name: "plain-empty", search: false, frames: ["", ""], sends: 2, final: "response.failed", errorCode: "empty_completion_retry_failed" },
@@ -34,7 +34,7 @@ for (const row of cases) {
 test("Chat recovery opt-in does not expand another adapter's search iteration cap", async () => {
   const { runWithWebSearch } = await import("../../src/web-search/loop");
   const { buildWebSearchTool } = await import("../../src/web-search/synthetic-tool");
-  const { createTestTranslatorBudget } = await import("../helpers/translator-budget");
+  const { createTestTranslatorBudget } = await import("../helpers/responses/translator-budget");
   const { strict: assert } = await import("node:assert");
   const originalFetch = globalThis.fetch;
   let sends = 0;

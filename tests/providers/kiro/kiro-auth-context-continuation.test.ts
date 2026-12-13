@@ -15,7 +15,7 @@ import { clearGenericFailoverHealth } from "../../../src/oauth/generic-account-f
 import { getAccountSet, saveCredential, setActiveAccount } from "../../../src/oauth/store";
 import type { AdapterEvent, EpxConfig, EpxParsedRequest, EpxProviderConfig } from "../../../src/types";
 import { removeTreeWithRetry } from "../../helpers/remove-tree";
-import { acquireOwnedSpendHome } from "../../helpers/owned-spend-home";
+import { acquireOwnedSpendHome } from "../../helpers/server/owned-spend-home";
 
 const previousHome = process.env.EASYPROXY_HOME;
 let testHome = "";

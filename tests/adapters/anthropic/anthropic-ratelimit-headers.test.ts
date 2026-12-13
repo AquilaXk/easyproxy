@@ -1,4 +1,4 @@
-import { rotateAnthropicAccountOn429 } from "../../helpers/anthropic-shared-quota";
+import { rotateAnthropicAccountOn429 } from "../../helpers/messages/anthropic-shared-quota";
 /** Anthropic response observations must preserve account usage and probe semantics. */
 import { afterEach, beforeEach, describe, expect, spyOn, test } from "bun:test";
 import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";

@@ -19,7 +19,7 @@ import {
   type LockDeps,
 } from "../../src/codex/prompt-lock";
 import { createOwnerIdentity, ownEvidence, ownerDefaults, ownerState } from "../../src/codex/prompt-lock-owner";
-import { withKoreanLocale } from "../helpers/ps-locale";
+import { withKoreanLocale } from "../helpers/windows/ps-locale";
 import { removeTreeWithRetry } from "../helpers/remove-tree";
 import { repoPath } from "../helpers/repo-root";
 

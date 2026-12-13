@@ -8,7 +8,7 @@ import { parseRequest } from "../../../src/responses/parser";
 import { buildToolBridgeMaps } from "../../../src/server/responses";
 import type { AdapterEvent, EpxParsedRequest, EpxProviderConfig, EpxTool } from "../../../src/types";
 import { namespacedToolName } from "../../../src/types/tools";
-import { createTestTranslatorBudget } from "../../helpers/translator-budget";
+import { createTestTranslatorBudget } from "../../helpers/responses/translator-budget";
 
 const LONG_NAMESPACE = "mcp__codex_apps__codex_document_control";
 const REPORTED_NAME = "execute_document_command";

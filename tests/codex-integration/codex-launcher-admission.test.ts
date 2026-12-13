@@ -5,7 +5,7 @@ import { buildProviderTableBlockForTarget } from "../../src/codex/inject/config-
 import { standaloneCodexRoutingTarget } from "../../src/codex/inject/routing-target";
 import { resolveTrustedWindowsPowerShellExe } from "../../src/lib/windows-elevation";
 import { removeTreeWithRetry } from "../helpers/remove-tree";
-import { createCodexLaunchFixtureRoot, codexLaunchOwnershipTest, buildCodexPrivateFixtureLaunchEnv as buildCodexLaunchEnv } from "../helpers/codex-launch-private-fixture";
+import { createCodexLaunchFixtureRoot, codexLaunchOwnershipTest, buildCodexPrivateFixtureLaunchEnv as buildCodexLaunchEnv } from "../helpers/codex/codex-launch-private-fixture";
 import { codexLaunchSystemNamespaceIsSafe, codexPosixSystemNamespace, darwinAclInspectionIsEmpty } from "../../src/cli/codex-launch-ownership";
 
 const token = "epx_fixture_admission";

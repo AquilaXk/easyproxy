@@ -20,7 +20,7 @@ import {
   findSupportedNativeTemplate,
   normalizeServiceTiers,
 } from "../../src/codex/catalog/parsing";
-import { withStubbedProviderFetch } from "../helpers/catalog-provider-fetch";
+import { withStubbedProviderFetch } from "../helpers/codex/catalog-provider-fetch";
 import {
   CURSOR_STATIC_MODELS,
   filterCursorConfiguredModelsByLiveDiscovery,
@@ -7670,7 +7670,7 @@ describe("provider-level auto_review_model overrides", () => {
   });
 });
 
-import { ManagementRequest as Request } from "../helpers/management-auth";
+import { ManagementRequest as Request } from "../helpers/server/management-auth";
 
 describe("#2465 model preset management routes", () => {
   const originalFetchForPresets = globalThis.fetch;

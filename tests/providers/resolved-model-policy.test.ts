@@ -3,7 +3,7 @@ import type { EpxProviderConfig } from "../../src/types";
 import { captureWireAdapterHardPins } from "../../src/types";
 import type { ProviderRegistryEntry } from "../../src/providers/registry/types";
 import { PROVIDER_REGISTRY } from "../../src/providers/registry";
-import { lendRegistryAlias } from "../helpers/registry-test-alias";
+import { lendRegistryAlias } from "../helpers/providers/registry-test-alias";
 import { effectiveProviderAliasDecision, resolveModelAlias } from "../../src/providers/default-aliases";
 import { resolveOpenAiVirtualModel } from "../../src/providers/openai-virtual-models";
 import { routedProviderConfig } from "../../src/router";

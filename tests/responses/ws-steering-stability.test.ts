@@ -3,7 +3,7 @@ import { NativeSteeringChannel, NATIVE_STEERING_WAIT_MS as WAIT,
   NATIVE_STEERING_TOOL_WAIT_MS as TOOL_WAIT } from "../../src/server/responses/native-steering";
 import { NativeSteeringReplay, MAX_NATIVE_STEERING_REPLAY_BYTES as REPLAY_LIMIT } from "../../src/server/responses/native-steering-replay";
 import { beginInjection, injectionConfig, installInjectionFixture, InjectionSocket,
-  waitForInjection, fallbackCalls, type Frame } from "../helpers/native-injection-fixture";
+  waitForInjection, fallbackCalls, type Frame } from "../helpers/native/native-injection-fixture";
 import { resolveDataPlaneAdmissionSecret } from "../../src/server/auth-cors";
 
 installInjectionFixture();

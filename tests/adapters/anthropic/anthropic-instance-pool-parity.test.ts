@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
-import { createAnthropicInstanceFixture, INSTANCE_FIXTURE_INSTANCES, type AnthropicInstanceFixture } from "../../helpers/anthropic-instance-fixture";
+import { createAnthropicInstanceFixture, INSTANCE_FIXTURE_INSTANCES, type AnthropicInstanceFixture } from "../../helpers/messages/anthropic-instance-fixture";
 import type { AnthropicInstanceId } from "../../../src/providers/anthropic-instance-id";
 import type { AnthropicAccountPoolConfig } from "../../../src/types/anthropic-account-pool";
 

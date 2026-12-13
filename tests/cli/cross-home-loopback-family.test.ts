@@ -8,7 +8,7 @@ import { resetSiblingStartForTests, siblingOfLivePort } from "../../src/codex/si
 import { LOCAL_ATTESTATION_CHALLENGE_HEADER, LOCAL_ATTESTATION_PROOF_HEADER,
   createLocalAttestationProof } from "../../src/lib/local-management-attestation";
 import { removeTreeWithRetry } from "../helpers/remove-tree";
-import { localConnectTimeoutFetch } from "../helpers/local-connect-timeout";
+import { localConnectTimeoutFetch } from "../helpers/server/local-connect-timeout";
 import type { LivenessIo } from "../../src/server/proxy-liveness";
 
 const envKeys = ["EASYPROXY_HOME", "CODEX_HOME", "GROK_HOME", "EPX_OWNER_REGISTRY_DIR"] as const;

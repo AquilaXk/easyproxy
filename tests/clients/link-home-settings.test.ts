@@ -26,7 +26,7 @@ import {
 import { deriveCodexInjectionPlan } from "../../src/codex/inject/plan";
 import { validateCodexRoutingTarget } from "../../src/codex/inject/routing-target";
 import type { EpxClientConnectionConfig, EpxConfig } from "../../src/types";
-import { installIsolatedCodexHome, type IsolatedCodexHome } from "../helpers/isolated-codex-home";
+import { installIsolatedCodexHome, type IsolatedCodexHome } from "../helpers/codex/isolated-codex-home";
 import { removeTreeWithRetry } from "../helpers/remove-tree";
 
 const LINK_ID = `lnk_${"c".repeat(16)}`;

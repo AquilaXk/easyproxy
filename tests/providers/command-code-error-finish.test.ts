@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { createCommandCodeAdapter } from "../../src/adapters/command-code";
 import { buildResponseJSON } from "../../src/bridge";
-import { createTestTranslatorBudget } from "../helpers/translator-budget";
+import { createTestTranslatorBudget } from "../helpers/responses/translator-budget";
 import type { AdapterEvent, EpxProviderConfig } from "../../src/types";
 
 const provider: EpxProviderConfig = {

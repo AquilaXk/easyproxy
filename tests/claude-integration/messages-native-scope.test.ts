@@ -8,7 +8,7 @@ import { clearAnthropicAccountPoolState, forgetAnthropicFailoverQuorum } from ".
 import { handleClaudeMessages } from "../../src/server/claude-messages";
 import { nativeMessagesToolScopeDenial } from "../../src/server/messages-native-scope";
 import type { EpxConfig, EpxProviderConfig } from "../../src/types";
-import { acquireOwnedSpendHome } from "../helpers/owned-spend-home";
+import { acquireOwnedSpendHome } from "../helpers/server/owned-spend-home";
 import { removeTreeWithRetry } from "../helpers/remove-tree";
 
 type Rec = Record<string, unknown>;

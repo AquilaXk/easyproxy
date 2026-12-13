@@ -1,4 +1,4 @@
-import { readResponsesCoreSource } from "../helpers/responses-core-source";
+import { readResponsesCoreSource } from "../helpers/responses/responses-core-source";
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { mkdtempSync, readFileSync} from "node:fs";
 import { tmpdir } from "node:os";

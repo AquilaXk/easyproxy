@@ -1,7 +1,7 @@
 import { expect } from "bun:test";
-import { installEndpointHooks, test, fetch, startServer, serveUpstream, ownCleanup, caseSignal, testDir, isolatedCodexHome, originalFetch } from "../helpers/claude-endpoint-lifetime";
-import { redirectCanonicalCodexTo } from "../helpers/pool-retry-harness";
-import { logsFromApiBody } from "../helpers/logs-api";
+import { installEndpointHooks, test, fetch, startServer, serveUpstream, ownCleanup, caseSignal, testDir, isolatedCodexHome, originalFetch } from "../helpers/messages/claude-endpoint-lifetime";
+import { redirectCanonicalCodexTo } from "../helpers/providers/pool-retry-harness";
+import { logsFromApiBody } from "../helpers/server/logs-api";
 import { rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { loadConfig, saveConfig } from "../../src/config";
@@ -17,7 +17,7 @@ import {
   hydrateRequestLogsFromDisk,
   type RequestLogContext,
 } from "../../src/server/request-log";
-import { ownedServiceHomeInspection } from "../helpers/owned-service-home-inspection";
+import { ownedServiceHomeInspection } from "../helpers/server/owned-service-home-inspection";
 import {
   estimateClaudeRequestTokens,
   fetchWithHeaderDeadline,
@@ -28,9 +28,9 @@ import {
 } from "../../src/server/claude-messages";
 import { estimateTokens } from "../../src/lib/token-estimate";
 import type { EpxConfig } from "../../src/types";
-import { acquireOwnedSpendHome } from "../helpers/owned-spend-home";
+import { acquireOwnedSpendHome } from "../helpers/server/owned-spend-home";
 import { SERVER_BUDGET_MS } from "../helpers/test-budget";
-import { createTestTranslatorBudget } from "../helpers/translator-budget";
+import { createTestTranslatorBudget } from "../helpers/responses/translator-budget";
 import {
   acquireNativeMainProfileDrain,
   getNativeMainProfileRequestCount,

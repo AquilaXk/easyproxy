@@ -11,7 +11,7 @@ import { createAdvisorSidecarStep } from "../../src/server/responses/advisor-slo
 import { providerFetch, type ProviderFetch } from "../../src/server/responses/fetch-helpers";
 import { runWithWebSearch } from "../../src/web-search/loop";
 import { buildWebSearchTool } from "../../src/web-search/synthetic-tool";
-import { createTestTranslatorBudget } from "../helpers/translator-budget";
+import { createTestTranslatorBudget } from "../helpers/responses/translator-budget";
 
 // Every routed-model iteration re-sends the full context, so the usage ledger (onUsage) must get the
 // sum of all of them. The client-facing terminal keeps the last iteration's usage: Codex and Claude

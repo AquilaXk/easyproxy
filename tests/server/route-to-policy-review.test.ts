@@ -10,7 +10,7 @@ import { ClientLifecycleError, withClientLifecycle } from "../../src/client/life
 import { writeDesktop3pConfig } from "../../src/claude/desktop-3p";
 import { persistCommittedDesktopGateway } from "../../src/claude/desktop-gateway-state";
 import { getDefaultConfig, loadConfig, saveConfig } from "../../src/config";
-import { isolateClientLifecycleLock } from "../helpers/client-lifecycle-lock";
+import { isolateClientLifecycleLock } from "../helpers/clients/client-lifecycle-lock";
 import type { ManagementContext } from "../../src/server/management/context";
 import type { LinkRecord } from "../../src/link/store";
 let home: TempHome;

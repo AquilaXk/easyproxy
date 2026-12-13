@@ -7,9 +7,9 @@ import {
 } from "../../src/chat/outbound";
 import { jsonCompletionSse, nativeChatSse } from "../../src/server/chat-native-sse";
 import type { EpxConfig } from "../../src/types";
-import { createTestTranslatorBudget } from "../helpers/translator-budget";
-import { installIsolatedCodexHome, type IsolatedCodexHome } from "../helpers/isolated-codex-home";
-import { acquireOwnedSpendHome } from "../helpers/owned-spend-home";
+import { createTestTranslatorBudget } from "../helpers/responses/translator-budget";
+import { installIsolatedCodexHome, type IsolatedCodexHome } from "../helpers/codex/isolated-codex-home";
+import { acquireOwnedSpendHome } from "../helpers/server/owned-spend-home";
 import { resetProviderRequestPacingForTest } from "../../src/providers/request-pacing";
 
 type Rec = Record<string, unknown>;

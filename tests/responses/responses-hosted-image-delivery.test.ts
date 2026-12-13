@@ -11,7 +11,7 @@ afterEach(() => { setRelayPlatformForTests(undefined); home.remove(); });
 import { item } from "../fixtures/hosted-image-display";
 import { handleResponses, handleResponsesCompact } from "../../src/server/responses";
 import { createHostedImageDisplayRewrite } from "../../src/server/responses-hosted-image-display";
-import { acquireOwnedSpendHome } from "../helpers/owned-spend-home";
+import { acquireOwnedSpendHome } from "../helpers/server/owned-spend-home";
 import { artifactHttpUrl } from "../../src/images/artifacts";
 import { getDefaultConfig } from "../../src/config";
 import type { EpxConfig } from "../../src/types";

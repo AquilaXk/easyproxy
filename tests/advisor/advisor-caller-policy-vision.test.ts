@@ -3,7 +3,7 @@ import { handleResponses } from "../../src/server/responses/core";
 import { handleChatCompletions } from "../../src/server/chat-completions";
 import { activateAdvisor } from "../../src/lib/advisor-activation";
 import { resolveDataPlaneAdmissionSecret } from "../../src/server/auth-cors";
-import { acquireOwnedSpendHome } from "../helpers/owned-spend-home";
+import { acquireOwnedSpendHome } from "../helpers/server/owned-spend-home";
 import { resetVisionDescriptionCache } from "../../src/vision";
 import { setAdvisorPlanFactory } from "../../src/server/responses/advisor-plan-slot";
 import { createAdvisorRuntimePlan } from "../../src/advisor/runtime";

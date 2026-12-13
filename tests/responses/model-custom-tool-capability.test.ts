@@ -8,8 +8,8 @@ import type { EpxConfig, EpxParsedRequest, EpxProviderConfig } from "../../src/t
 import { handleResponsesCompact } from "../../src/server/responses";
 import { parseProviderEditorConfigDTO, providerEditorConfigDTO } from "../../src/server/auth-cors";
 import { getDefaultConfig } from "../../src/config";
-import { baseCompactionBody, compactionRequest, removeCompactionFixture } from "../helpers/compaction-routing-fixtures";
-import { acquireOwnedSpendHome } from "../helpers/owned-spend-home";
+import { baseCompactionBody, compactionRequest, removeCompactionFixture } from "../helpers/responses/compaction-routing-fixtures";
+import { acquireOwnedSpendHome } from "../helpers/server/owned-spend-home";
 import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";

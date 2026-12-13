@@ -1,4 +1,4 @@
-import { sameHomeRestartIo } from "../helpers/update-home-fixtures";
+import { sameHomeRestartIo } from "../helpers/update/update-home-fixtures";
 /**
  * #5760's other half. A service-manager start child is not a descendant of the
  * updater: Task Scheduler, launchd and systemd spawn `epx start` with the stored

@@ -4,16 +4,16 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { saveConfig } from "../../src/config";
 import { startServer } from "../../src/server";
-import { handleOwnedResponses as handleResponses } from "../helpers/response-replay-owner";
+import { handleOwnedResponses as handleResponses } from "../helpers/responses/response-replay-owner";
 import { isEagerRelaySseResponse } from "../../src/server/relay";
 import {
   createGrokResponsesControlFrameBlockRewrite,
   createGrokResponsesTimestampBlockRewrite,
 } from "../../src/server/grok-responses-control-frame";
 import type { EpxConfig } from "../../src/types";
-import { installIsolatedCodexHome, type IsolatedCodexHome } from "../helpers/isolated-codex-home";
+import { installIsolatedCodexHome, type IsolatedCodexHome } from "../helpers/codex/isolated-codex-home";
 import { removeTreeWithRetry } from "../helpers/remove-tree";
-import { acquireOwnedSpendHome } from "../helpers/owned-spend-home";
+import { acquireOwnedSpendHome } from "../helpers/server/owned-spend-home";
 
 // Case-local, never file-wide: the other rows start a real server that takes the same lease.
 let releaseSpendHome: (() => void) | undefined;

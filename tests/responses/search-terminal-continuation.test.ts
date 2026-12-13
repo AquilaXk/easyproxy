@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 import { TERMINAL_GUARD_NUDGE } from "../../src/server/responses/terminal-guard";
-import { checkHostedChatCompletion, checkHostedRecoveryIteration, type CompletionCase } from "../helpers/hosted-chat-completion";
+import { checkHostedChatCompletion, checkHostedRecoveryIteration, type CompletionCase } from "../helpers/responses/hosted-chat-completion";
 
 const cases: CompletionCase[] = [
   { name: "plain-plan-again", search: false, frames: ["plan", "plan"], sends: 2, final: "response.failed", errorCode: "terminal_continuation_failed" },
@@ -52,7 +52,7 @@ for (const stream of [true, false]) {
 test("Chat recovery opt-in does not expand another adapter's search iteration cap", async () => {
   const { runWithWebSearch } = await import("../../src/web-search/loop");
   const { buildWebSearchTool } = await import("../../src/web-search/synthetic-tool");
-  const { createTestTranslatorBudget } = await import("../helpers/translator-budget");
+  const { createTestTranslatorBudget } = await import("../helpers/responses/translator-budget");
   const { strict: assert } = await import("node:assert");
   const originalFetch = globalThis.fetch;
   let sends = 0;

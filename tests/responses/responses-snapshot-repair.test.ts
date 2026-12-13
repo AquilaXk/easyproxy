@@ -14,7 +14,7 @@ import {
   MAX_COMPLETED_OUTPUT_ITEMS,
   MAX_COMPLETED_OUTPUT_ITEM_SOURCE_BYTES,
 } from "../../src/server/relay";
-import { createTestTranslatorBudget } from "../helpers/translator-budget";
+import { createTestTranslatorBudget } from "../helpers/responses/translator-budget";
 
 
 function dataBlock(payload: unknown): string {

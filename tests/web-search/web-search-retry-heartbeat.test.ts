@@ -4,7 +4,7 @@ import { parseRequest } from "../../src/responses/parser";
 import { runWithWebSearch as runWithWebSearchProduction, type WebSearchLoopDeps } from "../../src/web-search/loop";
 import type { EpxProviderConfig } from "../../src/types";
 import type { ProviderAdapter } from "../../src/adapters/base";
-import { createTestTranslatorBudget } from "../helpers/translator-budget";
+import { createTestTranslatorBudget } from "../helpers/responses/translator-budget";
 import { phaseTimer } from "../helpers/phase-timing";
 
 /**

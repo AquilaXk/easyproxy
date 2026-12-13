@@ -4,7 +4,7 @@ import * as lifecycle from "../../src/server/lifecycle";
 import * as bodyAdmission from "../../src/server/inbound-body-admission";
 import * as timeouts from "../../src/server/responses/fetch-helpers";
 import { sessionLaneIdFromRequest } from "../../src/server/request-log-conversation";
-import { ACCESS, PROXY_KEY, reserveIngressFixture } from "../helpers/reserve-ingress-fixture";
+import { ACCESS, PROXY_KEY, reserveIngressFixture } from "../helpers/server/reserve-ingress-fixture";
 
 describe("caller session identity through admitted HTTP ingress", () => {
   for (const transport of ["responses", "messages", "chat"] as const) {

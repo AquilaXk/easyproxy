@@ -9,9 +9,9 @@ import { startServer } from "../../src/server";
 import { clearRequestLogsForTests, getRequestLogEntries } from "../../src/server/request-log";
 import { readUsageEntries, resetUsageReadCacheForTests } from "../../src/usage/log";
 import type { EpxConfig } from "../../src/types";
-import { installIsolatedCodexHome, type IsolatedCodexHome } from "../helpers/isolated-codex-home";
+import { installIsolatedCodexHome, type IsolatedCodexHome } from "../helpers/codex/isolated-codex-home";
 import { removeTreeWithRetry } from "../helpers/remove-tree";
-import { managementFetch } from "../helpers/management-auth";
+import { managementFetch } from "../helpers/server/management-auth";
 
 const enc = new TextEncoder();
 const originalFetch = globalThis.fetch;

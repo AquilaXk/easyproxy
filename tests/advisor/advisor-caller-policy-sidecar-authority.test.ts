@@ -4,7 +4,7 @@ import { captureAdmissionPolicy } from "../../src/server/capture-admission-polic
 import { readAdvisorAdmissionPolicy, registerAdvisorAdmissionPolicy, SIDECAR_ADMISSION_POLICY_HEADER, SIDECAR_INTERNAL_CAPABILITY_HEADER } from "../../src/server/advisor-admission-scope";
 import { internalCallCapability } from "../../src/lib/local-internal-call-capability";
 import { describeImageRouted } from "../../src/vision/routed-describe";
-import { acquireOwnedSpendHome } from "../helpers/owned-spend-home";
+import { acquireOwnedSpendHome } from "../helpers/server/owned-spend-home";
 import type { EpxConfig } from "../../src/types";
 
 for (const state of ["missing", "released", "aborted", "forged", "live"] as const) {

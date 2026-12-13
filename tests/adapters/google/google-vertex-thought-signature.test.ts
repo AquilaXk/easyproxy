@@ -6,7 +6,7 @@ import {
 } from "../../../src/adapters/google-thought-replay";
 import { googleSessionId } from "../../../src/adapters/google-thought-session";
 import type { AdapterEvent, EpxContentPart, EpxParsedRequest, EpxProviderConfig } from "../../../src/types";
-import { withTestTranslatorBudget } from "../../helpers/translator-budget";
+import { withTestTranslatorBudget } from "../../helpers/responses/translator-budget";
 
 const createGoogleAdapter = (...args: Parameters<typeof createGoogleAdapterProduction>) =>
   withTestTranslatorBudget(createGoogleAdapterProduction(...args));

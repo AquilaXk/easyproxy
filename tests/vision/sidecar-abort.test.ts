@@ -6,7 +6,7 @@ import { parseRequest } from "../../src/responses/parser";
 import { headersForCodexAuthContext } from "../../src/codex/auth-context";
 import type { ProviderAdapter } from "../../src/adapters/base";
 import type { EpxProviderConfig } from "../../src/types";
-import { createTestTranslatorBudget } from "../helpers/translator-budget";
+import { createTestTranslatorBudget } from "../helpers/responses/translator-budget";
 
 function runWithWebSearch(
   deps: Omit<WebSearchLoopDeps, "incomingMeta"> & { incomingMeta?: WebSearchLoopDeps["incomingMeta"] },

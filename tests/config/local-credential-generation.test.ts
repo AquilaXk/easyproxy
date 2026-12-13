@@ -3,7 +3,7 @@ import { spawnSync } from "node:child_process";
 import { join } from "node:path";
 import { chmodSync, existsSync, linkSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, symlinkSync, unlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { withLocalCredentialFixture } from "../helpers/local-credentials";
+import { withLocalCredentialFixture } from "../helpers/server/local-credentials";
 
 const accountStoreUrl = new URL("../../src/codex/account-store.ts", import.meta.url).href;
 const inventoryUrl = new URL("../../src/local-credentials/inventory.ts", import.meta.url).href;

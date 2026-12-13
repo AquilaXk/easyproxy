@@ -8,9 +8,9 @@ import { prepareCodexWsRequest, CODEX_RESPONSES_HTTP_URL } from "../../src/serve
 import { selectForwardHeaders } from "../../src/server/ws-bridge";
 import { codexWsReuseIdentity } from "../../src/server/responses/codex-ws-pool";
 import type { EpxParsedRequest, EpxProviderConfig } from "../../src/types";
-import { withTestTranslatorBudget } from "../helpers/translator-budget";
+import { withTestTranslatorBudget } from "../helpers/responses/translator-budget";
 import { codexInstallationIdForAccount } from "../../src/codex/installation-id";
-import { fakeChatGptJwt } from "../helpers/fake-chatgpt-jwt";
+import { fakeChatGptJwt } from "../helpers/codex/fake-chatgpt-jwt";
 
 const key = "x-codex-installation-id";
 const original = "AAAAAAAA-AAAA-4AAA-8AAA-AAAAAAAAAAAA";

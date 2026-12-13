@@ -13,9 +13,9 @@ import {
 } from "../../src/providers/reasoning-metadata";
 import type { RequestLogContext } from "../../src/server/request-log";
 import type { EpxConfig } from "../../src/types";
-import { chatSuccess } from "../helpers/combo-failover-upstream";
-import { acquireOwnedSpendHome } from "../helpers/owned-spend-home";
-import { withStubbedProviderFetch } from "../helpers/catalog-provider-fetch";
+import { chatSuccess } from "../helpers/combos/combo-failover-upstream";
+import { acquireOwnedSpendHome } from "../helpers/server/owned-spend-home";
+import { withStubbedProviderFetch } from "../helpers/codex/catalog-provider-fetch";
 
 // These configs contain only synthetic providers; use their fetch stubs on the pinned transport too.
 const handleResponses: typeof dispatchResponses = (request, config, ...args) =>

@@ -12,7 +12,7 @@ import { captureRouteStaticPolicy, routedProviderConfig } from "../../../src/rou
 import { startServer } from "../../../src/server";
 import { catalogFastRowEligible } from "../../../src/server/fast-row";
 import type { EpxConfig, EpxProviderConfig } from "../../../src/types";
-import { managementFetch as fetch } from "../../helpers/management-auth";
+import { managementFetch as fetch } from "../../helpers/server/management-auth";
 import * as destinationPolicy from "../../../src/lib/destination-policy";
 import { removeTreeWithRetry } from "../../helpers/remove-tree";
 

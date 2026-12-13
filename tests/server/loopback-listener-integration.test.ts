@@ -1050,7 +1050,7 @@ describe("Codex injection targets the loopback listener", () => {
     writeFileSync(join(epxHome, "config.json"), JSON.stringify(config), "utf-8");
     try {
       const child = spawnSync(process.execPath, [
-        join(process.cwd(), "tests", "helpers", "codex-inject-race-child.ts"),
+        join(process.cwd(), "tests", "helpers", "codex", "codex-inject-race-child.ts"),
       ], {
         cwd: process.cwd(),
         encoding: "utf8",

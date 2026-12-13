@@ -10,9 +10,9 @@ import { join } from "node:path";
 import { anthropicFailedStatus, isContextOverflowError, responsesSseToAnthropicSse } from "../../src/claude/outbound";
 import { handleClaudeMessages } from "../../src/server/claude-messages";
 import type { EpxConfig, EpxProviderConfig } from "../../src/types";
-import { acquireOwnedSpendHome } from "../helpers/owned-spend-home";
+import { acquireOwnedSpendHome } from "../helpers/server/owned-spend-home";
 import { removeTreeWithRetry } from "../helpers/remove-tree";
-import { createTestTranslatorBudget } from "../helpers/translator-budget";
+import { createTestTranslatorBudget } from "../helpers/responses/translator-budget";
 
 const OVERFLOW = "Your input exceeds the context window of this model. Please adjust your input and try again.";
 const seesPromptTooLong = (message: string) => message.toLowerCase().includes("prompt is too long");

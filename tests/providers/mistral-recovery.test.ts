@@ -16,7 +16,7 @@ import { handleResponses } from "../../src/server/responses";
 import { handleChatCompletions } from "../../src/server/chat-completions";
 import { fetchWithHeaderTimeout } from "../../src/server/responses/fetch-helpers";
 import type { EpxConfig, EpxProviderConfig } from "../../src/types";
-import { acquireOwnedSpendHome } from "../helpers/owned-spend-home";
+import { acquireOwnedSpendHome } from "../helpers/server/owned-spend-home";
 
 const baseUrl = "https://api.mistral.ai/v1";
 const model = "zai-glm-5-3";

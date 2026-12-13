@@ -10,10 +10,10 @@ import {
 import { startServer, waitForFailedStartRollback } from "../../src/server";
 import { stopServerListener } from "../../src/server/lifecycle";
 import type { EpxConfig } from "../../src/types";
-import { installIsolatedCodexHome, type IsolatedCodexHome } from "../helpers/isolated-codex-home";
+import { installIsolatedCodexHome, type IsolatedCodexHome } from "../helpers/codex/isolated-codex-home";
 import { removeTreeWithRetry } from "../helpers/remove-tree";
-import { currentServerFixtureConfig, settleServerAuthFixture } from "../helpers/server-auth-fixture";
-import { ownedServiceHomeInspection } from "../helpers/owned-service-home-inspection";
+import { currentServerFixtureConfig, settleServerAuthFixture } from "../helpers/server/server-auth-fixture";
+import { ownedServiceHomeInspection } from "../helpers/server/owned-service-home-inspection";
 
 const TEST_DIR = join(import.meta.dir, ".tmp-package-tree-integrity");
 const previousEasyproxyHome = process.env.EASYPROXY_HOME;

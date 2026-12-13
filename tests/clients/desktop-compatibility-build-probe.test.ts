@@ -6,8 +6,8 @@ import { spawnTestChild } from "../helpers/spawn-test-child";
 import { COLD_SPAWN_WARMUP_HOOK_BUDGET_MS, warmColdSpawn } from "../helpers/cold-spawn-warmup";
 import { resolveTrustedWindowsPowerShellExe } from "../../src/lib/windows-elevation";
 import type { DesktopPackageObservation as DesktopAppInstall } from "../../src/codex/desktop-compatibility/installed-build";
-import { desktopPackageObservation } from "../helpers/desktop-package-observation";
-import { hostedWindowsQuarantine } from "../helpers/windows-ci-quarantine";
+import { desktopPackageObservation } from "../helpers/clients/desktop-package-observation";
+import { hostedWindowsQuarantine } from "../helpers/windows/windows-ci-quarantine";
 import { OPEN_WINDOWS_PACKAGE_FILES, WINDOWS_PACKAGE_PROOF_FUNCTIONS } from "../../src/codex/desktop-compatibility/windows-package-proof";
 import { WINDOWS_COMPATIBILITY_ACTIVATION_SCRIPT } from "../../src/codex/desktop-compatibility/windows-package-command";
 

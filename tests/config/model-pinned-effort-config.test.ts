@@ -16,8 +16,8 @@ import { handleAgentSettingsRoutes } from "../../src/server/management/agent-set
 import { handleProviderRoutes } from "../../src/server/management/provider-routes";
 import type { ManagementContext } from "../../src/server/management/context";
 import type { EpxConfig } from "../../src/types";
-import { installIsolatedCodexHome, type IsolatedCodexHome } from "../helpers/isolated-codex-home";
-import { ManagementRequest } from "../helpers/management-auth";
+import { installIsolatedCodexHome, type IsolatedCodexHome } from "../helpers/codex/isolated-codex-home";
+import { ManagementRequest } from "../helpers/server/management-auth";
 import { removeTreeWithRetry } from "../helpers/remove-tree";
 
 let directory: string;

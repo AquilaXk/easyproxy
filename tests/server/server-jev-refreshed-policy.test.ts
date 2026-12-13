@@ -3,7 +3,7 @@ import {
   ComboVisionDescriptionUnavailableError,
   policyCandidateRefusalResponse,
 } from "../../src/server/responses/policy-request-scope";
-import { duringDecision, IMAGE_INPUT, perTurnConfig, resetState, served, turn, unionConfig, type Child } from "../helpers/jev-session-pin";
+import { duringDecision, IMAGE_INPUT, perTurnConfig, resetState, served, turn, unionConfig, type Child } from "../helpers/providers/jev-session-pin";
 
 beforeEach(resetState);
 afterEach(resetState);

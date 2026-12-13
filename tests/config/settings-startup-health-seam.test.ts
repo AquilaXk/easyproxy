@@ -2,8 +2,8 @@ import { afterEach, expect, test } from "bun:test";
 import { handleManagementAPI, type ManagementApiDeps } from "../../src/server/management-api";
 import type { EpxConfig } from "../../src/types";
 import { getCachedStartupHealth, invalidateStartupHealthCache } from "../../src/server/startup-health-cache";
-import { ManagementRequest as Request } from "../helpers/management-auth";
-import { startupHealthFixture } from "../helpers/startup-health";
+import { ManagementRequest as Request } from "../helpers/server/management-auth";
+import { startupHealthFixture } from "../helpers/server/startup-health";
 
 function baseConfig(): EpxConfig {
   return {

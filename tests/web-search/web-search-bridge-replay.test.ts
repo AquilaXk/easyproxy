@@ -19,7 +19,7 @@ import {
   rememberBridgeSearchReplay,
 } from "../../src/responses/bridge-search-replay-cache";
 import { createResponsesPassthroughAdapter as createResponsesPassthroughAdapterProduction } from "../../src/adapters/openai-responses";
-import { withTestTranslatorBudget } from "../helpers/translator-budget";
+import { withTestTranslatorBudget } from "../helpers/responses/translator-budget";
 import type { EpxProviderConfig, EpxReasoningReplayScopeRef } from "../../src/types";
 
 const createResponsesPassthroughAdapter = (...args: Parameters<typeof createResponsesPassthroughAdapterProduction>) =>

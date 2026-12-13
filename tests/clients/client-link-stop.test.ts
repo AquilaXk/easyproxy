@@ -5,8 +5,8 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fixturePath, repoPath } from "../helpers/repo-root";
 import { removeTreeWithRetry } from "../helpers/remove-tree";
-import { hostedWindowsQuarantine } from "../helpers/windows-ci-quarantine";
-import { runStop, withClientLinkStopSlot } from "../helpers/client-link-stop";
+import { hostedWindowsQuarantine } from "../helpers/windows/windows-ci-quarantine";
+import { runStop, withClientLinkStopSlot } from "../helpers/clients/client-link-stop";
 
 setDefaultTimeout(45_000);
 

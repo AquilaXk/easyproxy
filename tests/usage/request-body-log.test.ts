@@ -6,7 +6,7 @@ import { loadConfig, saveConfig } from "../../src/config";
 import { startServer } from "../../src/server";
 import { observeRequestLogsForTests, requestLogEntryFromPersistedUsage, type RequestLogEntry } from "../../src/server/request-log";
 import { normalizePersistedUsageRow, readRecentUsageEntries } from "../../src/usage/log";
-import { installIsolatedCodexHome, type IsolatedCodexHome } from "../helpers/isolated-codex-home";
+import { installIsolatedCodexHome, type IsolatedCodexHome } from "../helpers/codex/isolated-codex-home";
 import { removeTreeWithRetry } from "../helpers/remove-tree";
 import { relayLinkDataRequest, HOME_INITIATED_LINK_TUNNEL } from "../../src/client/link-relay";
 import { compressLinkBody } from "../../src/client/link-request-compression";

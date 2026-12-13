@@ -17,7 +17,7 @@ import {
 import { museLimitReport } from "../../gui/src/muse-limit-observation";
 import { requestLogDto } from "../../src/server/management/shared";
 import { removeTreeWithRetry } from "../helpers/remove-tree";
-import { log } from "../helpers/request-log-entry";
+import { log } from "../helpers/server/request-log-entry";
 
 // A provider key with no recognizable prefix, so pattern-based redaction cannot spot it.
 const PROVIDER_KEY = "zq7Vb2LmN4pX9tR1sK8wD3fH6jY0cA5e";

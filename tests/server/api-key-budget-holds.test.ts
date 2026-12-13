@@ -17,9 +17,9 @@ import { handleManagementAPI } from "../../src/server/management-api";
 import { clearRequestLogsForTests } from "../../src/server/request-log";
 import { MAX_DECOMPRESSED_BODY_BYTES } from "../../src/server/request-decompress";
 import type { EpxConfig } from "../../src/types";
-import { ManagementRequest } from "../helpers/management-auth";
+import { ManagementRequest } from "../helpers/server/management-auth";
 import { removeTreeWithRetry } from "../helpers/remove-tree";
-import { settleServerAuthFixture, startManagementServerFixture } from "../helpers/server-auth-fixture";
+import { settleServerAuthFixture, startManagementServerFixture } from "../helpers/server/server-auth-fixture";
 
 describe("virtual API key expiry, TPM window, and in-flight USD holds", () => {
   const homes: string[] = [];

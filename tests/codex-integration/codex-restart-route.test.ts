@@ -13,7 +13,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { startServer } from "../../src/server";
 import { helperPath } from "../helpers/repo-root";
-import { nativeOwnerRestartService, NATIVE_OWNER_RESTART_REFUSAL } from "../helpers/native-owner-restart-service";
+import { nativeOwnerRestartService, NATIVE_OWNER_RESTART_REFUSAL } from "../helpers/native/native-owner-restart-service";
 import { handleSystemRoutes } from "../../src/server/management/system-routes";
 import type { ManagementContext } from "../../src/server/management/context";
 import {
@@ -173,7 +173,7 @@ describe("native-owner fixture process-control boundary", () => {
   test("the fixture installs its non-operating service on the common server startup path", () => {
     // This source-wiring guard complements the real route dispatch checks below. Do not import
     // the helper here: its top level starts a server and reads the stdin control protocol.
-    const source = readFileSync(helperPath("native-main-owner-child.ts"), "utf8");
+    const source = readFileSync(helperPath("native/native-main-owner-child.ts"), "utf8");
     const from = source.indexOf("function start(");
     const to = source.indexOf("const primary = start();");
     expect(from).toBeGreaterThanOrEqual(0);

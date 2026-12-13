@@ -6,8 +6,8 @@
  * Home catalog is a stubbed fetch, and both client locks live in the per-test directory.
  */
 // First: CODEX_HOME must be a temp directory before src/codex/paths resolves DEFAULT_CATALOG_PATH,
-// which the shared setup below writes with raw fs calls (tests/helpers/codex-home-sandbox.ts).
-import { assertCodexHomeOwned } from "../helpers/codex-home-sandbox";
+// which the shared setup below writes with raw fs calls (tests/helpers/codex/codex-home-sandbox.ts).
+import { assertCodexHomeOwned } from "../helpers/codex/codex-home-sandbox";
 import { afterEach, beforeEach, describe, expect, spyOn, test } from "bun:test";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";

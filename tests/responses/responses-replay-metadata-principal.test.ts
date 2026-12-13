@@ -15,7 +15,7 @@ import { bindRouteReasoningReplayScope, mandatoryResponsesReasoningReplayUnavail
 import { handleResponses } from "../../src/server/responses/core";
 import { resolveResponsesApiAuth } from "../../src/server/auth-cors";
 import type { EpxConfig, EpxProviderConfig } from "../../src/types";
-import { acquireOwnedSpendHome } from "../helpers/owned-spend-home";
+import { acquireOwnedSpendHome } from "../helpers/server/owned-spend-home";
 import { removeTreeWithRetry } from "../helpers/remove-tree";
 
 const previousHome = process.env.EASYPROXY_HOME;

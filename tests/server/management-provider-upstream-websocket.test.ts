@@ -6,9 +6,9 @@ import { loadConfig, saveConfig } from "../../src/config";
 import { handleManagementAPI } from "../../src/server/management-api";
 import * as destinationPolicy from "../../src/lib/destination-policy";
 import type { EpxConfig } from "../../src/types";
-import { ManagementRequest as Request } from "../helpers/management-auth";
-import { catalogConvergenceFactory } from "../helpers/catalog-convergence";
-import { installIsolatedCodexHome, type IsolatedCodexHome } from "../helpers/isolated-codex-home";
+import { ManagementRequest as Request } from "../helpers/server/management-auth";
+import { catalogConvergenceFactory } from "../helpers/codex/catalog-convergence";
+import { installIsolatedCodexHome, type IsolatedCodexHome } from "../helpers/codex/isolated-codex-home";
 import { removeTreeWithRetry } from "../helpers/remove-tree";
 
 // Multi-step provider POST/GET flows exceed the default 5s per-test budget under

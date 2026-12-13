@@ -10,7 +10,7 @@ import { bufferCompactResponse } from "../../src/server/responses";
 import { rewriteUpstreamPolicyRefusal } from "../../src/server/responses/policy-refusal";
 import { createTranslatorBudget } from "../../src/lib/translator-budget";
 import { getActiveTurnCount, tryAdmitTurn } from "../../src/server/lifecycle";
-import { collectSse } from "../helpers/responses-conformance";
+import { collectSse } from "../helpers/responses/responses-conformance";
 import { repoPath } from "../helpers/repo-root";
 
 describe("adapterFailureFromMessage", () => {

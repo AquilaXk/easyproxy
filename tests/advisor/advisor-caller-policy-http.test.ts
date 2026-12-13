@@ -2,7 +2,7 @@ import { afterAll, expect, mock, test } from "bun:test";
 import * as slot from "../../src/server/responses/advisor-plan-slot";
 import type { AdvisorPlanInput } from "../../src/server/responses/advisor-plan-slot";
 import type { EpxConfig } from "../../src/types";
-import { acquireOwnedSpendHome } from "../helpers/owned-spend-home";
+import { acquireOwnedSpendHome } from "../helpers/server/owned-spend-home";
 import { runAdmittedBodyWork } from "../../src/server/inbound-body-admission";
 import { inboundBodyBudget } from "../../src/server/inbound-body-budget";
 import { MAX_DECOMPRESSED_BODY_BYTES } from "../../src/server/request-decompress";

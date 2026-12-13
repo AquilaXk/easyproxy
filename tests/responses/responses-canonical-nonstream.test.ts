@@ -16,8 +16,8 @@ import {
 } from "../../src/server/responses/buffered-sse-json";
 import type { HandleResponsesOptions } from "../../src/server/responses/core";
 import type { EpxConfig, EpxParsedRequest, EpxProviderConfig } from "../../src/types";
-import { acquireOwnedSpendHome } from "../helpers/owned-spend-home";
-import { withTestTranslatorBudget } from "../helpers/translator-budget";
+import { acquireOwnedSpendHome } from "../helpers/server/owned-spend-home";
+import { withTestTranslatorBudget } from "../helpers/responses/translator-budget";
 import { repoPath } from "../helpers/repo-root";
 import * as pacing from "../../src/providers/request-pacing";
 import * as adapterResolve from "../../src/server/adapter-resolve";

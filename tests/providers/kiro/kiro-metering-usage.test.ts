@@ -2,7 +2,7 @@ import { expect, test } from "bun:test";
 import { parseKiroStream } from "../../../src/adapters/kiro";
 import { encodeMessage } from "../../../src/lib/eventstream-decoder";
 import { normalizeUsageEntryForTest } from "../../../src/usage/log";
-import { createTestTranslatorBudget } from "../../helpers/translator-budget";
+import { createTestTranslatorBudget } from "../../helpers/responses/translator-budget";
 
 const credit = 0.04582331509121062;
 const conversationId = "11111111-1111-4111-8111-111111111111";

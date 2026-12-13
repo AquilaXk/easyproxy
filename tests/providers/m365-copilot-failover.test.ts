@@ -3,8 +3,8 @@ import { createM365CopilotAdapter, clearM365CopilotConversations } from "../../s
 import { M365CopilotTurnError, type M365TurnOptions } from "../../src/adapters/m365-copilot/transport";
 import { M365_COPILOT_BASE_URL } from "../../src/providers/m365-copilot-models";
 import { createTempHome } from "../helpers/temp-home";
-import { acquireOwnedSpendHome } from "../helpers/owned-spend-home";
-import { ManagementRequest as Request } from "../helpers/management-auth";
+import { acquireOwnedSpendHome } from "../helpers/server/owned-spend-home";
+import { ManagementRequest as Request } from "../helpers/server/management-auth";
 import { clearComboSelectionState } from "../../src/combos/resolve";
 import { clearComboTargetCooldowns } from "../../src/combos/failover";
 import { clearComboRecallForTests } from "../../src/server/responses/combo-session-recall";

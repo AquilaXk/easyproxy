@@ -1,7 +1,7 @@
 import type { ProviderAdapter } from "../../src/adapters/base";
 import type { CursorTransportFactoryInput } from "../../src/adapters/cursor/transport";
 import type { EpxParsedRequest } from "../../src/types";
-import { createTestTranslatorBudget } from "../helpers/translator-budget";
+import { createTestTranslatorBudget } from "../helpers/responses/translator-budget";
 
 declare const adapter: ProviderAdapter;
 declare const parsed: EpxParsedRequest;

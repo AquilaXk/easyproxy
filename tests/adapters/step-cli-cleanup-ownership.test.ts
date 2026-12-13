@@ -21,7 +21,7 @@ import {
 import { fixturePath } from "../helpers/repo-root";
 import { COLD_SPAWN_WARMUP_HOOK_BUDGET_MS, warmModuleGraph } from "../helpers/cold-spawn-warmup";
 import { INTERNAL_DEADLINE_MS, SPAWN_BUDGET_MS } from "../helpers/test-budget";
-import { event } from "../helpers/step-cli-ownership";
+import { event } from "../helpers/native/step-cli-ownership";
 
 function options(cwd: string): StepSessionOptions {
   return { binary: process.execPath, args: [], env: { PATH: process.env.PATH ?? "",

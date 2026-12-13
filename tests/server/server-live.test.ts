@@ -31,12 +31,12 @@ import {
   resetLifecycleDrainStateForTests,
 } from "../../src/server/lifecycle";
 import type { EpxConfig } from "../../src/types";
-import { fakeChatGptJwt } from "../helpers/fake-chatgpt-jwt";
-import { installIsolatedCodexHome, type IsolatedCodexHome } from "../helpers/isolated-codex-home";
-import { ownedServiceHomeInspection } from "../helpers/owned-service-home-inspection";
+import { fakeChatGptJwt } from "../helpers/codex/fake-chatgpt-jwt";
+import { installIsolatedCodexHome, type IsolatedCodexHome } from "../helpers/codex/isolated-codex-home";
+import { ownedServiceHomeInspection } from "../helpers/server/owned-service-home-inspection";
 import { removeTreeWithRetry } from "../helpers/remove-tree";
 import { phaseTimer } from "../helpers/phase-timing";
-import { expectSidebandUpgrade, openSidebandClient, redirectSidebandWebSocket, sidebandRelayUpstream } from "../helpers/sideband-relay-probe";
+import { expectSidebandUpgrade, openSidebandClient, redirectSidebandWebSocket, sidebandRelayUpstream } from "../helpers/server/sideband-relay-probe";
 
 const previousApiToken = process.env.EASYPROXY_API_AUTH_TOKEN;
 const previousEasyproxyHome = process.env.EASYPROXY_HOME;

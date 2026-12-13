@@ -16,8 +16,8 @@ import { handleClaudeMessages } from "../../src/server/claude-messages";
 import { codexAccountSelectionForTurn, tryAdmitTurn } from "../../src/server/lifecycle";
 import { retryCodexPoolOnAlternateAccount } from "../../src/server/responses/core-codex-account";
 import type { EpxConfig } from "../../src/types";
-import { fakeChatGptJwt } from "../helpers/agent-task-recovery";
-import { acquireOwnedSpendHome } from "../helpers/owned-spend-home";
+import { fakeChatGptJwt } from "../helpers/usage/agent-task-recovery";
+import { acquireOwnedSpendHome } from "../helpers/server/owned-spend-home";
 import { removeTreeWithRetry } from "../helpers/remove-tree";
 
 const originalFetch = globalThis.fetch;

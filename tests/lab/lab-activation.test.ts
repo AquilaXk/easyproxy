@@ -254,7 +254,7 @@ describe("R3-1 a profile-less dry-run registers no slot", () => {
 
   test("an unknown profile on an install with no profiles fills neither slot", async () => {
     const { handleManagementAPI } = await import("../../src/server/management-api");
-    const { ManagementRequest } = await import("../helpers/management-auth");
+    const { ManagementRequest } = await import("../helpers/server/management-auth");
 
     const cfg = {
       port: 10100,
@@ -289,7 +289,7 @@ describe("R3-1 a profile-less dry-run registers no slot", () => {
 
   test("the same route DOES register once a profile exists, so the assertion above is not vacuous", async () => {
     const { handleManagementAPI } = await import("../../src/server/management-api");
-    const { ManagementRequest } = await import("../helpers/management-auth");
+    const { ManagementRequest } = await import("../helpers/server/management-auth");
 
     const cfg = {
       port: 10100,

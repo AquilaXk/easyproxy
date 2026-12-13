@@ -5,9 +5,9 @@ import { join } from "node:path";
 import { saveConfig } from "../../src/config";
 import { startServer } from "../../src/server";
 import type { EpxConfig } from "../../src/types";
-import { catalogConvergenceFactory } from "../helpers/catalog-convergence";
+import { catalogConvergenceFactory } from "../helpers/codex/catalog-convergence";
 import { drainAndRemoveFixtureRoots } from "../helpers/fixture-teardown";
-import { remoteConfig } from "../helpers/management-auth-fixture";
+import { remoteConfig } from "../helpers/server/management-auth-fixture";
 
 const keys = ["EASYPROXY_HOME", "CODEX_HOME", "EASYPROXY_API_AUTH_TOKEN", "EASYPROXY_ADMIN_AUTH_TOKEN"] as const;
 let previous: Record<string, string | undefined>;

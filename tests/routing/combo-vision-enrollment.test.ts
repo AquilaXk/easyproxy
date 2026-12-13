@@ -1,4 +1,4 @@
-import { ManagementRequest as Request } from "../helpers/management-auth";
+import { ManagementRequest as Request } from "../helpers/server/management-auth";
 import { describe, expect, test } from "bun:test";
 import { mkdtempSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -11,7 +11,7 @@ import { handleManagementAPI } from "../../src/server/management-api";
 import type { EpxConfig } from "../../src/types";
 import { isModelVisionSidecarConsumer } from "../../src/vision/eligibility";
 import { MODEL_DISCOVERY_MAX_MODELS } from "../../src/providers/model-discovery-limits";
-import { catalogConvergenceFactory } from "../helpers/catalog-convergence";
+import { catalogConvergenceFactory } from "../helpers/codex/catalog-convergence";
 import { removeTreeWithRetry } from "../helpers/remove-tree";
 
 const VALID_COMBO = { targets: [{ provider: "a", model: "m1" }] };

@@ -27,7 +27,7 @@ import { clearRequestLogsForTests } from "../../src/server/request-log";
 import type { EpxConfig, EpxParsedRequest, EpxProviderConfig } from "../../src/types";
 import { cacheDiagnosticPath } from "../../src/usage/cache-diagnostic";
 import { removeTreeWithRetry } from "../helpers/remove-tree";
-import { settleServerAuthFixture, startManagementServerFixture } from "../helpers/server-auth-fixture";
+import { settleServerAuthFixture, startManagementServerFixture } from "../helpers/server/server-auth-fixture";
 
 describe("Phase 3: cache context breakdown, 4-gate preconnect, and prompt_cache_key lane sharding", () => {
   const homes: string[] = [];

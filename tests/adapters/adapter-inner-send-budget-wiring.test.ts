@@ -17,7 +17,7 @@ import { SendBudgetExhaustedError } from "../../src/lib/upstream-retry";
 import { encodeMessage } from "../../src/lib/eventstream-decoder";
 import { createRequestExecutionBudget, type RequestExecutionBudgetPolicy } from "../../src/lib/request-execution-budget";
 import type { AdapterEvent, EpxParsedRequest, EpxProviderConfig } from "../../src/types";
-import { createTestTranslatorBudget } from "../helpers/translator-budget";
+import { createTestTranslatorBudget } from "../helpers/responses/translator-budget";
 import { removeTreeWithRetry } from "../helpers/remove-tree";
 
 /**

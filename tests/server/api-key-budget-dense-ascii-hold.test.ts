@@ -21,7 +21,7 @@ import { clearRequestLogsForTests } from "../../src/server/request-log";
 import { ADMISSION_TOLERANCE, checkInputAdmission } from "../../src/server/responses/input-admission";
 import type { EpxConfig, EpxParsedRequest } from "../../src/types";
 import { removeTreeWithRetry } from "../helpers/remove-tree";
-import { settleServerAuthFixture, startManagementServerFixture } from "../helpers/server-auth-fixture";
+import { settleServerAuthFixture, startManagementServerFixture } from "../helpers/server/server-auth-fixture";
 
 describe("dense non-whitespace ASCII fallback budget hold", () => {
   const homes: string[] = [];

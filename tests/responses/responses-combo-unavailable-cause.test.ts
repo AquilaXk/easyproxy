@@ -6,7 +6,7 @@ import type { ProviderQuota } from "../../src/providers/quota-types";
 import { handleResponses } from "../../src/server/responses/core";
 import type { RequestLogContext } from "../../src/server/request-log";
 import type { EpxConfig } from "../../src/types";
-import { acquireOwnedSpendHome } from "../helpers/owned-spend-home";
+import { acquireOwnedSpendHome } from "../helpers/server/owned-spend-home";
 
 // #7965: combo_unavailable keeps its public code and carries a machine-readable cause class and
 // target counts, never a new error code, combo id, provider name or upstream text.

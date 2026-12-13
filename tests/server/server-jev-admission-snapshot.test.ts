@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, expect, mock, test } from "bun:test";
 import { snapshotComboAdmission } from "../../src/server/responses/combo-admission-snapshot";
 import { repoPath } from "../helpers/repo-root";
-import { duringDecision, LUNA, SOL, perTurnConfig, resetState, served, turn, unionConfig, type Child } from "../helpers/jev-session-pin";
+import { duringDecision, LUNA, SOL, perTurnConfig, resetState, served, turn, unionConfig, type Child } from "../helpers/providers/jev-session-pin";
 
 beforeEach(resetState);
 afterEach(() => { mock.restore(); resetState(); });

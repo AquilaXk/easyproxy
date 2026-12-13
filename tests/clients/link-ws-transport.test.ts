@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { openLinkWebsocket, type LinkWebsocketSetup } from "../../src/client/link-ws-transport";
 import { setLinkWebsocketChildReadyForTests } from "../../src/client/link-websocket-limits";
-import { manualTimers } from "../helpers/link-ws-child";
+import { manualTimers } from "../helpers/native/link-ws-child";
 import { forgetLinkWebsocketAdvertisementsForTests, linkWebsocketAdvertised } from "../../src/client/link-ws-advertisement";
 import { encodeClientText, LinkWsFrameReader } from "../../src/client/link-ws-framer";
 import { startStandinHome, standinIdentity, type StandinHome, type StandinHomeOptions, type StandinUpgrade } from "../fixtures/link-ws-standin-home";

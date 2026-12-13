@@ -1,16 +1,16 @@
-import { createCodexCliTestRoot } from "../helpers/codex-cli-fixture-root";
+import { createCodexCliTestRoot } from "../helpers/codex/codex-cli-fixture-root";
 import { describe, expect, spyOn, test } from "bun:test";
 import * as fs from "node:fs";
 import { codexCliArtifactSet, codexCliArtifactSetDigest, MAX_CODEX_ARCHIVE_BYTES, MAX_CODEX_MEMBER_BYTES, verifyCodexCliArchive, verifiedCodexCliContent } from "../../src/codex/cli-update-artifacts";
 import { codexCliUpdatePlanId } from "../../src/codex/cli-update-plan";
-import { fixtureArtifact, fixtureArtifactSet, fixtureTar } from "../helpers/codex-cli-apply-artifact";
+import { fixtureArtifact, fixtureArtifactSet, fixtureTar } from "../helpers/codex/codex-cli-apply-artifact";
 import { applyCodexCliUpdate, cleanupCodexCliApply, verifyInstalledCodexVersion } from "../../src/codex/cli-update-apply";
 import { acquireCodexCliApplyLease } from "../../src/codex/cli-update-lease";
 import { parseCodexCliUpdateArgs, handleCodexCliUpdateCommand } from "../../src/cli/codex-cli-update";
 import { chmodSync, closeSync, ftruncateSync, mkdirSync, openSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
 import { gzipSync, gunzipSync } from "node:zlib";
 import { join } from "node:path";
-import { createCodexCliApplyFixture, waitForApplyAdmission } from "../helpers/codex-cli-apply-fixture";
+import { createCodexCliApplyFixture, waitForApplyAdmission } from "../helpers/codex/codex-cli-apply-fixture";
 import { removeTreeWithRetry } from "../helpers/remove-tree";
 import { observeCodexCliPreimage, sameCodexCliPreimage, sameCodexCliFiles, type CodexCliFileSet } from "../../src/codex/cli-update-files";
 

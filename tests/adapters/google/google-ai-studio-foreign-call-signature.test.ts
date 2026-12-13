@@ -8,7 +8,7 @@ import { createGoogleAdapter as createGoogleAdapterProduction } from "../../../s
 import { THOUGHT_SIGNATURE_BYPASS } from "../../../src/adapters/google-thought-replay";
 import { parseRequest } from "../../../src/responses/parser";
 import type { EpxProviderConfig } from "../../../src/types";
-import { withTestTranslatorBudget } from "../../helpers/translator-budget";
+import { withTestTranslatorBudget } from "../../helpers/responses/translator-budget";
 
 const createGoogleAdapter = (...args: Parameters<typeof createGoogleAdapterProduction>) =>
   withTestTranslatorBudget(createGoogleAdapterProduction(...args));

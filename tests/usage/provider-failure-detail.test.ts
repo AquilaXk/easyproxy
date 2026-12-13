@@ -5,8 +5,8 @@ import { recordUpstreamProviderErrorDetail } from "../../src/server/request-log-
 import { boundedFailureDetail, providerFailureDetailOf } from "../../src/lib/failure-detail";
 import { createGoogleAdapter } from "../../src/adapters/google";
 import { failureDetailLabel } from "../../gui/src/pages/logs-failure-summary";
-import { withTestTranslatorBudget } from "../helpers/translator-budget";
-import { acquireOwnedSpendHome } from "../helpers/owned-spend-home";
+import { withTestTranslatorBudget } from "../helpers/responses/translator-budget";
+import { acquireOwnedSpendHome } from "../helpers/server/owned-spend-home";
 import type { AdapterEvent, EpxConfig, EpxProviderConfig } from "../../src/types";
 
 const releaseSpendHome = acquireOwnedSpendHome();

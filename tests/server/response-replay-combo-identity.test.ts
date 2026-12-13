@@ -9,7 +9,7 @@ import { contextPrincipalIdOf, resolveDataPlaneAdmissionSecret } from "../../src
 import { executeComboResponses } from "../../src/server/responses/core-combo";
 import { bindProviderContinuationForRoute } from "../../src/server/responses/core-replay";
 import type { EpxConfig, EpxParsedRequest, EpxProviderContinuationOwner } from "../../src/types";
-import { acquireOwnedSpendHome } from "../helpers/owned-spend-home";
+import { acquireOwnedSpendHome } from "../helpers/server/owned-spend-home";
 import { removeTreeWithRetry } from "../helpers/remove-tree";
 
 const originalFetch = globalThis.fetch;

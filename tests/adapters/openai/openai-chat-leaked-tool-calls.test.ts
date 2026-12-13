@@ -9,7 +9,7 @@ import { createOpenAIChatToolNameRegistry } from "../../../src/adapters/openai-c
 import { configSchema } from "../../../src/config/schema/config-schema";
 import { routedProviderConfig } from "../../../src/providers/routed-config";
 import type { AdapterEvent, EpxProviderConfig, EpxTool, EpxToolChoice } from "../../../src/types";
-import { createTestTranslatorBudget, withTestTranslatorBudget } from "../../helpers/translator-budget";
+import { createTestTranslatorBudget, withTestTranslatorBudget } from "../../helpers/responses/translator-budget";
 
 const weatherTool: EpxTool = {
   name: "get_weather",

@@ -5,7 +5,7 @@ import {
 } from "../../src/providers/key-failover";
 import { handleResponses } from "../../src/server/responses";
 import type { EpxConfig, EpxProviderConfig } from "../../src/types";
-import { acquireOwnedSpendHome } from "../helpers/owned-spend-home";
+import { acquireOwnedSpendHome } from "../helpers/server/owned-spend-home";
 
 let releaseSpendHome: (() => void) | undefined;
 

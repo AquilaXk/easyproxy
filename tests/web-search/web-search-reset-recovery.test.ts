@@ -5,7 +5,7 @@ import { parseRequest } from "../../src/responses/parser";
 import type { EpxProviderConfig } from "../../src/types";
 import { runWebSearch as runOpenAiWebSearch } from "../../src/web-search/executor";
 import { runWithWebSearch } from "../../src/web-search/loop";
-import { createTestTranslatorBudget } from "../helpers/translator-budget";
+import { createTestTranslatorBudget } from "../helpers/responses/translator-budget";
 
 /**
  * Wrap a fetch so it applies the provider's HTTP-version pin the way `providerFetch` does in

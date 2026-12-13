@@ -61,7 +61,7 @@ export const SPAWN_BUDGET_MS = 45_000;
  * This ceiling is kept anyway, for the part of the 50.7s that one run cannot rule out — a
  * genuinely cold runner rather than ACL work. It costs nothing while the fix holds, because
  * nothing approaches it. If a breach ever happens the phase timestamps in
- * `tests/helpers/native-profile-startup-child.ts` name which phase spent the time, and this
+ * `tests/helpers/native/native-profile-startup-child.ts` name which phase spent the time, and this
  * constant should be deleted rather than raised.
  *
  * ## Ablation

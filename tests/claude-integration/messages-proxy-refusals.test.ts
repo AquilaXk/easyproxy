@@ -27,7 +27,7 @@ for (const kind of ["kiro-continuation", "config", "workflow-unbound", "pool-ref
     const env = { ...process.env, EASYPROXY_HOME: join(home, "epx"), CODEX_HOME: join(home, "codex") };
     delete env.MESSAGES_RED_SOURCE;
     if (red) env.MESSAGES_RED_SOURCE = red;
-    const child = Bun.spawn([process.execPath, helperPath("messages-proxy-refusal-case.ts"), kind], { cwd: repoRoot(), env, stdout: "pipe", stderr: "pipe" });
+    const child = Bun.spawn([process.execPath, helperPath("messages/messages-proxy-refusal-case.ts"), kind], { cwd: repoRoot(), env, stdout: "pipe", stderr: "pipe" });
     const [code, stdout, stderr] = await Promise.all([child.exited, new Response(child.stdout).text(), new Response(child.stderr).text()]);
     if (code !== 0) throw new Error(`${kind} exited ${code}: ${stderr}`);
     const result = JSON.parse(stdout.split("REFUSAL_RESULT ").at(-1)!);

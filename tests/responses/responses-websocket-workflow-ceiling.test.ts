@@ -11,9 +11,9 @@ import { resetWorkflowBudgetsForTest, workflowBudgetSnapshot } from "../../src/l
 import { flushWindowsSecretAclReapsBeforeRemoval } from "../../src/lib/windows-secret-acl";
 import * as proxyEnv from "../../src/lib/proxy-env";
 import type { EpxConfig } from "../../src/types";
-import { installIsolatedCodexHome, type IsolatedCodexHome } from "../helpers/isolated-codex-home";
+import { installIsolatedCodexHome, type IsolatedCodexHome } from "../helpers/codex/isolated-codex-home";
 import { removeTreeWithRetry } from "../helpers/remove-tree";
-import { chatStream } from "../helpers/combo-failover-upstream";
+import { chatStream } from "../helpers/combos/combo-failover-upstream";
 import { sendResponseToWebSocket, type WsData } from "../../src/server/ws-bridge";
 import type { ServerWebSocket } from "bun";
 

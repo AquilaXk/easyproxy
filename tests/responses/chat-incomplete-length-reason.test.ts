@@ -7,8 +7,8 @@ import {
 } from "../../src/chat/outbound";
 import { handleChatCompletions } from "../../src/server/chat-completions";
 import type { EpxConfig } from "../../src/types";
-import { acquireOwnedSpendHome } from "../helpers/owned-spend-home";
-import { createTestTranslatorBudget } from "../helpers/translator-budget";
+import { acquireOwnedSpendHome } from "../helpers/server/owned-spend-home";
+import { createTestTranslatorBudget } from "../helpers/responses/translator-budget";
 
 // Volcengine Ark Coding Plan `/responses` ends a capped turn with
 // `status: "incomplete", incomplete_details: { reason: "length" }` (not OpenAI's

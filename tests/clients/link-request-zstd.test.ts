@@ -16,7 +16,7 @@ import { createLinkListenerLifecycle } from "../../src/server/index/link-listene
 import type { LinkStore } from "../../src/link/store";
 import { configSchema } from "../../src/config/schema/config-schema";
 import { getDefaultConfig } from "../../src/config";
-import { holdLargeSocketWrites, restoreSocketWrites } from "../helpers/held-socket-writes";
+import { holdLargeSocketWrites, restoreSocketWrites } from "../helpers/server/held-socket-writes";
 
 const key = `epx_data_${"a".repeat(40)}`;
 const keyId = "test-link-key", linkId = "lnk_0123456789abcdef";

@@ -26,7 +26,7 @@ import {
 import type { EpxConfig } from "../../src/types";
 import { removeTreeWithRetry } from "../helpers/remove-tree";
 import { repoPath, repoRoot } from "../helpers/repo-root";
-import { captureStartupChildOutput, STARTUP_OUTPUT_TAIL_CHARS } from "../helpers/startup-child-output";
+import { captureStartupChildOutput, STARTUP_OUTPUT_TAIL_CHARS } from "../helpers/server/startup-child-output";
 
 const CHILD_TIMEOUT_MS = 10_000;
 // Allow both child phases and cleanup to finish before Bun aborts the test.

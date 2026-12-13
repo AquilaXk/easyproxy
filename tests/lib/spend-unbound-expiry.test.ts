@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 import { createSpendReservationLedger } from "../../src/lib/spend-reservation-ledger";
-import { spendAlias, spendCheckpoint, spendTestJournal, spendTestPolicy, testSpendSalt as salt } from "../helpers/shipped-spend-ledger";
+import { spendAlias, spendCheckpoint, spendTestJournal, spendTestPolicy, testSpendSalt as salt } from "../helpers/usage/shipped-spend-ledger";
 const request = (sendId: string, poolId = "P", tokens = 1) => ({sendId, scopes: {poolId}, inputTokens: tokens, outputCeilingTokens: 0});
 const policy = spendTestPolicy({ retentionMs: 10 });
 test("30 settled 10 unresolved expires strictly after retention cutoff", () => {

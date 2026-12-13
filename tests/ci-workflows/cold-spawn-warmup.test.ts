@@ -237,8 +237,8 @@ describe("the warmed graph is read from the child, not named by hand", () => {
   });
 
   test("a real child entry resolves to real repository modules", () => {
-    const entry = repoPath("tests", "helpers", "codex-write-lock-child.ts");
-    const specifiers = moduleGraphSpecifiers(readFileSync(entry, "utf8"), repoPath("tests", "helpers"));
+    const entry = repoPath("tests", "helpers", "codex", "codex-write-lock-child.ts");
+    const specifiers = moduleGraphSpecifiers(readFileSync(entry, "utf8"), repoPath("tests", "helpers", "codex"));
     expect(specifiers).toContain(join(repoRoot(), "src/codex/codex-write-lock"));
   });
 });
@@ -335,7 +335,7 @@ describe("warm-up failure policy", () => {
     // The end-to-end path: scan a child source, spawn one Bun child, import what it named, exit.
     await warmModuleGraph({
       graph: "cold-spawn-warmup-test/real",
-      entry: repoPath("tests", "helpers", "codex-write-lock-child.ts"),
+      entry: repoPath("tests", "helpers", "codex", "codex-write-lock-child.ts"),
     });
   }, COLD_SPAWN_WARMUP_HOOK_BUDGET_MS);
 });

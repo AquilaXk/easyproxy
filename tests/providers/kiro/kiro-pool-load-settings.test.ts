@@ -11,8 +11,8 @@ import type { EpxConfig } from "../../../src/types";
 import { BACKGROUND_WORK_TEARDOWN_TIMEOUT_MS, removeTreeAfterBackgroundWork } from "../../helpers/remove-tree";
 import { saveConfig, loadConfig } from "../../../src/config";
 import { startServer } from "../../../src/server";
-import { managementFetch } from "../../helpers/management-auth";
-import { installIsolatedCodexHome } from "../../helpers/isolated-codex-home";
+import { managementFetch } from "../../helpers/server/management-auth";
+import { installIsolatedCodexHome } from "../../helpers/codex/isolated-codex-home";
 
 const oldHome = process.env.EASYPROXY_HOME;
 let home = "";

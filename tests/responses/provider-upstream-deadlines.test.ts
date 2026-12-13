@@ -7,10 +7,10 @@ import { providerManagementConfigError } from "../../src/server/auth-cors";
 import { parseRequest } from "../../src/responses/parser";
 import { planWebSearch } from "../../src/web-search";
 import type { EpxConfig, EpxProviderConfig } from "../../src/types";
-import { acquireOwnedSpendHome } from "../helpers/owned-spend-home";
+import { acquireOwnedSpendHome } from "../helpers/server/owned-spend-home";
 import { clearKeyCooldowns } from "../../src/providers/key-failover";
 import { repoPath } from "../helpers/repo-root";
-import { createTestTranslatorBudget } from "../helpers/translator-budget";
+import { createTestTranslatorBudget } from "../helpers/responses/translator-budget";
 
 // Provider-scoped budgets: a provider's own connectTimeoutMs / stallTimeoutSec must win over the
 // global value on routed adapter sends, while a provider without an override keeps the global.

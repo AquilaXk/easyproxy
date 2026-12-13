@@ -1,8 +1,8 @@
 import { expect, spyOn, test } from "bun:test";
 import { MessageBudget } from "../../src/messaging/budget";
 import { sendRemoteMessage, remoteSessions } from "../../src/messaging/remote-send";
-import { LocalFixtureRpcError, LOCAL_OTHER, LOCAL_TARGET, NO_REPLY } from "../helpers/messaging-local";
-import { remoteMessagingPair } from "../helpers/messaging-remote";
+import { LocalFixtureRpcError, LOCAL_OTHER, LOCAL_TARGET, NO_REPLY } from "../helpers/clients/messaging-local";
+import { remoteMessagingPair } from "../helpers/clients/messaging-remote";
 import { capability } from "../../src/messaging/remote-contract";
 import { remotePortCandidate } from "../../src/messaging/remote-ports";
 

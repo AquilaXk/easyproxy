@@ -19,7 +19,7 @@ import { tryAcquireShimRestoreLock } from "../../src/codex/shim-restore-lock";
 import { refreshObsoleteWindowsShim } from "../../src/codex/shim-windows-refresh";
 import { legacyShimBackupPath } from "../../src/codex/shim-legacy-record";
 import { buildWindowsCodexShim, buildWindowsPowerShellCodexShim, WINDOWS_SHIM_REVISION_MARKER } from "../../src/codex/shim-templates";
-import { isolateCodexShimEnvironment } from "../helpers/codex-shim-install-fixture";
+import { isolateCodexShimEnvironment } from "../helpers/codex/codex-shim-install-fixture";
 import { removeTreeWithRetry } from "../helpers/remove-tree";
 
 isolateCodexShimEnvironment();

@@ -4,7 +4,7 @@ import { runConfigPreflight } from "../../src/update/config-preflight";
 import { configDiagnosticsFromRaw, readConfigDiagnostics } from "../../src/config/diagnostics";
 import { readCliConfigForMutation } from "../../src/cli/config-mutation";
 import { createTempHome, type TempHome } from "../helpers/temp-home";
-import { updateSourceFunction } from "../helpers/update-source-body";
+import { updateSourceFunction } from "../helpers/update/update-source-body";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { repoRoot as resolveRepoRoot } from "../helpers/repo-root";

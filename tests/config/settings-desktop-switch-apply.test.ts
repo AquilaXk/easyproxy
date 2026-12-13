@@ -40,8 +40,8 @@ function runIsolatedSettingsRequest(options: {
 }): { status: number; body: Record<string, unknown> } {
   const script = `
     const { handleManagementAPI } = await import("./src/server/management-api");
-    const { startupHealthFixture } = await import("./tests/helpers/startup-health");
-    const { catalogConvergenceFactory } = await import("./tests/helpers/catalog-convergence");
+    const { startupHealthFixture } = await import("./tests/helpers/server/startup-health");
+    const { catalogConvergenceFactory } = await import("./tests/helpers/codex/catalog-convergence");
     const config = JSON.parse(process.env.EPX_TEST_ROUTE_CONFIG);
     ${options.scriptBody}
     console.log(JSON.stringify({ status: response.status, body: await response.json() }));
@@ -116,8 +116,8 @@ test("PUT /api/settings reports Codex write-lock contention as retryable", async
     const [{ writeRuntimePort }, { handleManagementAPI }, { catalogConvergenceFactory }, { startupHealthFixture }] = await Promise.all([
       import("../../src/config/process-state"),
       import("../../src/server/management-api"),
-      import("../helpers/catalog-convergence"),
-      import("../helpers/startup-health"),
+      import("../helpers/codex/catalog-convergence"),
+      import("../helpers/server/startup-health"),
     ]);
     const config = {
       port: 10100,

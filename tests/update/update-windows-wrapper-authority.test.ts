@@ -1,4 +1,4 @@
-import { guardedUpdateIo } from "../helpers/update-guarded-io.mjs";
+import { guardedUpdateIo } from "../helpers/update/update-guarded-io.mjs";
 import { expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";

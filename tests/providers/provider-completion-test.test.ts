@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, spyOn, test } from "bun:test";
-import { frame, chat, fixture } from "../helpers/provider-completion-fixture";
+import { frame, chat, fixture } from "../helpers/providers/provider-completion-fixture";
 import { runProviderCompletionTest, COMPLETION_TEST_PROMPT, COMPLETION_TEST_MAX_BYTES } from "../../src/server/management/provider-completion-test";
 import { setProviderKeychainEntryFactoryForTests } from "../../src/providers/key-store";
 import * as keyResolver from "../../src/providers/api-key-resolve";

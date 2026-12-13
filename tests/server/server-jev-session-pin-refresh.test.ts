@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import type { RequestLogContext } from "../../src/server/request-log";
-import { LUNA, SOL, modelProvider, resetState, served, turn, perTurnConfig, offered, effortOf, type Child } from "../helpers/jev-session-pin";
+import { LUNA, SOL, modelProvider, resetState, served, turn, perTurnConfig, offered, effortOf, type Child } from "../helpers/providers/jev-session-pin";
 
 beforeEach(resetState);
 afterEach(resetState);

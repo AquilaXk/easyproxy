@@ -3,7 +3,7 @@ import type { ProviderAdapter } from "../../src/adapters/base";
 import type { AdapterEvent, EpxParsedRequest, EpxUsage } from "../../src/types";
 import { runWithWebSearch } from "../../src/web-search/loop";
 import { createAdvisorSidecarStep } from "../../src/server/responses/advisor-slot";
-import { createTestTranslatorBudget } from "../helpers/translator-budget";
+import { createTestTranslatorBudget } from "../helpers/responses/translator-budget";
 
 const originalFetch = globalThis.fetch;
 afterEach(() => { globalThis.fetch = originalFetch; });

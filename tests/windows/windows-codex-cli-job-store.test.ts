@@ -15,14 +15,14 @@ import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync
 import * as fs from "node:fs";
 import { dirname, join, parse, relative, isAbsolute } from "node:path";
 import { homedir, tmpdir } from "node:os";
-import { createCodexCliTestRoot } from "../helpers/codex-cli-fixture-root";
+import { createCodexCliTestRoot } from "../helpers/codex/codex-cli-fixture-root";
 import { helperPath } from "../helpers/repo-root";
 import { toNamespacedPath } from "node:path";
 import { readWindowsJobStore, withWindowsJobStoreLock } from "../../src/codex/cli-update-job-store-windows";
-import { trustWindowsTempFixtureAncestry } from "../helpers/windows-temp-ancestry";
+import { trustWindowsTempFixtureAncestry } from "../helpers/windows/windows-temp-ancestry";
 import { admitCodexCliUpdateJob, finishCodexCliUpdateJob, readCodexCliUpdateJob, runCodexCliUpdateJob } from "../../src/codex/cli-update-job";
 import { codexCliUpdateUnjoinedWorkerCount, runCodexCliUpdateApplyInWorker } from "../../src/codex/cli-update-job-worker";
-import { FIXTURE_CONTROL_WORDS, FIXTURE_RELEASE } from "../helpers/cli-update-fixture-worker";
+import { FIXTURE_CONTROL_WORDS, FIXTURE_RELEASE } from "../helpers/update/cli-update-fixture-worker";
 import { setWindowsOwnerAclAsyncRunnerForTests, windowsEntriesAclMatches, windowsOwnerAclDefaultRunnerForTests,
   type WindowsAclEntry } from "../../src/lib/windows-owner-acl";
 import { hardenSecretDirAsync } from "../../src/lib/windows-secret-acl";
@@ -426,7 +426,7 @@ describe("Windows CLI update job store backend", () => {
     useHome(configDir);
     const accepted = await admitCodexCliUpdateJob({ requestId: "win-worker-unknown-01", planId: result.planId, confirmed: true, configDir });
     const control = new Int32Array(new SharedArrayBuffer(Int32Array.BYTES_PER_ELEMENT * FIXTURE_CONTROL_WORDS));
-    const worker = new Worker(new URL("../helpers/cli-update-fixture-worker.ts", import.meta.url), { type: "module" });
+    const worker = new Worker(new URL("../helpers/update/cli-update-fixture-worker.ts", import.meta.url), { type: "module" });
     const terminate = spyOn(worker, "terminate");
     const releaseWorker = holdFixture(outer);
     let closed = false;
@@ -576,7 +576,7 @@ describe("Windows CLI update job store backend", () => {
     mkdirSync(configDir);
     const modulePath = new URL("../../src/codex/cli-update-job.ts", import.meta.url).href;
     const accepted = await admitCodexCliUpdateJob({ requestId: "win-two-proc-01", planId: result.planId, confirmed: true, configDir });
-    const script = `import { trustWindowsTempFixtureAncestry } from ${JSON.stringify(new URL("../helpers/windows-temp-ancestry.ts", import.meta.url).href)};
+    const script = `import { trustWindowsTempFixtureAncestry } from ${JSON.stringify(new URL("../helpers/windows/windows-temp-ancestry.ts", import.meta.url).href)};
       trustWindowsTempFixtureAncestry(${JSON.stringify(outer)});
       import { admitCodexCliUpdateJob } from ${JSON.stringify(modulePath)};
       const planId = process.argv.at(-1);
@@ -675,7 +675,7 @@ describe("Windows CLI update job store backend", () => {
         : null;
       expect(observed).toMatchObject({ status: "running", ownerState: "active" });
       const modulePath = new URL("../../src/codex/cli-update-job.ts", import.meta.url).href;
-      const script = `import { trustWindowsTempFixtureAncestry } from ${JSON.stringify(new URL("../helpers/windows-temp-ancestry.ts", import.meta.url).href)};
+      const script = `import { trustWindowsTempFixtureAncestry } from ${JSON.stringify(new URL("../helpers/windows/windows-temp-ancestry.ts", import.meta.url).href)};
         trustWindowsTempFixtureAncestry(${JSON.stringify(outer)});
         import { readCodexCliUpdateJob } from ${JSON.stringify(modulePath)};
         console.log(JSON.stringify(await readCodexCliUpdateJob(${JSON.stringify(accepted.job.jobId)})));`;
@@ -733,7 +733,7 @@ describe("Windows CLI update job store backend", () => {
         else throw error;
       }
       if (!staleCleanupRefused) throw new Error("stale cleanup generation was accepted");
-      const child = Bun.spawn([process.execPath, helperPath("windows-jobstore-pairing-case.ts")], {
+      const child = Bun.spawn([process.execPath, helperPath("windows/windows-jobstore-pairing-case.ts")], {
         cwd: outer, env: childEnv,
         stdout: "pipe", stderr: "pipe",
       });

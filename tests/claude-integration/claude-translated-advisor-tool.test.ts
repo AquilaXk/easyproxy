@@ -17,12 +17,12 @@ import { responsesHostedAdvisorSpendTarget, responsesSpendTarget } from "../../s
 import type { RequestSpendTracker } from "../../src/server/responses/request-spend";
 import type { AnthropicInstanceId } from "../../src/providers/anthropic-instance-id";
 import type { EpxConfig } from "../../src/types";
-import { acquireOwnedSpendHome } from "../helpers/owned-spend-home";
+import { acquireOwnedSpendHome } from "../helpers/server/owned-spend-home";
 import { createTempHome } from "../helpers/temp-home";
-import { createAnthropicInstanceFixture, type AnthropicInstanceFixture } from "../helpers/anthropic-instance-fixture";
+import { createAnthropicInstanceFixture, type AnthropicInstanceFixture } from "../helpers/messages/anthropic-instance-fixture";
 import { planAnthropicServerTools, withholdAdvisorServerTools } from "../../src/adapters/anthropic/advisor-tool";
 import { webSearchPairFromItem } from "../../src/claude/outbound";
-import { responsesSuccess } from "../helpers/combo-failover-upstream";
+import { responsesSuccess } from "../helpers/combos/combo-failover-upstream";
 
 // Claude Code declares Anthropic's typed Advisor server tool (#8448). On the translated Messages
 // lane it travels out of body to first-party Anthropic, or to a gateway that opts in with

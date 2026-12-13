@@ -6,7 +6,7 @@ import { getProviderRegistryEntry, PROVIDER_REGISTRY } from "../../src/providers
 import { resolveWireProtocolOverride } from "../../src/server/adapter-resolve";
 import { handleResponses } from "../../src/server/responses/core";
 import type { EpxConfig } from "../../src/types";
-import { acquireOwnedSpendHome } from "../helpers/owned-spend-home";
+import { acquireOwnedSpendHome } from "../helpers/server/owned-spend-home";
 
 const TERRA = "gpt-6.1-terra";
 const SOL = "gpt-6.1-sol";

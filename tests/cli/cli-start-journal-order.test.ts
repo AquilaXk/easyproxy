@@ -10,13 +10,13 @@ import { join, resolve } from "node:path";
 import { watchdogMs } from "../helpers/ci-watchdog";
 import { removeTreeWithRetry } from "../helpers/remove-tree";
 import { repoPath } from "../helpers/repo-root";
-import { captureStartupChildOutput } from "../helpers/startup-child-output";
+import { captureStartupChildOutput } from "../helpers/server/startup-child-output";
 import {
   inspectServiceStateRecords,
   selectAuthoritativeServiceState,
   serviceStatePathsForHomes,
 } from "../../src/service/state-record.mjs";
-import { runtimeRootEnv } from "../helpers/runtime-root-env";
+import { runtimeRootEnv } from "../helpers/server/runtime-root-env";
 
 // Every wait here is bounded by a real `epx start` child coming up: spawning Bun,
 // binding a port, and writing its runtime record. That is intrinsic to the

@@ -22,8 +22,8 @@ import {
   resetOutboundHygieneStatsForTests,
 } from "../../src/server/outbound-payload-hygiene";
 import type { EpxConfig, EpxProviderConfig } from "../../src/types";
-import { acquireOwnedSpendHome } from "../helpers/owned-spend-home";
-import { managementHeaders, ManagementRequest } from "../helpers/management-auth";
+import { acquireOwnedSpendHome } from "../helpers/server/owned-spend-home";
+import { managementHeaders, ManagementRequest } from "../helpers/server/management-auth";
 import { removeTreeWithRetry } from "../helpers/remove-tree";
 
 let home = "";

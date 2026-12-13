@@ -8,8 +8,8 @@ import { aggregateAttemptUsage } from "../../src/server/request-log-attempt-usag
 import { estimateRequestCost } from "../../src/usage/cost";
 import * as oauth from "../../src/oauth/generic-account-failover";
 import { providerRequestPacingStatus, resetProviderRequestPacingForTest } from "../../src/providers/request-pacing";
-import { hostedSendFixture } from "../helpers/hosted-send-fixture";
-import { budgetOwner } from "../helpers/send-budget-owner";
+import { hostedSendFixture } from "../helpers/responses/hosted-send-fixture";
+import { budgetOwner } from "../helpers/server/send-budget-owner";
 import { createRequestExecutionBudget } from "../../src/lib/request-execution-budget";
 import { createResponsesSendBudget } from "../../src/server/responses/request-send-budget";
 import { createSidecarSendBudget } from "../../src/server/responses/sidecar-send-budget";

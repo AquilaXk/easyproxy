@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { handleManagementAPI } from "../../src/server/management-api";
 import type { EpxConfig } from "../../src/types";
-import { ManagementRequest as Request } from "../helpers/management-auth";
+import { ManagementRequest as Request } from "../helpers/server/management-auth";
 
 function config(): EpxConfig {
   // `adapter` and `baseUrl` are both required by the persisted-config schema, so a row without

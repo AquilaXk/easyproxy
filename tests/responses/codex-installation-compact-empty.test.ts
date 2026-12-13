@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, expect, test } from "bun:test";
 import { handleResponsesCompact } from "../../src/server/responses";
-import { acquireOwnedSpendHome } from "../helpers/owned-spend-home";
-import { callerToken, install, installationLiveFixture, liveConfig, turn } from "../helpers/codex-installation-live";
+import { acquireOwnedSpendHome } from "../helpers/server/owned-spend-home";
+import { callerToken, install, installationLiveFixture, liveConfig, turn } from "../helpers/codex/codex-installation-live";
 
 const fixture = installationLiveFixture();
 const originalFetch = globalThis.fetch;

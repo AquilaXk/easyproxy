@@ -4,7 +4,7 @@ import {
   relaySseWithResponsesItemIdRepair as relaySseWithResponsesItemIdRepairProduction,
 } from "../../src/server/responses-item-id-repair";
 import { finalizeTranslatorBudgetResponse } from "../../src/lib/translator-budget";
-import { createTestTranslatorBudget } from "../helpers/translator-budget";
+import { createTestTranslatorBudget } from "../helpers/responses/translator-budget";
 
 function relaySseWithResponsesItemIdRepair(
   body: ReadableStream<Uint8Array>,

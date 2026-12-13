@@ -16,9 +16,9 @@ import { afterEach, describe, expect, test } from "bun:test";
 import { activateAdvisor } from "../../src/lib/advisor-activation";
 import { handleResponses } from "../../src/server/responses/core";
 import { handleChatCompletions } from "../../src/server/chat-completions";
-import { collectSse } from "../helpers/responses-conformance";
-import { fakeChatGptJwt } from "../helpers/fake-chatgpt-jwt";
-import { acquireOwnedSpendHome } from "../helpers/owned-spend-home";
+import { collectSse } from "../helpers/responses/responses-conformance";
+import { fakeChatGptJwt } from "../helpers/codex/fake-chatgpt-jwt";
+import { acquireOwnedSpendHome } from "../helpers/server/owned-spend-home";
 import {
   ADVISOR_ADMISSION_SCOPE_HEADER,
   decodeAdvisorAdmissionScope,

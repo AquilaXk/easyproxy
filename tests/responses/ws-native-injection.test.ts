@@ -2,7 +2,7 @@ import { expect, test } from "bun:test";
 import {
   installInjectionFixture, beginInjection, injectionClient, injectionConfig, InjectionSocket,
   advertiseInjection, completeInjection, acknowledgeInjection, continuationFrame, savedResult, waitForInjection, fallbackCalls,
-} from "../helpers/native-injection-fixture";
+} from "../helpers/native/native-injection-fixture";
 import { configSchema } from "../../src/config/schema/config-schema";
 import { getRequestLogEntries } from "../../src/server/request-log";
 import { resolveDataPlaneAdmissionSecret } from "../../src/server/auth-cors";

@@ -2,8 +2,8 @@ import { expect, test } from "bun:test";
 import { mkdtempSync, mkdirSync, readFileSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
-import { CONTINUATION_STARTUP_MS, CONTINUATION_STREAM_MS, runContinuationFixture } from "../helpers/continuation-fixture-run";
-import { ownedCrError, continuationTails } from "../helpers/messages-sse-continuation-cases";
+import { CONTINUATION_STARTUP_MS, CONTINUATION_STREAM_MS, runContinuationFixture } from "../helpers/responses/continuation-fixture-run";
+import { ownedCrError, continuationTails } from "../helpers/messages/messages-sse-continuation-cases";
 for (const layer of ["rewrite", "tap", "reader"] as const) for (const [name, tail] of [...continuationTails, ["eof", ""]] as const) {
   test(`${layer}: suppressed late LF resumes ${name}`, async () => {
     const home = mkdtempSync(join(tmpdir(), "epx-rewrite-continuation-"));

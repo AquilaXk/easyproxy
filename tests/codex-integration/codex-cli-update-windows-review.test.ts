@@ -6,9 +6,9 @@ import * as acl from "../../src/lib/windows-owner-acl";
 import { hardenSecretDirAsync } from "../../src/lib/windows-secret-acl";
 import { openWindowsCliApplyAuthority, type WindowsApplyAcquisition, type WindowsApplyAuthorityPins } from "../../src/codex/cli-update-job-store-windows";
 import { observeWindowsInstall, sameWindowsInstall, sameWindowsPreservedEntries, windowsInstallNamespaceSupported } from "../../src/codex/cli-update-windows-observation";
-import { actualApplyRetentionRootWithinTemp, verifyActualApplyRetentionRoot } from "../helpers/windows-cli-apply-retention-root";
-import { createCodexCliTestRoot } from "../helpers/codex-cli-fixture-root";
-import { trustWindowsTempFixtureAncestry } from "../helpers/windows-temp-ancestry";
+import { actualApplyRetentionRootWithinTemp, verifyActualApplyRetentionRoot } from "../helpers/windows/windows-cli-apply-retention-root";
+import { createCodexCliTestRoot } from "../helpers/codex/codex-cli-fixture-root";
+import { trustWindowsTempFixtureAncestry } from "../helpers/windows/windows-temp-ancestry";
 import { removeTreeWithRetry } from "../helpers/remove-tree";
 
 // Portable filesystem model; native Windows acceptance is kept separate below.

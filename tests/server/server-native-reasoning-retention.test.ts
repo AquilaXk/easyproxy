@@ -6,7 +6,7 @@ import { configRebaseDeletionKeys } from "../../src/config/rebase-provenance";
 import { handleNativeReasoningRetentionRoutes } from "../../src/server/management/native-reasoning-retention-routes";
 import type { ManagementContext } from "../../src/server/management/context";
 import type { EpxConfig } from "../../src/types";
-import { ManagementRequest } from "../helpers/management-auth";
+import { ManagementRequest } from "../helpers/server/management-auth";
 
 const off = { modelSwitch: false, accountSwitch: false };
 

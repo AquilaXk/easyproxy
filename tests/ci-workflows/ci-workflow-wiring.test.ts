@@ -75,7 +75,7 @@ describe("CI lane selection", () => {
       "tests/codex-integration/codex-runtime-root-isolation.test.ts",
       "tests\\codex-integration\\codex-runtime-root-isolation.test.ts",
       "tests/preload.ts",
-      "tests/helpers/fixture-windows-runtime-preload.ts",
+      "tests/helpers/windows/fixture-windows-runtime-preload.ts",
       "tests/fixtures/parent-stop-runner.ts",
       "tests/fixtures/agy-acp/stub.ts",
       "tests\\fixtures\\parent-stop-runner.ts",

@@ -15,7 +15,7 @@ import {
   restoreCodexWsPreOutputRefusal,
 } from "../../src/server/responses/codex-ws-wire";
 import { isNonReplayableResponse } from "../../src/lib/upstream-retry";
-import { BOUNDED_WS_RUNTIME, streamingInit } from "../helpers/ws-upstream-fixtures";
+import { BOUNDED_WS_RUNTIME, streamingInit } from "../helpers/responses/ws-upstream-fixtures";
 
 /**
  * #6969: the Codex WebSocket used to commit a 200 at `response.created`, so an upstream that then

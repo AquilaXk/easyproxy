@@ -14,7 +14,7 @@ import {
   waitForJobIdle,
   type PolicyApiHarness,
   resetStorageCleanupPolicyJobForTestsAsync,
-} from "../helpers/storage-policy-api";
+} from "../helpers/server/storage-policy-api";
 
 let harness: PolicyApiHarness;
 

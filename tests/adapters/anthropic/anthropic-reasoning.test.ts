@@ -4,7 +4,7 @@ import { chatCompletionsToResponsesBody } from "../../../src/chat/inbound";
 import { parseRequest } from "../../../src/responses/parser";
 import { anthropicToResponsesBody } from "../../../src/claude/inbound";
 import type { EpxParsedRequest, EpxProviderConfig } from "../../../src/types";
-import { withTestTranslatorBudget } from "../../helpers/translator-budget";
+import { withTestTranslatorBudget } from "../../helpers/responses/translator-budget";
 
 const createAnthropicAdapter = (...args: Parameters<typeof createAnthropicAdapterProduction>) =>
   withTestTranslatorBudget(createAnthropicAdapterProduction(...args));

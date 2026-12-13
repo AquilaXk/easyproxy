@@ -4,7 +4,7 @@ import { readFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { describe, expect, test } from "bun:test";
 import { fixturePath, repoPath } from "../helpers/repo-root";
-import { rustToolchainEnv } from "../helpers/rust-toolchain-env";
+import { rustToolchainEnv } from "../helpers/native/rust-toolchain-env";
 import { EPX_CHILD_CONFORMANCE_BUILD_MS, EPX_CHILD_CONFORMANCE_RUN_MS } from "../../scripts/test";
 import { linkRouteAllowed } from "../../src/link/routes";
 import { linkManagementRouteAllowed } from "../../src/link/management-routes";

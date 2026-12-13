@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { join } from "node:path";
-import { capabilityDataBoundary } from "../helpers/cli-capability-data";
+import { capabilityDataBoundary } from "../helpers/clients/cli-capability-data";
 import {
   CAPABILITIES,
   HEAD_CAPABILITIES,

@@ -4,7 +4,7 @@ import { planWebSearch } from "../../src/web-search";
 import { parseRequest } from "../../src/responses/parser";
 import { runWithWebSearch, type WebSearchLoopDeps } from "../../src/web-search/loop";
 import { MAX_SIDECAR_RESPONSE_BYTES } from "../../src/web-search/parse";
-import { createTestTranslatorBudget } from "../helpers/translator-budget";
+import { createTestTranslatorBudget } from "../helpers/responses/translator-budget";
 import type { AdapterEvent, ProviderAdapter } from "../../src/adapters/base";
 import type { EpxConfig, EpxProviderConfig } from "../../src/types";
 

@@ -16,9 +16,9 @@ import { resolveWireProtocolOverride } from "../../../src/server/adapter-resolve
 import { openAIChatTransport } from "../../../src/adapters/openai-chat/wire";
 import * as proxyEnv from "../../../src/lib/proxy-env";
 import * as destinationPolicy from "../../../src/lib/destination-policy";
-import { acquireOwnedSpendHome } from "../../helpers/owned-spend-home";
-import { ManagementRequest } from "../../helpers/management-auth";
-import { catalogConvergenceFactory } from "../../helpers/catalog-convergence";
+import { acquireOwnedSpendHome } from "../../helpers/server/owned-spend-home";
+import { ManagementRequest } from "../../helpers/server/management-auth";
+import { catalogConvergenceFactory } from "../../helpers/codex/catalog-convergence";
 import { setProviderKeychainEntryFactoryForTests } from "../../../src/providers/key-store";
 import { registerUpstreamRewriter } from "../../../src/plugins/upstream-hooks";
 import type { EpxConfig, EpxParsedRequest, EpxProviderConfig } from "../../../src/types";

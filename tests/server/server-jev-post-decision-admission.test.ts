@@ -7,7 +7,7 @@ import type { EpxConfig, EpxParsedRequest } from "../../src/types";
 import { planVisionSidecar } from "../../src/vision";
 import {
   duringDecision, IMAGE_INPUT, LUNA, SOL, resetState, served, turn, unionConfig, type Child, type ChildOptions,
-} from "../helpers/jev-session-pin";
+} from "../helpers/providers/jev-session-pin";
 
 beforeEach(resetState);
 afterEach(() => { mock.restore(); resetState(); });

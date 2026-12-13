@@ -11,7 +11,7 @@ import { OLLAMA_LATE_ATTRIBUTION_LIMIT_MESSAGE } from "../../src/adapters/ollama
 import { isLateAttributionRefusal } from "../../src/server/responses/core-combo-failure";
 import type { EpxConfig, EpxProviderConfig } from "../../src/types";
 import { removeTreeWithRetry } from "../helpers/remove-tree";
-import { acquireOwnedSpendHome } from "../helpers/owned-spend-home";
+import { acquireOwnedSpendHome } from "../helpers/server/owned-spend-home";
 import { clearComboTargetCooldowns, coolComboTarget } from "../../src/combos";
 
 let testDir = "";

@@ -6,7 +6,7 @@ import { LinkSshArgumentError, remoteGatedOcxArgv } from "../../src/link/ssh-arg
 import { POWERSHELL_ENCODED_MAX, windowsNativeArgv, windowsOverwriteSyncArgv, windowsPinnedSyncArgv, windowsScriptData } from "../../src/link/remote-windows";
 import { removeTreeWithRetry } from "../helpers/remove-tree";
 import { SPAWN_BUDGET_MS } from "../helpers/test-budget";
-import { windowsServedHome } from "../helpers/windows-served-home";
+import { windowsServedHome } from "../helpers/windows/windows-served-home";
 
 /**
  * #8359 step 3: Windows link sync and update planning run the install that last started serving the Child, like

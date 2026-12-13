@@ -75,7 +75,7 @@ function defaultWorker(scenario: string) {
   const box = createTempHome("epx-default-worker-tray-");
   try {
     mkdirSync(box.codexHome);
-    const child = Bun.spawnSync([process.execPath, helperPath("update-worker-tray-child.ts"), box.root, scenario],
+    const child = Bun.spawnSync([process.execPath, helperPath("update/update-worker-tray-child.ts"), box.root, scenario],
       { env: { ...process.env }, stdout: "pipe", stderr: "pipe", timeout: 12_000 });
     const log = child.stdout.toString() + child.stderr.toString();
     expect(child.exitCode, log).toBe(0);

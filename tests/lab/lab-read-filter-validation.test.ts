@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import type { EpxConfig } from "../../src/types";
 import { handleManagementAPI } from "../../src/server/management-api";
-import { ManagementRequest } from "../helpers/management-auth";
+import { ManagementRequest } from "../helpers/server/management-auth";
 
 const config = { providers: {} } as EpxConfig;
 

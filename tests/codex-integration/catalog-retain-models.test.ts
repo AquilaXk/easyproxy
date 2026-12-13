@@ -5,7 +5,7 @@ import {
 } from "../../src/codex/catalog/provider-fetch";
 import { gatherRoutedModels as gatherRoutedModelsDirect, resetCatalogRuntimeStateForTests } from "../../src/codex/catalog";
 import { clearModelCache } from "../../src/codex/model-cache";
-import { withStubbedProviderFetch } from "../helpers/catalog-provider-fetch";
+import { withStubbedProviderFetch } from "../helpers/codex/catalog-provider-fetch";
 import type { EpxConfig } from "../../src/types";
 import type { EpxProviderConfig } from "../../src/types";
 

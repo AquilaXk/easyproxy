@@ -6,7 +6,7 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { repoPath } from "../helpers/repo-root";
 import { removeTreeWithRetry } from "../helpers/remove-tree";
-import { rustToolchainEnv } from "../helpers/rust-toolchain-env";
+import { rustToolchainEnv } from "../helpers/native/rust-toolchain-env";
 import { classifySyncResult, runHomeFanout } from "../../src/cli/sync-fanout";
 import { serviceApiTokenFingerprint } from "../../src/lib/service-secrets";
 import { homeLinkChildParity } from "../../src/link/child-parity";

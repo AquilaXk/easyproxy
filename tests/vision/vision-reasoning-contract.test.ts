@@ -11,7 +11,7 @@ import {
 } from "../../src/codex/model-entitlements";
 import type { EpxConfig } from "../../src/types";
 import { resolveOpenAiVisionModel } from "../../src/vision";
-import { ManagementRequest as Request } from "../helpers/management-auth";
+import { ManagementRequest as Request } from "../helpers/server/management-auth";
 import { removeTreeWithRetry } from "../helpers/remove-tree";
 
 async function getVision(config: EpxConfig): Promise<Response> {

@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { createOllamaNativeAdapter } from "../../../src/adapters/ollama-native";
 import { ollamaNativeChatUrl } from "../../../src/adapters/ollama-native-url";
-import { createTestTranslatorBudget } from "../../helpers/translator-budget";
+import { createTestTranslatorBudget } from "../../helpers/responses/translator-budget";
 import type { AdapterEvent } from "../../../src/types";
 import type { EpxParsedRequest, EpxProviderConfig } from "../../../src/types";
 

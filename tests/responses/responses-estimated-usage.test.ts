@@ -7,7 +7,7 @@ import { ESTIMATED_USAGE_HEADER, estimatedUsageJson, withEstimatedUsage } from "
 import type { RequestLogContext } from "../../src/server/request-log";
 import { spendLedgerOwnerSnapshot } from "../../src/lib/spend-ledger-owner";
 import type { EpxConfig } from "../../src/types";
-import { acquireOwnedSpendHome } from "../helpers/owned-spend-home";
+import { acquireOwnedSpendHome } from "../helpers/server/owned-spend-home";
 import { markEgressTransparentExecutor } from "../../src/lib/provider-egress";
 
 // #7427: a per-provider opt-in adds estimated usage when the provider omits it. The estimate is

@@ -3,7 +3,7 @@ import { createCommandCodeAdapter } from "../../src/adapters/command-code";
 import { normalizeAnthropicInputSchema } from "../../src/adapters/anthropic-input-schema";
 import * as inputSchemas from "../../src/adapters/anthropic-input-schema";
 import type { AdapterEvent, EpxParsedRequest, EpxProviderConfig, EpxTool } from "../../src/types";
-import { createTestTranslatorBudget } from "../helpers/translator-budget";
+import { createTestTranslatorBudget } from "../helpers/responses/translator-budget";
 
 const provider: EpxProviderConfig = {
   adapter: "command-code",

@@ -14,8 +14,8 @@ import { syncEnabledClientIntegrations } from "../../src/server/management/confi
 import type { CatalogModel } from "../../src/codex/catalog";
 import type { EpxConfig } from "../../src/types";
 import { removeTreeWithRetry } from "../helpers/remove-tree";
-import { isolateClientLifecycleLock } from "../helpers/client-lifecycle-lock";
-import { catalogConvergenceFactory } from "../helpers/catalog-convergence";
+import { isolateClientLifecycleLock } from "../helpers/clients/client-lifecycle-lock";
+import { catalogConvergenceFactory } from "../helpers/codex/catalog-convergence";
 
 // Gateway is the default Desktop mode. These guards keep that default from ever writing a
 // gateway profile behind a Desktop that runs first-party, and keep foreign proxy env from being

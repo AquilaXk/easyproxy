@@ -8,7 +8,7 @@ import { resetKiroThrottleStateForTests } from "../../../src/adapters/kiro-retry
 import { encodeMessage } from "../../../src/lib/eventstream-decoder";
 import { guardEmptyCompletionEventStream } from "../../../src/server/responses/empty-completion-guard";
 import type { AdapterEvent, EpxParsedRequest, EpxProviderConfig } from "../../../src/types";
-import { withTestTranslatorBudget } from "../../helpers/translator-budget";
+import { withTestTranslatorBudget } from "../../helpers/responses/translator-budget";
 import { removeTreeWithRetry } from "../../helpers/remove-tree";
 
 /**

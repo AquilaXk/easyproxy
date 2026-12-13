@@ -23,7 +23,7 @@ import {
 } from "../../src/service/windows-stop-budget";
 import {
   CMD, PATHS, SCHEDULE_PID, entry, launcher, loop, scheduleHost, supervisedTree, virtualClock,
-} from "../helpers/windows-checked-stop-fixtures";
+} from "../helpers/windows/windows-checked-stop-fixtures";
 
 const never = <T>(): Promise<T> => new Promise<T>(() => undefined);
 

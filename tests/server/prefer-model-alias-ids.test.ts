@@ -13,7 +13,7 @@ import { startServer } from "../../src/server";
 import type { EpxConfig } from "../../src/types";
 import { SERVER_BUDGET_MS } from "../helpers/test-budget";
 import { createTempHome } from "../helpers/temp-home";
-import { ownedServiceHomeInspection } from "../helpers/owned-service-home-inspection";
+import { ownedServiceHomeInspection } from "../helpers/server/owned-service-home-inspection";
 
 /**
  * `preferModelAliasIds` changes the `/v1/models` row `id` from `provider/nativeId` to the

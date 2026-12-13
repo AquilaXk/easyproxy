@@ -4,8 +4,8 @@ import { promoteClientLoadedTools } from "../../../src/adapters/openai-responses
 import { tagHistoricalInputItems } from "../../../src/responses/item-provenance";
 import { handleResponses } from "../../../src/server/responses";
 import type { EpxConfig } from "../../../src/types";
-import { acquireOwnedSpendHome } from "../../helpers/owned-spend-home";
-import { withTestTranslatorBudget } from "../../helpers/translator-budget";
+import { acquireOwnedSpendHome } from "../../helpers/server/owned-spend-home";
+import { withTestTranslatorBudget } from "../../helpers/responses/translator-budget";
 
 const live = { type: "function", name: "live", parameters: { type: "object", properties: {} } };
 const retired = { type: "web_search", name: "retired_search" };

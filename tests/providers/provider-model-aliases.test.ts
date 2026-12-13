@@ -4,7 +4,7 @@ import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { effectiveModelAliases } from "../../src/providers/default-aliases";
 import { routeModel } from "../../src/router";
 import type { EpxConfig } from "../../src/types";
-import { lendRegistryAlias } from "../helpers/registry-test-alias";
+import { lendRegistryAlias } from "../helpers/providers/registry-test-alias";
 
 const returnAliases: Array<() => void> = [];
 beforeAll(() => { returnAliases.push(lendRegistryAlias("google", "gm")); });

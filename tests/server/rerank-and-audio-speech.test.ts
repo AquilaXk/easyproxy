@@ -11,9 +11,9 @@ import { handleRerank, resolveRerankUrl } from "../../src/server/rerank";
 import type { RequestLogContext } from "../../src/server/request-log";
 import { clearRequestLogsForTests, getRequestLogEntries } from "../../src/server/request-log";
 import type { EpxConfig } from "../../src/types";
-import { acquireOwnedSpendHome } from "../helpers/owned-spend-home";
+import { acquireOwnedSpendHome } from "../helpers/server/owned-spend-home";
 import { removeTreeWithRetry } from "../helpers/remove-tree";
-import { startManagementServerFixture } from "../helpers/server-auth-fixture";
+import { startManagementServerFixture } from "../helpers/server/server-auth-fixture";
 
 const SYNTHETIC_SECRET = ["sk", "proj", `synthetic${"0".repeat(22)}`].join("-");
 const SCOPED_KEY = "epx_data_rerankspeechkey001";

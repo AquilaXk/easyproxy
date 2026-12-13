@@ -7,8 +7,8 @@ import { receiveRemoteEnvelope } from "../../src/messaging/remote-envelope";
 import { ownerEndpoint } from "../../src/messaging/remote-owner";
 import { remoteSessions, sendRemoteMessage } from "../../src/messaging/remote-send";
 import { LocalMessageRpc } from "../../src/messaging/rpc";
-import { LOCAL_OTHER, LOCAL_TARGET } from "../helpers/messaging-local";
-import { remoteMessagingPair } from "../helpers/messaging-remote";
+import { LOCAL_OTHER, LOCAL_TARGET } from "../helpers/clients/messaging-local";
+import { remoteMessagingPair } from "../helpers/clients/messaging-remote";
 
 function deferred<T = void>() {
   let resolve!: (value: T | PromiseLike<T>) => void;

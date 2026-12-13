@@ -39,7 +39,7 @@ const { isRegistryModelDiscoveryUrl } = await import("../../src/providers/model-
 const { PROXY_ENV_KEYS } = await import("../../src/lib/proxy-env");
 const { gatherRoutedModels, clearGatherRoutedModelsInflight } = await import("../../src/codex/catalog/provider-fetch");
 const { clearModelCache, clearProviderDiscoveryStatus, getProviderDiscoveryStatus } = await import("../../src/codex/model-cache");
-const { withStubbedProviderFetch } = await import("../helpers/catalog-provider-fetch");
+const { withStubbedProviderFetch } = await import("../helpers/codex/catalog-provider-fetch");
 import type { EpxConfig, EpxProviderConfig } from "../../src/types";
 
 const FIXTURE = readFileSync(join(import.meta.dir, "../fixtures/commandcode-models.json"), "utf8");
@@ -299,7 +299,7 @@ describe("command-code OAuth discovery under Clash/Mihomo fake-IP DNS", () => {
   });
 
   test("absolute url specs with a fixed registry query require the exact query", async () => {
-    const { withRegistryDiscovery } = await import("../helpers/provider-registry-discovery");
+    const { withRegistryDiscovery } = await import("../helpers/providers/provider-registry-discovery");
     await withRegistryDiscovery("together", {
       url: "https://api.together.xyz/v1/catalog",
       query: { capability: "chat" },

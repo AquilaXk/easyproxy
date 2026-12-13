@@ -6,7 +6,7 @@ import type { EpxConfig } from "../../src/types";
 import { setLinkWebsocketTransportReadyForTests } from "../../src/server/index/link-websocket-limits";
 import { observeRequestLogsForTests, type RequestLogContext, type RequestLogEntry } from "../../src/server/request-log";
 import { handleResponses } from "../../src/server/responses";
-import { acquireOwnedSpendHome } from "../helpers/owned-spend-home";
+import { acquireOwnedSpendHome } from "../helpers/server/owned-spend-home";
 import { createTempHome } from "../helpers/temp-home";
 import { runOptionalShutdownHooks } from "../../src/lib/optional-shutdown-hooks";
 import { linkLogField } from "../../src/usage/link-log-fields";
@@ -14,9 +14,9 @@ import { normalizeUsageEntryForTest, type PersistedUsageEntry } from "../../src/
 import { serviceApiTokenFingerprint } from "../../src/lib/service-secrets";
 import { linkStorePath } from "../../src/link/paths";
 import { writeLinkStore, type LinkStore } from "../../src/link/store";
-import { installIsolatedCodexHome, type IsolatedCodexHome } from "../helpers/isolated-codex-home";
+import { installIsolatedCodexHome, type IsolatedCodexHome } from "../helpers/codex/isolated-codex-home";
 import { removeTreeWithRetry } from "../helpers/remove-tree";
-import { LinkWireClient, frameType } from "../helpers/link-ws-client";
+import { LinkWireClient, frameType } from "../helpers/native/link-ws-client";
 import * as linkTurn from "../../src/server/link-turn";
 import { failLinkTurnExpansion, markLinkTurnMissing, observeLinkTurnExpansion, type LinkTurnLogFields } from "../../src/server/link-turn";
 

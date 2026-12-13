@@ -5,8 +5,8 @@ import { join } from "node:path";
 import { getDefaultConfig } from "../../src/config";
 import { handleResponses, handleResponsesCompact } from "../../src/server/responses";
 import type { EpxProviderConfig } from "../../src/types";
-import { acquireOwnedSpendHome } from "../helpers/owned-spend-home";
-import { baseCompactionBody, compactionRequest, completedPayload, removeCompactionFixture } from "../helpers/compaction-routing-fixtures";
+import { acquireOwnedSpendHome } from "../helpers/server/owned-spend-home";
+import { baseCompactionBody, compactionRequest, completedPayload, removeCompactionFixture } from "../helpers/responses/compaction-routing-fixtures";
 
 const metadataKey = "internal_chat_message_metadata_passthrough";
 const message = { type: "message", role: "user", content: [{ type: "input_text", text: "Retain the policy fixture task." }] };

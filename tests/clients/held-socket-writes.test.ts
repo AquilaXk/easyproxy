@@ -1,7 +1,7 @@
 import { afterEach, expect, test } from "bun:test";
 import { EventEmitter } from "node:events";
 import { Socket } from "node:net";
-import { heldSocketWriteCountForTests, holdLargeSocketWrites, releaseHeldSocketWrites, restoreSocketWrites } from "../helpers/held-socket-writes";
+import { heldSocketWriteCountForTests, holdLargeSocketWrites, releaseHeldSocketWrites, restoreSocketWrites } from "../helpers/server/held-socket-writes";
 
 // The shared helper behind the link traffic, request-zstd and relay cases (#8627, #8670). These cases
 // drive it with a base write whose native completion the test decides, on an EventEmitter standing in

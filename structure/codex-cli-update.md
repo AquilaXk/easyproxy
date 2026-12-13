@@ -230,7 +230,7 @@ Its siblings `tests/codex-integration/codex-cli-update-windows-apply-install.tes
 `tests/codex-integration/codex-cli-update-windows-apply-outcomes.test.ts` and
 `tests/codex-integration/codex-cli-update-windows-apply-shared.test.ts` cover real offline npm,
 partial mutations, retention, persistence retry, unrelated package/shim preservation and terminal
-close failure. `tests/helpers/codex-cli-windows-apply-fixture.ts` keeps cleanup ownership per file.
+close failure. `tests/helpers/codex/codex-cli-windows-apply-fixture.ts` keeps cleanup ownership per file.
 One JS launcher executes a compiled CLR x64 backing fixture that verifies Job membership and
 returns the version. This is executable-fixture evidence, not a run of the vendor Codex product.
 

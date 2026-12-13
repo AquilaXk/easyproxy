@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, expect, spyOn, test } from "bun:test";
 import type { AnthropicInstanceId } from "../../../src/providers/anthropic-instance-id";
-import { createAnthropicInstanceFixture, type AnthropicInstanceFixture } from "../../helpers/anthropic-instance-fixture";
+import { createAnthropicInstanceFixture, type AnthropicInstanceFixture } from "../../helpers/messages/anthropic-instance-fixture";
 
 let f: AnthropicInstanceFixture;
 let refusal: typeof import("../../../src/oauth/anthropic-account-refusal");

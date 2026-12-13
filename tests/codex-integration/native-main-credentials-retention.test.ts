@@ -32,7 +32,7 @@ import { loadConfig, saveConfig } from "../../src/config";
 import { advanceCodexCredentialMutationEpoch } from "../../src/codex/credential-mutation-epoch";
 import { reconcileMainCodexAccountRuntimeState, resetMainCodexAccountIdentityTrackingForTests } from "../../src/codex/account-lifecycle";
 import { captureMainAccountIdentityGeneration, clearMainAccountInfoCache, getMainAccountInfoCache, setMainAccountInfoCache } from "../../src/codex/main-account-cache";
-import { fakeChatGptJwt } from "../helpers/agent-task-recovery";
+import { fakeChatGptJwt } from "../helpers/usage/agent-task-recovery";
 import { removeTreeWithRetry } from "../helpers/remove-tree";
 import type { EpxConfig } from "../../src/types";
 

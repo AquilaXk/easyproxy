@@ -10,7 +10,7 @@ import {
   type WindowsPortSample,
   type WindowsStopConfirmDeps,
 } from "../../src/service/windows-stop-confirm";
-import { CMD, PATHS, entry, launcher, scheduleHost, virtualClock } from "../helpers/windows-checked-stop-fixtures";
+import { CMD, PATHS, entry, launcher, scheduleHost, virtualClock } from "../helpers/windows/windows-checked-stop-fixtures";
 
 const quiet = (): WindowsStopProcessEntry[] => [scheduleHost, entry(70, 4, "explorer.exe", "explorer.exe", 1_000)];
 

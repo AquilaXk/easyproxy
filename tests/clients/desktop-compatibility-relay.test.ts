@@ -4,7 +4,7 @@ import { connect } from "node:tls";
 import type { Duplex } from "node:stream";
 import { createCertificateAuthority, issueServerLeaf } from "../../src/claude/intercept/local-ca";
 import { startDesktopRelay } from "../../src/codex/desktop-compatibility/relay-listener";
-import { forwardProxy } from "../helpers/desktop-egress-fixture";
+import { forwardProxy } from "../helpers/clients/desktop-egress-fixture";
 import { UsageRelayController } from "../../src/codex/desktop-compatibility/usage-controller";
 import { createUsageControlledFetch } from "../../src/codex/desktop-compatibility/usage-controlled-fetch";
 import { controlledUsageSse } from "../../src/codex/desktop-compatibility/usage-sse-controller";

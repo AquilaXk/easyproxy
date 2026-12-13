@@ -147,7 +147,7 @@ UUID; the daemon's submission ID remains separate. Neither is a processing recei
 - `tests/codex-integration/messaging-local-cli.test.ts` exercises the actual CLI
   against an offline fake daemon with helper spawns forbidden, all exit statuses,
   pure syntax rejection and effective home selection.
-- `tests/helpers/messaging-local.ts` rejects unexpected/lifecycle RPCs and joins
+- `tests/helpers/clients/messaging-local.ts` rejects unexpected/lifecycle RPCs and joins
   fixture work before removing the scratch home. Its uniquely owned short Unix
   root carries the repository stale-root marker. It needs no user daemon or API.
 

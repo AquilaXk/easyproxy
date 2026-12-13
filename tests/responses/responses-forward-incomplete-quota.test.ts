@@ -24,9 +24,9 @@ import { handleResponses } from "../../src/server/responses";
 import type { HandleResponsesOptions } from "../../src/server/responses/core";
 import { isEagerRelaySseResponse } from "../../src/server/relay";
 import { sendResponseToWebSocket, type WsData } from "../../src/server/ws-bridge";
-import { installIsolatedCodexHome } from "../helpers/isolated-codex-home";
+import { installIsolatedCodexHome } from "../helpers/codex/isolated-codex-home";
 import { removeTreeWithRetry } from "../helpers/remove-tree";
-import { acquireOwnedSpendHome } from "../helpers/owned-spend-home";
+import { acquireOwnedSpendHome } from "../helpers/server/owned-spend-home";
 import { INTERNAL_DEADLINE_MS, SERVER_BUDGET_MS } from "../helpers/test-budget";
 
 const provider: EpxProviderConfig = {

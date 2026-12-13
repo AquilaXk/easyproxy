@@ -17,7 +17,7 @@ import {
   installInjectionFixture, prepareInjectionSpendHome, beginInjection, injectionConfig,
   advertiseInjection, completeInjection, savedResult, continuationFrame, injectionClient,
   acknowledgeInjection, waitForInjection, fallbackCalls, InjectionSocket, type Frame,
-} from "../helpers/native-injection-fixture";
+} from "../helpers/native/native-injection-fixture";
 
 installInjectionFixture();
 beforeEach(() => resetWorkflowBudgetsForTest());

@@ -3,7 +3,7 @@ import { afterEach, beforeEach, expect, spyOn, test } from "bun:test";
 import type { EpxConfig, EpxProviderConfig } from "../../../src/types";
 import type { AnthropicInstanceId } from "../../../src/providers/anthropic-instance-id";
 import type { HandleResponsesOptions } from "../../../src/server/responses/core-options";
-import { createAnthropicInstanceFixture, instanceFixtureCredential, instanceFixtureUuid, type AnthropicInstanceFixture } from "../../helpers/anthropic-instance-fixture";
+import { createAnthropicInstanceFixture, instanceFixtureCredential, instanceFixtureUuid, type AnthropicInstanceFixture } from "../../helpers/messages/anthropic-instance-fixture";
 
 const instances = ["anthropic", "anthropic2"] as const;
 let store: typeof import("../../../src/oauth/store");
@@ -47,7 +47,7 @@ beforeEach(async () => {
   ({ store, routing, config } = fixture);
   resolver = await import("../../../src/server/adapter-resolve");
   ({ handleResponses } = await import("../../../src/server/responses"));
-  const { acquireOwnedSpendHome } = await import("../../helpers/owned-spend-home");
+  const { acquireOwnedSpendHome } = await import("../../helpers/server/owned-spend-home");
   releaseSpend = acquireOwnedSpendHome();
   ids = { anthropic: [...fixture.ids], anthropic2: [...fixture.ids] };
   sends = [];

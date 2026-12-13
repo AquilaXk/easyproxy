@@ -196,7 +196,7 @@ describe("credential pinning + loop fail-closed (review blockers)", () => {
 });
 
 import { runWithWebSearch, type WebSearchLoopDeps } from "../../../src/web-search/loop";
-import { createTestTranslatorBudget } from "../../helpers/translator-budget";
+import { createTestTranslatorBudget } from "../../helpers/responses/translator-budget";
 import type { AdapterEvent, ProviderAdapter } from "../../../src/adapters/base";
 
 describe("loop dispatch: xai arm fails closed without a sidecar (review blocker)", () => {

@@ -7,11 +7,11 @@ import { setLinkWebsocketLimitsForTests, setLinkWebsocketTransportReadyForTests 
 import { serviceApiTokenFingerprint } from "../../src/lib/service-secrets";
 import { linkStorePath } from "../../src/link/paths";
 import { writeLinkStore, type LinkStore } from "../../src/link/store";
-import { installIsolatedCodexHome, type IsolatedCodexHome } from "../helpers/isolated-codex-home";
+import { installIsolatedCodexHome, type IsolatedCodexHome } from "../helpers/codex/isolated-codex-home";
 import { removeTreeWithRetry } from "../helpers/remove-tree";
 import { STANDIN_MAX_MESSAGE_BYTES, startRelayStandin, type RelayStandin } from "../fixtures/link-child-relay-standin";
-import { completed, expectCompleted, gate, GATE_PIN as PIN, runGateCodex, toolCall, untilOrExit } from "../helpers/link-gate-codex";
-import { startChild } from "../helpers/link-ws-child";
+import { completed, expectCompleted, gate, GATE_PIN as PIN, runGateCodex, toolCall, untilOrExit } from "../helpers/native/link-gate-codex";
+import { startChild } from "../helpers/native/link-ws-child";
 import { probeLinkRelayPreflight } from "../../src/client/link-relay-transport";
 import { forgetLinkWebsocketAdvertisementsForTests } from "../../src/client/link-ws-advertisement";
 import type { LinkTunnelGate } from "../../src/client/link-relay";
@@ -27,7 +27,7 @@ import type { Server } from "bun";
 // stand-in for the Child's relay (tests/fixtures/link-child-relay-standin.ts), except in the 503 sequence, which needs the
 // Child's own relay and tunnel gate (lane T6, src/client/link-websocket.ts) and runs the real Child listener.
 // Codex is an external process with no clock to inject, so each test carries a per-test bound instead of sleeps.
-// The labels, the Codex runner and the fixture turns are shared with the real-Child scenarios (tests/helpers/link-gate-codex.ts).
+// The labels, the Codex runner and the fixture turns are shared with the real-Child scenarios (tests/helpers/native/link-gate-codex.ts).
 
 // Codex is an external process: the bound is this file's default, not a per-test timeout.
 setDefaultTimeout(180_000);
@@ -82,7 +82,7 @@ async function home(answer: (body: string, index: number) => Response | Promise<
   return { start, linkPort };
 }
 
-/** Runs one `codex exec` turn against the stand-in (tests/helpers/link-gate-codex.ts). */
+/** Runs one `codex exec` turn against the stand-in (tests/helpers/native/link-gate-codex.ts). */
 function runCodex(port: number, prompt: { argument: string } | { stdin: string }, options: { instructionsBytes?: number } = {}) {
   return runGateCodex({ dir, port, prompt, children, ...options });
 }

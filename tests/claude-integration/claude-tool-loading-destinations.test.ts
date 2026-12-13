@@ -3,7 +3,7 @@ import { handleClaudeMessages } from "../../src/server/claude-messages";
 import { rewriteProviderReferences } from "../../src/providers/provider-id-rewrite";
 import type { EpxConfig } from "../../src/types";
 import { createTempHome, type TempHome } from "../helpers/temp-home";
-import { acquireOwnedSpendHome } from "../helpers/owned-spend-home";
+import { acquireOwnedSpendHome } from "../helpers/server/owned-spend-home";
 
 const originalFetch = globalThis.fetch;
 let home: TempHome;

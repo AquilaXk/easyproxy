@@ -520,4 +520,4 @@ describe("/api/effort-caps", () => {
     expect(config.subagentEffortCap).toBe("low");
   });
 });
-import { ManagementRequest as Request } from "../helpers/management-auth";
+import { ManagementRequest as Request } from "../helpers/server/management-auth";

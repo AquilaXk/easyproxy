@@ -6,7 +6,7 @@ import {
 } from "../../../src/adapters/ollama-native-url";
 import { buildCatalogEntries, gatherRoutedModels as gatherRoutedModelsDirect, upstreamNativeEntry } from "../../../src/codex/catalog";
 import { getProviderRegistryEntry } from "../../../src/providers/registry";
-import { withStubbedProviderFetch } from "../../helpers/catalog-provider-fetch";
+import { withStubbedProviderFetch } from "../../helpers/codex/catalog-provider-fetch";
 import type { EpxParsedRequest, EpxProviderConfig } from "../../../src/types";
 
 /** Discover routed test models with provider fetches stubbed to avoid live requests. */

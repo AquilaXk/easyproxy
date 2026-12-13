@@ -26,8 +26,8 @@ import { removeTreeWithRetry } from "../helpers/remove-tree";
 import { repoRoot as resolveRepoRoot } from "../helpers/repo-root";
 
 const repoRoot = resolveRepoRoot();
-const CHILD = join(repoRoot, "tests", "helpers", "codex-inject-race-child.ts");
-const LOCK_CHILD = join(repoRoot, "tests", "helpers", "codex-write-lock-child.ts");
+const CHILD = join(repoRoot, "tests", "helpers", "codex", "codex-inject-race-child.ts");
+const LOCK_CHILD = join(repoRoot, "tests", "helpers", "codex", "codex-write-lock-child.ts");
 // Leave teardown and assertion headroom inside the surrounding test budget. A real
 // Bun child can take several seconds to start and settle on a loaded Windows runner.
 const SPAWN_TIMEOUT_MS = SPAWN_BUDGET_MS - 5_000;

@@ -3,7 +3,7 @@ import { anthropicToResponsesTranslation } from "../../src/claude/inbound";
 import { analyzeClaudeCompatibility } from "../../src/claude/compatibility";
 import { handleClaudeMessages } from "../../src/server/claude-messages";
 import type { EpxConfig } from "../../src/types";
-import { acquireOwnedSpendHome } from "../helpers/owned-spend-home";
+import { acquireOwnedSpendHome } from "../helpers/server/owned-spend-home";
 import { createTempHome, type TempHome } from "../helpers/temp-home";
 
 const search = { type: "web_search_20250305", name: "web_search" };

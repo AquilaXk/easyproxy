@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { createLinkActivity, DEFAULT_IDLE_AFTER_MS, isLinkIdle, linkActivityCounts } from "../../src/link/child-activity";
-import { chunkedResponse, relayHarness } from "../helpers/link-relay-harness";
+import { chunkedResponse, relayHarness } from "../helpers/native/link-relay-harness";
 
 const LINK = "lnk_0123456789abcdef";
 const OTHER = "lnk_fedcba9876543210";

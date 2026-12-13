@@ -7,7 +7,7 @@ import { createAnthropicAdapter } from "../../src/adapters/anthropic";
 import { parseRequest } from "../../src/responses/parser";
 import { isCompactionItemType } from "../../src/responses/compaction";
 import type { AdapterEvent, EpxProviderConfig } from "../../src/types";
-import { createTestTranslatorBudget, withTestTranslatorBudget } from "../helpers/translator-budget";
+import { createTestTranslatorBudget, withTestTranslatorBudget } from "../helpers/responses/translator-budget";
 import { createStore, decide, commit, abandon, effectiveLimit, hashItems, kindOf, lineageFromMetadata } from "../../src/responses/effort-history";
 import { userMessageWireIndex } from "../../src/adapters/anthropic/per-message-effort";
 

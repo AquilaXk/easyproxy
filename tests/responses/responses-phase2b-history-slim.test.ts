@@ -11,7 +11,7 @@ import {
   slimOutboundCodexHistory,
 } from "../../src/server/responses/history-slim";
 import type { EpxParsedRequest } from "../../src/types";
-import { createTestTranslatorBudget } from "../helpers/translator-budget";
+import { createTestTranslatorBudget } from "../helpers/responses/translator-budget";
 
 const CODEX_URL = "https://chatgpt.com/backend-api/codex/responses";
 

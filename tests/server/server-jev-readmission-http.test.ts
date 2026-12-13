@@ -3,8 +3,8 @@ import { saveConfig } from "../../src/config";
 import { startServer } from "../../src/server";
 import * as admissionModelScope from "../../src/server/admission-model-scope";
 import { readUsageEntries } from "../../src/usage/log";
-import { perTurnConfig, resetState, SOL, LUNA } from "../helpers/jev-session-pin";
-import { acquireOwnedSpendHome } from "../helpers/owned-spend-home";
+import { perTurnConfig, resetState, SOL, LUNA } from "../helpers/providers/jev-session-pin";
+import { acquireOwnedSpendHome } from "../helpers/server/owned-spend-home";
 import { createTempHome } from "../helpers/temp-home";
 
 beforeEach(resetState);

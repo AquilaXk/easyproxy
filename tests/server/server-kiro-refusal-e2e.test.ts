@@ -15,7 +15,7 @@ import { clearGenericFailoverHealth } from "../../src/oauth/generic-account-fail
 import { clearAccountQuotaCache } from "../../src/providers/quota";
 import { kiroAccountEvidence, noteKiroMonthlyRefusal } from "../../src/providers/kiro-usage";
 import type { EpxConfig } from "../../src/types";
-import { installIsolatedCodexHome, type IsolatedCodexHome } from "../helpers/isolated-codex-home";
+import { installIsolatedCodexHome, type IsolatedCodexHome } from "../helpers/codex/isolated-codex-home";
 import { removeTreeWithRetry } from "../helpers/remove-tree";
 
 const realFetch = globalThis.fetch;

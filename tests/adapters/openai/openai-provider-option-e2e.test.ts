@@ -1,6 +1,6 @@
-import { logsFromApiBody } from "../../helpers/logs-api";
+import { logsFromApiBody } from "../../helpers/server/logs-api";
 import { describe, expect, test } from "bun:test";
-import { managementFetch as fetch } from "../../helpers/management-auth";
+import { managementFetch as fetch } from "../../helpers/server/management-auth";
 import { createHash } from "node:crypto";
 import {
   chmodSync,
@@ -17,7 +17,7 @@ import { homedir, tmpdir } from "node:os";
 import { join, relative } from "node:path";
 
 import { watchdogMs } from "../../helpers/ci-watchdog";
-import { ownedServiceHomeInspection } from "../../helpers/owned-service-home-inspection";
+import { ownedServiceHomeInspection } from "../../helpers/server/owned-service-home-inspection";
 import { phaseTimer } from "../../helpers/phase-timing";
 import { removeTreeWithRetry } from "../../helpers/remove-tree";
 import { repoPath } from "../../helpers/repo-root";

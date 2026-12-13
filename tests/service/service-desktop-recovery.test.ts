@@ -9,7 +9,7 @@ import { inspectDesktopRecovery, parseRecoveryAnswer, recoveryHomeIdentity,
 import { linuxRecoveryBirth, linuxRecoveryListeners, linuxRecoverySocket, macRecoveryPaths, macRecoveryRequirement,
   parseMacRecoveryPath, recoveryImageCandidate, recoverySibling, verifyMacRecoveryImage } from "../../src/service/desktop-recovery-process";
 import { repoPath } from "../helpers/repo-root";
-import { rustToolchainEnv } from "../helpers/rust-toolchain-env";
+import { rustToolchainEnv } from "../helpers/native/rust-toolchain-env";
 import { SPAWN_BUDGET_MS } from "../helpers/test-budget";
 
 const instance = "a".repeat(32);

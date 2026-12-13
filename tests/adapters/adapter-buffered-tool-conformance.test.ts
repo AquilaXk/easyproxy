@@ -6,7 +6,7 @@ import { parseRequest } from "../../src/responses/parser";
 import { buildToolBridgeMaps } from "../../src/server/responses";
 import type { EpxProviderConfig } from "../../src/types";
 import { TOOL_WIRE_DRIVERS } from "../helpers/adapter-conformance/wire-drivers";
-import { createTestTranslatorBudget } from "../helpers/translator-budget";
+import { createTestTranslatorBudget } from "../helpers/responses/translator-budget";
 
 const PATCH = `*** Begin Patch
 *** Add File: buffered-안녕.txt

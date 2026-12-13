@@ -1,12 +1,12 @@
 // Scanner/inventory cases are best-effort known-pattern lint, not a security
 // boundary or completeness proof. The runtime cases exercise the authority guard.
 import { afterAll, expect, test } from "bun:test";
-import { lintSourceFile, openUpdateLintParser } from "../helpers/update-lint-parser";
+import { lintSourceFile, openUpdateLintParser } from "../helpers/update/update-lint-parser";
 import { repoPath } from "../helpers/repo-root";
 import { createUpdateServiceHomePolicy } from "../../src/update/service-home-policy.mjs";
-import { files, rawMutationViolations, updateModuleFiles } from "../helpers/update-mutation-scanner";
-import { helperControlInventory } from "../helpers/update-helper-inventory";
-import { helperControlContracts } from "../helpers/update-helper-control-contracts";
+import { files, rawMutationViolations, updateModuleFiles } from "../helpers/update/update-mutation-scanner";
+import { helperControlInventory } from "../helpers/update/update-helper-inventory";
+import { helperControlContracts } from "../helpers/update/update-helper-control-contracts";
 
 // Both lint cases type-check every update module (~3 s alone); a loaded CI runner needs far more than Bun's 5 s default.
 const LINT_TIMEOUT_MS = 60_000;

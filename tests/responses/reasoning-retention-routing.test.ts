@@ -4,11 +4,11 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { handleResponses, handleResponsesCompact } from "../../src/server/responses";
 import { clearComboSelectionState, clearComboTargetCooldowns } from "../../src/combos";
-import { acquireOwnedSpendHome } from "../helpers/owned-spend-home";
-import { fakeChatGptJwt } from "../helpers/fake-chatgpt-jwt";
+import { acquireOwnedSpendHome } from "../helpers/server/owned-spend-home";
+import { fakeChatGptJwt } from "../helpers/codex/fake-chatgpt-jwt";
 import { compactionRequest, completedPayload, drainCompactionResponseState,
   installCompactionRoutingAclFixture, jsonResponse, keyProviderConfig,
-  removeCompactionFixture, sseResponse } from "../helpers/compaction-routing-fixtures";
+  removeCompactionFixture, sseResponse } from "../helpers/responses/compaction-routing-fixtures";
 
 /** A path as it appears inside JSON text (Windows backslashes are escaped there). */
 const jsonText = (value: string) => JSON.stringify(value).slice(1, -1);

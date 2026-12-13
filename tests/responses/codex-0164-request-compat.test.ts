@@ -22,10 +22,10 @@ import { recoverEncryptedAgentTaskWithResult, resetAgentTaskRecoveryState } from
 import type { RequestLogContext } from "../../src/server/request-log";
 import { appendFinalCacheDiagnostic, cacheDiagnosticPath } from "../../src/usage/cache-diagnostic";
 import type { EpxConfig, EpxProviderConfig } from "../../src/types";
-import { encryptedInput, routedConfig } from "../helpers/agent-task-recovery";
-import { fakeChatGptJwt } from "../helpers/fake-chatgpt-jwt";
-import { installIsolatedCodexHome, type IsolatedCodexHome } from "../helpers/isolated-codex-home";
-import { acquireOwnedSpendHome } from "../helpers/owned-spend-home";
+import { encryptedInput, routedConfig } from "../helpers/usage/agent-task-recovery";
+import { fakeChatGptJwt } from "../helpers/codex/fake-chatgpt-jwt";
+import { installIsolatedCodexHome, type IsolatedCodexHome } from "../helpers/codex/isolated-codex-home";
+import { acquireOwnedSpendHome } from "../helpers/server/owned-spend-home";
 import { removeTreeWithRetry } from "../helpers/remove-tree";
 
 const originalFetch = globalThis.fetch;

@@ -2,8 +2,8 @@ import { expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { createHash } from "node:crypto";
 import { fixturePath, helperPath } from "../helpers/repo-root";
-import { messagesSseCases, messagesSseCaseHash, SSE_BASE } from "../helpers/messages-sse-cases";
-import { pinnedMessagesObservation } from "../helpers/messages-sse-observer";
+import { messagesSseCases, messagesSseCaseHash, SSE_BASE } from "../helpers/messages/messages-sse-cases";
+import { pinnedMessagesObservation } from "../helpers/messages/messages-sse-observer";
 const golden = JSON.parse(readFileSync(fixturePath("messages-sse-895a85989.json"), "utf8"));
 test("base roster, exact pins, recorder hashes and literal row dispositions", () => {
   expect(golden.baseCommit).toBe(SSE_BASE);

@@ -9,7 +9,7 @@ import { windowsDesktopAppAdapter } from "../../src/codex/desktop-app/windows";
 import { activateWindowsCodexCompatibility, captureWindowsCompatibilityContext, WINDOWS_COMPATIBILITY_ACTIVATION_SCRIPT } from "../../src/codex/desktop-compatibility/windows-package-command";
 import { acquireDesktopCompatibilityRuntime, bindDesktopCompatibilityLaunch, readDesktopCompatibilityLaunch } from "../../src/codex/desktop-compatibility/runtime-ownership";
 
-import { verifiedDesktopPackage } from "../helpers/desktop-package-observation";
+import { verifiedDesktopPackage } from "../helpers/clients/desktop-package-observation";
 
 const powershell = "C:\\Windows\\System32\\WindowsPowerShell\\v1.0\\powershell.exe";
 const install = verifiedDesktopPackage("1.2.3.0");

@@ -14,8 +14,8 @@ import { createRequestExecutionBudget } from "../../src/lib/request-execution-bu
 import { clearFallbackEventsForTests, recentFallbackEvents } from "../../src/routing/fallback-policy";
 import type { EpxConfig } from "../../src/types";
 import type { EpxFallbackConfig } from "../../src/types/fallback";
-import { acquireOwnedSpendHome } from "../helpers/owned-spend-home";
-import { chatSuccess } from "../helpers/combo-failover-upstream";
+import { acquireOwnedSpendHome } from "../helpers/server/owned-spend-home";
+import { chatSuccess } from "../helpers/combos/combo-failover-upstream";
 
 const originalFetch = globalThis.fetch;
 let releaseSpendHome: (() => void) | undefined;

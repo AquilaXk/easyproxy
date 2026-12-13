@@ -1,6 +1,6 @@
 /** Both instances enter the real translated handlers and preserve one canonical Anthropic wire. */
 import { afterEach, beforeEach, expect, test } from "bun:test";
-import { createAnthropicInstanceFixture, instanceFixtureUuid, type AnthropicInstanceFixture } from "../helpers/anthropic-instance-fixture";
+import { createAnthropicInstanceFixture, instanceFixtureUuid, type AnthropicInstanceFixture } from "../helpers/messages/anthropic-instance-fixture";
 import type { AnthropicInstanceId } from "../../src/providers/anthropic-instance-id";
 import type { RequestLogContext } from "../../src/server/request-log";
 
@@ -18,7 +18,7 @@ const REDACTED = "synthetic-redacted-state";
 
 beforeEach(async () => {
   f = await createAnthropicInstanceFixture(); await f.seed();
-  const { acquireOwnedSpendHome } = await import("../helpers/owned-spend-home"); releaseSpend = acquireOwnedSpendHome();
+  const { acquireOwnedSpendHome } = await import("../helpers/server/owned-spend-home"); releaseSpend = acquireOwnedSpendHome();
   responses = await import("../../src/server/responses");
   chat = await import("../../src/server/chat-completions");
   messages = await import("../../src/server/claude-messages");

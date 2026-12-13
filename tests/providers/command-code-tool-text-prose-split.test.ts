@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { createCommandCodeAdapter } from "../../src/adapters/command-code";
 import { CommandCodeToolTextFilter, MAX_HELD_TOOL_TEXT_BYTES } from "../../src/adapters/command-code-tool-text";
 import type { AdapterEvent, EpxParsedRequest, EpxProviderConfig } from "../../src/types";
-import { createTestTranslatorBudget } from "../helpers/translator-budget";
+import { createTestTranslatorBudget } from "../helpers/responses/translator-budget";
 
 const provider: EpxProviderConfig = {
   adapter: "command-code",

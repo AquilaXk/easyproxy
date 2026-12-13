@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { createGoogleAdapter } from "../../../src/adapters/google";
 import { chatCompletionsToResponsesBody } from "../../../src/chat/inbound";
 import { bridgeToResponsesSSE, buildResponseJSON } from "../../../src/bridge";
-import { withTestTranslatorBudget } from "../../helpers/translator-budget";
+import { withTestTranslatorBudget } from "../../helpers/responses/translator-budget";
 import { parseRequest } from "../../../src/responses/parser";
 import { omitEarlierCompactionImages } from "../../../src/responses/compaction-images";
 import type { AdapterEvent, EpxParsedRequest } from "../../../src/types";
