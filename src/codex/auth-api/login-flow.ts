@@ -25,6 +25,8 @@ import { jsonResponse } from "./http";
 import { codexAuthLoginState, MAX_CODEX_LOGIN_STATE_ROWS, CODEX_LOGIN_TERMINAL_TTL_MS, CodexLoginStateBusyError, setCodexLoginState, pruneCodexLoginState, expireCodexAuthFlow } from "./login-state";
 import type { CodexLoginStateRow } from "./login-state";
 import { getRuntimeConfig, configuredPoolAccount, nonEmptyPlan, saveRuntimeConfig } from "./runtime-config";
+import { readBoundedResponseJson } from "../../lib/bounded-body";
+import { readManagementJsonBodyOr } from "../../server/management/body";
 
 const CODEX_CREDENTIAL_PERSISTENCE_ERROR = "Account was saved, but credential setup did not complete. Reauthenticate or remove the account.";
 const CODEX_CREDENTIAL_PERSISTENCE_CODE = "codex_credential_persistence_failed";
@@ -67,7 +69,7 @@ export async function fetchCodexLoginUsageProfile(
       signal: AbortSignal.timeout(8000),
     });
     if (!resp.ok) return null;
-    return (await resp.json()) as WhamUsageResponse;
+    return await readBoundedResponseJson<WhamUsageResponse>(resp);
   } catch {
     return null;
   }
@@ -215,7 +217,7 @@ export async function convergeAccountNamespaceCatalog(
 const publishingPoolLogins = new WeakSet<CodexLoginStateRow>();
 
 export async function handleCodexAuthLoginStart(req: Request, config: EpxConfig, convergeCodexCatalog?: CodexAuthCatalogConvergence): Promise<Response> {
-  const body = (await req.json().catch(() => ({}))) as {
+  const body = (await readManagementJsonBodyOr(req, {})) as {
     id?: string;
     reauth?: boolean;
     openBrowser?: unknown;
@@ -402,7 +404,8 @@ export async function handleCodexAuthLoginStart(req: Request, config: EpxConfig,
                 : await verifyCodexAccountWarmup(accountId, cred.access, oauthAccountId);
               if (!ownsPendingFlow()) return;
               if (!warmup.ok) {
-                const body = await warmup.response.json().catch(() => ({})) as { error?: string; code?: string; reason?: string };
+                const body = await readBoundedResponseJson<{ error?: string; code?: string; reason?: string }>(warmup.response)
+                  .catch((): { error?: string; code?: string; reason?: string } => ({}));
                 settlePoolLogin({
                   status: "error",
                   error: body.reason ? `${body.error ?? "Codex account warmup failed"} (${body.reason})` : body.error ?? "Codex account warmup failed",
@@ -589,7 +592,7 @@ export async function handleCodexAuthLoginStart(req: Request, config: EpxConfig,
 }
 
 export async function handleCodexAuthLoginCode(req: Request): Promise<Response> {
-  const body = (await req.json().catch(() => ({}))) as { flowId?: unknown; input?: unknown };
+  const body = (await readManagementJsonBodyOr(req, {})) as { flowId?: unknown; input?: unknown };
   const flowId = typeof body.flowId === "string" ? body.flowId.trim() : "";
   const input = typeof body.input === "string" ? body.input : "";
   if (!flowId) return jsonResponse({ error: "flowId required" }, 400);
@@ -607,7 +610,7 @@ export async function handleCodexAuthLoginCode(req: Request): Promise<Response> 
 }
 
 export async function handleCodexAuthLoginCancel(req: Request): Promise<Response> {
-  const body: unknown = await req.json().catch(() => null);
+  const body: unknown = await readManagementJsonBodyOr(req, null);
   const suppliedId = body && typeof body === "object" && !Array.isArray(body)
     ? (body as { flowId?: unknown }).flowId : undefined;
   const flowId = typeof suppliedId === "string" ? suppliedId.trim() : "";

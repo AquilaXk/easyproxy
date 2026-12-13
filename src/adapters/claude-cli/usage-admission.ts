@@ -1,7 +1,8 @@
 import { createHash } from "node:crypto";
-import { readFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
+import { readBoundedRegularFileSync } from "../../lib/bounded-file-read";
+import { assertJsonNestingDepth } from "../../lib/json-depth-guard";
 import { isTestHomeGuardArmed } from "../../lib/test-home-guard";
 import { detectClaudeCodeTokenAsync } from "../../oauth/local-token-detect";
 import { readClaudeCliUsageQuota } from "../../providers/claude-cli-usage";
@@ -48,7 +49,10 @@ async function readLocalIdentity(): Promise<Identity | null> {
   try {
     const configDir = process.env.CLAUDE_CONFIG_DIR?.trim();
     const configFile = configDir ? join(configDir, ".claude.json") : join(homedir(), ".claude.json");
-    account = JSON.parse(readFileSync(configFile, "utf8"))?.oauthAccount?.accountUuid;
+    // WHY: cap .claude.json read to 2 MiB and check nesting depth before JSON.parse so a corrupt or hostile file cannot exhaust memory.
+    const rawBytes = readBoundedRegularFileSync(configFile, 2 * 1024 * 1024);
+    assertJsonNestingDepth(rawBytes);
+    account = JSON.parse(rawBytes.toString("utf8"))?.oauthAccount?.accountUuid;
   } catch { /* Token fingerprint is the fallback when CLI has no account metadata. */ }
   const seed = nonEmpty(account) ? account : nonEmpty(credential.refresh) ? credential.refresh : undefined;
   if (!seed) return null;

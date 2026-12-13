@@ -1,6 +1,7 @@
 import type { OAuthController, OAuthCredentials } from "./types";
 import { generatePKCE } from "./pkce";
 import { captureM365BrowserCode } from "./m365-copilot-browser";
+import { readBoundedResponseJson } from "../lib/bounded-body";
 
 /** Microsoft's M365 Chat Client, documented in MicrosoftDocs/entra-docs known-guids.json. */
 export const M365_COPILOT_CLIENT_ID = "c0ab8ce9-e9a0-42e7-b064-33d422df41f1";
@@ -32,7 +33,7 @@ async function exchangeM365Token(parameters: Record<string, string>, signal?: Ab
     body: new URLSearchParams({ client_id: M365_COPILOT_CLIENT_ID, scope: SCOPE, ...parameters }),
     signal: signal ? AbortSignal.any([signal, AbortSignal.timeout(30_000)]) : AbortSignal.timeout(30_000),
   });
-  const body = await response.json().catch(() => null) as Record<string, unknown> | null;
+  const body = await readBoundedResponseJson<Record<string, unknown>>(response, { signal }).catch(() => null);
   const refresh = typeof body?.refresh_token === "string" ? body.refresh_token : parameters.refresh_token;
   if (!response.ok || typeof body?.access_token !== "string" || typeof refresh !== "string") {
     const code = body?.error === "invalid_grant" ? "invalid_grant" : body?.error === "access_denied" ? "access_denied" : "token_request_failed";

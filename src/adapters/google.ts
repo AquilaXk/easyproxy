@@ -44,8 +44,10 @@ import { forgetThoughtSignatureForReplay, lookupReplayThoughtSignature } from ".
 import {
   isTranslatorBudgetExceededError,
   retainTranslatedEventBatch,
+  TRANSLATOR_MAX_TURN_BYTES,
   type TranslatorBudget,
 } from "../lib/translator-budget";
+import { assertJsonNestingDepth, JsonNestingDepthExceededError } from "../lib/json-depth-guard";
 import { buildNonOpenAIToolCatalogNudgeForTools } from "./tool-catalog-nudge";
 import { geminiProgressLead, trimsGeminiProgressHistory } from "./google-progress-history";
 import { configuredReasoningEfforts, mapReasoningEffort } from "../reasoning-effort";
@@ -588,14 +590,11 @@ function toolChoiceToGeminiToolConfig(parsed: EpxParsedRequest): Record<string, 
 }
 
 /**
- * Cap on the buffered non-streaming response body (100 MiB), matching
- * IMAGES_RESPONSE_MAX_BYTES in src/server/images.ts. Enforced by streaming the
- * body with a hard byte cap before JSON.parse — Content-Length alone is not
- * trusted (missing/lying headers must still reject oversized payloads).
- * Streaming SSE responses also cap each data frame before JSON.parse.
+ * Cap on buffered image-capable response bodies (100 MiB), matching
+ * IMAGES_RESPONSE_MAX_BYTES in src/server/images.ts. Non-image models and text
+ * SSE frames stay capped at TRANSLATOR_MAX_TURN_BYTES (32 MiB).
  */
-const MAX_RESPONSE_BYTES = 100 * 1024 * 1024;
-const MAX_SSE_FRAME_BYTES = MAX_RESPONSE_BYTES;
+const MAX_IMAGE_RESPONSE_BYTES = 100 * 1024 * 1024;
 
 // Note: imagen-* models use a different API surface (prediction/image-generation
 // schema) and must NOT be treated as responseModalities-capable Gemini models.
@@ -828,6 +827,7 @@ export function createGoogleAdapter(provider: EpxProviderConfig): ProviderAdapte
   // Per-request closure: resolveAdapter builds a fresh adapter per request (server.ts), so buildRequest
   // can stash the Vertex model/session for parseStream's reasoning-replay observation.
   let returnsThoughtSummaries = false;
+  let requestImageCapable = false;
   // Vertex replay stays transport-scoped: a signature minted by one Google backend must never be
   // sent to another merely because the public model id and first prompt happen to match.
   let vertexReplayModel: string | undefined;
@@ -903,6 +903,7 @@ export function createGoogleAdapter(provider: EpxProviderConfig): ProviderAdapte
 
     /** Compile an admitted request into the selected Gemini endpoint, body and authentication. */
     async buildRequest(parsed: EpxParsedRequest, incoming?: IncomingMeta) {
+      requestImageCapable = isImageCapableModel(parsed.modelId);
       // Structured-output admission runs FIRST, before messagesToGeminiFormat writes
       // lastInjectedCallIds/lastReasoningReplayScope: a refused request must not leave
       // adapter-scoped replay state pointing at call ids that never went out. These
@@ -1132,11 +1133,12 @@ export function createGoogleAdapter(provider: EpxProviderConfig): ProviderAdapte
       let sawTerminalSignal = false;
       let pendingStreamThoughtSig: string | undefined;
 
+      const maxSseFrameBytes = requestImageCapable ? MAX_IMAGE_RESPONSE_BYTES : TRANSLATOR_MAX_TURN_BYTES;
       const handleDataLine = async function* (line: string): AsyncGenerator<AdapterEvent, "continue" | "content" | "terminate"> {
         const payload = line.slice(5).trim();
         if (!payload) return "continue";
-        if (payload.length > MAX_SSE_FRAME_BYTES) {
-          yield { type: "error", message: `upstream SSE data frame exceeds ${MAX_SSE_FRAME_BYTES} bytes` };
+        if (payload.length > maxSseFrameBytes) {
+          yield { type: "error", message: `upstream SSE data frame exceeds ${maxSseFrameBytes} bytes` };
           return "terminate";
         }
         let emittedContentEvent = false;
@@ -1318,8 +1320,8 @@ export function createGoogleAdapter(provider: EpxProviderConfig): ProviderAdapte
           appendDecoded(decoded);
           // Cap incomplete frames before waiting for a newline — otherwise a single
           // unterminated data: payload can grow without bound.
-          if (buffer.length > MAX_SSE_FRAME_BYTES) {
-            yield { type: "error", message: `upstream SSE data frame exceeds ${MAX_SSE_FRAME_BYTES} bytes` };
+          if (buffer.length > maxSseFrameBytes) {
+            yield { type: "error", message: `upstream SSE data frame exceeds ${maxSseFrameBytes} bytes` };
             try { await reader.cancel(); } catch { /* ignore */ }
             return;
           }
@@ -1394,16 +1396,19 @@ export function createGoogleAdapter(provider: EpxProviderConfig): ProviderAdapte
     },
 
     async parseResponse(response: Response, budget: TranslatorBudget): Promise<AdapterEvent[]> {
+      const maxResponseBytes = requestImageCapable ? MAX_IMAGE_RESPONSE_BYTES : TRANSLATOR_MAX_TURN_BYTES;
       // Reject oversized responses before JSON parse. Prefer Content-Length when
       // present and truthful; always stream-read with a hard byte cap so a missing
       // or lying Content-Length cannot force a full in-memory buffer + parse.
       const contentLength = Number(response.headers.get("content-length"));
-      if (Number.isFinite(contentLength) && contentLength > MAX_RESPONSE_BYTES) {
+      if (Number.isFinite(contentLength) && contentLength > maxResponseBytes) {
         try { await response.body?.cancel(); } catch { /* ignore */ }
-        return [{ type: "error", message: `google response too large (content-length ${contentLength} exceeds ${MAX_RESPONSE_BYTES} bytes)` }];
+        return [{ type: "error", message: `google response too large (content-length ${contentLength} exceeds ${maxResponseBytes} bytes)` }];
       }
+      let rawBytesBuffer: Uint8Array;
       let rawText: string;
       let rawTextBytes = 0;
+      let chargedReadBytes = 0;
       try {
         const reader = response.body?.getReader();
         if (!reader) return [{ type: "error", message: "google response had no body" }];
@@ -1414,11 +1419,12 @@ export function createGoogleAdapter(provider: EpxProviderConfig): ProviderAdapte
             const { done, value } = await reader.read();
             if (done) break;
             total += value.byteLength;
-            if (total > MAX_RESPONSE_BYTES) {
+            if (total > maxResponseBytes) {
               await reader.cancel().catch(() => {});
-              return [{ type: "error", message: `google response too large (exceeded ${MAX_RESPONSE_BYTES} bytes)` }];
+              return [{ type: "error", message: `google response too large (exceeded ${maxResponseBytes} bytes)` }];
             }
             budget.chargeRetained(value.byteLength, { kind: "retained_collectors" });
+            chargedReadBytes += value.byteLength;
             chunks.push(value);
           }
         } finally {
@@ -1433,18 +1439,30 @@ export function createGoogleAdapter(provider: EpxProviderConfig): ProviderAdapte
           offset += chunk.byteLength;
         }
         bytesReservation.commitRetained();
-        budget.releaseRetained(total, { kind: "retained_collectors" });
+        budget.releaseRetained(chargedReadBytes, { kind: "retained_collectors" });
+        chargedReadBytes = total;
+        rawBytesBuffer = bytes;
         rawText = new TextDecoder().decode(bytes);
         rawTextBytes = Buffer.byteLength(rawText, "utf8");
         const textReservation = budget.reserveTransient(rawTextBytes, { kind: "retained_collectors" });
         textReservation.commitRetained();
-        budget.releaseRetained(total, { kind: "retained_collectors" });
+        budget.releaseRetained(chargedReadBytes, { kind: "retained_collectors" });
+        chargedReadBytes = 0;
       } catch (err) {
+        if (chargedReadBytes > 0) {
+          budget.releaseRetained(chargedReadBytes, { kind: "retained_collectors" });
+          chargedReadBytes = 0;
+        }
         return [{ type: "error", message: err instanceof Error ? err.message : "failed to read google response body" }];
+      } finally {
+        if (chargedReadBytes > 0) {
+          budget.releaseRetained(chargedReadBytes, { kind: "retained_collectors" });
+        }
       }
       let raw: Record<string, unknown>;
       let rawBytes = 0;
       try {
+        assertJsonNestingDepth(rawBytesBuffer);
         const parsedRaw: unknown = JSON.parse(rawText);
         // `JSON.parse("null")` returns null instead of throwing, so the catch below cannot see it
         // and the `raw.error` read crashed the turn — #1219 at the buffered body root, which #1240
@@ -1461,8 +1479,11 @@ export function createGoogleAdapter(provider: EpxProviderConfig): ProviderAdapte
         const rawReservation = budget.reserveTransient(rawBytes, { kind: "retained_collectors" });
         rawReservation.commitRetained();
         budget.releaseRetained(rawTextBytes, { kind: "retained_collectors" });
-      } catch {
+      } catch (error) {
         budget.releaseRetained(rawTextBytes, { kind: "retained_collectors" });
+        if (error instanceof JsonNestingDepthExceededError) {
+          return [{ type: "error", message: error.message }];
+        }
         return [{ type: "error", message: "google response was not valid JSON" }];
       }
       const finish = (events: AdapterEvent[]): AdapterEvent[] => {

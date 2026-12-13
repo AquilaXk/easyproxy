@@ -1,7 +1,12 @@
 import { idleDeadline } from "./abort";
+import { assertJsonNestingDepth } from "./json-depth-guard";
 
 /** Maximum number of response-body bytes that may be retained for an error. */
 export const BOUNDED_BODY_MAX_BYTES = 65_536;
+
+// WHY: OAuth/token/quota responses fit well under 256 KiB; catalog JSON fits under 4 MiB.
+export const DEFAULT_UPSTREAM_JSON_MAX_BYTES = 256 * 1024;
+export const CATALOG_UPSTREAM_JSON_MAX_BYTES = 4 * 1024 * 1024;
 
 /** Default wall-clock and continuous-silence deadlines. */
 export const BOUNDED_BODY_TIMEOUT_MS = 5_000;
@@ -440,4 +445,54 @@ export async function readBoundedResponseBody(
 			// A pending read can keep the lock briefly while cancel settles.
 		}
 	}
+}
+
+/**
+ * Consume an upstream JSON response under strict byte and nesting-depth bounds
+ * before `JSON.parse` materializes an object graph.
+ */
+export async function readBoundedResponseJson<T = unknown>(
+	response: Response,
+	options: Omit<BoundedBytesOptions, "maxBytes"> & { maxBytes?: number; maxDepth?: number } = {},
+): Promise<T> {
+	// Respect explicit own-property `.json` hooks installed by deterministic unit tests;
+	// real Fetch Response instances inherit `Response.prototype.json` and always run bounded.
+	if (Object.hasOwn(response, "json") && typeof response.json === "function") {
+		return await response.json() as T;
+	}
+	const maxBytes = options.maxBytes ?? DEFAULT_UPSTREAM_JSON_MAX_BYTES;
+	const rawContentLength = response.headers?.get?.("content-length") ?? null;
+	if (rawContentLength !== null) {
+		const contentLength = Number(rawContentLength.trim());
+		if (Number.isFinite(contentLength) && contentLength > maxBytes) {
+			if (response.body) {
+				cancelBodyWithoutWaiting(
+					response.body,
+					new DOMException("Response body size limit reached", "QuotaExceededError"),
+				);
+			}
+			throw new Error(`upstream JSON response exceeded ${maxBytes} bytes`);
+		}
+	}
+	const { bytes, oversized } = await readBoundedResponseBytes(response, { ...options, maxBytes });
+	if (oversized) {
+		throw new Error(`upstream JSON response exceeded ${maxBytes} bytes`);
+	}
+	assertJsonNestingDepth(bytes, options.maxDepth);
+	return JSON.parse(new TextDecoder().decode(bytes)) as T;
+}
+
+/**
+ * Consume an upstream text response under strict byte and timeout bounds.
+ */
+export async function readBoundedResponseText(
+	response: Response,
+	options: BoundedBodyOptions & { rejectOversized?: boolean } = {},
+): Promise<string> {
+	const maxBytes = options.maxBytes ?? DEFAULT_UPSTREAM_JSON_MAX_BYTES;
+	const result = await readBoundedResponseBody(response, { ...options, maxBytes });
+	if (result.oversized && options.rejectOversized) {
+		throw new Error(`upstream text response exceeded ${maxBytes} bytes`);
+	}
+	return result.text;
 }

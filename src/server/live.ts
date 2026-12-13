@@ -59,6 +59,7 @@ import type { RequestLogContext } from "./request-log";
 import { codexLogAccountId } from "./responses";
 import type { AdmissionLease } from "../lib/admission";
 import { codexAccountSelectionForTurn } from "./lifecycle";
+import { reservePreDispatchApiKeyHold } from "./api-key-budget-estimate";
 import { codexModelAvailabilityErrorResponse } from "./responses/codex-auth-error";
 
 /** Voice call create can wait on SDP negotiation; bound a hung upstream. */
@@ -776,6 +777,17 @@ export async function resolveLiveRelay(
       forward.releaseProbeLease?.();
       return denial;
     }
+    const forwardHoldRefusal = await reservePreDispatchApiKeyHold({
+      req,
+      config,
+      logCtx,
+      providerName: forward.providerName,
+      modelId: scopedModel ?? "gpt-live",
+    });
+    if (forwardHoldRefusal) {
+      forward.releaseProbeLease?.();
+      return forwardHoldRefusal;
+    }
     const selectedHeaders = mergeCodexSelectedHeaders({ ...headers, ...provider.headers }, forward.headers);
     logCtx.model = "gpt-live";
     return {
@@ -797,6 +809,14 @@ export async function resolveLiveRelay(
       modelId: scopedModel,
     });
     if (denial) return denial;
+    const keyedHoldRefusal = await reservePreDispatchApiKeyHold({
+      req,
+      config,
+      logCtx,
+      providerName,
+      modelId: scopedModel ?? "gpt-live",
+    });
+    if (keyedHoldRefusal) return keyedHoldRefusal;
     if (provider.headers) Object.assign(headers, provider.headers);
     headers.authorization = `Bearer ${apiKey}`;
     logCtx.provider = providerName;

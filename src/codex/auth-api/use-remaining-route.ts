@@ -5,11 +5,12 @@ import { getEffectiveCodexAutoSwitchThreshold } from "../account-auto-switch";
 import { codexAccountUsesRemainingQuota, setCodexAccountUseRemainingQuota } from "../account-use-remaining";
 import { getMainAccountHardLockStatus } from "../main-account-hard-lock";
 import { configuredPoolAccount, getRuntimeConfig, saveRuntimeConfig } from "./runtime-config";
+import { readManagementJsonBodyOr } from "../../server/management/body";
 import { jsonResponse } from "./http";
 
 /** Called only behind the existing Codex management authentication boundary. */
 export async function handleUseRemainingQuotaRoute(req: Request, url: URL, config: EpxConfig): Promise<Response> {
-  const parsed: unknown = req.method === "PUT" ? await req.json().catch(() => null) : { id: url.searchParams.get("id") };
+  const parsed: unknown = req.method === "PUT" ? await readManagementJsonBodyOr(req, null) : { id: url.searchParams.get("id") };
   if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) return jsonResponse({ error: "body must be an object" }, 400);
   const body = parsed as { id?: unknown; useRemainingQuota?: unknown };
   if (typeof body.id !== "string" || (body.id !== MAIN_CODEX_ACCOUNT_ID && !isValidCodexAccountId(body.id))) {

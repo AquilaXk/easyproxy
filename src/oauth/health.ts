@@ -8,6 +8,7 @@ import { getCodexAccountCredential, listCodexAccountIds } from "../codex/account
 import { MAIN_CODEX_ACCOUNT_ID } from "../codex/main-account";
 import { readRuntimePort } from "../config/process-state";
 import { LOCAL_MANAGEMENT_READ_PATHS } from "../lib/local-management-capability";
+import { readBoundedResponseJson } from "../lib/bounded-body";
 import { findLiveProxy } from "../server/proxy-liveness";
 import { fetchBoundLocalManagementRead } from "../server/local-management-read-client";
 import { accountNeedsReauthForStatus, loadAuthStore, peekAuthStore, peekOAuthRefreshIntent, readOAuthRefreshIntent } from "./store";
@@ -238,7 +239,7 @@ export async function fetchCodexHealthFromLiveProxy(
       return { source: "management-auth-failed", entries: null };
     }
     if (!res.ok) return { source: "management-api-unavailable", entries: null };
-    const json = await res.json() as { accounts?: ProxyCodexAccountHealth[] };
+    const json = await readBoundedResponseJson<{ accounts?: ProxyCodexAccountHealth[] }>(res, { maxBytes: 4 * 1024 * 1024 });
     if (!Array.isArray(json.accounts)) return { source: "management-api-unavailable", entries: null };
     const entries: OAuthHealthEntry[] = [];
     for (const account of json.accounts) {

@@ -9,7 +9,7 @@ import type { ManualResetRefreshLineage } from "../routing";
 import { clearAccountNeedsReauth, markAccountNeedsReauth } from "../account-runtime-state";
 import { captureConfigGeneration } from "../../lib/state-store-sweeper";
 import { codexWarmupFailureReason, warmCodexAccount } from "../warmup";
-import { readBoundedResponseBody } from "../../lib/bounded-body";
+import { readBoundedResponseBody, readBoundedResponseJson } from "../../lib/bounded-body";
 import { ResourceAdmissionError } from "../../lib/admission";
 import { WHAM_REQUEST_TIMEOUT_MS } from "../quota-recovery-timing";
 import { claimQuotaRecovery, fencePropagatedQuotaRecovery, quotaRecoveryTerminalFor, releaseQuotaRecovery, settleQuotaRecovery, settleQuotaRecoveryTerminal } from "../quota-401-recovery";
@@ -358,7 +358,7 @@ export async function commitPoolQuotaResponse(
   },
 ): Promise<PoolQuotaResult> {
   const { accountId, existing, configuredPlan, generation, writerGeneration } = ctx;
-  const data = (await resp.json()) as WhamUsageResponse;
+  const data = await readBoundedResponseJson<WhamUsageResponse>(resp);
   const observedAt = Date.now();
   if (ctx.mayPublish?.() === false) {
     return { quota: getAccountQuota(accountId), needsReauth: false, credentialGeneration: generation };

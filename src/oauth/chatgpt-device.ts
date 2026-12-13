@@ -1,5 +1,6 @@
 import type { OAuthController, OAuthCredentials } from "./types";
 import { CHATGPT_CLIENT_ID, CHATGPT_TOKEN_URL, credsFromToken } from "./chatgpt-shared";
+import { readBoundedResponseJson } from "../lib/bounded-body";
 
 /**
  * OpenAI deviceauth (device-code) grant for the ChatGPT/Codex provider.
@@ -102,7 +103,7 @@ async function requestUserCode(signal?: AbortSignal): Promise<DeviceUserCode> {
     signal: deviceFetchSignal(signal),
   });
   if (!response.ok) throw deviceError("request", response.status);
-  const payload = (await response.json()) as Record<string, unknown>;
+  const payload = await readBoundedResponseJson<Record<string, unknown>>(response, { signal });
   const deviceAuthId = nonEmptyString(payload.device_auth_id);
   // Upstream accepts both spellings, so a response using the alias must not be
   // rejected as malformed.
@@ -151,7 +152,7 @@ async function pollForGrant(
     // single poll can itself outlive the grant, and accepting a code that
     // expired mid-flight just moves the failure to the token exchange.
     if (Date.now() >= deadline) break;
-    const payload = (await response.json()) as Record<string, unknown>;
+    const payload = await readBoundedResponseJson<Record<string, unknown>>(response, { signal });
     const authorizationCode = nonEmptyString(payload.authorization_code);
     const codeVerifier = nonEmptyString(payload.code_verifier);
     if (!authorizationCode || !codeVerifier) {
@@ -176,7 +177,7 @@ async function exchangeGrantRaw(grant: DeviceGrant, signal?: AbortSignal): Promi
     signal: deviceFetchSignal(signal),
   });
   if (!response.ok) throw deviceError("token exchange", response.status);
-  return (await response.json()) as Record<string, unknown>;
+  return await readBoundedResponseJson<Record<string, unknown>>(response, { signal });
 }
 
 async function exchangeGrant(grant: DeviceGrant, signal?: AbortSignal): Promise<OAuthCredentials> {

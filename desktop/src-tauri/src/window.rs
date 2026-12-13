@@ -120,7 +120,7 @@ pub fn require_update_page(window: &WebviewWindow) -> Result<(), String> {
 }
 
 fn is_update_page_url(url: &Url) -> bool {
-    is_app_origin(url) && url.path() == "/update.html"
+    is_local_settings_page("main", url) && url.path() == "/update.html"
 }
 
 fn is_cli_page_url(url: &Url) -> bool {
@@ -367,6 +367,10 @@ mod tests {
             "tauri://evil/update.html",
             "tauri://localhost/index.html",
             "http://tauri.localhost/update.html.evil",
+            "tauri://localhost/update.html?x=1",
+            "tauri://localhost/update.html#frag",
+            "http://user@tauri.localhost/update.html",
+            "http://user:pass@tauri.localhost/update.html",
         ] {
             assert!(!is_update_page_url(&url(value)), "{value}");
         }

@@ -1,7 +1,14 @@
 import { describe, expect, spyOn, test } from "bun:test";
 import { createAnthropicAdapter } from "../../src/adapters/anthropic";
+import { createGoogleAdapter } from "../../src/adapters/google";
 import { createOpenAIChatAdapter } from "../../src/adapters/openai-chat";
+import { createResponsesPassthroughAdapter } from "../../src/adapters/openai-responses/passthrough";
+import { fetchExec } from "../../src/adapters/cursor/native-exec-network";
+import { create, fromBinary } from "@bufbuild/protobuf";
+import { AgentClientMessageSchema, ExecServerMessageSchema, FetchArgsSchema } from "../../src/adapters/cursor/gen/agent_pb";
+import { readBoundedResponseJson } from "../../src/lib/bounded-body";
 import {
+  createTranslatorBudget,
   TRANSLATOR_MAX_SSE_EVENT_BYTES,
   TRANSLATOR_MAX_TURN_BYTES,
 } from "../../src/lib/translator-budget";
@@ -343,5 +350,116 @@ describe("streamNativeFromChat SSE frame byte bounds", () => {
       `${JSON.stringify({ error: "upstream stream failed" })}\n`,
     );
     expect(commits).toEqual([{ status: 502, terminalStatus: "failed", closeReason: "terminal" }]);
+  });
+});
+
+describe("Wave 1 fail-closed bounded parsing and retained budget hygiene", () => {
+  test("readBoundedResponseJson rejects oversized Content-Length, oversized stream, and deep nesting", async () => {
+    const oversizedHeader = new Response("{}", { headers: { "content-length": String(512 * 1024) } });
+    await expect(readBoundedResponseJson(oversizedHeader, { maxBytes: 1024 })).rejects.toThrow("exceeded 1024 bytes");
+
+    const oversizedStream = new Response(JSON.stringify({ x: "a".repeat(2048) }));
+    await expect(readBoundedResponseJson(oversizedStream, { maxBytes: 1024 })).rejects.toThrow("exceeded 1024 bytes");
+
+    const deepJson = `${"[".repeat(300)}1${"]".repeat(300)}`;
+    await expect(readBoundedResponseJson(new Response(deepJson))).rejects.toThrow("nesting depth");
+
+    expect(await readBoundedResponseJson<{ ok: boolean }>(Response.json({ ok: true }))).toEqual({ ok: true });
+  });
+
+  test("openai-responses passthrough parseResponse rejects deep JSON and releases retained budget on error/incomplete", async () => {
+    const adapter = createResponsesPassthroughAdapter({
+      adapter: "openai-responses",
+      baseUrl: "https://example.test/v1",
+      apiKey: "k",
+      authMode: "key",
+    } as EpxProviderConfig);
+
+    const deepBudget = createTranslatorBudget();
+    try {
+      const deepJson = `${"[".repeat(300)}1${"]".repeat(300)}`;
+      const deepEvents = await adapter.parseResponse!(new Response(deepJson), deepBudget);
+      expect(deepEvents).toEqual([{ type: "error", message: expect.stringContaining("nesting depth") }]);
+      expect(deepBudget.snapshot().currentBytes).toBe(0);
+    } finally { deepBudget.dispose(); }
+
+    for (const body of [
+      { status: "failed", error: { message: "boom" } },
+      { status: "incomplete", incomplete_details: { reason: "max_output_tokens" } },
+      { output: [] },
+    ]) {
+      const budget = createTranslatorBudget();
+      try {
+        await adapter.parseResponse!(Response.json(body), budget);
+        expect(budget.snapshot().currentBytes).toBe(0);
+      } finally { budget.dispose(); }
+    }
+  });
+
+  test("google parseResponse rejects deep JSON and releases retained_collectors budget on oversized stream", async () => {
+    const adapter = createGoogleAdapter({
+      adapter: "google",
+      baseUrl: "https://generativelanguage.googleapis.com/v1beta",
+      apiKey: "k",
+      authMode: "key",
+    } as EpxProviderConfig);
+
+    const deepBudget = createTranslatorBudget();
+    try {
+      const deepJson = `${"{".repeat(0)}${"[".repeat(300)}1${"]".repeat(300)}`;
+      const events = await adapter.parseResponse!(new Response(deepJson), deepBudget);
+      expect(events).toEqual([{ type: "error", message: expect.stringContaining("nesting depth") }]);
+      expect(deepBudget.snapshot().currentBytes).toBe(0);
+    } finally { deepBudget.dispose(); }
+
+    const oversizeBudget = createTranslatorBudget({ maxTurnBytes: 64 * 1024 * 1024 });
+    try {
+      const source = createIncrementalByteStream(34, 1024 * 1024, 0x61);
+      const events = await adapter.parseResponse!(new Response(source.stream), oversizeBudget);
+      expect(events).toEqual([{ type: "error", message: expect.stringContaining("google response too large") }]);
+      expect(oversizeBudget.snapshot().currentBytes).toBe(0);
+    } finally { oversizeBudget.dispose(); }
+  });
+
+  test("cursor native fetchExec rejects non-http(s) URLs, forbids redirects, and caps body size", async () => {
+    const badSchemeMsg = create(ExecServerMessageSchema, {
+      id: 1,
+      message: { case: "fetchArgs", value: create(FetchArgsSchema, { url: "file:///etc/passwd" }) },
+    });
+    const badSchemeOut = fromBinary(AgentClientMessageSchema, await fetchExec(badSchemeMsg));
+    expect(badSchemeOut.message.case).toBe("execClientMessage");
+    if (badSchemeOut.message.case === "execClientMessage") {
+      expect(badSchemeOut.message.value.message.case).toBe("fetchResult");
+      if (badSchemeOut.message.value.message.case === "fetchResult") {
+        expect(badSchemeOut.message.value.message.value.result.case).toBe("error");
+        if (badSchemeOut.message.value.message.value.result.case === "error") {
+          expect(badSchemeOut.message.value.message.value.result.value.error).toContain("unsupported URL protocol");
+        }
+      }
+    }
+
+    let seenInit: RequestInit | undefined;
+    const hugeMsg = create(ExecServerMessageSchema, {
+      id: 2,
+      message: { case: "fetchArgs", value: create(FetchArgsSchema, { url: "https://example.test/huge" }) },
+    });
+    const hugeOut = fromBinary(AgentClientMessageSchema, await fetchExec(hugeMsg, {
+      fetch: (async (_input: RequestInfo | URL, init?: RequestInit) => {
+        seenInit = init;
+        return new Response(new Uint8Array(5 * 1024 * 1024).fill(0x61));
+      }) as typeof fetch,
+    }));
+    expect(seenInit?.redirect).toBe("error");
+    expect(seenInit?.signal).toBeDefined();
+    expect(hugeOut.message.case).toBe("execClientMessage");
+    if (hugeOut.message.case === "execClientMessage") {
+      expect(hugeOut.message.value.message.case).toBe("fetchResult");
+      if (hugeOut.message.value.message.case === "fetchResult") {
+        expect(hugeOut.message.value.message.value.result.case).toBe("error");
+        if (hugeOut.message.value.message.value.result.case === "error") {
+          expect(hugeOut.message.value.message.value.result.value.error).toContain("exceeded");
+        }
+      }
+    }
   });
 });

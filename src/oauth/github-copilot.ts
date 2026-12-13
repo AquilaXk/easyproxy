@@ -5,6 +5,7 @@
  * This is an unofficial bridge — GitHub may tighten or revoke access. See registry note.
  */
 import type { OAuthController, OAuthCredentials } from "./types";
+import { readBoundedResponseJson } from "../lib/bounded-body";
 
 /** VS Code's public GitHub OAuth app — required for copilot_internal/v2/token to succeed. */
 export const GITHUB_COPILOT_OAUTH_CLIENT_ID = "Iv1.b507a08c87ecfe98";
@@ -163,7 +164,7 @@ async function requestDeviceAuthorization(signal?: AbortSignal): Promise<{
     signal,
   });
   if (!response.ok) throw githubCopilotHttpError("device authorization", response.status);
-  const payload = (await response.json()) as DeviceAuthorizationResponse;
+  const payload = await readBoundedResponseJson<DeviceAuthorizationResponse>(response, { signal });
   if (!payload.user_code || !payload.device_code) {
     throw new Error("GitHub Copilot device authorization response missing required fields");
   }
@@ -211,7 +212,7 @@ async function pollGithubDeviceToken(
         ? AbortSignal.any([signal, AbortSignal.timeout(Math.max(MIN_POLL_MS, deadline - Date.now()))])
         : AbortSignal.timeout(Math.max(MIN_POLL_MS, deadline - Date.now())),
     });
-    const payload = (await response.json().catch(() => ({}))) as GithubTokenResponse;
+    const payload = await readBoundedResponseJson<GithubTokenResponse>(response, { signal }).catch(() => ({} as GithubTokenResponse));
     if (response.ok && payload.access_token) {
       // Classic OAuth apps issue a non-expiring `gho_` access token with NO refresh token;
       // expiring-token apps add `ghr_`. Both are valid device-flow successes.
@@ -259,7 +260,7 @@ async function refreshGithubAccessToken(refreshToken: string, signal?: AbortSign
     }),
     signal,
   });
-  const payload = (await response.json().catch(() => ({}))) as GithubTokenResponse;
+  const payload = await readBoundedResponseJson<GithubTokenResponse>(response, { signal }).catch(() => ({} as GithubTokenResponse));
   if (!response.ok) {
     // Extract ONLY the allowlisted OAuth error code — never the body or error_description,
     // which can echo credential material. The code lets the shared terminal-refresh
@@ -292,7 +293,7 @@ async function exchangeCopilotToken(githubAccessToken: string, signal?: AbortSig
     signal,
   });
   if (!response.ok) throw githubCopilotHttpError("token exchange", response.status);
-  const payload = (await response.json().catch(() => ({}))) as CopilotTokenResponse;
+  const payload = await readBoundedResponseJson<CopilotTokenResponse>(response, { signal }).catch(() => ({} as CopilotTokenResponse));
   if (!payload.token || typeof payload.token !== "string") {
     throw new Error("GitHub Copilot token exchange missing token");
   }
@@ -326,7 +327,7 @@ async function fetchGithubIdentityOnce(githubAccessToken: string, signal?: Abort
     signal,
   });
   if (!response.ok) throw githubCopilotHttpError("identity lookup", response.status);
-  const user = (await response.json()) as GithubUserResponse;
+  const user = await readBoundedResponseJson<GithubUserResponse>(response, { signal });
   // Prefer numeric id for multiauth stability. Only persist email when GitHub returns one —
   // do not fabricate noreply addresses (privacy-scan + PII hygiene).
   const accountId = typeof user.id === "number"

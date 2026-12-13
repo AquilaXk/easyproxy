@@ -9,6 +9,7 @@
  * never combines one account's access token with another account's local Kiro profile metadata.
  */
 import type { KiroOAuthMetadata, OAuthController, OAuthCredentials } from "./types";
+import { readBoundedResponseJson } from "../lib/bounded-body";
 import {
   discardKiroCliSessionRecovery,
   inferRegionFromProfileArn,
@@ -592,7 +593,7 @@ async function kiroTokenRefreshError(response: Response, awsSsoRefresh = false):
   let oauthError: string | undefined;
   let refreshAttention = false;
   try {
-    const payload = await response.json() as { error?: unknown; message?: unknown };
+    const payload = await readBoundedResponseJson<{ error?: unknown; message?: unknown }>(response);
     // This input-error code is attention evidence only for our AWS SSO refresh request,
     // never a terminal grant verdict. Do not surface arbitrary upstream descriptions.
     refreshAttention = awsSsoRefresh && response.status === 400 && payload.error === "invalid_request";
@@ -608,7 +609,7 @@ async function kiroTokenRefreshError(response: Response, awsSsoRefresh = false):
 }
 
 async function readTokenResponse(res: Response, oldRefresh: string): Promise<OAuthCredentials> {
-  const data = (await res.json()) as { accessToken?: string; refreshToken?: string; expiresIn?: number };
+  const data = await readBoundedResponseJson<{ accessToken?: string; refreshToken?: string; expiresIn?: number }>(res);
   if (!data.accessToken) throw new Error("Kiro refresh returned no accessToken");
   return {
     access: data.accessToken,

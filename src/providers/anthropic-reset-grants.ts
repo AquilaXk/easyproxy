@@ -16,6 +16,7 @@
  */
 import { CLAUDE_CLI_USER_AGENT } from "./claude-cli-identity";
 import { parseStrictTimestampMs } from "../lib/strict-timestamp";
+import { readBoundedResponseJson } from "../lib/bounded-body";
 
 export const ANTHROPIC_API_ORIGIN = "https://api.anthropic.com";
 export const ANTHROPIC_RESET_GRANT_PROGRAM = "cedar_ember";
@@ -246,7 +247,7 @@ async function getAccountJson(path: string, options: AnthropicAccountRequestOpti
   if (response.status === 401 || response.status === 403) throw new AnthropicResetGrantError("auth");
   if (!response.ok) throw new AnthropicResetGrantError("upstream");
   try {
-    return await response.json();
+    return await readBoundedResponseJson(response, { signal: options.signal });
   } catch {
     throw new AnthropicResetGrantError("malformed");
   }
@@ -318,7 +319,7 @@ export async function claimAnthropicResetGrant(options: AnthropicResetClaimOptio
   if (!response.ok) throw new AnthropicResetGrantUnknownOutcome();
   let body: unknown;
   try {
-    body = await response.json();
+    body = await readBoundedResponseJson(response, { signal: options.signal });
   } catch {
     throw new AnthropicResetGrantUnknownOutcome();
   }

@@ -1,6 +1,6 @@
 /**
  * Gemini-compatible inbound API: GET /v1beta/models[/{model}] and POST
- * /v1beta|v1/models/{model}:generateContent|streamGenerateContent (countTokens and the embed
+ * /v1beta|v1/models/{model}:generateContent|streamGenerateContent|countTokens (embed
  * methods answer 501).
  *
  * Like the Ollama inbound (./ollama-inbound), the catalog starts with configured

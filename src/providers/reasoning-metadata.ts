@@ -34,6 +34,7 @@ import {
 export { extractJsonEnvelope, extractJsonEnvelopeWithContext, isHardPolicyOrOriginRefusal };
 import type { EpxProviderConfig } from "../types";
 import { resolveProviderApiKey } from "./api-key-resolve";
+import { CATALOG_UPSTREAM_JSON_MAX_BYTES, readBoundedResponseJson } from "../lib/bounded-body";
 
 const FILENAME = "reasoning-metadata-cache.json";
 const SUPPORT_FILENAME = "reasoning-support-cache.json";
@@ -1600,7 +1601,10 @@ export async function refreshReasoningMetadata(options: { force?: boolean; waitM
       signal: AbortSignal.timeout(15_000),
     });
     if (!response.ok) throw new Error("models.dev HTTP " + response.status);
-    const raw = await response.json() as Record<string, { api?: unknown; models?: Record<string, unknown> }>;
+    const raw = await readBoundedResponseJson<Record<string, { api?: unknown; models?: Record<string, unknown> }>>(
+      response,
+      { maxBytes: CATALOG_UPSTREAM_JSON_MAX_BYTES },
+    );
     const providers: MetadataSnapshot["providers"] = {};
     const apis: Record<string, string> = {};
     const gated = new Set(Object.values(BASE_URL_TO_METADATA_PROVIDER));

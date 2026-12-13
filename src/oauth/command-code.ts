@@ -4,6 +4,8 @@ import { lstatSync, readFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { isAddrInUse } from "../server/ports";
+import { readBoundedRequestText } from "../server/index/bounded-request";
+import { assertJsonNestingDepth } from "../lib/json-depth-guard";
 import { parseCallbackInput } from "./callback-server";
 
 const COMMAND_CODE_STUDIO_URL = "https://commandcode.ai";
@@ -157,7 +159,12 @@ function createCallbackServer(state: string): {
     if (url.pathname !== CALLBACK_PATH) return Response.json({ success: false, error: "Not found" }, { status: 404, headers });
     if (request.method !== "POST") return Response.json({ success: false, error: "Method not allowed" }, { status: 405, headers });
     try {
-      const body = await request.json();
+      const rawText = await readBoundedRequestText(request, MAX_LOCAL_AUTH_BYTES);
+      if (rawText === null) {
+        return Response.json({ success: false, error: "Request body too large" }, { status: 413, headers });
+      }
+      assertJsonNestingDepth(new TextEncoder().encode(rawText));
+      const body: unknown = JSON.parse(rawText);
       const parsed = parseCommandCodeCallback(body, state);
       queueMicrotask(() => resolve(parsed));
       return Response.json({ success: true }, { headers });

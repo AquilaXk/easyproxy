@@ -95,12 +95,23 @@ export function storeProviderKeyInKeychain(config: EpxConfig, name: string): { o
       planned.push(() => { entry.key = `${KEYCHAIN_REFERENCE_PREFIX}${account}`; });
     }
     if (provider.apiKey && !provider.apiKey.startsWith(GCP_CREDENTIAL_MARKER_PREFIX) && !isKeychainReference(provider.apiKey)) {
-      const active = pool.find(e => e.key === provider.apiKey || (isKeychainReference(e.key) && false));
       const secret = resolveEnvValue(provider.apiKey);
       if (secret) {
+        const active = pool.find((entry) => {
+          if (entry.key === provider.apiKey) return true;
+          if (!isKeychainReference(entry.key) || !keychainReferenceBelongsToProvider(entry.key, name)) return false;
+          try {
+            return providerKeychainEntry(keychainAccount(entry.key)).getPassword() === secret;
+          } catch {
+            return false;
+          }
+        });
         if (active) {
           // Mirror the pool reference so failover keeps comparing equal strings.
-          planned.push(() => { provider.apiKey = `${KEYCHAIN_REFERENCE_PREFIX}${name}/${active.id}`; });
+          const ref = isKeychainReference(active.key)
+            ? active.key
+            : `${KEYCHAIN_REFERENCE_PREFIX}${name}/${active.id}`;
+          planned.push(() => { provider.apiKey = ref; });
         } else {
           writeVerified(name, secret);
           written.push(name);

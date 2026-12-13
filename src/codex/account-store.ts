@@ -1,6 +1,6 @@
 import { publishCredentialSync } from "../local-credentials/generation";
 import { classifyChatgptRefreshFailure, noteChatgptRefreshFailure, type ChatgptRefreshDiagnosticCode } from "./chatgpt-refresh-failure";
-import { readBoundedResponseBody } from "../lib/bounded-body";
+import { readBoundedResponseBody, readBoundedResponseJson } from "../lib/bounded-body";
 export { classifyChatgptRefreshFailure } from "./chatgpt-refresh-failure";
 import { readOrcaAuthSource } from "./orca-auth-source";
 import { createHash } from "node:crypto";
@@ -1594,7 +1594,7 @@ async function resolveCodexToken(
       noteChatgptRefreshFailure("pool", res.status, failure, poolAccountLogLabel(id));
       throw new TokenRefreshError(reason, `Codex token refresh failed (${reason}); reauthenticate the account.`, res.status, failure.code);
     }
-    const data = (await res.json()) as { access_token?: unknown; refresh_token?: string; expires_in?: unknown };
+    const data = await readBoundedResponseJson<{ access_token?: unknown; refresh_token?: string; expires_in?: unknown }>(res, { signal });
     if (!data || typeof data !== "object" || typeof data.access_token !== "string" || !data.access_token.trim()) {
       throw new Error("Codex token refresh response missing access_token");
     }

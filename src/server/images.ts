@@ -56,6 +56,7 @@ import { findXaiProvider, resolveXaiImageAuthToken } from "../images/plan";
 import { callXaiImages, XAI_DEFAULT_IMAGE_MODEL, XAI_MAX_EDIT_IMAGES } from "../images/xai-client";
 import type { AdmissionLease } from "../lib/admission";
 import { codexAccountSelectionForTurn } from "./lifecycle";
+import { reservePreDispatchApiKeyHold } from "./api-key-budget-estimate";
 import { codexModelAvailabilityErrorResponse } from "./responses/codex-auth-error";
 
 export type ImagesEndpoint = "generations" | "edits";
@@ -233,6 +234,7 @@ function abortableRace<T>(promise: Promise<T>, signal: AbortSignal): Promise<T> 
  * opted in, send that request to api.x.ai instead of ChatGPT.
  */
 async function tryXaiImageRelay(
+  req: Request,
   body: unknown,
   config: EpxConfig,
   logCtx: RequestLogContext,
@@ -252,6 +254,14 @@ async function tryXaiImageRelay(
     modelId: bridgeModel,
   });
   if (denial) return denial;
+  const xaiHoldRefusal = await reservePreDispatchApiKeyHold({
+    req,
+    config,
+    logCtx,
+    providerName: found.name,
+    modelId: bridgeModel,
+  });
+  if (xaiHoldRefusal) return xaiHoldRefusal;
   const obj = body && typeof body === "object" && !Array.isArray(body)
     ? body as Record<string, unknown>
     : {};
@@ -561,7 +571,7 @@ export async function handleImages(
   // Explicit images.provider owns the route, including its validation errors.
   // Do not divert that selection to the xAI Imagine relay.
   if (config.images?.provider === undefined) {
-    const xaiRelay = await tryXaiImageRelay(body, config, logCtx, req.signal, endpoint, admission);
+    const xaiRelay = await tryXaiImageRelay(req, body, config, logCtx, req.signal, endpoint, admission);
     if (xaiRelay) return xaiRelay;
   }
   if (candidates.error && (config.images?.provider !== undefined || !candidates.paused)) {
@@ -670,6 +680,17 @@ export async function handleImages(
       releaseForwardProbe();
       return denial;
     }
+    const forwardHoldRefusal = await reservePreDispatchApiKeyHold({
+      req,
+      config,
+      logCtx,
+      providerName: forward.providerName,
+      modelId: relaySelector ?? "image_gen",
+    });
+    if (forwardHoldRefusal) {
+      releaseForwardProbe();
+      return forwardHoldRefusal;
+    }
     const { provider } = forward;
     try {
       headers = mergeCodexSelectedHeaders({ "content-type": "application/json", ...provider.headers }, forward.headers);
@@ -691,6 +712,14 @@ export async function handleImages(
       modelId: relaySelector,
     });
     if (denial) return denial;
+    const keyedHoldRefusal = await reservePreDispatchApiKeyHold({
+      req,
+      config,
+      logCtx,
+      providerName,
+      modelId: relaySelector ?? "image_gen",
+    });
+    if (keyedHoldRefusal) return keyedHoldRefusal;
     // The keyed image path builds its own URL and Authorization header and never enters
     // handleResponses, so the pre-dispatch key pick happens here.
     //

@@ -18,6 +18,7 @@ import {
 import { fetchCodexUsage, nextCodexUsageQueryAt } from "../quota-query-backoff";
 import { WHAM_REQUEST_TIMEOUT_MS } from "../quota-recovery-timing";
 import { captureConfigGeneration } from "../../lib/state-store-sweeper";
+import { readBoundedResponseJson } from "../../lib/bounded-body";
 import type { AdmissionLease } from "../../lib/admission";
 import { fetchMainAccountInfoAttempt } from "./main-account-probe";
 import { isQuotaDispatchCurrent, nextQuotaDispatchSequence, publishQuotaDispatch } from "./pool-quota-probe";
@@ -145,7 +146,7 @@ async function readCallerMainUsage(
   let usable = false;
   try {
     if (!admission.response.ok) return;
-    const data = await admission.response.json() as WhamUsageResponse;
+    const data = await readBoundedResponseJson<WhamUsageResponse>(admission.response);
     if (data === null || typeof data !== "object" || Array.isArray(data)) return;
     // The main login may have changed while the read was in flight; never publish across it.
     if (!isMainQuotaDispatchLive(dispatch) || !matchesMainQuotaCredential(caller.bearer, caller.accountId)

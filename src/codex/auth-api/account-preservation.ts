@@ -7,13 +7,14 @@ import { forgetManualPreference } from "../routing/active-account";
 import { withCodexAccountPauseGroup } from "./account-pause-group";
 import { MAIN_CODEX_ACCOUNT_ID } from "../account-id";
 import { getRuntimeConfig, saveRuntimeConfig } from "./runtime-config";
+import { readManagementJsonBodyOr } from "../../server/management/body";
 import { jsonResponse } from "./http";
 
 /** Management owns the native-main claim; publish before releasing any runtime bindings. */
 export async function handleCodexAccountPreservation(req: Request, config: EpxConfig): Promise<Response> {
   let update: { enabled: boolean; applyToBound: boolean } | undefined;
   if (req.method === "PUT") {
-    const body: unknown = await req.json().catch(() => null);
+    const body: unknown = await readManagementJsonBodyOr(req, null);
     if (!body || typeof body !== "object" || Array.isArray(body)
       || !("enabled" in body) || typeof body.enabled !== "boolean"
       || Object.keys(body).some(key => key !== "enabled" && key !== "applyToBound")

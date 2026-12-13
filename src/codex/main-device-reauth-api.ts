@@ -1,5 +1,6 @@
 import type { EpxConfig } from "../types";
 import { jsonResponse } from "../server/auth-cors";
+import { readBoundedRequestText } from "../server/index/bounded-request";
 import {
   cancelMainDeviceReauth,
   getMainDeviceReauthStatus,
@@ -48,7 +49,11 @@ export async function handleMainDeviceReauthAPI(
 
   if (req.method === "POST") {
     // Strict body: no request keys exist for start; anything supplied is an error.
-    const text = await req.text();
+    // WHY: bound even empty-body POSTs before reading so a huge payload cannot exhaust memory.
+    const text = await readBoundedRequestText(req, 1024);
+    if (text === null) {
+      return errorResponse(req, config, "request body too large", "payload_too_large", 413);
+    }
     if (text.trim()) {
       return errorResponse(req, config, "The reauth-device start takes no request body", "invalid_request", 400);
     }

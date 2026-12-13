@@ -9,6 +9,7 @@
  */
 import { generatePKCE } from "./pkce";
 import type { OAuthController, OAuthCredentials } from "./types";
+import { readBoundedResponseJson } from "../lib/bounded-body";
 
 const CURSOR_LOGIN_URL = "https://cursor.com/loginDeepControl";
 const CURSOR_POLL_URL = "https://api2.cursor.sh/auth/poll";
@@ -141,7 +142,7 @@ export async function pollCursorAuth(
       }
 
       if (response.ok) {
-        const data = (await response.json()) as { accessToken?: string; refreshToken?: string };
+        const data = await readBoundedResponseJson<{ accessToken?: string; refreshToken?: string }>(response, { signal });
         if (!data.accessToken || !data.refreshToken) {
           throw new Error("Cursor auth response missing tokens");
         }
@@ -230,7 +231,7 @@ export async function refreshCursorToken(refresh: string, signal?: AbortSignal):
       continue;
     }
     if (response.ok) {
-      const data = (await response.json()) as { accessToken?: string; refreshToken?: string; shouldLogout?: boolean };
+      const data = await readBoundedResponseJson<{ accessToken?: string; refreshToken?: string; shouldLogout?: boolean }>(response, { signal });
       if (data.shouldLogout === true) {
         throw new Error("Cursor token refresh failed: session logged out (invalid_grant)");
       }

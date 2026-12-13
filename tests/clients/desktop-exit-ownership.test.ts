@@ -49,9 +49,16 @@ describe("desktop exit ownership", () => {
     expect(run).toMatch(
       /#\[cfg\(target_os = "macos"\)\]\s*if let tauri::RunEvent::Reopen \{ \.\. \} = event \{\s*show_dashboard\(app\.clone\(\)\);\s*\}/,
     );
-    const show = lib.slice(lib.indexOf("fn show_dashboard("), lib.indexOf("fn hide_dashboard("));
+    const showStart = lib.indexOf("fn show_dashboard(");
+    const show = lib.slice(showStart, lib.indexOf("}", showStart) + 1);
     expect(show).toContain("popup::hide(&app)");
     expect(show).toContain("startup::open_dashboard(&app)");
+    const handler = lib.slice(
+      lib.indexOf("generate_handler!["),
+      lib.indexOf("])", lib.indexOf("generate_handler![")),
+    );
+    expect(handler).not.toContain("show_dashboard");
+    expect(handler).not.toContain("hide_dashboard");
   });
 
   test("the event loop intercepts the exit request instead of letting it through", () => {

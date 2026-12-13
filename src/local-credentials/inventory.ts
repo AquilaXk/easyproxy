@@ -11,6 +11,7 @@ import {
   registerCredentialObserver, updateCredentialObservation,
 } from "./generation";
 import { compareCodeUnits } from "../lib/code-unit-order.mjs";
+import { assertJsonNestingDepth } from "../lib/json-depth-guard";
 
 /**
  * This installation's stored provider credentials, counted passively: OAuth accounts (with the
@@ -182,7 +183,9 @@ export function scanLocalCredentials(accounts: readonly string[] = []): { count:
   }
   function json(path: string): Record<string, unknown> | null {
     const raw = bytes(path);
-    return raw === null ? null : object(JSON.parse(decoder.decode(raw)));
+    if (raw === null) return null;
+    assertJsonNestingDepth(raw);
+    return object(JSON.parse(decoder.decode(raw)));
   }
   function emptyDirectory(path: string, child?: string): void {
     targets.add(path);

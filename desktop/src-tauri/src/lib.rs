@@ -189,17 +189,10 @@ impl Default for AppState {
     }
 }
 
-#[tauri::command]
+#[cfg(target_os = "macos")]
 fn show_dashboard(app: tauri::AppHandle) {
     popup::hide(&app);
     startup::open_dashboard(&app);
-}
-
-#[tauri::command]
-fn hide_dashboard(app: tauri::AppHandle) {
-    if let Some(window) = app.get_webview_window("main") {
-        window::hide(&window);
-    }
 }
 
 /// Everything the startup sequence has said so far, including the states it has already finished.
@@ -211,10 +204,15 @@ fn hide_dashboard(app: tauri::AppHandle) {
 /// shell with no startup state — behind a value the page silently discards, which is a frozen
 /// window with no diagnostic and no way to tell it from a slow start.
 #[tauri::command]
-fn startup_snapshot(app: tauri::AppHandle) -> startup::Progress {
-    app.try_state::<startup::Startup>()
+fn startup_snapshot(
+    window: tauri::WebviewWindow,
+    app: tauri::AppHandle,
+) -> Result<startup::Progress, String> {
+    window::require_index_page(&window)?;
+    Ok(app
+        .try_state::<startup::Startup>()
         .map(|startup| startup.latest())
-        .unwrap_or_else(startup::unavailable)
+        .unwrap_or_else(startup::unavailable))
 }
 
 /// The named states the startup sequence moves through, in order.
@@ -222,8 +220,9 @@ fn startup_snapshot(app: tauri::AppHandle) -> startup::Progress {
 /// The page asks for them instead of restating them, so a state added in the shell appears in the
 /// UI and one removed cannot leave a row behind.
 #[tauri::command]
-fn startup_phases() -> Vec<startup::PhaseInfo> {
-    startup::phase_list()
+fn startup_phases(window: tauri::WebviewWindow) -> Result<Vec<startup::PhaseInfo>, String> {
+    window::require_index_page(&window)?;
+    Ok(startup::phase_list())
 }
 
 /// Run the startup sequence again. A run already in flight is left alone.
@@ -351,8 +350,6 @@ pub fn run() {
 
     builder
         .invoke_handler(tauri::generate_handler![
-            show_dashboard,
-            hide_dashboard,
             startup_snapshot,
             startup_phases,
             retry_startup,

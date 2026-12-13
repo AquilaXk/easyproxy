@@ -17,6 +17,7 @@ import { decodeJwtPayload, extractAccountId } from "../../oauth/chatgpt";
 import { getMainAccountPlan, getValidMainAccountToken, isMainAccountTokenVerifiablyLive, mainAccountTokenIsCurrent, mainAccountTokenQuotaWriter, MainAccountTokenRefreshError, MAIN_CODEX_ACCOUNT_ID, setMainAccountPlan, type MainAccountToken } from "../main-account";
 import { resolveCodexHomeDir } from "../home";
 import { captureConfigGeneration } from "../../lib/state-store-sweeper";
+import { readBoundedResponseJson } from "../../lib/bounded-body";
 import { captureMainAccountIdentityGeneration, clearMainAccountInfoCache, getMainAccountInfoCache, getMainQuotaCredentialGeneration, isMainAccountIdentityGenerationLive, isMainQuotaWriterLive, matchesMainQuotaCredential, observeMainQuotaCredential, setMainAccountCredentialPresence, setMainAccountInfoCache } from "../main-account-cache";
 import type { MainQuotaWriter, MainAccountInfo } from "../main-account-cache";
 import { isCodexTerminalAuthCode } from "../quota-refresh-outcome";
@@ -381,7 +382,7 @@ export async function fetchMainAccountInfoWhileOwned(
         };
       }
       quotaPhase = "body";
-      const data = (await resp.json()) as WhamUsageResponse;
+      const data = await readBoundedResponseJson<WhamUsageResponse>(resp);
       quotaPhase = "publish";
       const retried = await retryMainAccountInfoIfIdentityChanged(requestAccountId, retriesRemaining, nativeMainLease, explicitRefresh, paced, options);
       if (retried) return retried;

@@ -534,7 +534,7 @@ export function createWebsocketHandler(
             method: "POST",
             headers: fwd,
           });
-          attachParsedRequestBody(req, linkSocket ? turnBody : structuredClone(turnBody));
+          attachParsedRequestBody(req, linkSocket ? turnBody : structuredClone(turnBody), rawBytes);
           logCtx.requestBodyHolder = requestBodyFactsHolder(req);
           try {
             // A socket can be the first ingress for a root. Admit every inference frame,

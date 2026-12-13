@@ -19,6 +19,7 @@ import {
   withRaisedInboundBodyAdmission,
   InboundBodyCapacityError,
   CONFIGURABLE_JSON_BODY_ROUTES,
+  LARGE_IDENTITY_BODY_ADMISSION_BYTES,
   UNGATED_LOOPBACK_ROUTES,
 } from "../../src/server/inbound-body-admission";
 import { configureInboundBodyBudget, createInboundBodyBudget, inboundBodyBudget } from "../../src/server/inbound-body-budget";
@@ -153,6 +154,32 @@ describe("raised inbound body admission lifetime", () => {
       } finally { await holder.text(); }
     });
   }
+
+  test("gates large identity POST bodies (> 8 MiB) even at default limit", async () => {
+    const holder = await admittedBodyWork(async () => new Response("held"));
+    const largeBytes = LARGE_IDENTITY_BODY_ADMISSION_BYTES + 1024;
+    let dispatched = false;
+    try {
+      const largeReq = admissionRequest("/v1/responses", "{}", {
+        headers: { "content-length": String(largeBytes) },
+      });
+      const refused = await fixtureAdmission(largeReq, "/v1/responses", undefined, async () => {
+        dispatched = true;
+        return new Response("ok");
+      });
+      assert.equal(refused.status, 503);
+      assert.equal(dispatched, false);
+      await refused.text();
+    } finally {
+      await holder.text();
+    }
+    const admittedReq = admissionRequest("/v1/responses", "{}", {
+      headers: { "content-length": String(largeBytes) },
+    });
+    const ok = await fixtureAdmission(admittedReq, "/v1/responses", undefined, async () => new Response("admitted"));
+    assert.equal(ok.status, 200);
+    assert.equal(await ok.text(), "admitted");
+  });
 
   test("does not charge management, audio, context, or GET routes", async () => {
     const holder = await admittedBodyWork(async () => new Response("held"));

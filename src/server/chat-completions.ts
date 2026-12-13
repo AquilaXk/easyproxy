@@ -39,6 +39,8 @@ import {
   captureAdmissionPolicy, captureSelfFetchCredentialPolicy, inheritAdmissionPolicy, intersectAdmissionPolicies, selfFetchHostPolicy,
 } from "./capture-admission-policy";
 import { classifyError, cyberPolicyErrorType, CYBER_POLICY_ERROR_CODE, isCyberPolicyCode, UNDECLARED_TOOL_CALL_ERROR_CODE } from "../lib/errors";
+import { readBoundedResponseBytes } from "../lib/bounded-body";
+import { assertJsonNestingDepth } from "../lib/json-depth-guard";
 import { redactSecretString } from "../lib/redact";
 import { formatClientRetryAfter, resolveClientRetryAfter } from "../lib/retry-after";
 import {
@@ -649,8 +651,11 @@ async function handleChatCompletionsWithBudget(
     let upstreamCode: string | null | undefined;
     let upstreamType: string | undefined;
     try {
-      const text = await upstream.text();
+      // WHY: cap non-2xx upstream error reads to 256 KiB before JSON.parse so a malicious or broken upstream cannot exhaust heap.
+      const { bytes } = await readBoundedResponseBytes(upstream, { maxBytes: 256 * 1024 });
+      const text = new TextDecoder().decode(bytes);
       try {
+        assertJsonNestingDepth(bytes);
         const parsed = JSON.parse(text) as {
           error?: { message?: string; type?: string; code?: string | null } | string;
           message?: string;

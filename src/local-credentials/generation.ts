@@ -6,6 +6,7 @@ import { atomicWriteFileStreamed } from "../config/atomic-write";
 import { withCredentialPublicationFence, withCredentialPublicationFenceAsync } from "./publication-fence";
 import { configuredOsStoreAccounts } from "./references";
 import { readBoundedRegularFileSync } from "../lib/bounded-file-read";
+import { assertJsonNestingDepth } from "../lib/json-depth-guard";
 import { acquireCredentialObservationLease, credentialObservationLeaseAlive, sweepDeadCredentialObservationLeases } from "./observation-lease";
 
 /**
@@ -60,7 +61,9 @@ export function readCredentialGeneration(home = getConfigDir()): CredentialGener
   try {
     const path = pathFor(home);
     if (!lstatSync(path).isFile()) return undefined;
-    const value: unknown = JSON.parse(decoder.decode(readBoundedRegularFileSync(path, 1024 * 1024)));
+    const raw = readBoundedRegularFileSync(path, 1024 * 1024);
+    assertJsonNestingDepth(raw);
+    const value: unknown = JSON.parse(decoder.decode(raw));
     if (!value || typeof value !== "object") return undefined;
     const s = value as CredentialGeneration;
     if (s.version !== 1 || typeof s.epoch !== "string" || !uuid.test(s.epoch)

@@ -11,6 +11,7 @@ import type { AudioClient } from "./audio-client";
 import { finishAudioUpstream, type AudioSocketTarget } from "./audio-dictation";
 import { LIVE_AUDIO_MODEL, resolveAudioUpstream, type AudioUpstream } from "./audio-upstream";
 import { registerTurn, unregisterTurn } from "./lifecycle";
+import { reservePreDispatchApiKeyHold } from "./api-key-budget-estimate";
 import {
   backendJsonBodyFromApiMultipart, buildLiveSidebandUpstreamWsUrl, forwardLiveUrl, keyedLiveUrl,
   LIVE_CLIENT_PROTOCOL_HEADERS, LIVE_REQUEST_MAX_BYTES, LIVE_RESPONSE_MAX_BYTES, liveSidebandModel,
@@ -87,6 +88,15 @@ export async function handleExternalLive(
     deadline.signal.throwIfAborted();
     if (resolved instanceof Response) return resolved;
     relay = resolved;
+    const budgetHoldRefusal = await reservePreDispatchApiKeyHold({
+      req,
+      config,
+      logCtx: log,
+      providerName: relay.providerName,
+      modelId: model,
+      decodedBytes: Buffer.byteLength(offer.sdp, "utf8"),
+    });
+    if (budgetHoldRefusal) return budgetHoldRefusal;
     session = isolateCodexPoolClientMetadata(session, relay.authContext?.kind === "pool"
       ? relay.authContext.chatgptAccountId : undefined) as typeof session;
     const headers = protocolHeaders(options.client, relay, frameless);

@@ -50,6 +50,7 @@ import { codexLogAccountId, decodeRequestErrorResponse } from "./responses";
 import type { AdmissionLease } from "../lib/admission";
 import { applyOutboundPayloadHygiene, OUTBOUND_SECRET_BLOCKED_MESSAGE } from "./outbound-payload-hygiene";
 import { codexAccountSelectionForTurn } from "./lifecycle";
+import { reservePreDispatchApiKeyHold } from "./api-key-budget-estimate";
 import { codexModelAvailabilityErrorResponse } from "./responses/codex-auth-error";
 
 /**
@@ -91,6 +92,14 @@ export async function handleSearch(
         if (denial) return denial;
         logCtx.provider = route.providerName;
         logCtx.routeDecision = route.routeDecision;
+        const devinHoldRefusal = await reservePreDispatchApiKeyHold({
+          req,
+          config,
+          logCtx,
+          providerName: route.providerName,
+          modelId: route.modelId,
+        });
+        if (devinHoldRefusal) return devinHoldRefusal;
         return handleDevinAlphaSearch(
           body,
           route.providerName,
@@ -146,6 +155,14 @@ export async function handleSearch(
   }
   const candidates = listOpenAiForwardSidecarCandidates(config);
   if (candidates.length === 0) {
+    const fallbackHoldRefusal = await reservePreDispatchApiKeyHold({
+      req,
+      config,
+      logCtx,
+      providerName: "web_search",
+      modelId: typeof model === "string" && model.trim() ? model : "web_search",
+    });
+    if (fallbackHoldRefusal) return fallbackHoldRefusal;
     return handleAlphaSearchSidecarFallback(body, config, req.signal, logCtx, admission);
   }
 
@@ -201,6 +218,18 @@ export async function handleSearch(
       upstream.releaseProbeLease?.();
       return denial;
     }
+  }
+
+  const forwardHoldRefusal = await reservePreDispatchApiKeyHold({
+    req,
+    config,
+    logCtx,
+    providerName: upstream.providerName,
+    modelId: exactAccount?.modelId ?? (typeof model === "string" && model.trim() ? model : "web_search"),
+  });
+  if (forwardHoldRefusal) {
+    upstream.releaseProbeLease?.();
+    return forwardHoldRefusal;
   }
 
   const headers = mergeCodexSelectedHeaders(

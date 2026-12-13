@@ -7,6 +7,8 @@ import type { LocalTokenImportMode, OAuthController, OAuthCredentials } from "./
 import { outboundProxyConfigured, startupOutboundProxyConfigured } from "../lib/proxy-env";
 import type { AnthropicInstanceId } from "../providers/anthropic-instance-id";
 import { AnthropicLocalCliImportError } from "./store-anthropic-instance";
+import { readBoundedResponseBytes } from "../lib/bounded-body";
+import { assertJsonNestingDepth } from "../lib/json-depth-guard";
 
 const CLIENT_ID = atob("OWQxYzI1MGEtZTYxYi00NGQ5LTg4ZWQtNTk0NGQxOTYyZjVl");
 const AUTHORIZE_URL = "https://claude.ai/oauth/authorize";
@@ -113,10 +115,15 @@ async function postJson(url: string, body: Record<string, string | number>): Pro
     await response.body?.cancel().catch(() => {});
     throw new AnthropicTokenError(`Anthropic OAuth redirect HTTP ${response.status}: outcome unknown`, undefined, undefined);
   }
-  const responseBody = await response.text();
+  const { bytes, oversized } = await readBoundedResponseBytes(response, { maxBytes: 256 * 1024 });
+  if (oversized) {
+    throw new AnthropicTokenError(`Anthropic OAuth HTTP ${response.status}: response exceeded 256 KiB`, response.status, undefined);
+  }
+  const responseBody = new TextDecoder().decode(bytes);
   if (!response.ok) {
     let oauthError: string | undefined;
     try {
+      assertJsonNestingDepth(bytes);
       const parsed = JSON.parse(responseBody) as { error?: unknown };
       if (typeof parsed.error === "string") oauthError = parsed.error;
     } catch {
@@ -128,6 +135,7 @@ async function postJson(url: string, body: Record<string, string | number>): Pro
       oauthError,
     );
   }
+  assertJsonNestingDepth(bytes);
   return responseBody;
 }
 

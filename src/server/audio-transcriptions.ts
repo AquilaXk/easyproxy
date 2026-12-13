@@ -8,6 +8,7 @@ import { resolveAudioUpstream, TRANSCRIPTION_MODEL } from "./audio-upstream";
 import { readBodyCapped } from "./live";
 import type { RequestLogContext } from "./request-log";
 import { registerTurn, unregisterTurn } from "./lifecycle";
+import { reservePreDispatchApiKeyHold } from "./api-key-budget-estimate";
 import { applyOutboundPayloadHygiene, OUTBOUND_SECRET_BLOCKED_MESSAGE } from "./outbound-payload-hygiene";
 
 export const AUDIO_FILE_MAX_BYTES = 25_000_000;
@@ -103,6 +104,15 @@ async function transcribeAdmitted(
   let outcome: number | "timeout" | "connect_error" | undefined;
   try {
     if (!relay.keyed && input.model !== TRANSCRIPTION_MODEL) return invalid(`ChatGPT transcription supports only ${TRANSCRIPTION_MODEL}`);
+    const budgetHoldRefusal = await reservePreDispatchApiKeyHold({
+      req,
+      config,
+      logCtx: log,
+      providerName: relay.providerName,
+      modelId: input.model,
+      decodedBytes: input.file.size + (input.prompt ? Buffer.byteLength(input.prompt, "utf8") : 0),
+    });
+    if (budgetHoldRefusal) return budgetHoldRefusal;
     const url = relay.keyed
       ? `${relay.providerBaseUrl}/audio/transcriptions`
       : "https://chatgpt.com/backend-api/transcribe";

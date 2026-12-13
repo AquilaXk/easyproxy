@@ -5,6 +5,7 @@ import { isolateCodexPoolClientMetadata } from "../../codex/forward-transport-he
 import { captureAccountAutoPauseAttempt, wasAccountAutoPaused, wasPermanentAccountRefusal } from "../../oauth/account-auto-pause";
 import { spendLedgerStorageErrorResponse } from "./spend-storage-error";
 import { captureAdmissionPolicy } from "../capture-admission-policy";
+import { reservePreDispatchApiKeyHold } from "../api-key-budget-estimate";
 import { createPhysicalSendReporter, rebindPhysicalSend } from "../../lib/request-execution-budget";
 import { createInferenceSendBudget, fundChatGptRetryAttempts } from "../inference/context";
 import { unboundPoolSpendRefusalResponse } from "../workflow-refusal";
@@ -308,6 +309,14 @@ export async function handleResponsesCompact(
     ? `${route.providerName}-${route.codexAccountNamespace}`
     : route.providerName;
   logCtx.spendPoolId = route.providerName;
+  const budgetHoldRefusal = await reservePreDispatchApiKeyHold({
+    req,
+    config,
+    logCtx,
+    providerName: route.providerName,
+    modelId: selectedModelId,
+  });
+  if (budgetHoldRefusal) return budgetHoldRefusal;
   logCtx.providerAdapter = route.provider.adapter;
   // #4940, and the same refusal the ordinary Responses path makes in request-prepare.ts. Compact has
   // to repeat it rather than inherit it: the native branch below dispatches straight to

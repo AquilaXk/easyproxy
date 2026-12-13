@@ -222,4 +222,22 @@ describe("store / restore", () => {
       await server.stop(true);
     }
   });
+
+  test("store reuses an existing owned pool keychain reference instead of writing a duplicate entry", () => {
+    const { store, factory } = fakeKeychain();
+    store.set(`${PROVIDER_KEYCHAIN_SERVICE}\u0000relay/primary`, SECRET);
+    store.set(`${PROVIDER_KEYCHAIN_SERVICE}\u0000other/stolen`, SECRET);
+    setProviderKeychainEntryFactoryForTests(factory);
+
+    const cfg = baseConfig();
+    cfg.providers.relay!.apiKey = SECRET;
+    cfg.providers.relay!.apiKeyPool = [
+      { id: "foreign", key: "keychain:other/stolen" },
+      { id: "primary", key: "keychain:relay/primary" },
+    ];
+    const res = storeProviderKeyInKeychain(cfg, "relay");
+    expect(res).toEqual({ ok: true, moved: 0 });
+    expect(cfg.providers.relay!.apiKey).toBe("keychain:relay/primary");
+    expect(store.has(`${PROVIDER_KEYCHAIN_SERVICE}\u0000relay`)).toBe(false);
+  });
 });

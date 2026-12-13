@@ -17,6 +17,8 @@
 
 import type { OAuthLoginResult, WindsurfRegion } from './types.js';
 import { anySignal } from '../../lib/abort.js';
+import { readBoundedResponseBytes } from '../../lib/bounded-body.js';
+import { assertJsonNestingDepth } from '../../lib/json-depth-guard.js';
 import { validateDevinApiBaseUrl } from './api-base.js';
 
 interface RegisterUserResponseJson {
@@ -127,12 +129,20 @@ export async function registerUser(
     composed?.cleanup();
   }
 
-  const text = await response.text();
+  const { bytes, oversized } = await readBoundedResponseBytes(response, { maxBytes: 256 * 1024, signal: combinedSignal });
+  if (oversized) {
+    throw new WindsurfRegistrationError(
+      `RegisterUser response exceeded 256 KiB (HTTP ${response.status})`,
+      response.status,
+    );
+  }
+  const text = new TextDecoder().decode(bytes);
 
   if (!response.ok) {
     let connectCode: string | undefined;
     let traceId: string | undefined;
     try {
+      assertJsonNestingDepth(bytes);
       const errJson = JSON.parse(text) as ConnectErrorJson;
       connectCode = safeConnectCode(errJson.code);
       // The trace id is an opaque server identifier and is the one part of the
@@ -147,6 +157,7 @@ export async function registerUser(
 
   let parsed: RegisterUserResponseJson;
   try {
+    assertJsonNestingDepth(bytes);
     parsed = JSON.parse(text) as RegisterUserResponseJson;
   } catch {
     throw new WindsurfRegistrationError(

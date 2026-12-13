@@ -1,5 +1,6 @@
 /** xAI OAuth flow (Grok account login). Ported from jawcode oauth/xai.ts. */
 import { abortError, sleepWithAbort } from "../lib/upstream-retry";
+import { readBoundedResponseJson, readBoundedResponseText } from "../lib/bounded-body";
 import { OAuthCallbackFlow, type OAuthCallbackFlowOptions } from "./callback-server";
 import { generatePKCE } from "./pkce";
 import type { LocalTokenImportMode, OAuthController, OAuthCredentials } from "./types";
@@ -82,10 +83,10 @@ export async function discoverXaiOAuthEndpoints(signal?: AbortSignal): Promise<X
     throw new XaiTokenRequestError(undefined, undefined, "xAI OAuth discovery failed: network error", { cause: error });
   }
   if (!response.ok) {
-    throw new XaiTokenRequestError(response.status, undefined, `xAI OAuth discovery failed: ${response.status} ${await response.text()}`);
+    throw new XaiTokenRequestError(response.status, undefined, `xAI OAuth discovery failed: ${response.status} ${await readBoundedResponseText(response, { signal })}`);
   }
 
-  const payload = (await response.json()) as XaiDiscoveryPayload;
+  const payload = await readBoundedResponseJson<XaiDiscoveryPayload>(response, { signal });
   if (typeof payload.authorization_endpoint !== "string" || typeof payload.token_endpoint !== "string") {
     throw new Error("xAI OAuth discovery response missing authorization/token endpoints");
   }
@@ -290,7 +291,7 @@ async function sleepAbortable(
     signal.removeEventListener("abort", onAbort);
   }
 }
-async function readTokenError(response:Response):Promise<XaiTokenRequestError>{let oauthError:string|undefined,detail="";try{const body=await response.json() as {error?:unknown;error_description?:unknown};if(typeof body.error==="string")oauthError=body.error;if(typeof body.error_description==="string")detail=body.error_description;}catch{/* non-JSON error body: fall through to the generic message */}const suffix=detail?`: ${detail}`:oauthError?`: ${oauthError}`:"";const retryAfterMs=response.status===429||response.status>=500||(response.status===400&&oauthError==="slow_down")?parseRetryAfterMs(response.headers.get("retry-after")):undefined;return new XaiTokenRequestError(response.status,oauthError,`xAI token request failed: ${response.status}${suffix}`,undefined,retryAfterMs!==undefined&&Number.isFinite(retryAfterMs)?retryAfterMs:undefined);}
+async function readTokenError(response:Response):Promise<XaiTokenRequestError>{let oauthError:string|undefined,detail="";try{const body=await readBoundedResponseJson<{error?:unknown;error_description?:unknown}>(response);if(typeof body.error==="string")oauthError=body.error;if(typeof body.error_description==="string")detail=body.error_description;}catch{/* non-JSON error body: fall through to the generic message */}const suffix=detail?`: ${detail}`:oauthError?`: ${oauthError}`:"";const retryAfterMs=response.status===429||response.status>=500||(response.status===400&&oauthError==="slow_down")?parseRetryAfterMs(response.headers.get("retry-after")):undefined;return new XaiTokenRequestError(response.status,oauthError,`xAI token request failed: ${response.status}${suffix}`,undefined,retryAfterMs!==undefined&&Number.isFinite(retryAfterMs)?retryAfterMs:undefined);}
 export async function postXaiToken(
   tokenEndpoint: string,
   body: Record<string, string>,
@@ -317,7 +318,7 @@ export async function postXaiToken(
   if(attempt===max)throw new XaiTokenRequestError(undefined,undefined,"xAI token request failed: network error",{cause:error});
   await sleepAbortable(jitterDelay(attempt,random),sleep,signal);
   continue;
-  }if(response.ok)return await response.json() as XaiTokenPayload;const error=await readTokenError(response);last=error;if(!(response.status===429||response.status>=500)||attempt===max)throw error;if(signal?.aborted)throw error;const delay=retryDelay(attempt,response.headers.get("retry-after"),random);if(delay===undefined)throw error;await sleepAbortable(delay,sleep,signal);}throw last;
+  }if(response.ok)return await readBoundedResponseJson<XaiTokenPayload>(response,{signal});const error=await readTokenError(response);last=error;if(!(response.status===429||response.status>=500)||attempt===max)throw error;if(signal?.aborted)throw error;const delay=retryDelay(attempt,response.headers.get("retry-after"),random);if(delay===undefined)throw error;await sleepAbortable(delay,sleep,signal);}throw last;
 }
 
 function credentialsFromTokenPayload(payload: XaiTokenPayload, refreshFallback = ""): OAuthCredentials {
@@ -485,7 +486,7 @@ export async function loginXaiDevice(
     throw error;
   }
   if (!response.ok) throw await readTokenError(response);
-  const device = (await response.json()) as XaiDeviceAuthorization;
+  const device = await readBoundedResponseJson<XaiDeviceAuthorization>(response, { signal });
   const verificationUri = typeof device.verification_uri_complete === "string"
     ? device.verification_uri_complete
     : device.verification_uri;

@@ -439,6 +439,7 @@ export function admitParsedJsonRequestBody(
     if (req) markRequestBodyRejected(req);
     throw new DecompressedBodyTooLargeError(parsedBytes, maxBytes, "decoded_exact");
   }
+  if (req) recordRequestBodyFacts(req, parsedBytes, "identity", parsedBytes);
   budget?.observeAcceptedRequestCopy(parsedBytes);
   return body;
 }

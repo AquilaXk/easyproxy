@@ -21,6 +21,8 @@ import {
   supportsNativeResponsesCompactionTrigger,
 } from "../../providers/openai-tiers";
 import type { TranslatorBudget } from "../../lib/translator-budget";
+import { JsonNestingDepthExceededError } from "../../lib/json-depth-guard";
+import { readBoundedUpstreamJson, UpstreamResponseTooLargeError } from "../bounded-json-response";
 import { rewriteRoutedCustomToolsForUpstream, validateFinalCustomToolCompatibility } from "../../responses/custom-tool-compat";
 import { rewriteRoutedToolSearchForUpstream } from "../../responses/tool-search-compat";
 import { rewriteRoutedNamespaceToolsForUpstream } from "../../responses/namespace-tool-compat";
@@ -881,56 +883,72 @@ export function createResponsesPassthroughAdapter(provider: EpxProviderConfig): 
 
     async parseResponse(response: Response, budget: TranslatorBudget): Promise<AdapterEvent[]> {
       let payload: unknown;
-      try { payload = await response.json(); } catch {
-        return [{ type: "error", message: "malformed upstream compaction response" }];
-      }
-      budget.chargeRetained(Buffer.byteLength(JSON.stringify(payload), "utf8"), { kind: "retained_collectors" });
-      if (!isPlainObject(payload)) {
-        return [{ type: "error", message: "malformed upstream compaction response" }];
-      }
-      if (payload.error || payload.status === "failed") {
-        return [{ type: "error", message: responsesErrorMessage(payload) }];
-      }
-      if (payload.status === "incomplete") {
-        const reason = responsesErrorMessage(payload);
-        return [{ type: "incomplete", reason: truncationReasonFor(reason) ?? reason }];
-      }
-      const usage = usageFromResponsesPayload(payload);
-      const output = Array.isArray(payload.output) ? payload.output : [];
-      const compaction = output.find(item => isPlainObject(item) && item.type === "compaction");
-      const compactionEncryptedContent = isPlainObject(compaction) && typeof compaction.encrypted_content === "string"
-        ? compaction.encrypted_content
-        : undefined;
-      const toolEvents: AdapterEvent[] = [];
-      for (let idx = 0; idx < output.length; idx++) {
-        const item = output[idx];
-        if (!isPlainObject(item) || item.type !== "function_call" || typeof item.name !== "string") continue;
-        const callId = typeof item.call_id === "string" && item.call_id.length > 0
-          ? item.call_id
-          : typeof item.id === "string" && item.id.length > 0
-            ? item.id
-            : `fc_idx_${idx}`;
-        toolEvents.push({ type: "tool_call_start", id: callId, name: item.name });
-        if (typeof item.arguments === "string" && item.arguments.length > 0) {
-          toolEvents.push({ type: "tool_call_delta", arguments: item.arguments });
+      let retainedPayloadBytes = 0;
+      try {
+        const read = await readBoundedUpstreamJson(response);
+        payload = read.parsed;
+        retainedPayloadBytes = read.byteLength;
+      } catch (error) {
+        if (error instanceof UpstreamResponseTooLargeError || error instanceof JsonNestingDepthExceededError) {
+          return [{ type: "error", message: error.message }];
         }
-        toolEvents.push({ type: "tool_call_end" });
+        return [{ type: "error", message: "malformed upstream compaction response" }];
       }
-      const text = responsesPayloadText(payload);
-      if (!text && !compactionEncryptedContent && toolEvents.length === 0) {
-        // A completed turn with neither text nor tool calls nor a native compaction blob cannot become a
-        // replacement-history item. A ciphertext-only native completion is valid, though.
-        return [{ type: "error", message: "upstream compaction returned no summary text" }];
+      budget.chargeRetained(retainedPayloadBytes, { kind: "retained_collectors" });
+      let keepRetained = false;
+      try {
+        if (!isPlainObject(payload)) {
+          return [{ type: "error", message: "malformed upstream compaction response" }];
+        }
+        if (payload.error || payload.status === "failed") {
+          return [{ type: "error", message: responsesErrorMessage(payload) }];
+        }
+        if (payload.status === "incomplete") {
+          const reason = responsesErrorMessage(payload);
+          return [{ type: "incomplete", reason: truncationReasonFor(reason) ?? reason }];
+        }
+        const usage = usageFromResponsesPayload(payload);
+        const output = Array.isArray(payload.output) ? payload.output : [];
+        const compaction = output.find(item => isPlainObject(item) && item.type === "compaction");
+        const compactionEncryptedContent = isPlainObject(compaction) && typeof compaction.encrypted_content === "string"
+          ? compaction.encrypted_content
+          : undefined;
+        const toolEvents: AdapterEvent[] = [];
+        for (let idx = 0; idx < output.length; idx++) {
+          const item = output[idx];
+          if (!isPlainObject(item) || item.type !== "function_call" || typeof item.name !== "string") continue;
+          const callId = typeof item.call_id === "string" && item.call_id.length > 0
+            ? item.call_id
+            : typeof item.id === "string" && item.id.length > 0
+              ? item.id
+              : `fc_idx_${idx}`;
+          toolEvents.push({ type: "tool_call_start", id: callId, name: item.name });
+          if (typeof item.arguments === "string" && item.arguments.length > 0) {
+            toolEvents.push({ type: "tool_call_delta", arguments: item.arguments });
+          }
+          toolEvents.push({ type: "tool_call_end" });
+        }
+        const text = responsesPayloadText(payload);
+        if (!text && !compactionEncryptedContent && toolEvents.length === 0) {
+          // A completed turn with neither text nor tool calls nor a native compaction blob cannot become a
+          // replacement-history item. A ciphertext-only native completion is valid, though.
+          return [{ type: "error", message: "upstream compaction returned no summary text" }];
+        }
+        keepRetained = true;
+        return [
+          ...(text ? [{ type: "text_delta" as const, text }] : []),
+          ...toolEvents,
+          {
+            type: "done",
+            ...(usage ? { usage } : {}),
+            ...(compactionEncryptedContent ? { compactionEncryptedContent } : {}),
+          },
+        ];
+      } finally {
+        if (!keepRetained) {
+          budget.releaseRetained(retainedPayloadBytes, { kind: "retained_collectors" });
+        }
       }
-      return [
-        ...(text ? [{ type: "text_delta" as const, text }] : []),
-        ...toolEvents,
-        {
-          type: "done",
-          ...(usage ? { usage } : {}),
-          ...(compactionEncryptedContent ? { compactionEncryptedContent } : {}),
-        },
-      ];
     },
   };
 }

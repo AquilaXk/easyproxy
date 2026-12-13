@@ -144,14 +144,18 @@ function encodedBody(req: Request): boolean {
   return encoding !== undefined && encoding !== "" && encoding !== "identity";
 }
 
+// WHY: identity POSTs above 8 MiB can exhaust RSS across 256 concurrent turns even at the default body cap.
+export const LARGE_IDENTITY_BODY_ADMISSION_BYTES = 8 * 1024 * 1024;
+
 /**
- * Own one raised-limit or encoded HTTP request from before body reading through response
- * EOF/error or settled cancellation. An encoded body joins the shared budget at every limit
- * (#3023): it reserves what it may decode to (`compressedBodyDecodeLimit` of its declared wire
- * bytes, or the whole limit without a declaration) before a byte is read, and the reader shrinks
- * that to the measured size, so the decoded bodies held at once stay within the budget however
- * small their wire bytes are. An identity body at the default limit is not gated, as before. Call only at the admitted HTTP boundary,
- * after auth/origin checks, not from readers or internal combo/translation hops.
+ * Own one raised-limit, encoded, or large identity (> 8 MiB) HTTP request from before body reading
+ * through response EOF/error or settled cancellation. An encoded body joins the shared budget at
+ * every limit (#3023): it reserves what it may decode to (`compressedBodyDecodeLimit` of its
+ * declared wire bytes, or the whole limit without a declaration) before a byte is read, and the
+ * reader shrinks that to the measured size, so the decoded bodies held at once stay within the
+ * budget however small their wire bytes are. Small identity bodies (<= 8 MiB) at the default limit
+ * stay ungated for low-overhead concurrency. Call only at the admitted HTTP boundary, after
+ * auth/origin checks, not from readers or internal combo/translation hops.
  * pathname is the same canonical pathname used by the server's dispatcher.
  * The optional budget/wait override isolates lifecycle tests from the process-wide owner.
  */
@@ -167,18 +171,24 @@ export async function withRaisedInboundBodyAdmission(
   // Native Ollama generation routes are served only on the authenticated listener, so they sit in
   // their own set: the loopback oracle checks CONFIGURABLE_JSON_BODY_ROUTES against that allowlist.
   const raised = maxBytes > MAX_DECOMPRESSED_BODY_BYTES;
-  if (req.method !== "POST" || !(CONFIGURABLE_JSON_BODY_ROUTES.has(pathname) || OLLAMA_JSON_BODY_ROUTES.has(pathname) || isGeminiBodyPath(pathname))
-    || !(raised || encodedBody(req)) || req.signal.aborted) {
-    return work();
-  }
+  const encoded = encodedBody(req);
   const declared = req.headers.get("content-length");
   const declaredBytes = declared === null || declared.trim() === "" ? NaN : Number(declared);
+  const largeIdentity = !encoded && Number.isFinite(declaredBytes) && declaredBytes > LARGE_IDENTITY_BODY_ADMISSION_BYTES;
+  if (req.method !== "POST" || !(CONFIGURABLE_JSON_BODY_ROUTES.has(pathname) || OLLAMA_JSON_BODY_ROUTES.has(pathname) || isGeminiBodyPath(pathname))
+    || !(raised || encoded || largeIdentity) || req.signal.aborted) {
+    return work();
+  }
   if (Number.isFinite(declaredBytes) && declaredBytes > maxBytes) {
     // The existing bounded reader rejects this before allocating. Let its
     // protocol-specific 413 win over temporary capacity refusal, unchanged.
     return work();
   }
-  const reservation = raised || !Number.isFinite(declaredBytes) ? maxBytes : compressedBodyDecodeLimit(declaredBytes, maxBytes);
+  const reservation = raised
+    ? maxBytes
+    : encoded
+      ? (!Number.isFinite(declaredBytes) ? maxBytes : compressedBodyDecodeLimit(declaredBytes, maxBytes))
+      : declaredBytes;
   let lease;
   try {
     lease = await (options?.budget ?? inboundBodyBudget).acquire(reservation, req.signal, options?.maxWaitMs);

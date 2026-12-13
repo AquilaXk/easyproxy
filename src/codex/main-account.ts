@@ -2,7 +2,7 @@ import { publishCredentialSync } from "../local-credentials/generation";
 import { captureMainAccountIdentityGeneration, getMainQuotaCredentialGeneration, isMainAccountIdentityGenerationLive, isMainQuotaWriterLive, matchesMainQuotaCredential, observeMainDecisionCredentialUsable, type MainQuotaWriter } from "./main-account-cache";
 import { observeMainCodexAccountIdentity } from "./account-lifecycle";
 import { classifyChatgptRefreshFailure, noteChatgptRefreshFailure } from "./chatgpt-refresh-failure";
-import { readBoundedResponseBody } from "../lib/bounded-body";
+import { readBoundedResponseBody, readBoundedResponseJson } from "../lib/bounded-body";
 import { createHash } from "node:crypto";
 import { lstatSync, statSync } from "node:fs";
 import { sameFileIdentity, type FileIdentity } from "../lib/file-identity";
@@ -180,7 +180,7 @@ async function refreshNativeMainGrant(
   }
   let credentials: OAuthCredentials;
   try {
-    credentials = credsFromToken((await resp.json()) as Record<string, unknown>);
+    credentials = credsFromToken(await readBoundedResponseJson<Record<string, unknown>>(resp, { signal: options.signal }));
   } catch {
     if (options.signal.aborted) throw options.signal.reason;
     noteNativeMainRefresh("transient", resp.status);

@@ -265,7 +265,8 @@ describe("desktop startup surface", () => {
   test("the snapshot answers with a state rather than with nothing", () => {
     // The page returns early on a falsy progress, so an absent answer was not a neutral one: it
     // was a window frozen on its own markup, with no diagnostic in it and no event coming.
-    expect(lib).toContain("fn startup_snapshot(app: tauri::AppHandle) -> startup::Progress");
+    expect(lib).toMatch(/fn startup_snapshot\(\s*window:\s*tauri::WebviewWindow,\s*app:\s*tauri::AppHandle,?\s*\)\s*->\s*Result<startup::Progress,\s*String>/);
+    expect(lib).toMatch(/fn startup_phases\(window:\s*tauri::WebviewWindow\)\s*->\s*Result<Vec<startup::PhaseInfo>,\s*String>/);
     expect(lib).not.toContain("Option<startup::Progress>");
     expect(lib).toContain("unwrap_or_else(startup::unavailable)");
     expect(startup).toContain("pub fn unavailable() -> Progress");

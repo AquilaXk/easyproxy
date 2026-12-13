@@ -6,6 +6,7 @@ import { randomUUID } from "node:crypto";
 import { recordOwnedConfigPath } from "../lib/config-ownership";
 import { assertNotRealHomeUnderTest } from "../lib/test-home-guard";
 import { getConfigDir } from "../config";
+import { readBoundedResponseJson, readBoundedResponseText } from "../lib/bounded-body";
 import type { OAuthController, OAuthCredentials } from "./types";
 
 const CLIENT_ID = "17e5f671-d194-4dfb-9706-5516cb48c098";
@@ -137,9 +138,9 @@ async function requestDeviceAuthorization(): Promise<{
     body: new URLSearchParams({ client_id: CLIENT_ID }),
   });
   if (!response.ok) {
-    throw new Error(`Kimi device authorization failed: ${response.status} ${await response.text()}`);
+    throw new Error(`Kimi device authorization failed: ${response.status} ${await readBoundedResponseText(response)}`);
   }
-  const payload = (await response.json()) as DeviceAuthorizationResponse;
+  const payload = await readBoundedResponseJson<DeviceAuthorizationResponse>(response);
   if (!payload.user_code || !payload.device_code || !payload.verification_uri) {
     throw new Error("Kimi device authorization response missing required fields");
   }
@@ -191,7 +192,7 @@ async function pollForToken(deviceCode: string, intervalMs: number, expiresInMs:
       headers: { "Content-Type": "application/x-www-form-urlencoded", ...getKimiCommonHeaders() },
       body: new URLSearchParams({ client_id: CLIENT_ID, device_code: deviceCode, grant_type: "urn:ietf:params:oauth:grant-type:device_code" }),
     });
-    const payload = (await response.json()) as TokenResponse;
+    const payload = await readBoundedResponseJson<TokenResponse>(response, { signal });
     if (response.ok && payload.access_token) return parseTokenPayload(payload);
     const error = payload.error;
     if (error === "authorization_pending") { await sleep(waitMs, signal); continue; }
@@ -230,8 +231,8 @@ export async function refreshKimiToken(refreshToken: string): Promise<OAuthCrede
     body: new URLSearchParams({ grant_type: "refresh_token", refresh_token: refreshToken, client_id: CLIENT_ID }),
   });
   if (!response.ok) {
-    const payload = (await response.json().catch(() => undefined)) as TokenResponse | undefined;
+    const payload = await readBoundedResponseJson<TokenResponse>(response).catch(() => undefined);
     throw new Error(`Kimi token refresh failed: ${response.status}${payload?.error_description ? `: ${payload.error_description}` : ""}`);
   }
-  return parseTokenPayload((await response.json()) as TokenResponse, refreshToken);
+  return parseTokenPayload(await readBoundedResponseJson<TokenResponse>(response), refreshToken);
 }
