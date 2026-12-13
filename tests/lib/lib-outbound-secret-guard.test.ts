@@ -896,4 +896,47 @@ describe("outbound-secret-guard", () => {
     expect(customRes.findings).toEqual(["custom:corp_token"]);
     expect((customRes.body as { text: string }).text).toBe("token=[REDACTED:custom:corp_token]");
   });
+
+  test("turn-scoped PII reversible masking masks email/phone/Luhn cards, avoids false positives, restores across split chunks, and wipes on dispose", async () => {
+    const { createPiiMaskTurnContext, passesLuhnCheck } = await import("../../src/lib/pii-reversible-mask");
+    const fakeVisa = ["4111", "1111", "1111", "1111"].join("-");
+    const nonLuhn16 = ["4111", "1111", "1111", "1112"].join("-");
+    expect(passesLuhnCheck("4111111111111111")).toBe(true);
+    expect(passesLuhnCheck("4111111111111112")).toBe(false);
+
+    // Disabled by default (strictly opt-in).
+    const offCtx = createPiiMaskTurnContext();
+    expect(offCtx.enabled).toBe(false);
+    expect(offCtx.maskText("Contact alice@example.com").maskedCount).toBe(0);
+
+    const ctx = createPiiMaskTurnContext({ enabled: true });
+    const prompt = `Email alice@example.com or +1 (415) 555-0199 with card ${fakeVisa}. Non-PII: date 2026-12-13, ip 127.0.0.1, id ${nonLuhn16}. Repeat alice@example.com.`;
+    const masked = ctx.maskText(prompt);
+    expect(masked.maskedCount).toBe(4);
+    expect(ctx.entityCount).toBe(3);
+    expect(masked.text).toContain("[PII_EMAIL_1]");
+    expect(masked.text).toContain("[PII_PHONE_1]");
+    expect(masked.text).toContain("[PII_CARD_1]");
+    expect(masked.text).not.toContain("alice@example.com");
+    expect(masked.text).not.toContain("555-0199");
+    expect(masked.text).not.toContain(fakeVisa);
+    // False positives must remain untouched.
+    expect(masked.text).toContain("2026-12-13");
+    expect(masked.text).toContain("127.0.0.1");
+    expect(masked.text).toContain(nonLuhn16);
+
+    // Exact round-trip restore + streaming chunk-boundary restore across split placeholder tokens.
+    expect(ctx.restoreText(masked.text)).toBe(prompt);
+    const restorer = ctx.createStreamRestorer();
+    const chunks = ["Hello ", "[PII_EM", "AIL_1", "] and [PII_", "PHONE_1] (", "[PII_CARD_1", "])!"];
+    let restoredStream = "";
+    for (const chunk of chunks) restoredStream += restorer.push(chunk);
+    restoredStream += restorer.flush();
+    expect(restoredStream).toBe(`Hello alice@example.com and +1 (415) 555-0199 (${fakeVisa})!`);
+
+    // Dispose wipes reverse table immediately.
+    ctx.dispose();
+    expect(ctx.entityCount).toBe(0);
+    expect(ctx.restoreText("[PII_EMAIL_1]")).toBe("[PII_EMAIL_1]");
+  });
 });

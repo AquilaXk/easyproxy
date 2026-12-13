@@ -868,6 +868,11 @@ export function createServeOptions(ctx: ServeOptionsContext) {
         return handleHubUsageWindows(req, config, policy);
       }
 
+      if (url.pathname === "/v1/key/self" && req.method === "GET") {
+        const { handleKeySelf } = await import("../key-self");
+        return handleKeySelf(req, config, policy);
+      }
+
       if (url.pathname === "/v1/hub-state" && (req.method === "GET" || req.method === "HEAD")) {
         // #4236: a connected client had no way to learn which providers this hub can actually
         // serve, so `epx status` on the client reported the CLIENT's empty credential store as

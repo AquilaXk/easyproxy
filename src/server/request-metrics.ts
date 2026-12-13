@@ -71,8 +71,11 @@ export const REQUEST_METRICS_BUDGET_DENIAL_REASONS = Object.freeze([
   "daily_request_limit_exceeded",
   "daily_token_limit_exceeded",
   "daily_cost_limit_exceeded",
+  "monthly_cost_limit_exceeded",
+  "lifetime_cost_limit_exceeded",
   "tpm_limit_exceeded",
   "in_flight_cost_limit_exceeded",
+  "concurrency_limit_exceeded",
 ] as const);
 
 export type RequestMetricsProtocol = typeof REQUEST_METRICS_PROTOCOLS[number];

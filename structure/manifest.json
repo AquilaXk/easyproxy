@@ -108,6 +108,7 @@
       "documents": [
         "bin/",
         "src/adapters/",
+        "src/cache/",
         "src/chat/",
         "src/claude/",
         "src/cli.ts",
@@ -125,6 +126,7 @@
         "src/index.ts",
         "src/lab/",
         "src/lib/",
+        "src/notifications/",
         "src/oauth/",
         "src/providers/",
         "src/reasoning-effort.ts",

@@ -978,8 +978,9 @@ function writeFinalRequestLog(
       usage: loggedUsage,
     }).costTotal
     : 0;
-  const metricsDenialReason = errorCode && (REQUEST_METRICS_BUDGET_DENIAL_REASONS as readonly string[]).includes(errorCode)
-    ? errorCode as RequestMetricsBudgetDenialReason
+  const normalizedDenialCode = errorCode === "daily_limit_exceeded" ? "daily_request_limit_exceeded" : errorCode;
+  const metricsDenialReason = normalizedDenialCode && (REQUEST_METRICS_BUDGET_DENIAL_REASONS as readonly string[]).includes(normalizedDenialCode)
+    ? normalizedDenialCode as RequestMetricsBudgetDenialReason
     : undefined;
   logCtx.requestMetricsRecorder?.recordFinalRequest({
     ...(logCtx.inboundProtocol ? { protocol: logCtx.inboundProtocol } : {}),

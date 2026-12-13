@@ -924,7 +924,10 @@ export const apiKeyEntrySchema = z.object({
   maxDailyRequests: z.number().int().min(1).max(100_000_000).optional(),
   dailyTokenLimit: z.number().int().min(1).max(10_000_000_000).optional(),
   dailyCostLimitUsd: z.number().finite().min(0.000001).max(1_000_000).optional(),
+  monthlyCostLimitUsd: z.number().finite().min(0.000001).max(1_000_000).optional(),
+  lifetimeCostLimitUsd: z.number().finite().min(0.000001).max(10_000_000).optional(),
   maxInFlightCostUsd: z.number().finite().min(0.000001).max(1_000_000).optional(),
+  maxConcurrentRequests: z.number().int().min(1).max(10_000).optional(),
 }).passthrough();
 
 export const toolOutputCompressionSchema = z.object({
@@ -952,6 +955,11 @@ export const outboundSecretGuardSchema = z.object({
     pattern: z.string().min(1).max(256),
   }).strict()).max(32).optional(),
   allowlist: z.array(z.string().min(4).max(256)).max(64).optional(),
+}).strict();
+
+export const piiMaskingSchema = z.object({
+  enabled: z.boolean().optional(),
+  entities: z.array(z.enum(["email", "phone", "card"])).max(3).optional(),
 }).strict();
 
 export const responseCacheSchema = z.object({

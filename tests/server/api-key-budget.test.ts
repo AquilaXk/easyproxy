@@ -396,4 +396,114 @@ describe("api-key-budget", () => {
       removeTreeWithRetry(home);
     }
   });
+
+  test("enforces monthly, lifetime, and maxConcurrentRequests budgets and serves least-privilege GET /v1/key/self", async () => {
+    const prevHome = process.env.EASYPROXY_HOME;
+    const home = mkdtempSync(join(tmpdir(), "epx-key-self-budget-"));
+    process.env.EASYPROXY_HOME = home;
+    resetApiKeyBudgetsForTests();
+    try {
+      const { handleKeySelf } = await import("../../src/server/key-self");
+      const { requestPolicyView } = await import("../../src/server/auth-cors");
+      const { acquireApiKeyBudgetLease, getApiKeyBudgetHoldSnapshot, reloadApiKeyBudgetsFromDiskForTests } = await import("../../src/server/api-key-budget");
+
+      const jan15 = Date.UTC(2026, 0, 15, 12, 0, 0);
+      const feb02 = Date.UTC(2026, 1, 2, 12, 0, 0);
+      const entry = {
+        id: "key-gov-1",
+        name: "governance-key",
+        key: "epx_data_secret_value_should_never_leak_12345",
+        createdAt: "2026-01-01T00:00:00Z",
+        monthlyCostLimitUsd: 2.0,
+        lifetimeCostLimitUsd: 3.0,
+        maxConcurrentRequests: 2,
+        allowedProviders: ["openai"],
+      };
+
+      // 1. Concurrency limit blocks 3rd simultaneous lease and recovers cleanly after release.
+      const lease1 = acquireApiKeyBudgetLease(entry, { now: jan15, reserveCostUsd: 0.5 });
+      const lease2 = acquireApiKeyBudgetLease(entry, { now: jan15, reserveCostUsd: 0.5 });
+      expect(lease1.allowed).toBe(true);
+      expect(lease2.allowed).toBe(true);
+      const lease3 = acquireApiKeyBudgetLease(entry, { now: jan15, reserveCostUsd: 0.5 });
+      expect(lease3.allowed).toBe(false);
+      if (!lease3.allowed) expect(lease3.reason).toBe("concurrency_limit_exceeded");
+      expect(getApiKeyBudgetHoldSnapshot(entry.id, jan15).inFlightRequests).toBe(2);
+
+      if (lease1.allowed) lease1.lease.settleCostUsd(1.5, jan15);
+      if (lease2.allowed) lease2.lease.releaseUnused();
+      expect(getApiKeyBudgetHoldSnapshot(entry.id, jan15).inFlightRequests).toBe(0);
+
+      // 2. Monthly limit rejects overspend in January, resets in February, while lifetime persists across reload.
+      const overMonth = acquireApiKeyBudgetLease(entry, { now: jan15, reserveCostUsd: 0.6 });
+      expect(overMonth.allowed).toBe(false);
+      if (!overMonth.allowed) expect(overMonth.reason).toBe("monthly_cost_limit_exceeded");
+
+      reloadApiKeyBudgetsFromDiskForTests();
+      const snapFeb = getApiKeyBudgetHoldSnapshot(entry.id, feb02);
+      expect(snapFeb.monthlyCostUsdUsed).toBe(0);
+      expect(snapFeb.lifetimeCostUsdUsed).toBeCloseTo(1.5, 6);
+
+      const leaseFeb = acquireApiKeyBudgetLease(entry, { now: feb02, reserveCostUsd: 1.5 });
+      expect(leaseFeb.allowed).toBe(true);
+      if (leaseFeb.allowed) leaseFeb.lease.settleCostUsd(1.5, feb02);
+
+      // Lifetime cap of $3.00 is now exhausted even though February's $2.00 monthly cap still has room.
+      const overLifetime = acquireApiKeyBudgetLease(entry, { now: feb02, reserveCostUsd: 0.1 });
+      expect(overLifetime.allowed).toBe(false);
+      if (!overLifetime.allowed) expect(overLifetime.reason).toBe("lifetime_cost_limit_exceeded");
+
+      // 3. GET /v1/key/self returns scoped metadata + usage and never exposes raw secret or other keys.
+      const cfg = {
+        ...getDefaultConfig(),
+        apiKeys: [
+          entry,
+          {
+            id: "key-other",
+            name: "other-tenant",
+            key: "epx_data_other_tenant_secret_99999",
+            createdAt: "2026-01-01T00:00:00Z",
+          },
+        ],
+      };
+      const policy = requestPolicyView(cfg, "0.0.0.0");
+
+      const unauthRes = handleKeySelf(new Request("http://127.0.0.1/v1/key/self"), cfg, policy);
+      expect(unauthRes.status).toBe(401);
+
+      const selfRes = handleKeySelf(
+        new Request("http://127.0.0.1/v1/key/self", {
+          headers: { authorization: `Bearer ${entry.key}` },
+        }),
+        cfg,
+        policy,
+      );
+      expect(selfRes.status).toBe(200);
+      const rawText = await selfRes.text();
+      expect(rawText).not.toContain(entry.key);
+      expect(rawText).not.toContain("epx_data_other_tenant_secret_99999");
+      expect(rawText).not.toContain("other-tenant");
+      const parsed = JSON.parse(rawText) as {
+        mode: string;
+        key: {
+          id: string;
+          monthlyCostLimitUsd: number;
+          lifetimeCostLimitUsd: number;
+          maxConcurrentRequests: number;
+          budgetUsage: { lifetimeCostUsdUsed: number };
+        };
+      };
+      expect(parsed.mode).toBe("configured");
+      expect(parsed.key.id).toBe("key-gov-1");
+      expect(parsed.key.monthlyCostLimitUsd).toBe(2);
+      expect(parsed.key.lifetimeCostLimitUsd).toBe(3);
+      expect(parsed.key.maxConcurrentRequests).toBe(2);
+      expect(parsed.key.budgetUsage.lifetimeCostUsdUsed).toBeCloseTo(3, 6);
+    } finally {
+      resetApiKeyBudgetsForTests();
+      if (prevHome === undefined) delete process.env.EASYPROXY_HOME;
+      else process.env.EASYPROXY_HOME = prevHome;
+      removeTreeWithRetry(home);
+    }
+  });
 });

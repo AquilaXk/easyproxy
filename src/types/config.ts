@@ -14,6 +14,7 @@ import type { ToolOutputCompressionConfig } from "../lib/tool-output-compression
 import type { PromptCacheInjectionConfig } from "../lib/prompt-cache-injection";
 import type { OutboundSecretGuardConfig } from "../lib/outbound-secret-guard";
 import type { EpxResponseCacheConfig } from "../cache/response-cache";
+import type { EpxPiiMaskingConfig } from "../lib/pii-reversible-mask";
 export type { ToolOutputCompressionConfig } from "../lib/tool-output-compression";
 export type { PromptCacheInjectionConfig, PromptCacheInjectionTtl } from "../lib/prompt-cache-injection";
 export type { OutboundSecretGuardConfig, OutboundSecretGuardMode } from "../lib/outbound-secret-guard";
@@ -381,8 +382,14 @@ export interface EpxApiKeyEntry {
   dailyTokenLimit?: number;
   /** Optional UTC-day USD spend cap for this key (tracked in integer microdollars, including active holds). */
   dailyCostLimitUsd?: number;
+  /** Optional UTC-month USD spend cap for this key (tracked in integer microdollars, including active holds). */
+  monthlyCostLimitUsd?: number;
+  /** Optional cumulative lifetime USD spend cap for this key (tracked in integer microdollars, including active holds). */
+  lifetimeCostLimitUsd?: number;
   /** Optional ceiling on concurrent in-flight USD holds reserved for this key. */
   maxInFlightCostUsd?: number;
+  /** Optional cap on simultaneous active requests in flight for this key. */
+  maxConcurrentRequests?: number;
 }
 
 export interface EpxPendingApiKeyRotation {
@@ -1428,6 +1435,7 @@ export interface EpxConfig extends EpxLinkHomeConfig, CodexAccountLoginConfig {
   toolOutputCompression?: ToolOutputCompressionConfig;
   promptCacheInjection?: PromptCacheInjectionConfig;
   outboundSecretGuard?: OutboundSecretGuardConfig;
+  piiMasking?: EpxPiiMaskingConfig;
   responseCache?: EpxResponseCacheConfig;
   otlp?: EpxOtlpConfig;
   /**

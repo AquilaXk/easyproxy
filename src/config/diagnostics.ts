@@ -818,8 +818,17 @@ export function validateConfigCandidate(value: unknown): { ok: true; config: Epx
       if (Object.hasOwn(entry, "dailyCostLimitUsd") && entry.dailyCostLimitUsd !== undefined && !budgetCostSchema.safeParse(entry.dailyCostLimitUsd).success) {
         return { ok: false, error: "schema_invalid: apiKeys: dailyCostLimitUsd must be a finite number between 0.000001 and 1000000" };
       }
+      if (Object.hasOwn(entry, "monthlyCostLimitUsd") && entry.monthlyCostLimitUsd !== undefined && !budgetCostSchema.safeParse(entry.monthlyCostLimitUsd).success) {
+        return { ok: false, error: "schema_invalid: apiKeys: monthlyCostLimitUsd must be a finite number between 0.000001 and 1000000" };
+      }
+      if (Object.hasOwn(entry, "lifetimeCostLimitUsd") && entry.lifetimeCostLimitUsd !== undefined && !z.number().finite().min(0.000001).max(10_000_000).safeParse(entry.lifetimeCostLimitUsd).success) {
+        return { ok: false, error: "schema_invalid: apiKeys: lifetimeCostLimitUsd must be a finite number between 0.000001 and 10000000" };
+      }
       if (Object.hasOwn(entry, "maxInFlightCostUsd") && entry.maxInFlightCostUsd !== undefined && !budgetCostSchema.safeParse(entry.maxInFlightCostUsd).success) {
         return { ok: false, error: "schema_invalid: apiKeys: maxInFlightCostUsd must be a finite number between 0.000001 and 1000000" };
+      }
+      if (Object.hasOwn(entry, "maxConcurrentRequests") && entry.maxConcurrentRequests !== undefined && !budgetIntSchema(10_000).safeParse(entry.maxConcurrentRequests).success) {
+        return { ok: false, error: "schema_invalid: apiKeys: maxConcurrentRequests must be a positive integer within bounds" };
       }
     }
   }

@@ -74,6 +74,8 @@ function keyHasHoldSensitiveQuotas(entry: EpxApiKeyEntry): boolean {
   return entry.tpmLimit !== undefined
     || entry.dailyTokenLimit !== undefined
     || entry.dailyCostLimitUsd !== undefined
+    || entry.monthlyCostLimitUsd !== undefined
+    || entry.lifetimeCostLimitUsd !== undefined
     || entry.maxInFlightCostUsd !== undefined;
 }
 
@@ -172,7 +174,13 @@ export async function reservePreDispatchApiKeyHold(params: {
       ? "API key tokens-per-minute budget exceeded."
       : decision.reason === "in_flight_cost_limit_exceeded"
         ? "API key concurrent in-flight USD budget exceeded."
-        : "API key request budget exceeded.";
+        : decision.reason === "monthly_cost_limit_exceeded"
+          ? "API key monthly USD budget exceeded."
+          : decision.reason === "lifetime_cost_limit_exceeded"
+            ? "API key lifetime USD budget exceeded."
+            : decision.reason === "concurrency_limit_exceeded"
+              ? "API key concurrent request limit exceeded."
+              : "API key request budget exceeded.";
   return buildPreDispatchRefusal(
     params.req,
     params.config,
