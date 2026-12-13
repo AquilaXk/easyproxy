@@ -1,0 +1,751 @@
+import { captureAnthropicRejectionPayloads, keepAnthropicReplayBlock } from "./anthropic-rejection-memo";
+import { anthropicDeclaredTools } from "./anthropic-tool-catalog";
+import { anthropicReplayContent, createAnthropicReplayCapture } from "./anthropic-replay";
+import { withAnthropicProgressUpdates } from "./anthropic-progress";
+import type { IncomingMeta, ProviderAdapter } from "./base";
+import { createAdapterTierMetadata, type AdapterTierMetadata } from "../providers/fastwire";
+import { ANTHROPIC_FAST_MODE_BETA, mergeAnthropicBetaHeader } from "../providers/anthropic-fast";
+import { createToolCallIdAllocator, type ToolCallIdAllocator } from "./tool-call-id";
+import { debugDroppedFrame } from "../lib/debug";
+import type {
+  AdapterEvent,
+  EpxAssistantMessage,
+  EpxContentPart,
+  EpxMessage,
+  EpxParsedRequest,
+  EpxProviderConfig,
+  EpxTextContent,
+  EpxThinkingContent,
+  EpxToolCall,
+  EpxToolResultMessage,
+  EpxUsage,
+} from "../types";
+import { isAllowedToolChoice, namespacedToolName, resolveToolChoiceWireName } from "../types";
+import { ANTHROPIC_OAUTH_BETA, CLAUDE_CODE_SYSTEM_INSTRUCTION, applyClaudeToolPrefix, stripClaudeToolPrefix } from "../oauth/anthropic";
+import { sameProviderContinuationOwner } from "../responses/provider-continuation";
+import { parseDataUrl } from "./image";
+import { enforceAnthropicImageLimits } from "./anthropic-image-guard";
+import { normalizeAnthropicImages } from "./anthropic-image-normalize";
+import { normalizeAnthropicOutputSchema } from "./anthropic-output-schema";
+import { normalizeAnthropicInputSchema } from "./anthropic-input-schema";
+import { identifyRoutedModel } from "./identity";
+import { redactSecretString } from "../lib/redact";
+import { CLAUDE_CODE_HEADERS, claudeCodeSessionId } from "./client-fingerprint";
+import { CLAUDE_CLI_SDK_PACKAGE_VERSION, CLAUDE_CLI_USER_AGENT } from "../providers/claude-cli-identity";
+import { buildNonOpenAIToolCatalogNudgeForTools } from "./tool-catalog-nudge";
+import { injectOtlpTraceparent } from "../lib/trace-context";
+import { parseEpxCacheControl, resolvePreservedAnthropicCacheControl, type EpxCacheControl } from "../protocols/cache-control";
+import { decodeServerSentEvents } from "../lib/sse-decoder";
+import { isLikelyRealAnthropicThinkingSignature } from "../responses/reasoning-envelope";
+import { isTranslatorBudgetExceededError, retainTranslatedEventBatch, type TranslatorBudget } from "../lib/translator-budget";
+import { readBoundedUpstreamJson, handleBoundedUpstreamJsonError } from "./bounded-json-response";
+import { isReasoningEffortOmitted, modelRecordValue } from "../reasoning-effort";
+import { resolveThinkingEnabled } from "../clients/reasoning-controls";
+import { resolveReasoningCapabilities } from "../providers/reasoning-capabilities";
+import { declaresThinkingToggleWire, reasoningControlsAreUnsupported } from "./reasoning-controls";
+import { applyAgentRouterLanguageFraming, isAgentRouterEndpoint } from "./agentrouter";
+import { anthropicCacheWrite1hTokens, resolveAnthropicCacheRetention, type AnthropicCacheRetention } from "./anthropic/cache-retention";
+import { advisorServerExchange, advisorServerToolDestination, hostedAdvisorCredentials, planAnthropicServerTools } from "./anthropic/advisor-tool";
+import { applyAnthropicPerMessageEffort } from "./anthropic/per-message-effort";
+import { ANTHROPIC_SLOW_USAGE_LIMIT, ANTHROPIC_USAGE_LIMIT_HEADER, normalizeInboundAnthropicUsageLimit } from "./anthropic/slow-mode";
+import { credentialDomainFor } from "../protocols/opaque-state";
+import { claudeFamilyVersion, rejectsCombinedSampling, rejectsForcedToolChoice, rejectsSamplingParameters, supportsExplicitThinkingDisable, usesAdaptiveThinking, usesBetweenToolsFloor } from "./anthropic-model-contract";
+
+import { synthesizeToolUseId, usableToolUseId, usesNativeAnthropicEndpoint } from "./anthropic-wire";
+
+/** Map a user content part to an Anthropic content block (text or image source). */
+export function toAnthropicContentPart(p: EpxContentPart): unknown {
+  const ccField = p.cacheControl ? { cache_control: p.cacheControl } : {};
+  if (p.type === "image") {
+    const data = parseDataUrl(p.imageUrl);
+    return data
+      ? { type: "image", source: { type: "base64", media_type: data.mediaType, data: data.base64 }, ...ccField }
+      : { type: "image", source: { type: "url", url: p.imageUrl }, ...ccField };
+  }
+  if (p.type === "video") return { type: "text", text: "[video]", ...ccField };
+  // The block the caller sent, rebuilt. A Messages-to-Messages route used to reduce it to its
+  // title before any adapter ran, so the model was told a document existed rather than given
+  // one, and the answer came back looking the same (#5212).
+  if (p.type === "document") {
+    return {
+      type: "document",
+      source: { type: "base64", media_type: p.mediaType, data: p.data },
+      ...(p.filename !== undefined ? { title: p.filename } : {}),
+      ...ccField,
+    };
+  }
+  return { type: "text", text: p.text, ...ccField };
+}
+
+/** Default `max_tokens` when Codex omits `max_output_tokens`. */
+export const DEFAULT_MAX_TOKENS = 8192;
+/** Safe ceiling for `max_tokens` (thinking + visible output) across current Claude 4.x models. */
+export const REASONING_MAX_TOKENS_CEILING = 32_000;
+/** Adaptive-thinking ceiling: max effort budget (32k) + OUTPUT_HEADROOM (8k).
+ *  Must exceed REASONING_MAX_TOKENS_CEILING so effort=max actually preserves visible-output room. */
+export const ADAPTIVE_THINKING_CEILING = 40_192;
+/** Anthropic's documented minimum `thinking.budget_tokens`. */
+export const MIN_THINKING_BUDGET = 1024;
+/** Visible-output room added above the thinking budget when sizing `max_tokens`. */
+export const OUTPUT_HEADROOM = 8192;
+/** Minimum visible-output room kept below `max_tokens` (so `max_tokens > budget_tokens` always holds). */
+export const OUTPUT_FLOOR = 4096;
+export const COMPAT_TOOL_PREFIX = "cx_";
+export type CacheControl = { type: "ephemeral"; ttl?: "1h" | "5m" };
+export const MAX_CACHE_BREAKPOINTS = 4;
+
+/** Omitted retention follows the destination default (1h on first-party Anthropic, else 5m). */
+export function resolveCacheControl(
+  retention: AnthropicCacheRetention | undefined,
+  provider: EpxProviderConfig,
+): CacheControl | undefined {
+  const r = resolveAnthropicCacheRetention(retention, provider);
+  if (r === "none") return undefined;
+  return r === "long" ? { type: "ephemeral", ttl: "1h" } : { type: "ephemeral" };
+}
+// ---------------------------------------------------------------------------
+// Prompt-caching breakpoint placement (ported from jawcode)
+//
+// Strategy: place cache_control breakpoints on up to 4 locations in order
+// of stability (most stable first), so Anthropic's cumulative prefix cuts
+// maximise cache hits across turns:
+//   1. tools (last block)          — changes rarely
+//   2. system (last block)         — changes rarely
+//   3. penultimate user message    — stable across the current turn
+//   4. last user message           — the new turn's content
+// ---------------------------------------------------------------------------
+
+export function applyCacheControlToLast<T extends Record<string, unknown>>(blocks: T[], cc: CacheControl): void {
+  if (blocks.length === 0) return;
+  const i = blocks.length - 1;
+  blocks[i] = { ...blocks[i], cache_control: cc };
+}
+
+export function applyCacheControlToLastText(blocks: Array<Record<string, unknown>>, cc: CacheControl): void {
+  for (let i = blocks.length - 1; i >= 0; i--) {
+    if (blocks[i].type === "text") {
+      blocks[i] = { ...blocks[i], cache_control: cc };
+      return;
+    }
+  }
+  applyCacheControlToLast(blocks, cc);
+}
+
+/** Mark the first text block, the head of a relocated caller system prefix. */
+export function applyCacheControlToLeadText(blocks: Array<Record<string, unknown>>, cc: CacheControl): void {
+  for (let i = 0; i < blocks.length; i++) {
+    if (blocks[i].type === "text") {
+      blocks[i] = { ...blocks[i], cache_control: cc };
+      return;
+    }
+  }
+}
+
+/**
+ * Prepend caller instructions without inserting text into a tool-result turn. Assistant-leading
+ * histories get a separate initial user turn, leaving existing call/result pairs adjacent.
+ */
+export function prependTextToFirstUserMessage(messages: unknown[], texts: string[]): void {
+  const blocks = texts.map(text => ({ type: "text", text }));
+  const first = messages[0] as Record<string, unknown> | undefined;
+  if (!first || first.role !== "user") {
+    messages.unshift({ role: "user", content: blocks });
+    return;
+  }
+  if (typeof first.content === "string") {
+    first.content = [...blocks, { type: "text", text: first.content }];
+    return;
+  }
+  if (Array.isArray(first.content)) {
+    first.content = [...blocks, ...(first.content as unknown[])];
+    return;
+  }
+  messages.unshift({ role: "user", content: blocks });
+}
+
+export type PromptCachingOptions = {
+  maxExplicitBreakpoints?: number;
+  skipLastUser?: boolean;
+  /**
+   * The caller's system prompt travels as the head of the first user turn (OAuth). Cache that
+   * prefix instead of the single identity block in the top-level system array, so independent
+   * requests that share the caller prompt can reuse it.
+   */
+  relocatedSystemPrefix?: boolean;
+  /** The last system block is the caller's uncached per-turn tail; mark the block before it. */
+  uncachedSystemTail?: boolean;
+};
+
+/** Place explicit cache_control breakpoints on the built Anthropic body. */
+export function applyPromptCaching(
+  body: Record<string, unknown>,
+  cc: CacheControl | undefined,
+  options: PromptCachingOptions = {},
+): void {
+  if (!cc) return;
+  const explicitLimit = options.maxExplicitBreakpoints ?? MAX_CACHE_BREAKPOINTS;
+  if (explicitLimit <= 0) return;
+
+  const messages = body.messages as Array<Record<string, unknown>> | undefined;
+
+  // Skip if external breakpoints are already present on messages (including nested tool_result blocks).
+  if (messages) {
+    for (const msg of messages) {
+      if (Array.isArray(msg.content) && hasBlockCacheControl(msg.content as Array<Record<string, unknown>>)) return;
+    }
+  }
+
+  let used = 0;
+
+  // 1. tools
+  const tools = body.tools as Array<Record<string, unknown>> | undefined;
+  if (tools && tools.length > 0) {
+    const existingToolBreakpoints = tools.filter(t => t.cache_control != null).length;
+    if (existingToolBreakpoints > 0) {
+      used += existingToolBreakpoints;
+    } else {
+      applyCacheControlToLast(tools, cc);
+      used++;
+    }
+  }
+  if (used >= explicitLimit) return;
+
+  // 2. system, or the caller prefix relocated to the first user turn
+  const system = body.system as Array<Record<string, unknown>> | undefined;
+  const relocated = options.relocatedSystemPrefix === true ? messages?.[0] : undefined;
+  const existingSystemBreakpoints = system ? system.filter(b => b.cache_control != null).length : 0;
+  if (existingSystemBreakpoints > 0 && relocated === undefined) {
+    used += existingSystemBreakpoints;
+  } else if (relocated !== undefined && relocated.role === "user") {
+    if (typeof relocated.content === "string") {
+      relocated.content = [{ type: "text", text: relocated.content, cache_control: cc }];
+    } else if (Array.isArray(relocated.content) && relocated.content.length > 0) {
+      applyCacheControlToLeadText(relocated.content as Array<Record<string, unknown>>, cc);
+    }
+    used++;
+  } else if (system && system.length > 0) {
+    const i = system.length - (options.uncachedSystemTail && system.length > 1 ? 2 : 1);
+    system[i] = { ...system[i], cache_control: cc };
+    used++;
+  }
+  if (used >= explicitLimit || !messages) return;
+
+  // Locate user-role message indexes.
+  const userIdxs: number[] = [];
+  for (let i = 0; i < messages.length; i++) {
+    if (messages[i].role === "user") userIdxs.push(i);
+  }
+
+  // 3. penultimate user message
+  if (userIdxs.length >= 2) {
+    const msg = messages[userIdxs[userIdxs.length - 2]];
+    if (typeof msg.content === "string") {
+      msg.content = [{ type: "text", text: msg.content, cache_control: cc }];
+    } else if (Array.isArray(msg.content) && msg.content.length > 0) {
+      applyCacheControlToLastText(msg.content as Array<Record<string, unknown>>, cc);
+    }
+    used++;
+  }
+  if (used >= explicitLimit || options.skipLastUser) return;
+
+  // 4. last user message
+  if (userIdxs.length >= 1) {
+    const msg = messages[userIdxs[userIdxs.length - 1]];
+    if (typeof msg.content === "string") {
+      msg.content = [{ type: "text", text: msg.content, cache_control: cc }];
+    } else if (Array.isArray(msg.content) && msg.content.length > 0) {
+      applyCacheControlToLastText(msg.content as Array<Record<string, unknown>>, cc);
+    }
+  }
+}
+
+/**
+ * The fast-mode wire this request should carry, if any. Only a settled `set` decision on a
+ * declared `anthropic-speed` wire emits it, and only with the value that wire maps canonical
+ * Fast to; everything else (drop, forwarded caller tiers, a declaration for another wire)
+ * sends no `speed`, which is the API's standard speed.
+ */
+export function anthropicFastSpeed(
+  parsed: EpxParsedRequest,
+  provider: EpxProviderConfig,
+): { value: string; betas: readonly string[] } | undefined {
+  const decision = parsed.options.tierDecision;
+  if (decision?.kind !== "set") return undefined;
+  const wire = parsed.options.tierObservation?.fastWire ?? provider.fastWire ?? null;
+  if (wire?.kind !== "anthropic-speed") return undefined;
+  if (decision.value !== wire.canonicalToWire.priority) return undefined;
+  return { value: decision.value, betas: wire.betas?.length ? wire.betas : [ANTHROPIC_FAST_MODE_BETA] };
+}
+
+/** Feed a `usage.speed` echo ("fast" | "standard") to the attempt's tier observer. */
+export function observeAnthropicSpeed(usage: unknown, tierMetadata: AdapterTierMetadata | undefined): void {
+  if (!tierMetadata || !usage || typeof usage !== "object" || Array.isArray(usage)) return;
+  const speed = (usage as { speed?: unknown }).speed;
+  if (speed !== undefined) tierMetadata.observeResponseServiceTier(speed);
+}
+
+// ---------------------------------------------------------------------------
+// Breakpoint cap enforcement — strip excess beyond the 4-breakpoint limit
+// ---------------------------------------------------------------------------
+
+export function forEachMessageCacheBlock(
+  blocks: Array<Record<string, unknown>>,
+  visitor: (block: Record<string, unknown>) => void,
+): void {
+  for (const b of blocks) {
+    if (b.type === "tool_result" && Array.isArray(b.content)) {
+      for (const nested of b.content as Array<Record<string, unknown>>) {
+        if (nested && typeof nested === "object") visitor(nested);
+      }
+    }
+    visitor(b);
+  }
+}
+
+export function hasBlockCacheControl(blocks: Array<Record<string, unknown>>): boolean {
+  let found = false;
+  forEachMessageCacheBlock(blocks, (b) => {
+    if (b.cache_control != null) found = true;
+  });
+  return found;
+}
+
+export function normalizePreservedBodyCacheControls(
+  body: Record<string, unknown>,
+  retention: AnthropicCacheRetention,
+): void {
+  const apply = (b: Record<string, unknown>) => {
+    if (b.cache_control == null) return;
+    const parsedCc = parseEpxCacheControl(b.cache_control);
+    const resolved = resolvePreservedAnthropicCacheControl(parsedCc, retention);
+    if (resolved) b.cache_control = resolved;
+    else delete b.cache_control;
+  };
+  if (body.cache_control != null) {
+    const topCc = resolvePreservedAnthropicCacheControl(parseEpxCacheControl(body.cache_control), retention);
+    if (topCc) body.cache_control = topCc;
+    else delete body.cache_control;
+  }
+  const tools = body.tools as Array<Record<string, unknown>> | undefined;
+  if (tools) for (const t of tools) apply(t);
+  const system = body.system as Array<Record<string, unknown>> | undefined;
+  if (system) for (const b of system) apply(b);
+  const messages = body.messages as Array<Record<string, unknown>> | undefined;
+  if (messages) {
+    for (const msg of messages) {
+      if (Array.isArray(msg.content)) forEachMessageCacheBlock(msg.content as Array<Record<string, unknown>>, apply);
+    }
+  }
+}
+
+export function countBreakpoints(body: Record<string, unknown>): number {
+  let total = 0;
+  const count = (blocks: Array<Record<string, unknown>> | undefined) => {
+    if (!blocks) return;
+    forEachMessageCacheBlock(blocks, (b) => { if (b.cache_control) total++; });
+  };
+  count(body.tools as Array<Record<string, unknown>> | undefined);
+  count(body.system as Array<Record<string, unknown>> | undefined);
+  const messages = body.messages as Array<Record<string, unknown>> | undefined;
+  if (messages) {
+    for (const msg of messages) {
+      if (Array.isArray(msg.content)) count(msg.content as Array<Record<string, unknown>>);
+    }
+  }
+  return total;
+}
+
+export function enforceCacheControlLimit(body: Record<string, unknown>, limit = MAX_CACHE_BREAKPOINTS): void {
+  const total = countBreakpoints(body);
+  if (total <= limit) return;
+  let excess = total - limit;
+  // Strip from messages first (least stable), then system, then tools.
+  const messages = body.messages as Array<Record<string, unknown>> | undefined;
+  if (messages) {
+    for (const msg of messages) {
+      if (excess <= 0) break;
+      if (!Array.isArray(msg.content)) continue;
+      forEachMessageCacheBlock(msg.content as Array<Record<string, unknown>>, (block) => {
+        if (excess > 0 && block.cache_control) { delete block.cache_control; excess--; }
+      });
+    }
+  }
+  const stripBlocks = (blocks: Array<Record<string, unknown>> | undefined) => {
+    if (!blocks) return;
+    for (const b of blocks) {
+      if (excess <= 0) break;
+      if (b.cache_control) { delete b.cache_control; excess--; }
+    }
+  };
+  if (excess > 0) stripBlocks(body.system as Array<Record<string, unknown>> | undefined);
+  if (excess > 0) stripBlocks(body.tools as Array<Record<string, unknown>> | undefined);
+}
+
+// ---------------------------------------------------------------------------
+// TTL ordering — Anthropic requires 1-hour breakpoints before 5-minute ones
+// ---------------------------------------------------------------------------
+
+export function normalizeTtlOrdering(body: Record<string, unknown>): void {
+  const allBlocks: Array<Record<string, unknown>> = [];
+  const collect = (blocks: Array<Record<string, unknown>> | undefined) => {
+    if (!blocks) return;
+    forEachMessageCacheBlock(blocks, (b) => { if (b.cache_control) allBlocks.push(b); });
+  };
+  collect(body.tools as Array<Record<string, unknown>> | undefined);
+  collect(body.system as Array<Record<string, unknown>> | undefined);
+  const messages = body.messages as Array<Record<string, unknown>> | undefined;
+  if (messages) {
+    for (const msg of messages) {
+      if (Array.isArray(msg.content)) collect(msg.content as Array<Record<string, unknown>>);
+    }
+  }
+  if (body.cache_control && typeof body.cache_control === "object") {
+    allBlocks.push(body);
+  }
+  // Walk forward: once we see a 5-min (no ttl / ttl:"5m"), any subsequent 1h must be demoted.
+  let seenShort = false;
+  for (const b of allBlocks) {
+    const cc = b.cache_control as CacheControl;
+    if (cc.ttl !== "1h") {
+      seenShort = true;
+    } else if (seenShort) {
+      // 1h after a short → demote to default (5m)
+      delete cc.ttl;
+    }
+  }
+}
+
+
+export function buildToolNameTransforms(provider: EpxProviderConfig): { toWire: (name: string) => string; fromWire: (name: string) => string } {
+  if (provider.authMode === "oauth") {
+    return { toWire: applyClaudeToolPrefix, fromWire: stripClaudeToolPrefix };
+  }
+  if (provider.escapeBuiltinToolNames === true) {
+    return {
+      toWire: (name) => name.startsWith(COMPAT_TOOL_PREFIX) ? name : COMPAT_TOOL_PREFIX + name,
+      fromWire: (name) => name.startsWith(COMPAT_TOOL_PREFIX) ? name.slice(COMPAT_TOOL_PREFIX.length) : name,
+    };
+  }
+  return { toWire: (name) => name, fromWire: (name) => name };
+}
+
+export function toAnthropicToolResult(msg: EpxToolResultMessage, wireCallId: string): Record<string, unknown> {
+  // Anthropic tool_result accepts a string OR content blocks — render images natively
+  // (e.g. Codex view_image output) instead of dropping them.
+  let content: string | unknown[];
+  if (typeof msg.content === "string") {
+    // Anthropic rejects tool_result with empty text content blocks.
+    content = msg.content || "(empty tool output)";
+  } else {
+    const parts = (msg.content as EpxContentPart[])
+      .map(toAnthropicContentPart)
+      .filter(p => !((p as { type?: string }).type === "text" && !(p as { text?: string }).text));
+    content = parts.length > 0 ? parts : "(empty tool output)";
+  }
+  return {
+    type: "tool_result",
+    tool_use_id: wireCallId,
+    content,
+    ...(msg.isError ? { is_error: true } : {}),
+    ...(msg.cacheControl ? { cache_control: msg.cacheControl } : {}),
+  };
+}
+
+export function unrepresentableToolCallText(tc: EpxToolCall, wireName: string): string {
+  const args = typeof tc.arguments === "string" ? tc.arguments : JSON.stringify(tc.arguments);
+  return `[tool_use without a usable id: ${wireName}]\n${args}`;
+}
+
+export function orphanToolResultText(msg: EpxToolResultMessage): string {
+  const label = msg.toolName ? `${msg.toolName} (${msg.toolCallId})` : msg.toolCallId;
+  const content = typeof msg.content === "string"
+    ? msg.content
+    : JSON.stringify(msg.content);
+  return `[tool_result without adjacent tool_use: ${label}]\n${content}`;
+}
+
+export function orphanToolResultContent(msg: EpxToolResultMessage): string | unknown[] {
+  if (typeof msg.content === "string" || !msg.content.some(p => p.type === "image")) {
+    return orphanToolResultText(msg);
+  }
+  const label = msg.toolName ? `${msg.toolName} (${msg.toolCallId})` : msg.toolCallId;
+  return [
+    { type: "text", text: `[tool_result without adjacent tool_use: ${label}]` },
+    ...msg.content
+      .map(toAnthropicContentPart)
+      .filter(p => !((p as { type?: string }).type === "text" && !(p as { text?: string }).text)),
+  ];
+}
+
+/**
+ * AgentRouter answers 400 `content-blocked` when the first user message is not in English
+ * (#2074), while the same request in English returns 200. The gateway is inspecting the opening
+ * user content, so an Anthropic `system` string cannot reach it — the framing has to sit in the
+ * first user turn.
+ */
+export function messagesToAnthropicFormat(
+  parsed: EpxParsedRequest,
+  toolNames: { toWire: (name: string) => string },
+  serverReplay?: ReadonlyMap<string, readonly Record<string, unknown>[]>,
+  relocateCallerSystem = false,
+): { system: string[]; systemBlockCacheControls: (EpxCacheControl | undefined)[]; callerSystem: string[]; messages: unknown[] } {
+  // The client's server-tool exchanges go back ahead of the block they preceded. Their anchors are
+  // unique in the caller's history (replayedAnthropicServerBlocks drops repeated ones); each is used once.
+  const pendingReplay = new Map(serverReplay);
+  const replayed = (anchor: string) => {
+    const blocks = pendingReplay.get(anchor) ?? [];
+    pendingReplay.delete(anchor);
+    return blocks;
+  };
+  // One allocator for the whole request: a tool_result must resolve to the SAME wire id its
+  // call got, and two distinct raw ids must never collapse into one. Conforming ids are claimed
+  // first so a rewritten id can never squat on an id another call legitimately owns.
+  const callIds = createToolCallIdAllocator();
+  for (const message of parsed.context.messages) {
+    if (message.role === "assistant") {
+      for (const part of (message as EpxAssistantMessage).content) {
+        if (part.type === "toolCall") callIds.reserve((part as EpxToolCall).id);
+      }
+    } else if (message.role === "toolResult") {
+      callIds.reserve((message as EpxToolResultMessage).toolCallId);
+    }
+  }
+  const toolCatalogNudge = buildNonOpenAIToolCatalogNudgeForTools(
+    anthropicDeclaredTools(parsed),
+    undefined,
+    tool => toolNames.toWire(namespacedToolName(tool.namespace, tool.name)),
+  );
+  const { systemPrompt = [], proxySystemPrompt = [] } = parsed.context;
+  const promptParts = relocateCallerSystem && proxySystemPrompt.length > 0
+    ? systemPrompt.flatMap((text, blockIndex) => {
+      const owned = proxySystemPrompt.find(part => part.blockIndex === blockIndex);
+      if (!owned) return [text];
+      const caller = text.slice(0, -owned.suffix.length);
+      return caller ? [caller] : [];
+    })
+    : systemPrompt;
+  const toolGuidance = toolCatalogNudge ? [toolCatalogNudge] : [];
+  const systemParts = relocateCallerSystem ? promptParts : [...promptParts, ...toolGuidance];
+  // End a block at the caller's cached prefix so its breakpoint skips the per-turn tail,
+  // or preserve multi-block system breakpoints across bridges.
+  const prefix = parsed._anthropicSystemCachePrefix
+    ? identifyRoutedModel(parsed._anthropicSystemCachePrefix, parsed.modelId) : undefined;
+  const head = prefix && systemParts[0] ? identifyRoutedModel(systemParts[0], parsed.modelId) : systemParts[0];
+  const explicitSystemControls = parsed.context.systemCacheControls;
+  let texts: string[];
+  let systemControls: (EpxCacheControl | undefined)[] | undefined;
+  if (prefix && head?.startsWith(`${prefix}\n\n`)) {
+    texts = [prefix, [head.slice(prefix.length + 2), ...systemParts.slice(1)].join("\n\n")];
+    systemControls = parsed._anthropicSystemCachePrefixControl
+      ? [parsed._anthropicSystemCachePrefixControl, undefined]
+      : undefined;
+  } else if (!relocateCallerSystem && explicitSystemControls && explicitSystemControls.length === promptParts.length && explicitSystemControls.some(Boolean)) {
+    texts = systemParts;
+    systemControls = toolGuidance.length > 0
+      ? [...explicitSystemControls, ...toolGuidance.map(() => undefined)]
+      : explicitSystemControls;
+  } else {
+    texts = [systemParts.join("\n\n")];
+    systemControls = explicitSystemControls?.length === 1 && systemParts.length === 1
+      ? explicitSystemControls
+      : undefined;
+  }
+  const normalizedPairs: Array<{ text: string; cacheControl?: EpxCacheControl }> = [];
+  for (let idx = 0; idx < texts.length; idx += 1) {
+    const identified = identifyRoutedModel(texts[idx]!, parsed.modelId);
+    if (!identified) continue;
+    normalizedPairs.push({ text: identified, cacheControl: systemControls?.[idx] });
+  }
+  const normalized = normalizedPairs.map(pair => pair.text);
+  const callerSystem = relocateCallerSystem ? normalized : [];
+  const system = relocateCallerSystem
+    ? [...proxySystemPrompt.map(({ suffix }) => suffix.trimStart()), ...toolGuidance]
+      .map(text => identifyRoutedModel(text, parsed.modelId)).filter(Boolean)
+    : normalized;
+  const systemBlockCacheControls = relocateCallerSystem ? [] : normalizedPairs.map(pair => pair.cacheControl);
+  const messages: unknown[] = [];
+
+  for (let i = 0; i < parsed.context.messages.length; i++) {
+    const msg = parsed.context.messages[i];
+    switch (msg.role) {
+      case "user":
+      case "developer": {
+        let content: unknown[];
+        if (typeof msg.content === "string") {
+          // Always emit a content block array so moving cache_control breakpoints never flips
+          // historical messages between string and array representations across turns.
+          content = [{ type: "text", text: msg.content || "(empty)" }];
+        } else {
+          const parts = (msg.content as EpxContentPart[])
+            .map(toAnthropicContentPart)
+            .filter(p => !((p as { type?: string }).type === "text" && !(p as { text?: string }).text));
+          content = parts.length > 0 ? parts : [{ type: "text", text: "(empty)" }];
+        }
+        messages.push({ role: "user", content });
+        break;
+      }
+      case "assistant": {
+        const aMsg = msg as EpxAssistantMessage;
+        const preface: unknown[] = [];
+
+        const toolUses: unknown[] = [];
+        const originalOrder: unknown[] = [];
+        const appendPreface = (block: unknown) => { preface.push(block); originalOrder.push(block); };
+        let signed = false;
+        const toolUseIds: string[] = [];
+        for (const part of aMsg.content) {
+          if (part.type === "text") {
+            const textPart = part as EpxTextContent;
+            const text = textPart.text;
+            for (const b of replayed(`text:${text}`)) appendPreface(b);
+            if (text) appendPreface({ type: "text", text, ...(textPart.cacheControl ? { cache_control: textPart.cacheControl } : {}) });
+          } else if (part.type === "thinking") {
+            const t = part as EpxThinkingContent;
+            // Server blocks that preceded this reasoning keep their place, even when it is dropped below.
+            for (const data of t.redacted ?? []) for (const b of replayed(`redacted:${data}`)) appendPreface(b);
+            for (const b of replayed(`thinking:${t.signature}`)) appendPreface(b);
+            // History minted under another serving identity (or already rejected as opaque) is not
+            // this destination's to verify: drop its opaque blocks, as the Responses passthrough does.
+            if (parsed._stripReasoningEncryptedContent === true) continue;
+            // Redacted blocks replay verbatim FIRST (they preceded the visible thinking block
+            // in the original stream order preserved by the bridge envelope).
+            for (const data of t.redacted ?? []) {
+              appendPreface({ type: "redacted_thinking", data });
+            }
+            if (isLikelyRealAnthropicThinkingSignature(t.signature)) {
+              signed = true;
+              appendPreface({
+                type: "thinking",
+                thinking: t.thinking,
+                signature: t.signature,
+                ...(t.cacheControl ? { cache_control: t.cacheControl } : {}),
+              });
+            }
+          } else if (part.type === "toolCall") {
+            const tc = part as EpxToolCall;
+            for (const b of replayed(`call:${tc.id}`)) appendPreface(b);
+            const flatName = namespacedToolName(tc.namespace, tc.name);
+            // Normalized here, and identically for the matching tool_result above, so a history
+            // replayed from another provider path keeps its call/result pairing (#1767).
+            // No raw fallback: restoring an empty/unusable id puts a value on the wire Anthropic
+            // rejects. An unrepresentable call becomes text instead, and its result follows it there.
+            const wireCallId = callIds.allocate(tc.id);
+            if (wireCallId === undefined) {
+              appendPreface({ type: "text", text: unrepresentableToolCallText(tc, toolNames.toWire(flatName)) });
+              continue;
+            }
+            toolUseIds.push(wireCallId);
+            const block = {
+              type: "tool_use",
+              id: wireCallId,
+              name: toolNames.toWire(flatName),
+              input: tc.arguments,
+              ...(tc.cacheControl ? { cache_control: tc.cacheControl } : {}),
+            };
+            toolUses.push(block);
+            originalOrder.push(block);
+          }
+        }
+        // Anthropic treats text/thinking after tool_use as ending the tool turn, which makes
+        // earlier tool_use ids look unpaired (#620 / common multi-step history shape).
+        const captured = anthropicReplayContent(aMsg);
+        if (captured) {
+          const expected = toolUses as Array<{ id: string; name: string }>;
+          const actual = captured.filter(block => block.type === "tool_use");
+          if (actual.length !== expected.length || actual.some((block, index) => block.id !== expected[index]?.id || block.name !== expected[index]?.name)) {
+            throw new Error("Anthropic search replay tool identity changed");
+          }
+        }
+        const content = (captured ?? (signed ? originalOrder : [...preface, ...toolUses])).filter(block => keepAnthropicReplayBlock(parsed, block as Record<string, unknown>));
+        if (content.length === 0) break;
+        messages.push({ role: "assistant", content });
+        if (toolUseIds.length > 0) {
+          const requiredIds = new Set(toolUseIds);
+          const resultBlocks: Record<string, unknown>[] = [];
+          const orphanBlocks: unknown[] = [];
+          const seen = new Set<string>();
+          let j = i + 1;
+          while (j < parsed.context.messages.length && parsed.context.messages[j].role === "toolResult") {
+            const tr = parsed.context.messages[j] as EpxToolResultMessage;
+            // Match on the WIRE id. requiredIds holds normalized ids, so comparing the raw result id
+            // made every rewritten pair lose its result to orphan text and gain a synthetic
+            // missing-result block. lookup() never mints an id: a result with no call stays orphan.
+            const wireResultId = callIds.lookup(tr.toolCallId);
+            if (wireResultId !== undefined && requiredIds.has(wireResultId) && !seen.has(wireResultId)) {
+              resultBlocks.push(toAnthropicToolResult(tr, wireResultId));
+              seen.add(wireResultId);
+            } else {
+              const orphan = orphanToolResultContent(tr);
+              orphanBlocks.push(...(typeof orphan === "string" ? [{ type: "text", text: orphan }] : orphan));
+            }
+            j++;
+          }
+          for (const id of toolUseIds) {
+            if (!seen.has(id)) {
+              resultBlocks.push({
+                type: "tool_result",
+                tool_use_id: id,
+                content: "[missing tool_result for this tool_use in history]",
+                is_error: true,
+              });
+            }
+          }
+          messages.push({ role: "user", content: [...resultBlocks, ...orphanBlocks] });
+          i = j - 1;
+        }
+        break;
+      }
+      case "toolResult": {
+        // A standalone Anthropic tool_result is invalid unless it immediately follows an
+        // assistant tool_use. Preserve text and images as user content without fabricating a pairing.
+        messages.push({ role: "user", content: orphanToolResultContent(msg as EpxToolResultMessage) });
+        break;
+      }
+    }
+  }
+
+  // Newer Anthropic models reject assistant-tail histories as prefill:
+  // "This model does not support assistant message prefill. The conversation must end with a user message."
+  // previous_response_id expansion with empty new input, interrupted-turn replay, and web-search sidecar
+  // first iterations can all reach this; Kiro uses the same "(continue)" nudge precedent (src/adapters/kiro.ts:283).
+  if (messages.length === 0) {
+    messages.push({ role: "user", content: [{ type: "text", text: "(continue)" }] });
+  } else if ((messages[messages.length - 1] as { role?: string }).role === "assistant") {
+    messages.push({ role: "user", content: [{ type: "text", text: "(continue)" }] });
+  }
+
+  return { system, systemBlockCacheControls, callerSystem, messages };
+}
+
+export function toolsToAnthropicFormat(parsed: EpxParsedRequest, toolNames: { toWire: (name: string) => string }): unknown[] | undefined {
+  if (!parsed.context.tools || parsed.context.tools.length === 0) return undefined;
+  const tools = anthropicDeclaredTools(parsed);
+  if (tools.length === 0) return undefined;
+  const converted = tools.map(t => ({
+    name: toolNames.toWire(namespacedToolName(t.namespace, t.name)),
+    description: t.description,
+    input_schema: normalizeAnthropicInputSchema(t.parameters),
+    // Anthropic is the target that DEFINES both of these, and both were dropped while the
+    // OpenAI Chat adapter already forwarded strict (#5210). Only an explicit `true` is
+    // emitted: the Messages inbound records an absent strict as `false`, so a false here
+    // cannot be distinguished from silence and must not become an opt-out on the wire.
+    ...(t.strict === true ? { strict: true } : {}),
+    ...(t.allowedCallers !== undefined ? { allowed_callers: [...t.allowedCallers] } : {}),
+    ...(t.cacheControl ? { cache_control: t.cacheControl } : {}),
+  }));
+  return converted;
+}
+
+/**
+ * Appends the Claude client's typed server tools this destination receives
+ * (`planAnthropicServerTools`) so Anthropic runs them server-side. A same-named function tool
+ * wins: the web-search sidecar's `web_search` and the proxy Advisor's `advisor` keep priority,
+ * and Anthropic rejects duplicate tool names.
+ */
+export function withAnthropicServerTools(tools: unknown[] | undefined, parsed: EpxParsedRequest, declared: readonly Record<string, unknown>[]): unknown[] | undefined {
+  const serverTools = declared.filter(t => !parsed.context.tools?.some(f => f.name === t.name));
+  if (!serverTools.length) return tools;
+  // The caller's breakpoints are dropped on this lane; applyPromptCaching places its own.
+  return [...(tools ?? []), ...serverTools.map(t => ({ ...t, cache_control: undefined }))];
+}
+

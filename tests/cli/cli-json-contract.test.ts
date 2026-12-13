@@ -23,7 +23,7 @@ const read = (rel: string): string => readFileSync(join(repoRoot, rel), "utf8");
 
 describe("--json is order-independent", () => {
   test("status does not require --json to be the lone argument", () => {
-    const src = read("src/cli/index.ts");
+    const src = read("src/cli/commands/status.ts");
     // The exact defective form, kept as a string so a revert is caught rather than merely
     // discouraged by a comment.
     expect(src).not.toContain('statusArgs.length === 1 && statusArgs[0] === "--json"');
@@ -43,7 +43,17 @@ describe("--json is order-independent", () => {
     // Generalises the two known defects: any `args[<number>] === "--json"` is the same bug
     // waiting to happen in another command.
     const offenders: string[] = [];
-    for (const rel of ["src/cli/dispatch.ts", "src/cli/index.ts", "src/cli/root.ts", "src/cli/sync-command.ts"]) {
+    for (const rel of [
+      "src/cli/dispatch.ts",
+      "src/cli/index.ts",
+      "src/cli/root.ts",
+      "src/cli/sync-command.ts",
+      "src/cli/commands/status.ts",
+      "src/cli/commands/stop.ts",
+      "src/cli/commands/restart.ts",
+      "src/cli/commands/uninstall.ts",
+      "src/cli/commands/recover-history.ts",
+    ]) {
       const lines = read(rel).split("\n");
       lines.forEach((line, i) => {
         if (/args\[\d+\]\s*===\s*"--json"/.test(line)) offenders.push(`${rel}:${i + 1}`);
