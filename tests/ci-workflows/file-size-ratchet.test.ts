@@ -178,6 +178,7 @@ describe("file-size ratchet: scan filter", () => {
     expect(isScannedPath("gui/src/styles.css")).toBe(true);
     expect(isScannedPath(".github/scripts/issue-quality.test.cjs")).toBe(true);
     expect(isScannedPath("scripts/foo.mjs")).toBe(true);
+    expect(isScannedPath("native/epx-child/src/cli.rs")).toBe(true);
 
     // Prefix and exact exclusions. gui/dist without a trailing slash is listed
     // in the contract alongside gui/dist/ children.

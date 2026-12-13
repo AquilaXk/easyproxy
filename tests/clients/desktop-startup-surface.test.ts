@@ -249,11 +249,12 @@ describe("desktop startup surface", () => {
     const open = finish.slice(finish.indexOf("pub fn open_dashboard("));
     expect(open.indexOf("startup.request_dashboard();")).toBeLessThan(open.indexOf("startup.ready_dashboard()"));
     // The Rust behavioral tests own the navigation outcomes; this only pins that they exist.
+    const startupTests = code(repoPath(`${SRC}/startup_tests.rs`));
     for (const name of [
       "fn explicit_dashboard_navigation_is_consumed_once_per_run()",
       "fn a_refused_dashboard_navigation_is_retried_on_the_next_open()",
       "fn an_open_during_startup_is_remembered_until_the_run_restarts()",
-    ]) expect(startup).toContain(name);
+    ]) expect(startupTests).toContain(name);
 
     expect(lib).toContain("startup::open_dashboard(&app)");
     expect(lib).toContain("startup::open_dashboard(app)");

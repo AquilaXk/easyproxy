@@ -18,6 +18,7 @@ export const SCAN_EXTENSIONS = new Set([
   ".yml",
   ".yaml",
   ".sh",
+  ".rs",
 ]);
 
 export const EXCLUDED_PREFIXES = [

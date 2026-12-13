@@ -13,9 +13,6 @@ One maintainer, one list. Add a line when work is found, delete it when it lands
 ## Demo media
 - [ ] Replace the four HTML mock-up GIFs in `assets/` and `docs-site/public/` (not real captures) with real recordings: VHS `.tape` files for the CLI flow (`epx init` → `epx start` → `epx claude` against an isolated `EASYPROXY_HOME`, needs a provider key from QA) and QA-recorded 15-20s Codex App / Claude Desktop clips, cropped at 2x and encoded with gifski (MP4 where GIF gets large).
 
-## Code readability and maintainability
-- [ ] Split oversized Rust modules (`native/epx-child/src/link_ws.rs` 2,815 lines, `desktop/src-tauri/src/startup.rs` 2,725 lines, `native/epx-child/src/cli.rs` 2,285 lines, `desktop/src-tauri/src/cli_command_record.rs` 1,972 lines) into focused submodules, and add `.rs` to `SCAN_EXTENSIONS` in `scripts/file-size-ratchet.ts` with a baseline cap.
-
 ## Developer experience (DX)
 - [ ] Add a root `oxlint` script covering `src/`, `scripts/`, and `tests/` (matching `gui/`'s `oxlint` setup) to catch unused imports/variables and non-exhaustive `switch` blocks; add a `tsconfig` target that also typechecks `scripts/` and `tests/` (root `tsconfig.json` currently includes only `src/`), and align the TypeScript major version between root (`7.0.2`) and `gui/` (`~6.0.2`).
 - [ ] Add a single `bun run check` entrypoint and align `package.json#prepush` with the static gates in `.github/workflows/ci.yml` (`hygiene`, `typecheck:tsc`, `structure:check`, `skill:surface:check`, `docs:clients:check`, `rust:policy:check`, `release-version-sources.ts check`, `generate-update-trust-root.ts --check`); update `scripts/setup-hooks.ts` to point to `package.json` scripts and `structure/CONVENTIONS.md` instead of the untracked local guide.

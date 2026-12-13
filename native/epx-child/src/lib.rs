@@ -1,6 +1,8 @@
 #![deny(unsafe_op_in_unsafe_fn)]
 
 pub mod cli;
+mod cli_attach;
+mod cli_detach;
 pub mod codex_home;
 pub mod codex_settings;
 pub mod daemon;
@@ -9,6 +11,7 @@ pub mod journal;
 pub mod link_ws;
 pub mod link_ws_advert;
 pub mod link_ws_frame;
+mod link_ws_handshake;
 pub mod parity;
 pub mod platform;
 pub mod relay;
