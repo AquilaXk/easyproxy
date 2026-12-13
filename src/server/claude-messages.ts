@@ -82,7 +82,7 @@ import { evidenceFromBody } from "../routing/request-evidence";
 import { resolveWireProtocolOverride } from "./adapter-resolve";
 import type { EpxConfig } from "../types";
 import { attachParsedRequestBody, readJsonRequestBody, resolveInboundBodyLimitBytes } from "./request-decompress";
-import { addFinalRequestLog, httpStatusForRequestLogTerminal, recordFirstOutput, type RequestLogContext } from "./request-log";
+import { addFinalRequestLog, httpStatusForRequestLogTerminal, markLocalRequestLogRefusal, recordFirstOutput, type RequestLogContext } from "./request-log";
 import { createFinalRequestLog } from "./inference/final-log";
 import {
   conversationIdFromClaudeMetadata,
@@ -113,6 +113,8 @@ import { recordProtocolShadowPlan } from "../protocols/shadow-plan";
 import { captureAnthropicClientIdentity } from "../adapters/anthropic/client-identity";
 import { nativeMessagesDeclineReason, type NativeMessagesSelector } from "./messages-native-eligibility";
 import { applyOutboundPayloadHygiene, applyPromptCacheBreakpointsOnly, OUTBOUND_SECRET_BLOCKED_MESSAGE } from "./outbound-payload-hygiene";
+import { hasPluginGuardrails, hasRouteAdvisors } from "../plugins/lifecycle-hooks";
+import { adviseModelSelectorWithPlugins, checkPluginPreRequestGuardrail } from "./plugin-request-hooks";
 import { createPiiMaskTurnContext } from "../lib/pii-reversible-mask";
 import { finalizePiiRestoreResponse } from "./responses/core-lifetime";
 import { applyAnthropicEffortInPlace, applyAnthropicScenarioEffort } from "../routing/scenario";
@@ -815,8 +817,32 @@ async function handleClaudeMessagesWithBudget(
         if (logIds) addFinalRequestLog(logIds.requestId, logIds.start, logCtx, 400, { closeReason: "non_stream" });
         return anthropicErrorResponse(400, OUTBOUND_SECRET_BLOCKED_MESSAGE, "invalid_request_error", "outbound_secret_guard");
       }
-      anthropicBody = hygiene.body as Rec;
-      logCtx.piiMaskCtx?.maskPayloadStringsInPlace(anthropicBody);
+      const hygienicBody = hygiene.body as Rec;
+      anthropicBody = hygienicBody;
+      logCtx.piiMaskCtx?.maskPayloadStringsInPlace(hygienicBody);
+      if (hasPluginGuardrails()) {
+        const guard = await checkPluginPreRequestGuardrail({
+          protocol: "messages",
+          model: typeof hygienicBody.model === "string" ? hygienicBody.model : requestedModel,
+          body: hygienicBody,
+          apiKeyId: logCtx.apiKeyId,
+        });
+        if (guard.blocked) {
+          markLocalRequestLogRefusal(logCtx, "plugin_guardrail_blocked");
+          logCtx.errorCode = "plugin_guardrail_blocked";
+          logCtx.apiKeyBudgetLease?.releaseUnused();
+          if (logIds) addFinalRequestLog(logIds.requestId, logIds.start, logCtx, guard.status, { closeReason: "non_stream" });
+          return anthropicErrorResponse(guard.status, guard.reason, "invalid_request_error", "plugin_guardrail_blocked");
+        }
+      }
+      if (hasRouteAdvisors() && typeof hygienicBody.model === "string") {
+        hygienicBody.model = await adviseModelSelectorWithPlugins({
+          protocol: "messages",
+          requestedModel: hygienicBody.model,
+          config,
+          apiKeyId: logCtx.apiKeyId,
+        });
+      }
     }
     // A fast row blocks passthrough, unlike the chat case: native passthrough forwards the
     // caller's body with the caller's credential and never runs the Anthropic adapter, so the

@@ -158,6 +158,9 @@ import { comboRequestedEffortLabel } from "./combo-requested-effort";
 import { clientWireOf } from "../inference/client-wire";
 import { resolveContextPrincipal } from "../auth-cors";
 import { attachParsedRequestBody } from "../request-decompress";
+import { dispatchComboChildWithOptionalHedge, resolvedComboDestination } from "./core-combo-hedge";
+import { cooledGenericOAuthAccountLabel, creditRefusedAnthropicAccountLabel } from "./core-combo-pool-account";
+import { releaseCircuitProbeLease } from "../../routing/circuit-breaker";
 
 /**
  * Sends one combo target may run on its own before the ladder moves on. A target is a whole
@@ -165,20 +168,6 @@ import { attachParsedRequestBody } from "../request-decompress";
  * allowance rather than a separate number to keep in sync.
  */
 export const COMBO_TARGET_BASE_SENDS = CODEX_TEXT_GUARDED_BUDGET_POLICY.baseSendAllowance;
-
-/**
- * EPX-11: where a combo target physically dispatches, after provider aliases and
- * blockedModelRedirects. A target that does not resolve keeps its configured selector; its
- * dispatch fails on its own.
- */
-function resolvedComboDestination(config: EpxConfig, target: { provider: string; model: string }): { provider: string; model: string } {
-  try {
-    const route = routeConcreteModel(config, `${target.provider}/${target.model}`);
-    return { provider: route.providerName, model: route.modelId };
-  } catch {
-    return { provider: target.provider, model: target.model };
-  }
-}
 
 export function cooledPoolAccountLabel(config: EpxConfig, providerName: string, modelId: string, label: string | undefined): string | undefined {
   if (!label) return undefined;
@@ -204,50 +193,6 @@ export function cooledPoolAccountLabel(config: EpxConfig, providerName: string, 
     `${providerName}-${codexAccountLogLabel(account)}` === label);
   return matches.length === 1
     && getCodexQuotaHealthSnapshot(matches[0]!.id, quotaScope)
-    ? label : undefined;
-}
-
-/**
- * The generic OAuth pool's counterpart of `cooledPoolAccountLabel`. Its 429 names one account
- * through `accountLogLabel`, but the per-request account budget can end the pool's own rotation
- * before the last refused account is recorded. Hand that account to the pool's rotator, which
- * cools it under the pool's own Retry-After policy, and spare the target only when the pool still
- * has an eligible sibling. The rotator only peeks round-robin here: nothing is sent to that sibling.
- * A lone account or an all-cooled pool returns null and cools the target.
- */
-function cooledGenericOAuthAccountLabel(
-  config: EpxConfig, providerName: string, modelId: string, label: string | undefined, retryAfter: string | undefined,
-): string | undefined {
-  const provider = config.providers[providerName];
-  if (!label || !provider || !isGenericFailoverProvider(providerName, provider)) return undefined;
-  const base = baseProviderLabel(providerName);
-  const matches = getAccountSet(providerName)?.accounts.filter(account =>
-    oauthAccountLogLabel(account.id, base) === label) ?? [];
-  return matches.length === 1
-    && rotateGenericOAuthAccountOn429(config, providerName, matches[0]!.id, retryAfter, Date.now(), modelId, false)
-    ? label : undefined;
-}
-
-/**
- * A 402 credit-balance refusal names one Anthropic OAuth account -- the evidence the pool already
- * accepts on a 403 -- but the pool rotates only on 401/403/429, so the 402 reaches the combo with
- * that account still selectable. Cool it under the pool's entitlement backoff and spare the target
- * only while a sibling is eligible; a lone account or an exhausted pool still cools the target.
- */
-function creditRefusedAnthropicAccountLabel(
-  config: EpxConfig, providerName: string, modelId: string, label: string | undefined,
-  message: string, code: string | null | undefined, response: Response,
-): string | undefined {
-  const instance = configuredAnthropicInstance(config, providerName);
-  if (!label || !instance || config.providers[providerName]?.authMode !== "oauth"
-    || !isAnthropicBillingFailure(402, message, code)) return undefined;
-  const routing = anthropicRoutingFor(instance);
-  const matches = getAccountSet(instance)?.accounts.filter(account =>
-    formatAnthropicProviderForLog(instance, account.id) === label) ?? [];
-  return matches.length === 1
-    && anthropicRefusalCredentialIsCurrent(response, instance, matches[0]!.id)
-    && routing.recordAnthropicAccountRefusal(config, matches[0]!.id, 403, null)
-    && routing.getEligibleAnthropicAccounts(Date.now(), modelId).length > 0
     ? label : undefined;
 }
 
@@ -1297,6 +1242,9 @@ export async function executeComboResponses(
     pendingHopCommit?.();
     pendingHopCommit = undefined;
     const initialSend = hopDecision?.allowed ? { permit: hopDecision.permit, producerOwned: false } : undefined;
+    const servingPick = pick;
+    let circuitProbeSettled = false;
+    let childCommitted = false;
     try {
     comboTargetsDispatched += 1;
     const targetOutputCeiling = resolveOutputCeiling(
@@ -1417,7 +1365,6 @@ export async function executeComboResponses(
     // adapter's usage, and that wire has no providerCredits and a context-derived input count.
     // A binding that arrives before the commit waits for it, and a child that never commits
     // forwards nothing: both flags belong to this target only.
-    let childCommitted = false;
     let childUsageBound = false;
     const forwardChildUsage = (): void => {
       if (!childCommitted || !childUsageBound) return;
@@ -1425,13 +1372,13 @@ export async function executeComboResponses(
       if (childLog.usage) logCtx.usage = childLog.usage;
       if (isPausedTurn(childLog)) rememberPausedTurn(logCtx);
     };
-    const completedTarget = { provider: pick.target.provider, model: pick.target.model };
-    const writerGeneration = pick.writerGeneration;
-    const servingPick = pick;
+    const completedTarget = { provider: servingPick.target.provider, model: servingPick.target.model };
+    const writerGeneration = servingPick.writerGeneration;
     let comboSuccessSettled = false;
     const settleServingSuccess = (): void => {
       if (comboSuccessSettled) return;
       comboSuccessSettled = true;
+      circuitProbeSettled = true;
       const observedLatencyMs = Math.max(1, childLog.firstOutputMs ?? (Date.now() - segmentStartedAt()));
       noteComboSuccess(comboId, combo, servingPick.target, writerGeneration, { latencyMs: observedLatencyMs, circuitProbeLease: servingPick.circuitProbeLease });
       settleComboReprobeSuccess(servingPick);
@@ -1496,70 +1443,92 @@ export async function executeComboResponses(
           && !isComboTargetInCooldown(comboId, target),
         );
       const nativeChild = protocolLanes?.nativeChild(pick.target, targetRoute, targetSendBudget, turnEffort, jevEffortApplies);
-      response = nativeChild ? await dispatchNativeComboChild({
-        source: options.protocolSource!,
-        plan: nativeChild,
-        comboDispatchPermit: hopDecision?.allowed ? hopDecision.permit : undefined,
-        logCtx,
-        childLog,
-        attempt,
-        startedAt: started,
-        ...(options.turnAdmissionLease ? { turnAdmissionLease: options.turnAdmissionLease } : {}),
-        // Attempt-relative TTFT, recorded here for the same reason as the bridge child below.
-        onFirstOutput: () => {
-          if (!sealedCredentialRefusals.has(attempt) && attempt.firstOutputMs === undefined) {
-            attempt.firstOutputMs = Math.max(0, Date.now() - segmentStartedAt());
-          }
-          options.onFirstOutput?.();
-        },
-        callbacks: {
-          onTerminal: callbackGate.onTerminal,
-          onCancel: callbackGate.onCancel,
+      const dispatchPrimaryBridge = (legSignal: AbortSignal | undefined): Promise<Response> =>
+        requestDispatchers.handleResponses(childRequest, config, childLog, {
+          ...options,
+          abortSignal: legSignal,
+          admissionScope: dispatchScope,
+          plaintextV2Decision: strictReplay,
+          replayPrincipal,
+          ...(options.protocolSource ? { protocolSource: undefined } : {}),
+          sendBudget: targetSendBudget,
+          comboAttempt: true,
+          comboVisionSidecar,
+          ...(omittingImages ? { comboOmitImages: true }
+            : capability.requiresVisionPlan(servingPick.target) ? { comboRequiresVisionPlan: true } : {}),
+          ...(capability.unservable === "context" ? { comboContextDegraded: true } : {}),
+          comboInitialSend: initialSend,
+          comboDispatchPermit: hopDecision?.allowed ? hopDecision.permit : undefined,
+          comboReplaySnapshot,
+          deferCodexResetDerivedCooldown,
+          onBridgeUsageBound: () => { childUsageBound = true; forwardChildUsage(); },
+          onHostedWebSearchStream: () => { hostedWebSearchStream = true; },
+          onWebSearchLocalFailure: () => { if (childCommitted) carryLocalFailureState(childLog, logCtx); },
+          onFirstOutput: () => {
+            if (!sealedCredentialRefusals.has(attempt) && attempt.firstOutputMs === undefined) {
+              attempt.firstOutputMs = Math.max(0, Date.now() - segmentStartedAt());
+            }
+            options.onFirstOutput?.();
+          },
+          onCodexAuthContextResolved: value => { resolvedAuth = value; },
+          setTerminalOutcomeRecorder: value => { terminalRecorder = value; },
+          onConsumedComboFailure: value => { consumedChildFailure = value; },
+          onStoredPool401ReplayDispatched: () => { storedPool401ReplayDispatched = true; },
+          onNativePassthroughTerminal: callbackGate.onTerminal,
+          onNativePassthroughCancel: callbackGate.onCancel,
           onResponseComplete: callbackGate.onResponseComplete,
-        },
-      }) : await requestDispatchers.handleResponses(childRequest, config, childLog, {
-        ...options,
-        admissionScope: dispatchScope,
-        plaintextV2Decision: strictReplay,
-        replayPrincipal,
-        // A bridge child is a concrete route; the native source belongs to this loop only.
-        ...(options.protocolSource ? { protocolSource: undefined } : {}),
-        // After the spread: the child must run on THIS target's ladder, not on the holder the
-        // parent arrived with.
-        sendBudget: targetSendBudget,
-        comboAttempt: true,
-        comboVisionSidecar,
-        ...(omittingImages ? { comboOmitImages: true }
-          : capability.requiresVisionPlan(pick.target) ? { comboRequiresVisionPlan: true } : {}),
-        ...(capability.unservable === "context" ? { comboContextDegraded: true } : {}),
-        comboInitialSend: initialSend,
-        comboDispatchPermit: hopDecision?.allowed ? hopDecision.permit : undefined,
-        comboReplaySnapshot,
-        deferCodexResetDerivedCooldown,
-        onBridgeUsageBound: () => {
-          childUsageBound = true;
-          forwardChildUsage();
-        },
-        onHostedWebSearchStream: () => { hostedWebSearchStream = true; },
-        onWebSearchLocalFailure: () => {
-          if (childCommitted) carryLocalFailureState(childLog, logCtx);
-        },
-        // Attempt-relative TTFT is recorded HERE (not via childLog.firstOutputMs — a later
-        // Object.assign(logCtx, childLog) would overwrite the request-relative value).
-        onFirstOutput: () => {
-          if (!sealedCredentialRefusals.has(attempt) && attempt.firstOutputMs === undefined) {
-            attempt.firstOutputMs = Math.max(0, Date.now() - segmentStartedAt());
+        });
+      if (nativeChild) {
+        response = await dispatchNativeComboChild({
+          source: options.protocolSource!,
+          plan: nativeChild,
+          comboDispatchPermit: hopDecision?.allowed ? hopDecision.permit : undefined,
+          logCtx,
+          childLog,
+          attempt,
+          startedAt: started,
+          ...(options.turnAdmissionLease ? { turnAdmissionLease: options.turnAdmissionLease } : {}),
+          onFirstOutput: () => {
+            if (!sealedCredentialRefusals.has(attempt) && attempt.firstOutputMs === undefined) {
+              attempt.firstOutputMs = Math.max(0, Date.now() - segmentStartedAt());
+            }
+            options.onFirstOutput?.();
+          },
+          callbacks: {
+            onTerminal: callbackGate.onTerminal,
+            onCancel: callbackGate.onCancel,
+            onResponseComplete: callbackGate.onResponseComplete,
+          },
+        });
+      } else {
+        const hedgedResult = await dispatchComboChildWithOptionalHedge({
+          comboId,
+          combo,
+          pick,
+          req,
+          rawBody,
+          config,
+          logCtx,
+          options,
+          requestDispatchers,
+          dispatchScope,
+          targetEligible,
+          dispatchPrimary: dispatchPrimaryBridge,
+          discardPrimaryCallbacks: () => callbackGate.discard(),
+        });
+        response = hedgedResult.response;
+        if (hedgedResult.winner === "secondary") {
+          circuitProbeSettled = true;
+          if (hedgedResult.secondaryLog) Object.assign(childLog, hedgedResult.secondaryLog);
+          completedTarget.provider = hedgedResult.winningTarget.provider;
+          completedTarget.model = hedgedResult.winningTarget.model;
+          if (response.ok) {
+            noteComboSuccess(comboId, combo, hedgedResult.winningTarget, writerGeneration, {
+              latencyMs: Math.max(1, Date.now() - segmentStartedAt()),
+            });
           }
-          options.onFirstOutput?.();
-        },
-        onCodexAuthContextResolved: value => { resolvedAuth = value; },
-        setTerminalOutcomeRecorder: value => { terminalRecorder = value; },
-        onConsumedComboFailure: value => { consumedChildFailure = value; },
-        onStoredPool401ReplayDispatched: () => { storedPool401ReplayDispatched = true; },
-        onNativePassthroughTerminal: callbackGate.onTerminal,
-        onNativePassthroughCancel: callbackGate.onCancel,
-        onResponseComplete: callbackGate.onResponseComplete,
-      });
+        }
+      }
       // Both lanes applied the initial choice before provider pins/caps; retain those transitions.
       restoreOriginalRequestedEffort(childLog, jevEffortApplies ? turnEffort?.effort : undefined);
     } catch (error) {
@@ -1872,6 +1841,7 @@ export async function executeComboResponses(
       config, pick.target.provider, failure.response.status, failedAccount, failureNow,
     );
     const codexLocalRefusal = isCodexAccountCooldownResponse(failure.response);
+    circuitProbeSettled = true;
     const nextPick = advanceComboAfterFailure(config, pick, {
       retryAfter: poolLocalRefusal || codexLocalRefusal ? undefined : failure.retryAfter,
       resetAt: codexLocalRefusal ? undefined : failure.resetAt,
@@ -1973,8 +1943,7 @@ export async function executeComboResponses(
       }
     }
     } finally {
-      // External receipts make release a no-op after real work. runTurn owns its asynchronous
-      // producer; core transfers cleanup there before returning a streaming response.
+      if (!circuitProbeSettled && !childCommitted) releaseCircuitProbeLease(servingPick.circuitProbeLease);
       if (!initialSend?.producerOwned) initialSend?.permit.release();
     }
   }

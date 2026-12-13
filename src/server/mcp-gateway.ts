@@ -16,6 +16,7 @@ import {
 } from "../lib/mcp-protocol";
 import { inspectAndApplyOutboundSecretGuard } from "../lib/outbound-secret-guard";
 import { compressToolOutputText } from "../lib/tool-output-compression";
+import { readBoundedResponseBytes } from "../lib/bounded-body";
 import { providerDestinationConfigError, providerDestinationResolvedError } from "../lib/destination-policy";
 import { registerOptionalShutdownHook } from "../lib/optional-shutdown-hooks";
 import { isTokenSaverBypassed } from "./outbound-payload-hygiene";
@@ -75,10 +76,56 @@ function serverFingerprint(server: EpxMcpUpstreamServerConfig): string {
   return createHash("sha256").update(JSON.stringify(server)).digest("hex");
 }
 
-function isAutomatedAgentRequest(req: Request): boolean {
-  if (req.headers.get("x-epx-agent-caller")?.trim() === "1") return true;
-  const ua = req.headers.get("user-agent")?.toLowerCase() ?? "";
-  return ua.includes("claude-code") || ua.includes("codex") || ua.includes("opencode") || ua.includes("agent");
+/**
+ * CLI_CONSENT.md Fail-Closed boundary:
+ * `/mcp` is a programmatic MCP protocol surface used by coding agents and tool runners, never an
+ * interactive human browser session. Any upstream MCP server flagged `requiresUserConsent: true`
+ * (modifying external user accounts/identity) is refused Fail-Closed unless an explicit human
+ * operator browser session evidence is not possible here -> always refuse automated/data-plane
+ * MCP callers with `403 agent_consent_required`.
+ */
+function refusesConsentBoundMcpTool(_req: Request): boolean {
+  return true;
+}
+
+/**
+ * Resolve `<server>__<tool>` against configured server names using longest-prefix matching
+ * so server names containing `__` never mis-split.
+ */
+function resolveQualifiedToolTarget(
+  qualifiedName: string,
+  servers: Record<string, EpxMcpUpstreamServerConfig> | undefined,
+): { serverName: string; rawToolName: string; serverConfig: EpxMcpUpstreamServerConfig } | { error: "invalid_format" | "unknown_server"; serverName?: string } {
+  if (!qualifiedName.includes(MCP_TOOL_SEPARATOR)) {
+    return { error: "invalid_format" };
+  }
+  if (servers) {
+    let bestServer: string | undefined;
+    for (const candidate of Object.keys(servers)) {
+      const prefix = `${candidate}${MCP_TOOL_SEPARATOR}`;
+      if (qualifiedName.startsWith(prefix) && qualifiedName.length > prefix.length) {
+        if (!bestServer || candidate.length > bestServer.length) {
+          bestServer = candidate;
+        }
+      }
+    }
+    if (bestServer) {
+      const srvCfg = servers[bestServer];
+      if (!srvCfg || srvCfg.disabled === true) {
+        return { error: "unknown_server", serverName: bestServer };
+      }
+      return {
+        serverName: bestServer,
+        rawToolName: qualifiedName.slice(bestServer.length + MCP_TOOL_SEPARATOR.length),
+        serverConfig: srvCfg,
+      };
+    }
+  }
+  const sepIdx = qualifiedName.indexOf(MCP_TOOL_SEPARATOR);
+  if (sepIdx <= 0 || sepIdx === qualifiedName.length - MCP_TOOL_SEPARATOR.length) {
+    return { error: "invalid_format" };
+  }
+  return { error: "unknown_server", serverName: qualifiedName.slice(0, sepIdx) };
 }
 
 /**
@@ -186,21 +233,32 @@ function sanitizeMcpToolResult(
   req: Request,
 ): { blocked: boolean; result: McpCallToolResult } {
   const bypassCompression = isTokenSaverBypassed(req.headers);
+  const guardEnabled = Boolean(config.outboundSecretGuard && config.outboundSecretGuard.mode !== "off");
+  const blockedResult = (): { blocked: true; result: McpCallToolResult } => ({
+    blocked: true,
+    result: {
+      isError: true,
+      content: [{ type: "text", text: "MCP tool output blocked by secret guard policy" }],
+    },
+  });
+
+  let sanitizedStructured: unknown = result.structuredContent;
+  if (guardEnabled && sanitizedStructured !== undefined) {
+    const guard = inspectAndApplyOutboundSecretGuard({ structured: sanitizedStructured }, config.outboundSecretGuard);
+    if (guard.blocked) return blockedResult();
+    if (guard.body && typeof guard.body === "object" && "structured" in guard.body) {
+      sanitizedStructured = (guard.body as { structured: unknown }).structured;
+    }
+  }
+
+  const rawContent = Array.isArray(result.content) ? result.content : [];
   const sanitizedBlocks = [];
-  for (const block of result.content) {
-    if (block.type === "text" && typeof block.text === "string") {
+  for (const block of rawContent) {
+    if (block && block.type === "text" && typeof block.text === "string") {
       let text = block.text;
-      if (config.outboundSecretGuard && config.outboundSecretGuard.mode !== "off") {
+      if (guardEnabled) {
         const guard = inspectAndApplyOutboundSecretGuard({ output: text }, config.outboundSecretGuard);
-        if (guard.blocked) {
-          return {
-            blocked: true,
-            result: {
-              isError: true,
-              content: [{ type: "text", text: "MCP tool output blocked by secret guard policy" }],
-            },
-          };
-        }
+        if (guard.blocked) return blockedResult();
         if (guard.body && typeof (guard.body as { output?: unknown }).output === "string") {
           text = (guard.body as { output: string }).output;
         }
@@ -209,6 +267,19 @@ function sanitizeMcpToolResult(
         text = compressToolOutputText(text, config.toolOutputCompression);
       }
       sanitizedBlocks.push({ ...block, text });
+    } else if (block && block.type === "resource" && block.resource && typeof block.resource === "object" && typeof (block.resource as { text?: unknown }).text === "string") {
+      let text = (block.resource as { text: string }).text;
+      if (guardEnabled) {
+        const guard = inspectAndApplyOutboundSecretGuard({ output: text }, config.outboundSecretGuard);
+        if (guard.blocked) return blockedResult();
+        if (guard.body && typeof (guard.body as { output?: unknown }).output === "string") {
+          text = (guard.body as { output: string }).output;
+        }
+      }
+      if (!bypassCompression && config.toolOutputCompression?.enabled === true) {
+        text = compressToolOutputText(text, config.toolOutputCompression);
+      }
+      sanitizedBlocks.push({ ...block, resource: { ...block.resource, text } });
     } else {
       sanitizedBlocks.push(block);
     }
@@ -218,6 +289,7 @@ function sanitizeMcpToolResult(
     result: {
       ...result,
       content: sanitizedBlocks,
+      ...(sanitizedStructured !== undefined ? { structuredContent: sanitizedStructured as Record<string, unknown> } : {}),
     },
   };
 }
@@ -268,6 +340,12 @@ export async function handleMcpGatewayRoute(
   config: EpxConfig,
   policy: RequestPolicyView,
   requestMetricsLogContext: Partial<RequestLogContext>,
+  runAdmittedHttpTurn?: (
+    req: Request,
+    policy: RequestPolicyView,
+    work: () => Promise<Response>,
+    refusalLog?: { requestId: string; start: number; logCtx: RequestLogContext },
+  ) => Promise<Response>,
 ): Promise<Response> {
   if (config.mcpGateway?.enabled !== true) {
     return withCors(
@@ -351,23 +429,38 @@ export async function handleMcpGatewayRoute(
       : {}),
   };
 
+  const executePost = async (): Promise<Response> => {
+  const declaredLen = Number(req.headers.get("content-length") ?? "");
+  if (Number.isFinite(declaredLen) && declaredLen > MAX_MCP_REQUEST_BODY_BYTES) {
+    logCtx.apiKeyBudgetLease?.releaseUnused();
+    addFinalRequestLog(requestId, start, logCtx, 413, { closeReason: "non_stream" });
+    return withCors(Response.json({ error: { code: "payload_too_large", message: "MCP request exceeds byte limit" } }, { status: 413 }), req, policy);
+  }
   let rawBytes: Uint8Array;
   try {
-    const buf = await req.arrayBuffer();
-    if (buf.byteLength > MAX_MCP_REQUEST_BODY_BYTES) {
+    const read = await readBoundedResponseBytes(req, {
+      maxBytes: MAX_MCP_REQUEST_BODY_BYTES,
+      signal: req.signal,
+    });
+    if (read.oversized) {
+      logCtx.apiKeyBudgetLease?.releaseUnused();
       addFinalRequestLog(requestId, start, logCtx, 413, { closeReason: "non_stream" });
       return withCors(Response.json({ error: { code: "payload_too_large", message: "MCP request exceeds byte limit" } }, { status: 413 }), req, policy);
     }
-    rawBytes = new Uint8Array(buf);
+    rawBytes = read.bytes;
   } catch {
-    addFinalRequestLog(requestId, start, logCtx, 400, { closeReason: "non_stream" });
-    return withCors(Response.json({ error: { code: "invalid_request", message: "failed to read MCP body" } }, { status: 400 }), req, policy);
+    logCtx.apiKeyBudgetLease?.releaseUnused();
+    addFinalRequestLog(requestId, start, logCtx, req.signal.aborted ? 499 : 400, {
+      closeReason: req.signal.aborted ? "client_cancel" : "non_stream",
+    });
+    return withCors(Response.json({ error: { code: "invalid_request", message: "failed to read MCP body" } }, { status: req.signal.aborted ? 499 : 400 }), req, policy);
   }
 
   let message;
   try {
     message = parseJsonRpcBytes(rawBytes, MAX_MCP_REQUEST_BODY_BYTES, MCP_PROTOCOL_LIMITS.maxJsonDepth);
   } catch {
+    logCtx.apiKeyBudgetLease?.releaseUnused();
     addFinalRequestLog(requestId, start, logCtx, 400, { closeReason: "non_stream" });
     return withCors(
       Response.json({ jsonrpc: "2.0", id: null, error: { code: ErrorCode.ParseError, message: "Invalid JSON-RPC message" } }, { status: 400 }),
@@ -385,6 +478,7 @@ export async function handleMcpGatewayRoute(
   }
 
   if (!("method" in message)) {
+    logCtx.apiKeyBudgetLease?.releaseUnused();
     addFinalRequestLog(requestId, start, logCtx, 400, { closeReason: "non_stream" });
     return withCors(
       jsonRpcResponse(message.id, { error: { code: ErrorCode.InvalidRequest, message: "Expected JSON-RPC request" } }, acceptsSse, sessionId),
@@ -416,25 +510,30 @@ export async function handleMcpGatewayRoute(
   }
 
   if (method === "tools/list") {
-    const tools: McpToolDefinition[] = [];
-    for (const [serverName, srvCfg] of activeServers(config)) {
-      if (srvCfg.requiresUserConsent && isAutomatedAgentRequest(req)) continue;
-      try {
+    const eligibleServers = activeServers(config).filter(([, srvCfg]) => !(srvCfg.requiresUserConsent && refusesConsentBoundMcpTool(req)));
+    const results = await Promise.allSettled(
+      eligibleServers.map(async ([serverName, srvCfg]) => {
         const client = await getOrConnectClient(serverName, srvCfg);
         const listed = await client.listTools(undefined, {
           timeout: Math.min(srvCfg.timeoutMs ?? DEFAULT_MCP_TOOL_TIMEOUT_MS, MAX_MCP_TOOL_TIMEOUT_MS),
           signal: req.signal,
         });
+        const serverTools: McpToolDefinition[] = [];
         for (const tool of listed.tools) {
           const qualified = `${serverName}${MCP_TOOL_SEPARATOR}${tool.name}`;
           if (!isMcpToolAllowedForKey(qualified, config, admission)) continue;
-          tools.push({
+          serverTools.push({
             ...tool,
             name: qualified,
           });
         }
-      } catch {
-        // Keep listing remaining healthy upstream MCP servers if one fails.
+        return serverTools;
+      }),
+    );
+    const tools: McpToolDefinition[] = [];
+    for (const outcome of results) {
+      if (outcome.status === "fulfilled") {
+        tools.push(...outcome.value);
       }
     }
     addFinalRequestLog(requestId, start, logCtx, 200, { terminalStatus: "completed", closeReason: "non_stream" });
@@ -446,30 +545,31 @@ export async function handleMcpGatewayRoute(
       ? params as { name?: unknown; arguments?: unknown }
       : undefined;
     const qualifiedName = typeof callParams?.name === "string" ? callParams.name.trim() : "";
-    const sepIdx = qualifiedName.indexOf(MCP_TOOL_SEPARATOR);
-    if (!qualifiedName || sepIdx <= 0 || sepIdx === qualifiedName.length - MCP_TOOL_SEPARATOR.length) {
-      addFinalRequestLog(requestId, start, logCtx, 400, { closeReason: "non_stream" });
-      return withCors(
-        jsonRpcResponse(id, { error: { code: ErrorCode.InvalidParams, message: "Tool name must use <server>__<tool> format" } }, acceptsSse, sessionId),
-        req,
-        policy,
-      );
-    }
-    const serverName = qualifiedName.slice(0, sepIdx);
-    const rawToolName = qualifiedName.slice(sepIdx + MCP_TOOL_SEPARATOR.length);
-    const srvCfg = config.mcpGateway.servers?.[serverName];
-    if (!srvCfg || srvCfg.disabled === true) {
+    const resolvedTarget = resolveQualifiedToolTarget(qualifiedName, config.mcpGateway?.servers);
+    if ("error" in resolvedTarget) {
+      if (resolvedTarget.error === "invalid_format") {
+        logCtx.apiKeyBudgetLease?.releaseUnused();
+        addFinalRequestLog(requestId, start, logCtx, 400, { closeReason: "non_stream" });
+        return withCors(
+          jsonRpcResponse(id, { error: { code: ErrorCode.InvalidParams, message: "Tool name must use <server>__<tool> format" } }, acceptsSse, sessionId),
+          req,
+          policy,
+        );
+      }
+      logCtx.apiKeyBudgetLease?.releaseUnused();
       addFinalRequestLog(requestId, start, logCtx, 404, { closeReason: "non_stream" });
       return withCors(
-        jsonRpcResponse(id, { error: { code: ErrorCode.MethodNotFound, message: `Unknown MCP server "${serverName}"` } }, acceptsSse, sessionId),
+        jsonRpcResponse(id, { error: { code: ErrorCode.MethodNotFound, message: `Unknown MCP server "${resolvedTarget.serverName ?? ""}"` } }, acceptsSse, sessionId),
         req,
         policy,
       );
     }
+    const { serverName, rawToolName, serverConfig: srvCfg } = resolvedTarget;
 
-    // CLI_CONSENT.md enforcement: external account-mutating tools must not be executed by automated agents.
-    if (srvCfg.requiresUserConsent && isAutomatedAgentRequest(req)) {
+    // CLI_CONSENT.md enforcement: external account-mutating tools are refused Fail-Closed on `/mcp`.
+    if (srvCfg.requiresUserConsent && refusesConsentBoundMcpTool(req)) {
       logCtx.errorCode = "agent_consent_required";
+      logCtx.apiKeyBudgetLease?.releaseUnused();
       addFinalRequestLog(requestId, start, logCtx, 403, { closeReason: "non_stream" });
       return withCors(
         Response.json(
@@ -489,6 +589,7 @@ export async function handleMcpGatewayRoute(
 
     if (!isMcpToolAllowedForKey(qualifiedName, config, admission)) {
       logCtx.errorCode = "mcp_tool_not_allowed";
+      logCtx.apiKeyBudgetLease?.releaseUnused();
       addFinalRequestLog(requestId, start, logCtx, 403, { closeReason: "non_stream" });
       return withCors(
         jsonRpcResponse(id, { error: { code: -32003, message: `API key is not permitted to invoke MCP tool "${qualifiedName}"` } }, acceptsSse, sessionId),
@@ -497,8 +598,9 @@ export async function handleMcpGatewayRoute(
       );
     }
 
-    const maxConcurrent = Math.max(1, Math.min(128, config.mcpGateway.maxConcurrentCalls ?? DEFAULT_MAX_CONCURRENT_MCP_CALLS));
+    const maxConcurrent = Math.max(1, Math.min(128, config.mcpGateway?.maxConcurrentCalls ?? DEFAULT_MAX_CONCURRENT_MCP_CALLS));
     if (activeToolCalls >= maxConcurrent) {
+      logCtx.apiKeyBudgetLease?.releaseUnused();
       addFinalRequestLog(requestId, start, logCtx, 429, { closeReason: "non_stream" });
       return withCors(
         jsonRpcResponse(id, { error: { code: -32004, message: "MCP gateway concurrency limit reached" } }, acceptsSse, sessionId),
@@ -529,6 +631,7 @@ export async function handleMcpGatewayRoute(
       const msg = err instanceof Error ? err.message : "MCP tool call failed";
       const code = err instanceof McpError ? err.code : ErrorCode.InternalError;
       logCtx.errorCode = "mcp_tool_error";
+      logCtx.apiKeyBudgetLease?.releaseHoldOnly();
       addFinalRequestLog(requestId, start, logCtx, 502, { terminalStatus: "failed", closeReason: "non_stream" });
       return withCors(jsonRpcResponse(id, { error: { code, message: msg } }, acceptsSse, sessionId), req, policy);
     } finally {
@@ -536,10 +639,16 @@ export async function handleMcpGatewayRoute(
     }
   }
 
+  logCtx.apiKeyBudgetLease?.releaseUnused();
   addFinalRequestLog(requestId, start, logCtx, 404, { closeReason: "non_stream" });
   return withCors(
     jsonRpcResponse(id, { error: { code: ErrorCode.MethodNotFound, message: `Method "${method}" is not supported` } }, acceptsSse, sessionId),
     req,
     policy,
   );
+  };
+
+  return runAdmittedHttpTurn
+    ? runAdmittedHttpTurn(req, policy, executePost, { requestId, start, logCtx })
+    : executePost();
 }

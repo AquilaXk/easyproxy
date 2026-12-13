@@ -737,3 +737,40 @@ export async function readUsageLedgerRowsAtOffsets(
     closeSync(fd);
   }
 }
+
+/**
+ * Verify identity and prior 64 KiB boundary digest for an in-process single-pass fanout append,
+ * returning the updated `UsageLogRevision` and new trailing 64 KiB digest without scanning or
+ * JSON-parsing the appended tail rows. Returns `null` on any mismatch so callers fall back to
+ * `scanUsageLedgerCooperatively`.
+ */
+export function verifyUsageLedgerFanoutBoundary(options: {
+  path: string;
+  startAtBytes: number;
+  targetEndBytes: number;
+  expectedIdentityKey: string;
+  expectedProcessedThroughDigest: string;
+}): { revision: UsageLogRevision; processedThroughDigest: string } | null {
+  let fd: number;
+  try {
+    fd = openSync(options.path, "r");
+  } catch {
+    return null;
+  }
+  try {
+    const rev = revisionFromStat(options.path, fd, fstatSync(fd));
+    if (usageLogIdentityKey(rev) !== options.expectedIdentityKey) return null;
+    if (rev.size !== options.targetEndBytes) return null;
+    const scratch = Buffer.allocUnsafe(USAGE_LEDGER_BOUNDARY_DIGEST_BYTES);
+    const priorFrom = Math.max(0, options.startAtBytes - USAGE_LEDGER_BOUNDARY_DIGEST_BYTES);
+    const priorDigest = digestRangeSync(fd, priorFrom, options.startAtBytes, scratch);
+    if (priorDigest !== options.expectedProcessedThroughDigest) return null;
+    const nextFrom = Math.max(0, options.targetEndBytes - USAGE_LEDGER_BOUNDARY_DIGEST_BYTES);
+    const processedThroughDigest = digestRangeSync(fd, nextFrom, options.targetEndBytes, scratch);
+    return { revision: rev, processedThroughDigest };
+  } catch {
+    return null;
+  } finally {
+    closeSync(fd);
+  }
+}

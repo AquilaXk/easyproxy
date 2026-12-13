@@ -13,6 +13,7 @@ import { isRetiredGoogleAntigravity } from "../providers/retired-google-antigrav
 import { providerDestinationConfigError, providerDestinationResolvedError } from "../lib/destination-policy";
 import { injectOtlpTraceparent } from "../lib/trace-context";
 import { readBoundedResponseBytes } from "../lib/bounded-body";
+import { assertJsonNestingDepth } from "../lib/json-depth-guard";
 import { ollamaNativeChatUrl } from "../adapters/ollama-native-url";
 import { selectVertexEndpoint, vertexInferenceUrl } from "../adapters/google-vertex-endpoint";
 import { GCP_CREDENTIAL_MARKER_PREFIX, gcpCredentialMarkerAccount, getVertexAccessTokenWithAuthority } from "../lib/gcp-adc";
@@ -30,6 +31,15 @@ type Rec = Record<string, unknown>;
 const isRec = (value: unknown): value is Rec =>
   typeof value === "object" && value !== null && !Array.isArray(value);
 
+function isBlockedAntigravityTarget(providerName: string, provider: EpxProviderConfig): boolean {
+  const normalizedName = providerName.trim().toLowerCase();
+  if (isRetiredGoogleAntigravity(providerName) || isRetiredGoogleAntigravity(normalizedName)) return true;
+  if (normalizedName === "agy" || normalizedName.includes("antigravity")) return true;
+  const baseLower = (provider.baseUrl ?? "").toLowerCase();
+  if (baseLower.includes("cloudcode-pa") || baseLower.includes("antigravity")) return true;
+  return false;
+}
+
 function resolveDirectVertexApiKey(rawKey?: string): string | undefined {
   const trimmed = rawKey?.trim();
   if (!trimmed || trimmed === "N/A" || trimmed.startsWith("<") || trimmed.startsWith(GCP_CREDENTIAL_MARKER_PREFIX)) {
@@ -38,17 +48,31 @@ function resolveDirectVertexApiKey(rawKey?: string): string | undefined {
   return trimmed;
 }
 
+function buildCaseInsensitiveHeaders(
+  providerHeaders: Record<string, string> | undefined,
+  extra: Record<string, string>,
+): Headers {
+  const headers = new Headers();
+  if (providerHeaders) {
+    for (const [k, v] of Object.entries(providerHeaders)) {
+      headers.set(k, v);
+    }
+  }
+  for (const [k, v] of Object.entries(extra)) {
+    headers.set(k, v);
+  }
+  return headers;
+}
+
 function resolveGoogleDirectEndpoint(
   provider: EpxProviderConfig,
   modelId: string,
   method: Extract<GeminiMethod, "generateContent" | "streamGenerateContent">,
   sse: boolean,
   signal: AbortSignal,
-): Promise<{ ok: true; url: string; headers: Record<string, string> } | { ok: false; status: number; message: string }> {
+): Promise<{ ok: true; url: string; headers: Headers } | { ok: false; status: number; message: string }> {
   return (async () => {
     const streamParam = method === "streamGenerateContent" && sse ? "?alt=sse" : "";
-    const headers: Record<string, string> = { "Content-Type": "application/json" };
-    if (provider.headers) Object.assign(headers, provider.headers);
 
     if (provider.googleMode === "vertex") {
       if (provider.authMode === "forward" || provider.authMode === "oauth") {
@@ -58,13 +82,27 @@ function resolveGoogleDirectEndpoint(
       const endpoint = selectVertexEndpoint(provider, Boolean(apiKey));
       const url = vertexInferenceUrl(endpoint, modelId, method, streamParam);
       if (apiKey) {
-        headers["x-goog-api-key"] = apiKey;
-      } else {
+        const headers = buildCaseInsensitiveHeaders(provider.headers, {
+          "content-type": "application/json",
+          "x-goog-api-key": apiKey,
+        });
+        return { ok: true, url, headers };
+      }
+      try {
         const markerAccount = gcpCredentialMarkerAccount(provider.apiKey);
         const adc = await getVertexAccessTokenWithAuthority({ markerAccount, signal });
-        headers["Authorization"] = `Bearer ${adc.token}`;
+        const headers = buildCaseInsensitiveHeaders(provider.headers, {
+          "content-type": "application/json",
+          authorization: `Bearer ${adc.token}`,
+        });
+        return { ok: true, url, headers };
+      } catch {
+        return {
+          ok: false,
+          status: signal.aborted ? 499 : 401,
+          message: signal.aborted ? "request cancelled" : "Vertex ADC token acquisition failed",
+        };
       }
-      return { ok: true, url, headers };
     }
 
     // Official AI Studio / Gemini API key path only (OAuth permanently excluded).
@@ -76,7 +114,10 @@ function resolveGoogleDirectEndpoint(
     const versionPrefix = /\/v1(?:beta|alpha)?$/i.test(base) ? "" : "/v1beta";
     const encodedModel = encodeURIComponent(modelId);
     const url = `${base}${versionPrefix}/models/${encodedModel}:${method}${streamParam}`;
-    headers["x-goog-api-key"] = apiKey;
+    const headers = buildCaseInsensitiveHeaders(provider.headers, {
+      "content-type": "application/json",
+      "x-goog-api-key": apiKey,
+    });
     return { ok: true, url, headers };
   })();
 }
@@ -144,6 +185,9 @@ function createDirectStreamRelay(params: {
   const commitOnce = (status: number, closeReason: "terminal" | "client_cancel" | "body_overflow") => {
     if (committed) return;
     committed = true;
+    if (status !== 200) {
+      logCtx.apiKeyBudgetLease?.releaseHoldOnly();
+    }
     addFinalRequestLog(ids.requestId, ids.start, logCtx, status, {
       terminalStatus: status === 200 ? "completed" : "failed",
       closeReason,
@@ -213,6 +257,7 @@ function createDirectStreamRelay(params: {
 function tryParseUsageLine(line: string, extractor: (payload: unknown) => EpxUsage | undefined): EpxUsage | undefined {
   if (!line.startsWith("{")) return undefined;
   try {
+    assertJsonNestingDepth(Buffer.from(line, "utf8"));
     return extractor(JSON.parse(line));
   } catch {
     return undefined;
@@ -240,8 +285,12 @@ export async function tryGeminiDirectPassthrough(params: {
 
   // Hard policy boundary: official Google adapter only, never retired google-antigravity or OAuth.
   if (provider.adapter !== "google") return null;
-  if (isRetiredGoogleAntigravity(providerName)) return null;
+  if (isBlockedAntigravityTarget(providerName, provider)) return null;
   if (provider.authMode === "oauth" || provider.authMode === "forward") return null;
+  // Defer multi-key pool providers to the translated/adapter pool rotation lane.
+  if (provider.googleMode !== "vertex" && Array.isArray(provider.apiKeyPool) && provider.apiKeyPool.length > 0 && !provider.apiKey?.trim()) {
+    return null;
+  }
   // Defer to translated path when opt-in PII masking or response caching is active.
   if (config.piiMasking?.enabled === true || config.responseCache?.enabled === true) return null;
   if (!isRec(originalBody)) return null;
@@ -377,6 +426,7 @@ export async function tryGeminiDirectPassthrough(params: {
   }
 
   try {
+    assertJsonNestingDepth(bodyBytes);
     const parsed = JSON.parse(new TextDecoder().decode(bodyBytes));
     const usage = extractGeminiUsage(parsed);
     if (usage) logCtx.usage = usage;
@@ -486,11 +536,10 @@ export async function tryOllamaDirectPassthrough(params: {
     return ollamaError(holdRefusal.status, "API key budget exceeded", holdRefusal.headers.get("retry-after"));
   }
 
-  const headers: Record<string, string> = { "Content-Type": "application/json" };
-  if (provider.headers) Object.assign(headers, provider.headers);
+  const headers = buildCaseInsensitiveHeaders(provider.headers, { "content-type": "application/json" });
   const apiKey = provider.apiKey?.trim();
   if (apiKey && apiKey !== "N/A" && apiKey !== "ollama") {
-    headers["Authorization"] = `Bearer ${apiKey}`;
+    headers.set("authorization", `Bearer ${apiKey}`);
   }
   injectOtlpTraceparent(headers, logCtx.otlpSpan?.traceparent);
 
@@ -559,6 +608,7 @@ export async function tryOllamaDirectPassthrough(params: {
   }
 
   try {
+    assertJsonNestingDepth(bodyBytes);
     const parsed = JSON.parse(new TextDecoder().decode(bodyBytes));
     const usage = extractOllamaUsage(parsed);
     if (usage) logCtx.usage = usage;

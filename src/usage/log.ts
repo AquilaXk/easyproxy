@@ -5,7 +5,7 @@ import { createHash, type Hash } from "node:crypto";
 import { chmodSync, closeSync, existsSync, fstatSync, mkdirSync, openSync, readFileSync, readSync, statSync, appendFileSync } from "node:fs";
 import { join } from "node:path";
 import { getConfigDir } from "../config";
-import { notifyUsageAppendFanout } from "./append-fanout";
+import { hasUsageAppendFanoutListeners, notifyUsageAppendFanout } from "./append-fanout";
 import type { CodexAffinityMove, CodexAffinityReason } from "../codex/routing";
 import { enforceAppOwnedMemoryBudget } from "../lib/app-owned-memory";
 import { recordOwnedConfigPath } from "../lib/config-ownership";
@@ -1247,6 +1247,16 @@ export function appendUsageEntry(entry: PersistedUsageEntry): void {
       ensuredUsageLogFile = { path, checkedAt: now };
     }
   };
+  const emitFanout = (): void => {
+    if (!hasUsageAppendFanoutListeners()) return;
+    const lineBytes = Buffer.byteLength(line, "utf8");
+    let byteOffset: number | undefined;
+    try {
+      const size = statSync(path).size;
+      if (size >= lineBytes) byteOffset = size - lineBytes;
+    } catch { /* best effort */ }
+    notifyUsageAppendFanout(path, normalized, lineBytes, now, byteOffset);
+  };
   try {
     doAppend();
   } catch (error: any) {
@@ -1255,13 +1265,13 @@ export function appendUsageEntry(entry: PersistedUsageEntry): void {
       ensuredUsageLogFile = null;
       doAppend();
       afterUsageLedgerAppend?.();
-      notifyUsageAppendFanout(path, normalized, Buffer.byteLength(line, "utf8"), now);
+      emitFanout();
       return;
     }
     throw error;
   }
   afterUsageLedgerAppend?.();
-  notifyUsageAppendFanout(path, normalized, Buffer.byteLength(line, "utf8"), now);
+  emitFanout();
 }
 
 export type UsageLogRevision = {

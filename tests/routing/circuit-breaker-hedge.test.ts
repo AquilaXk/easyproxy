@@ -214,4 +214,106 @@ describe("P2-3 Opt-in Speculative Hedging", () => {
     expect(pAborted).toBe(true);
     expect(sAborted).toBe(true);
   });
+
+  test("live HTTP combo hedging races slow primary against fast secondary and skips hedging on tool turns", async () => {
+    const { mkdtempSync, rmSync, writeFileSync } = await import("node:fs");
+    const { tmpdir } = await import("node:os");
+    const { join } = await import("node:path");
+    const { startServer } = await import("../../src/server");
+
+    let primaryHits = 0;
+    let secondaryHits = 0;
+    const slowPrimary = Bun.serve({
+      port: 0,
+      hostname: "127.0.0.1",
+      fetch: async (req) => {
+        primaryHits += 1;
+        await Bun.sleep(350);
+        if (req.signal.aborted) return new Response(null, { status: 499 });
+        return Response.json({
+          id: "chat-primary",
+          object: "chat.completion",
+          created: 1700000000,
+          model: "m1",
+          choices: [{ index: 0, message: { role: "assistant", content: "from-slow-primary" }, finish_reason: "stop" }],
+          usage: { prompt_tokens: 4, completion_tokens: 2, total_tokens: 6 },
+        });
+      },
+    });
+    const fastSecondary = Bun.serve({
+      port: 0,
+      hostname: "127.0.0.1",
+      fetch: async () => {
+        secondaryHits += 1;
+        return Response.json({
+          id: "chat-secondary",
+          object: "chat.completion",
+          created: 1700000000,
+          model: "m2",
+          choices: [{ index: 0, message: { role: "assistant", content: "from-fast-secondary" }, finish_reason: "stop" }],
+          usage: { prompt_tokens: 4, completion_tokens: 2, total_tokens: 6 },
+        });
+      },
+    });
+
+    const home = mkdtempSync(join(tmpdir(), "epx-hedge-live-"));
+    const prevHome = process.env.EASYPROXY_HOME;
+    const cfg: EpxConfig = {
+      port: 0,
+      hostname: "127.0.0.1",
+      providers: {
+        p1: { adapter: "openai-chat", baseUrl: `${slowPrimary.url.origin}/v1`, authMode: "key", apiKey: "sk-1", allowPrivateNetwork: true, models: ["m1"] },
+        p2: { adapter: "openai-chat", baseUrl: `${fastSecondary.url.origin}/v1`, authMode: "key", apiKey: "sk-2", allowPrivateNetwork: true, models: ["m2"] },
+      },
+      combos: {
+        "hedged-combo": {
+          strategy: "failover",
+          hedge: { enabled: true, hedgeAfterMs: 100, allowPaidTargets: true },
+          targets: [
+            { provider: "p1", model: "m1" },
+            { provider: "p2", model: "m2" },
+          ],
+        },
+      },
+    };
+    writeFileSync(join(home, "config.json"), JSON.stringify(cfg));
+    process.env.EASYPROXY_HOME = home;
+    const proxy = startServer(0);
+    try {
+      const base = `http://127.0.0.1:${proxy.port}`;
+      // 1. Idempotent non-tool turn: secondary wins speculative hedge race
+      const res = await fetch(`${base}/v1/responses`, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ model: "combo/hedged-combo", input: "hello hedge", stream: false }),
+      });
+      expect(res.status).toBe(200);
+      const bodyText = await res.text();
+      expect(bodyText).toContain("from-fast-secondary");
+      expect(primaryHits).toBe(1);
+      expect(secondaryHits).toBe(1);
+
+      // 2. Tool turn: speculative hedging MUST NOT launch secondary leg
+      const toolRes = await fetch(`${base}/v1/responses`, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({
+          model: "combo/hedged-combo",
+          input: "run tool",
+          stream: false,
+          tools: [{ type: "function", name: "do_write", parameters: { type: "object", properties: {} } }],
+        }),
+      });
+      expect(toolRes.status).toBe(200);
+      expect(await toolRes.text()).toContain("from-slow-primary");
+      expect(secondaryHits).toBe(1);
+    } finally {
+      await proxy.stop(true);
+      slowPrimary.stop(true);
+      fastSecondary.stop(true);
+      if (prevHome === undefined) delete process.env.EASYPROXY_HOME;
+      else process.env.EASYPROXY_HOME = prevHome;
+      rmSync(home, { recursive: true, force: true });
+    }
+  });
 });

@@ -1,4 +1,5 @@
 import type { EpxConfig } from "../types";
+import { assertJsonNestingDepth } from "../lib/json-depth-guard";
 import { createTranslatorBudget, isTranslatorBudgetExceededError } from "../lib/translator-budget";
 import type { DataPlaneAdmission } from "./auth-cors";
 import { handleEmbeddings } from "./embeddings";
@@ -193,8 +194,9 @@ export async function handleGeminiEmbed(
   if (!inner.ok) {
     let message = "embedding request failed";
     try {
-      const errBytes = await inner.arrayBuffer();
+      const errBytes = new Uint8Array(await inner.arrayBuffer());
       if (errBytes.byteLength > 0 && errBytes.byteLength <= 64 * 1024) {
+        assertJsonNestingDepth(errBytes);
         const parsed = JSON.parse(new TextDecoder().decode(errBytes)) as { error?: { message?: unknown } };
         if (typeof parsed?.error?.message === "string" && parsed.error.message.trim()) {
           message = parsed.error.message.trim();
@@ -208,10 +210,11 @@ export async function handleGeminiEmbed(
 
   let parsedBody: unknown;
   try {
-    const rawBuf = await inner.arrayBuffer();
+    const rawBuf = new Uint8Array(await inner.arrayBuffer());
     if (rawBuf.byteLength > MAX_GEMINI_EMBED_RESPONSE_BYTES) {
       return geminiError(502, "upstream embedding response exceeded safe size limit");
     }
+    assertJsonNestingDepth(rawBuf);
     parsedBody = JSON.parse(new TextDecoder().decode(rawBuf));
   } catch {
     return geminiError(502, "invalid upstream embedding response");
@@ -236,6 +239,9 @@ export async function handleGeminiEmbed(
     rows.push({ index, values });
   }
   rows.sort((a, b) => a.index - b.index);
+  if (method === "batchEmbedContents" && Array.isArray(input) && rows.length !== input.length) {
+    return geminiError(502, "upstream embedding response vector count mismatch");
+  }
 
   const responseHeaders = new Headers({ "content-type": "application/json" });
   const cacheStatus = inner.headers.get("x-epx-cache-status");

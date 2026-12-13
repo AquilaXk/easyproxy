@@ -198,6 +198,73 @@ describe("P2-2 / P3-1 / P3-2 Persistence, quota-pool slots, usage fanout, doctor
     }
   });
 
+  test("usage.jsonl single-pass append fanout feeds both isolated routing-history and usage-filter-index SQLite stores", async () => {
+    const { restore } = withIsolatedHome();
+    const { closeRequestHistoryIndex, queryRequestHistory } = await import("../../src/routing/history/indexer");
+    const { readUsageFilterCandidates, resetUsageFilterIndexForTests } = await import("../../src/usage/filter-index");
+    try {
+      // Seed initial entry so both SQLite projections initialize cleanly.
+      const baseTs = Date.now() - 1000;
+      appendUsageEntry({
+        timestamp: baseTs,
+        requestId: "req-seed-1",
+        provider: "openai",
+        model: "gpt-4.1-mini",
+        status: 200,
+        durationMs: 25,
+        usageStatus: "complete",
+        totalTokens: 15,
+      });
+
+      const hist1 = await queryRequestHistory({});
+      expect(hist1.rows.map(r => r.requestId)).toContain("req-seed-1");
+      const filter1 = await readUsageFilterCandidates({
+        provider: "openai",
+        model: null,
+        apiKeyId: null,
+      });
+      expect(filter1).not.toBeNull();
+      const offsets1 = filter1!.nextPage();
+      filter1!.close();
+      expect(offsets1.length).toBeGreaterThanOrEqual(1);
+
+      const beforeConsumptions = getUsageAppendFanoutStats().totalFastPathConsumptions;
+
+      // Append a fresh entry while BOTH isolated SQLite stores are subscribed to in-process fanout.
+      appendUsageEntry({
+        timestamp: Date.now(),
+        requestId: "req-fanout-dual-2",
+        provider: "openai",
+        model: "gpt-4.1-mini",
+        status: 200,
+        durationMs: 31,
+        usageStatus: "complete",
+        totalTokens: 30,
+      });
+
+      const hist2 = await queryRequestHistory({});
+      expect(hist2.rows.map(r => r.requestId)).toContain("req-fanout-dual-2");
+
+      const filter2 = await readUsageFilterCandidates({
+        provider: "openai",
+        model: null,
+        apiKeyId: null,
+      });
+      expect(filter2).not.toBeNull();
+      const offsets2 = filter2!.nextPage();
+      filter2!.close();
+      expect(offsets2.length).toBe(offsets1.length + 1);
+
+      // Both isolated SQLite projections consumed the single-pass in-process fanout!
+      const afterConsumptions = getUsageAppendFanoutStats().totalFastPathConsumptions;
+      expect(afterConsumptions - beforeConsumptions).toBeGreaterThanOrEqual(2);
+    } finally {
+      closeRequestHistoryIndex();
+      resetUsageFilterIndexForTests();
+      restore();
+    }
+  });
+
   test("buildDoctorJsonReport emits structured checks and runCcSwitchProviderImport supports zero-downtime allowLiveProxy", async () => {
     const { dir, restore } = withIsolatedHome();
     try {

@@ -299,4 +299,85 @@ describe("P2-1 Gemini embed bridge and Gemini/Ollama direct passthrough", () => 
       restoreHome();
     }
   });
+
+  test("rejects antigravity cloudcode-pa direct bypass and truncated batchEmbedContents vector counts", async () => {
+    const seenDirect: string[] = [];
+    const upstream = Bun.serve({
+      port: 0,
+      hostname: "127.0.0.1",
+      fetch: async (req) => {
+        const url = new URL(req.url);
+        seenDirect.push(url.pathname);
+        if (url.pathname.endsWith("/embeddings")) {
+          // Return only 1 vector for a 2-item batchEmbedContents request (malformed truncated response).
+          return Response.json({
+            object: "list",
+            data: [{ object: "embedding", index: 0, embedding: [0.1, 0.2] }],
+          });
+        }
+        return Response.json({ candidates: [{ content: { parts: [{ text: "ok" }] } }] });
+      },
+    });
+    const config: EpxConfig = {
+      port: 0,
+      hostname: "127.0.0.1",
+      providers: {
+        "custom-antigravity-alias": {
+          adapter: "google",
+          baseUrl: upstream.url.origin,
+          authMode: "key",
+          apiKey: "fake-key",
+          allowPrivateNetwork: true,
+          models: ["gemini-2.5-pro"],
+        },
+        "embed-trunc": {
+          adapter: "openai-chat",
+          baseUrl: `${upstream.url.origin}/v1`,
+          authMode: "key",
+          apiKey: "sk-embed",
+          allowPrivateNetwork: true,
+          models: ["text-embedding-3-small"],
+        },
+      },
+    };
+    const restoreHome = withIsolatedHome(config);
+    const proxy = startServer(0);
+    try {
+      // Truncated batchEmbedContents returns 502 fail-closed.
+      const batchRes = await fetch(`http://127.0.0.1:${proxy.port}/v1beta/models/embed-trunc/text-embedding-3-small:batchEmbedContents`, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({
+          requests: [
+            { content: { parts: [{ text: "one" }] } },
+            { content: { parts: [{ text: "two" }] } },
+          ],
+        }),
+      });
+      expect(batchRes.status).toBe(502);
+
+      // Direct passthrough must NOT fire for any provider name containing "antigravity".
+      const { tryGeminiDirectPassthrough } = await import("../../src/server/native-direct-passthrough");
+      const directResult = await tryGeminiDirectPassthrough({
+        method: "generateContent",
+        sse: false,
+        req: new Request("http://127.0.0.1/v1beta/models/custom-antigravity-alias/gemini-2.5-pro:generateContent", { method: "POST" }),
+        originalBody: { contents: [{ parts: [{ text: "hi" }] }] },
+        route: {
+          providerName: "custom-antigravity-alias",
+          provider: config.providers["custom-antigravity-alias"]!,
+          modelId: "gemini-2.5-pro",
+          staticPolicy: { effectiveAlias: undefined, fallbackTargets: [] } as any,
+        } as any,
+        config,
+        logCtx: { model: "gemini-2.5-pro", provider: "custom-antigravity-alias" },
+        ids: { requestId: "req-agy-test", start: Date.now(), admission: { kind: "loopback" } } as any,
+      });
+      expect(directResult).toBeNull();
+    } finally {
+      proxy.stop(true);
+      upstream.stop(true);
+      restoreHome();
+    }
+  });
 });

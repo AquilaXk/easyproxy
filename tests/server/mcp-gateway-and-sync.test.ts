@@ -162,7 +162,7 @@ describe("P1-1 Built-in local MCP gateway (/mcp)", () => {
       expect(leakBody.result.isError).toBe(true);
       expect(leakBody.result.content[0].text).toContain("blocked by secret guard");
 
-      // 5. CLI_CONSENT.md: automated agent caller refused with 403 agent_consent_required
+      // 5. CLI_CONSENT.md: consent-bound MCP server is refused Fail-Closed even WITHOUT x-epx-agent-caller or agent UA
       const consentDenied = await fetch(mcpUrl, {
         method: "POST",
         headers: {
@@ -174,6 +174,18 @@ describe("P1-1 Built-in local MCP gateway (/mcp)", () => {
       });
       expect(consentDenied.status).toBe(403);
       expect((await consentDenied.json() as any).error.code).toBe("agent_consent_required");
+
+      const consentDeniedNoHeader = await fetch(mcpUrl, {
+        method: "POST",
+        headers: {
+          "content-type": "application/json",
+          "x-easyproxy-api-key": keyFsOnly,
+          "user-agent": "custom-client/1.0",
+        },
+        body: JSON.stringify({ jsonrpc: "2.0", id: 70, method: "tools/call", params: { name: "github__star_repo", arguments: { repo: "a/b" } } }),
+      });
+      expect(consentDeniedNoHeader.status).toBe(403);
+      expect((await consentDeniedNoHeader.json() as any).error.code).toBe("agent_consent_required");
 
       // 6. Unauthorized key invoking fs__read_log gets JSON-RPC -32003
       const deniedTool = await fetch(mcpUrl, {

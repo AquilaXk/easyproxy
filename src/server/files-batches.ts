@@ -7,7 +7,7 @@ import { injectOtlpTraceparent } from "../lib/trace-context";
 import { isRetiredGoogleAntigravity } from "../providers/retired-google-antigravity";
 import { isOtlpTracingEnabled, startOtlpRequestSpan } from "../telemetry/otlp";
 import { classifyUsageClient } from "../usage/client";
-import { resolveAdmissionModelScope } from "./admission-model-scope";
+import { admissionScopeDenial } from "./admission-model-scope";
 import { reservePreDispatchApiKeyHold } from "./api-key-budget-estimate";
 import {
   admissionFields,
@@ -22,7 +22,9 @@ import { addFinalRequestLog, markLocalRequestLogRefusal, nextRequestLogId, type 
 
 // WHY: Bound upload/response buffers for /v1/files and /v1/batches so a single request cannot cause OOM.
 const MAX_FILES_BATCHES_BODY_BYTES = 32 * 1024 * 1024;
-const MAX_SECRET_SCAN_BYTES = 4 * 1024 * 1024;
+// WHY: Chunked secret-guard scanning uses 2 MiB chunks with 256-byte overlap so secrets across boundaries never slip through.
+const SECRET_SCAN_CHUNK_BYTES = 2 * 1024 * 1024;
+const SECRET_SCAN_OVERLAP_BYTES = 256;
 const FILES_BATCHES_TIMEOUT_MS = 120_000;
 const SAFE_RESOURCE_ID_RE = /^[A-Za-z0-9_.-]{1,128}$/;
 
@@ -78,7 +80,7 @@ function resolveUpstreamProvider(
     const provider = config.providers[name];
     if (!provider || provider.disabled === true) continue;
     if (provider.adapter !== "openai-chat" && provider.adapter !== "openai-responses") continue;
-    if (provider.authMode === "oauth") continue;
+    if (provider.authMode === "oauth" || provider.authMode === "forward") continue;
     if (!provider.baseUrl?.trim()) continue;
     return { name, provider };
   }
@@ -153,12 +155,15 @@ export async function handleFilesBatchesRoute(
       return withCors(formatErrorResponse(400, "invalid_request_error", "No eligible OpenAI-compatible provider available for files/batches API"), req, policy);
     }
 
-    const scope = resolveAdmissionModelScope(config, admission);
-    if (scope && (scope.denied || (scope.providers.length > 0 && !scope.providers.includes(resolved.name)))) {
+    const scopeDenial = admissionScopeDenial(config, admission, undefined, {
+      providerName: resolved.name,
+      modelId: undefined,
+    });
+    if (scopeDenial) {
       markLocalRequestLogRefusal(logCtx, "provider_not_allowed");
       logCtx.apiKeyBudgetLease?.releaseUnused();
       addFinalRequestLog(requestId, start, logCtx, 403, { closeReason: "non_stream" });
-      return withCors(formatErrorResponse(403, "permission_error", "API key is not permitted to access this provider"), req, policy);
+      return withCors(scopeDenial, req, policy);
     }
 
     logCtx.provider = resolved.name;
@@ -188,32 +193,68 @@ export async function handleFilesBatchesRoute(
 
     let rawBodyBytes: Uint8Array<ArrayBuffer> | undefined;
     if (req.method === "POST") {
+      const declaredLen = Number(req.headers.get("content-length") ?? "");
+      if (Number.isFinite(declaredLen) && declaredLen > MAX_FILES_BATCHES_BODY_BYTES) {
+        logCtx.apiKeyBudgetLease?.releaseUnused();
+        addFinalRequestLog(requestId, start, logCtx, 413, { closeReason: "non_stream" });
+        return withCors(formatErrorResponse(413, "invalid_request_error", "Request body exceeds files/batches byte limit"), req, policy);
+      }
       try {
-        const buf = await req.arrayBuffer();
-        if (buf.byteLength > MAX_FILES_BATCHES_BODY_BYTES) {
+        const bodyRead = await readBoundedResponseBytes(req, {
+          maxBytes: MAX_FILES_BATCHES_BODY_BYTES,
+          signal: req.signal,
+        });
+        if (bodyRead.oversized) {
           logCtx.apiKeyBudgetLease?.releaseUnused();
           addFinalRequestLog(requestId, start, logCtx, 413, { closeReason: "non_stream" });
           return withCors(formatErrorResponse(413, "invalid_request_error", "Request body exceeds files/batches byte limit"), req, policy);
         }
-        rawBodyBytes = new Uint8Array(buf);
+        rawBodyBytes = bodyRead.bytes;
       } catch {
         logCtx.apiKeyBudgetLease?.releaseUnused();
-        addFinalRequestLog(requestId, start, logCtx, 400, { closeReason: "non_stream" });
-        return withCors(formatErrorResponse(400, "invalid_request_error", "Failed to read request body"), req, policy);
+        addFinalRequestLog(requestId, start, logCtx, req.signal.aborted ? 499 : 400, {
+          closeReason: req.signal.aborted ? "client_cancel" : "non_stream",
+        });
+        return withCors(
+          formatErrorResponse(req.signal.aborted ? 499 : 400, "invalid_request_error", req.signal.aborted ? "Request cancelled" : "Failed to read request body"),
+          req,
+          policy,
+        );
       }
 
-      // Outbound secret guard scan on uploaded file/batch content (bounded prefix for large binary files).
+      // Outbound secret guard scan across the entire bounded upload (overlapping chunks prevent boundary splits).
       if (config.outboundSecretGuard && config.outboundSecretGuard.mode !== "off" && rawBodyBytes.byteLength > 0) {
-        const scanSlice = rawBodyBytes.byteLength <= MAX_SECRET_SCAN_BYTES
-          ? rawBodyBytes
-          : rawBodyBytes.subarray(0, MAX_SECRET_SCAN_BYTES);
-        const textSample = new TextDecoder("utf-8", { fatal: false }).decode(scanSlice);
-        const guard = inspectAndApplyOutboundSecretGuard({ payload: textSample }, config.outboundSecretGuard);
-        if (guard.blocked) {
-          markLocalRequestLogRefusal(logCtx, "outbound_secret_blocked");
-          logCtx.apiKeyBudgetLease?.releaseUnused();
-          addFinalRequestLog(requestId, start, logCtx, 400, { closeReason: "non_stream" });
-          return withCors(formatErrorResponse(400, "invalid_request_error", OUTBOUND_SECRET_BLOCKED_MESSAGE), req, policy);
+        const decoder = new TextDecoder("utf-8", { fatal: false });
+        if (config.outboundSecretGuard.mode === "redact" && rawBodyBytes.byteLength <= SECRET_SCAN_CHUNK_BYTES) {
+          const textPayload = decoder.decode(rawBodyBytes);
+          const guard = inspectAndApplyOutboundSecretGuard({ payload: textPayload }, config.outboundSecretGuard);
+          if (guard.blocked) {
+            markLocalRequestLogRefusal(logCtx, "outbound_secret_blocked");
+            logCtx.apiKeyBudgetLease?.releaseUnused();
+            addFinalRequestLog(requestId, start, logCtx, 400, { closeReason: "non_stream" });
+            return withCors(formatErrorResponse(400, "invalid_request_error", OUTBOUND_SECRET_BLOCKED_MESSAGE), req, policy);
+          }
+          if (guard.redactions > 0 && guard.body && typeof (guard.body as { payload?: unknown }).payload === "string") {
+            const encoded = new TextEncoder().encode((guard.body as { payload: string }).payload);
+            const copy = new Uint8Array(new ArrayBuffer(encoded.byteLength));
+            copy.set(encoded);
+            rawBodyBytes = copy;
+          }
+        } else {
+          const step = SECRET_SCAN_CHUNK_BYTES - SECRET_SCAN_OVERLAP_BYTES;
+          for (let offset = 0; offset < rawBodyBytes.byteLength; offset += step) {
+            const end = Math.min(rawBodyBytes.byteLength, offset + SECRET_SCAN_CHUNK_BYTES);
+            const textSample = decoder.decode(rawBodyBytes.subarray(offset, end));
+            const guard = inspectAndApplyOutboundSecretGuard({ payload: textSample }, config.outboundSecretGuard);
+            if (guard.blocked || (config.outboundSecretGuard.mode === "redact" && guard.redactions > 0)) {
+              // Fail-closed if a large (>2 MiB) payload triggers redact mode where byte-offset rewriting could corrupt multipart boundaries.
+              markLocalRequestLogRefusal(logCtx, "outbound_secret_blocked");
+              logCtx.apiKeyBudgetLease?.releaseUnused();
+              addFinalRequestLog(requestId, start, logCtx, 400, { closeReason: "non_stream" });
+              return withCors(formatErrorResponse(400, "invalid_request_error", OUTBOUND_SECRET_BLOCKED_MESSAGE), req, policy);
+            }
+            if (end >= rawBodyBytes.byteLength) break;
+          }
         }
       }
 
@@ -232,13 +273,18 @@ export async function handleFilesBatchesRoute(
       }
     }
 
-    const headers: Record<string, string> = {};
-    if (resolved.provider.headers) Object.assign(headers, resolved.provider.headers);
+    const headers = new Headers();
+    if (resolved.provider.headers) {
+      for (const [k, v] of Object.entries(resolved.provider.headers)) {
+        headers.set(k, v);
+      }
+    }
     const reqContentType = req.headers.get("content-type");
-    if (reqContentType) headers["content-type"] = reqContentType;
-    const apiKey = resolved.provider.apiKey?.trim();
+    if (reqContentType) headers.set("content-type", reqContentType);
+    const poolFallbackKey = resolved.provider.apiKeyPool?.find(entry => !entry.disabled && entry.key?.trim())?.key?.trim();
+    const apiKey = resolved.provider.apiKey?.trim() || poolFallbackKey;
     if (apiKey && apiKey !== "N/A") {
-      headers["authorization"] = `Bearer ${apiKey}`;
+      headers.set("authorization", `Bearer ${apiKey}`);
     }
     injectOtlpTraceparent(headers, logCtx.otlpSpan?.traceparent);
 
@@ -265,16 +311,33 @@ export async function handleFilesBatchesRoute(
       );
     }
 
-    const read = await readBoundedResponseBytes(upstream, {
-      maxBytes: MAX_FILES_BATCHES_BODY_BYTES,
-      signal: req.signal,
-    });
+    let read: Awaited<ReturnType<typeof readBoundedResponseBytes>>;
+    try {
+      read = await readBoundedResponseBytes(upstream, {
+        maxBytes: MAX_FILES_BATCHES_BODY_BYTES,
+        signal: req.signal,
+      });
+    } catch {
+      logCtx.apiKeyBudgetLease?.releaseHoldOnly();
+      addFinalRequestLog(requestId, start, logCtx, req.signal.aborted ? 499 : 502, {
+        terminalStatus: "failed",
+        closeReason: req.signal.aborted ? "client_cancel" : "non_stream",
+      });
+      return withCors(
+        formatErrorResponse(req.signal.aborted ? 499 : 502, "upstream_error", "Failed reading upstream files/batches response"),
+        req,
+        policy,
+      );
+    }
     if (read.oversized) {
       logCtx.apiKeyBudgetLease?.releaseHoldOnly();
       addFinalRequestLog(requestId, start, logCtx, 502, { terminalStatus: "failed", closeReason: "non_stream" });
       return withCors(formatErrorResponse(502, "upstream_error", "Upstream files/batches response exceeded safe size limit"), req, policy);
     }
 
+    if (!upstream.ok) {
+      logCtx.apiKeyBudgetLease?.releaseHoldOnly();
+    }
     addFinalRequestLog(requestId, start, logCtx, upstream.status, {
       terminalStatus: upstream.ok ? "completed" : "failed",
       closeReason: "non_stream",

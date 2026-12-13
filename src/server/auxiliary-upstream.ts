@@ -7,6 +7,7 @@ import {
   settleComboReprobeSuccess,
   targetKey,
 } from "../combos";
+import { releaseCircuitProbeLease } from "../routing/circuit-breaker";
 import type { NormalizedComboTarget } from "../combos/types";
 import { sanitizeUpstreamErrorText } from "../adapters/upstream-http-error";
 import { formatErrorResponse } from "../bridge";
@@ -506,14 +507,30 @@ export async function handleAuxiliaryEndpointRequest<
   const admissionScope = resolveAdmissionModelScope(config, options.admission);
   const comboConfig = route.combo ? getCombo(config, route.combo.comboId) : undefined;
   const isEwma = comboConfig?.strategy === "ewma-latency";
+  let pendingCircuitProbeLease = route.combo?.circuitProbeLease;
+  const takeProbeLeaseFor = (candidate: AuxiliaryRouteCandidate) => {
+    if (!pendingCircuitProbeLease || !route.combo) return undefined;
+    if (candidate.comboTarget && targetKey(candidate.comboTarget) === targetKey(route.combo.target)) {
+      const lease = pendingCircuitProbeLease;
+      pendingCircuitProbeLease = undefined;
+      return lease;
+    }
+    return undefined;
+  };
 
-  const failCandidate = (candidate: AuxiliaryRouteCandidate): void => {
+  const failCandidate = (candidate: AuxiliaryRouteCandidate, status?: number): void => {
     if (!route.combo) return;
     noteComboFailure(
       route.combo.comboId,
       candidate.comboTarget ?? { provider: candidate.providerName, model: candidate.modelId },
       route.combo.writerGeneration,
-      { recordEwma: isEwma, ewmaLatency: comboConfig?.ewmaLatency },
+      {
+        recordEwma: isEwma,
+        ewmaLatency: comboConfig?.ewmaLatency,
+        status,
+        circuitBreaker: comboConfig?.circuitBreaker,
+        circuitProbeLease: takeProbeLeaseFor(candidate),
+      },
     );
   };
 
@@ -522,6 +539,7 @@ export async function handleAuxiliaryEndpointRequest<
   let lastMessage = `upstream ${spec.endpointLabel} request failed`;
   let lastCode = "upstream_error";
 
+  try {
   for (let index = 0; index < candidates.length; index += 1) {
     const candidate = candidates[index]!;
     const hasMore = index < candidates.length - 1;
@@ -677,7 +695,7 @@ export async function handleAuxiliaryEndpointRequest<
     }
 
     if (outcome.kind === "fetch_error") {
-      failCandidate(candidate);
+      failCandidate(candidate, 502);
       lastStatus = 502;
       lastMessage = outcome.message;
       lastCode = "upstream_fetch_failed";
@@ -688,7 +706,7 @@ export async function handleAuxiliaryEndpointRequest<
     }
 
     if (outcome.kind === "redirect") {
-      failCandidate(candidate);
+      failCandidate(candidate, 502);
       lastStatus = 502;
       lastMessage = `upstream redirected with HTTP ${outcome.status}`;
       lastCode = "upstream_redirect_rejected";
@@ -699,7 +717,7 @@ export async function handleAuxiliaryEndpointRequest<
     }
 
     if (outcome.kind === "oversized") {
-      failCandidate(candidate);
+      failCandidate(candidate, 502);
       lastStatus = 502;
       lastMessage = `upstream ${spec.endpointLabel} response exceeded ${spec.maxResponseBytes} bytes`;
       lastCode = "upstream_response_too_large";
@@ -716,7 +734,7 @@ export async function handleAuxiliaryEndpointRequest<
       lastMessage = sanitizeUpstreamErrorText(errText) || `upstream returned HTTP ${upstreamStatus}`;
       lastCode = `upstream_${upstreamStatus}`;
       if (shouldFailoverAuxiliaryStatus(upstreamStatus)) {
-        failCandidate(candidate);
+        failCandidate(candidate, upstreamStatus);
         if (hasMore) continue;
       }
       logCtx.errorCode = lastCode;
@@ -730,7 +748,7 @@ export async function handleAuxiliaryEndpointRequest<
 
     const built = spec.buildSuccessResponse(parsed, outcome, logCtx);
     if (!built.ok) {
-      failCandidate(candidate);
+      failCandidate(candidate, 502);
       lastStatus = 502;
       lastMessage = built.message;
       lastCode = built.code;
@@ -746,7 +764,7 @@ export async function handleAuxiliaryEndpointRequest<
         comboConfig,
         candidate.comboTarget,
         route.combo.writerGeneration,
-        { latencyMs: Math.max(1, Date.now() - startedMs), circuitProbeLease: route.combo.circuitProbeLease },
+        { latencyMs: Math.max(1, Date.now() - startedMs), circuitProbeLease: takeProbeLeaseFor(candidate) },
       );
       if (targetKey(candidate.comboTarget) === targetKey(route.combo.target)) {
         settleComboReprobeSuccess(route.combo);
@@ -775,4 +793,7 @@ export async function handleAuxiliaryEndpointRequest<
   logCtx.errorCode = lastCode;
   addFinalRequestLog(options.requestId, options.start, logCtx, lastStatus, { closeReason: "non_stream" });
   return formatErrorResponse(lastStatus, "upstream_error", lastMessage);
+  } finally {
+    releaseCircuitProbeLease(pendingCircuitProbeLease);
+  }
 }

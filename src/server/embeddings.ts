@@ -7,6 +7,7 @@ import {
   settleComboReprobeSuccess,
   targetKey,
 } from "../combos";
+import { releaseCircuitProbeLease } from "../routing/circuit-breaker";
 import type { NormalizedComboTarget } from "../combos/types";
 import { sanitizeUpstreamErrorText } from "../adapters/upstream-http-error";
 import { formatErrorResponse } from "../bridge";
@@ -346,7 +347,17 @@ export async function handleEmbeddings(
   const admissionScope = resolveAdmissionModelScope(config, options.admission);
   const comboConfig = route.combo ? getCombo(config, route.combo.comboId) : undefined;
   const isEwmaCombo = comboConfig?.strategy === "ewma-latency";
-  const recordComboFailure = (candidate: ResolvedEmbeddingCandidate): void => {
+  let pendingCircuitProbeLease = route.combo?.circuitProbeLease;
+  const takeProbeLeaseFor = (candidate: ResolvedEmbeddingCandidate) => {
+    if (!pendingCircuitProbeLease || !route.combo) return undefined;
+    if (candidate.comboTarget && targetKey(candidate.comboTarget) === targetKey(route.combo.target)) {
+      const lease = pendingCircuitProbeLease;
+      pendingCircuitProbeLease = undefined;
+      return lease;
+    }
+    return undefined;
+  };
+  const recordComboFailure = (candidate: ResolvedEmbeddingCandidate, status?: number): void => {
     if (!route.combo) return;
     noteComboFailure(
       route.combo.comboId,
@@ -355,6 +366,9 @@ export async function handleEmbeddings(
       {
         recordEwma: isEwmaCombo,
         ewmaLatency: comboConfig?.ewmaLatency,
+        status,
+        circuitBreaker: comboConfig?.circuitBreaker,
+        circuitProbeLease: takeProbeLeaseFor(candidate),
       },
     );
   };
@@ -364,6 +378,7 @@ export async function handleEmbeddings(
   let lastErrorMessage = "upstream embeddings request failed";
   let lastErrorCode = "upstream_error";
 
+  try {
   for (let i = 0; i < candidates.length; i += 1) {
     const candidate = candidates[i]!;
     const hasMore = i < candidates.length - 1;
@@ -538,14 +553,14 @@ export async function handleEmbeddings(
       lastErrorStatus = 502;
       lastErrorMessage = outcome.message;
       lastErrorCode = "upstream_fetch_failed";
-      recordComboFailure(candidate);
+      recordComboFailure(candidate, 502);
       if (hasMore) continue;
       logCtx.errorCode = lastErrorCode;
       addFinalRequestLog(options.requestId, options.start, logCtx, 502, { closeReason: "non_stream" });
       return formatErrorResponse(502, "upstream_error", lastErrorMessage);
     }
     if (outcome.kind === "redirect") {
-      recordComboFailure(candidate);
+      recordComboFailure(candidate, 502);
       lastErrorStatus = 502;
       lastErrorMessage = `upstream redirected with HTTP ${outcome.status}`;
       lastErrorCode = "upstream_redirect_rejected";
@@ -555,7 +570,7 @@ export async function handleEmbeddings(
       return markProxyError(formatErrorResponse(502, "upstream_error", lastErrorMessage));
     }
     if (outcome.kind === "oversized") {
-      recordComboFailure(candidate);
+      recordComboFailure(candidate, 502);
       lastErrorStatus = 502;
       lastErrorMessage = `upstream embeddings response exceeded ${MAX_EMBEDDINGS_RESPONSE_BYTES} bytes`;
       lastErrorCode = "upstream_response_too_large";
@@ -579,7 +594,7 @@ export async function handleEmbeddings(
         || upstreamRes.status === 408
         || upstreamRes.status === 402;
       if (shouldFailoverOrPenalize) {
-        recordComboFailure(candidate);
+        recordComboFailure(candidate, upstreamRes.status);
         if (hasMore) continue;
       }
       logCtx.errorCode = lastErrorCode;
@@ -591,7 +606,7 @@ export async function handleEmbeddings(
     try {
       json = JSON.parse(text);
     } catch {
-      recordComboFailure(candidate);
+      recordComboFailure(candidate, 502);
       lastErrorStatus = 502;
       lastErrorMessage = "upstream returned invalid JSON for embeddings";
       lastErrorCode = "invalid_upstream_json";
@@ -602,7 +617,7 @@ export async function handleEmbeddings(
     }
 
     if (!isRec(json)) {
-      recordComboFailure(candidate);
+      recordComboFailure(candidate, 502);
       lastErrorStatus = 502;
       lastErrorMessage = "upstream returned a non-object embeddings payload";
       lastErrorCode = "invalid_upstream_payload";
@@ -619,7 +634,7 @@ export async function handleEmbeddings(
         comboConfig,
         candidate.comboTarget,
         route.combo.writerGeneration,
-        { latencyMs: Math.max(1, Date.now() - attemptStartMs), circuitProbeLease: route.combo.circuitProbeLease },
+        { latencyMs: Math.max(1, Date.now() - attemptStartMs), circuitProbeLease: takeProbeLeaseFor(candidate) },
       );
       if (targetKey(candidate.comboTarget) === targetKey(route.combo.target)) {
         settleComboReprobeSuccess(route.combo);
@@ -650,4 +665,7 @@ export async function handleEmbeddings(
   logCtx.errorCode = lastErrorCode;
   addFinalRequestLog(options.requestId, options.start, logCtx, lastErrorStatus, { closeReason: "non_stream" });
   return formatErrorResponse(lastErrorStatus, "upstream_error", lastErrorMessage);
+  } finally {
+    releaseCircuitProbeLease(pendingCircuitProbeLease);
+  }
 }

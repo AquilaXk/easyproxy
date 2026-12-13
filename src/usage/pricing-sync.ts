@@ -27,7 +27,9 @@ export const PRICING_OVERLAY_CACHE_FILENAME = "pricing-overlay-cache.json";
 export const MAX_PRICING_SYNC_BYTES = 16 * 1024 * 1024;
 export const MAX_PRICING_SYNC_PROVIDERS = 256;
 export const MAX_PRICING_SYNC_MODELS = 8_192;
+export const MAX_PRICING_SYNC_INSPECTED_MODELS = 32_768;
 export const MAX_PRICING_SYNC_JSON_DEPTH = 16;
+const PRICING_CACHE_STAT_TTL_MS = 1_000;
 export const MAX_PRICE_PER_MILLION_USD = 10_000;
 export const DEFAULT_PRICING_SYNC_TIMEOUT_MS = 15_000;
 
@@ -91,6 +93,7 @@ export function parseModelsDevPricingCatalog(
 
   const prices: Record<string, SyncedPricingEntry> = {};
   let modelCount = 0;
+  let inspectedModelCount = 0;
 
   for (const rawProviderId of providerKeys) {
     const providerId = rawProviderId.trim().toLowerCase();
@@ -101,6 +104,10 @@ export function parseModelsDevPricingCatalog(
     if (!isRec(models)) continue;
 
     for (const rawModelId of Object.keys(models)) {
+      inspectedModelCount += 1;
+      if (inspectedModelCount > MAX_PRICING_SYNC_INSPECTED_MODELS) {
+        throw new Error(`pricing catalog total model entries exceed limit of ${MAX_PRICING_SYNC_INSPECTED_MODELS}`);
+      }
       if (modelCount >= MAX_PRICING_SYNC_MODELS) {
         throw new Error(`pricing catalog model count exceeds limit of ${MAX_PRICING_SYNC_MODELS}`);
       }
@@ -149,6 +156,7 @@ let cachedFileState: {
   path: string;
   mtimeMs: number;
   size: number;
+  checkedAt: number;
   doc: SyncedPricingCacheDocument | null;
   version: number;
 } | null = null;
@@ -164,23 +172,28 @@ export function clearSyncedPricingCacheForTests(): void {
 }
 
 /**
- * Load `$EASYPROXY_HOME/pricing-overlay-cache.json` (cached by mtime+size, symlink-safe, bounded).
+ * Load `$EASYPROXY_HOME/pricing-overlay-cache.json` (cached by mtime+size with short stat TTL, symlink-safe, bounded).
  */
 export function loadSyncedPricingCache(configDir = getConfigDir()): SyncedPricingCacheDocument | null {
   if (isProtectedHomeUnderTest(configDir)) return null;
   const path = pricingOverlayCachePath(configDir);
+  const now = Date.now();
+  if (cachedFileState && cachedFileState.path === path && now - cachedFileState.checkedAt < PRICING_CACHE_STAT_TTL_MS) {
+    return cachedFileState.doc;
+  }
   let st;
   try {
     st = lstatSync(path);
   } catch {
-    if (cachedFileState?.path === path) {
-      cachedFileState = null;
+    if (cachedFileState?.path === path && cachedFileState.doc !== null) {
       cacheVersionCounter += 1;
     }
+    cachedFileState = { path, mtimeMs: -1, size: -1, checkedAt: now, doc: null, version: cacheVersionCounter };
     return null;
   }
   if (st.isSymbolicLink() || !st.isFile()) return null;
   if (cachedFileState && cachedFileState.path === path && cachedFileState.mtimeMs === st.mtimeMs && cachedFileState.size === st.size) {
+    cachedFileState.checkedAt = now;
     return cachedFileState.doc;
   }
   try {
@@ -216,7 +229,7 @@ export function loadSyncedPricingCache(configDir = getConfigDir()): SyncedPricin
       prices: validPrices,
     };
     cacheVersionCounter += 1;
-    cachedFileState = { path, mtimeMs: st.mtimeMs, size: st.size, doc, version: cacheVersionCounter };
+    cachedFileState = { path, mtimeMs: st.mtimeMs, size: st.size, checkedAt: now, doc, version: cacheVersionCounter };
     return doc;
   } catch {
     return null;
@@ -304,7 +317,7 @@ export async function syncPricingOverlayCache(options: SyncPricingOptions = {}):
   try {
     const st = statSync(outPath);
     cacheVersionCounter += 1;
-    cachedFileState = { path: outPath, mtimeMs: st.mtimeMs, size: st.size, doc, version: cacheVersionCounter };
+    cachedFileState = { path: outPath, mtimeMs: st.mtimeMs, size: st.size, checkedAt: Date.now(), doc, version: cacheVersionCounter };
   } catch {
     clearSyncedPricingCacheForTests();
   }

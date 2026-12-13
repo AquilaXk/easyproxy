@@ -327,4 +327,145 @@ describe("P2-5c OpenAI-compatible /v1/files and /v1/batches passthrough", () => 
       else process.env.EASYPROXY_HOME = prevHome;
     }
   });
+
+  test("live HTTP wiring: plugin route advisor rewrites route, guardrail blocks before upstream, and /v1/files enforces model-scope & redact mode", async () => {
+    const home = makeTempDir("epx-live-hooks-");
+    const prevHome = process.env.EASYPROXY_HOME;
+    const seenPrimary: string[] = [];
+    const seenBackup: string[] = [];
+    const uploadedBodies: string[] = [];
+
+    const upstreamPrimary = Bun.serve({
+      port: 0,
+      hostname: "127.0.0.1",
+      fetch: async (req) => {
+        const url = new URL(req.url);
+        if (url.pathname.endsWith("/files")) {
+          uploadedBodies.push(await req.text());
+          return Response.json({ id: "file-redacted", object: "file" });
+        }
+        seenPrimary.push(url.pathname);
+        return Response.json({
+          id: "c1",
+          object: "chat.completion",
+          created: 1700000000,
+          model: "m1",
+          choices: [{ index: 0, message: { role: "assistant", content: "from-primary" }, finish_reason: "stop" }],
+          usage: { prompt_tokens: 4, completion_tokens: 2, total_tokens: 6 },
+        });
+      },
+    });
+    const upstreamBackup = Bun.serve({
+      port: 0,
+      hostname: "127.0.0.1",
+      fetch: async (req) => {
+        seenBackup.push(new URL(req.url).pathname);
+        return Response.json({
+          id: "c2",
+          object: "chat.completion",
+          created: 1700000000,
+          model: "m2",
+          choices: [{ index: 0, message: { role: "assistant", content: "from-backup" }, finish_reason: "stop" }],
+          usage: { prompt_tokens: 4, completion_tokens: 2, total_tokens: 6 },
+        });
+      },
+    });
+
+    const modelScopedKey = "epx_data_" + "m".repeat(40);
+    const openKey = "epx_data_" + "n".repeat(40);
+    const config: EpxConfig = {
+      port: 0,
+      hostname: "127.0.0.1",
+      defaultProvider: "primary",
+      outboundSecretGuard: { mode: "redact" },
+      apiKeys: [
+        { id: "model-scoped", name: "model-only", key: modelScopedKey, createdAt: "2026-01-01T00:00:00Z", allowedModels: ["primary/m1"] },
+        { id: "open", name: "open", key: openKey, createdAt: "2026-01-01T00:00:00Z" },
+      ],
+      providers: {
+        primary: {
+          adapter: "openai-chat",
+          baseUrl: `${upstreamPrimary.url.origin}/v1`,
+          authMode: "key",
+          apiKey: "sk-p",
+          allowPrivateNetwork: true,
+          models: ["m1"],
+        },
+        backup: {
+          adapter: "openai-chat",
+          baseUrl: `${upstreamBackup.url.origin}/v1`,
+          authMode: "key",
+          apiKey: "sk-b",
+          allowPrivateNetwork: true,
+          models: ["m2"],
+        },
+      },
+    };
+    writeFileSync(join(home, "config.json"), JSON.stringify(config));
+    process.env.EASYPROXY_HOME = home;
+
+    registerRouteAdvisor("live-advisor", (input) => {
+      if (input.requestedModel === "primary/m1") {
+        return { preferredProvider: "backup", preferredModel: "m2", reason: "live route test" };
+      }
+      return null;
+    });
+    registerGuardrail("live-guard", (input) => {
+      if (input.phase === "pre_request" && input.textPreview?.includes("FORBIDDEN_LIVE_PHRASE")) {
+        return { action: "block", reason: "blocked by live guardrail", status: 451 };
+      }
+      return { action: "allow" };
+    });
+
+    const proxy = startServer(0);
+    try {
+      const base = `http://127.0.0.1:${proxy.port}`;
+
+      // 1. Live plugin guardrail blocks before upstream dispatch
+      const blocked = await fetch(`${base}/v1/chat/completions`, {
+        method: "POST",
+        headers: { "content-type": "application/json", "x-easyproxy-api-key": openKey },
+        body: JSON.stringify({ model: "primary/m1", messages: [{ role: "user", content: "please run FORBIDDEN_LIVE_PHRASE" }] }),
+      });
+      expect(blocked.status).toBe(451);
+      expect(seenPrimary).toHaveLength(0);
+      expect(seenBackup).toHaveLength(0);
+
+      // 2. Live plugin route advisor reroutes primary/m1 -> backup/m2
+      const advised = await fetch(`${base}/v1/chat/completions`, {
+        method: "POST",
+        headers: { "content-type": "application/json", "x-easyproxy-api-key": openKey },
+        body: JSON.stringify({ model: "primary/m1", messages: [{ role: "user", content: "hello live advisor" }] }),
+      });
+      expect(advised.status).toBe(200);
+      expect((await advised.json() as any).choices[0].message.content).toBe("from-backup");
+      expect(seenBackup).toHaveLength(1);
+      expect(seenPrimary).toHaveLength(0);
+
+      // 3. Model-scoped key is refused 403 on unnamed /v1/files destination
+      const scopedFiles = await fetch(`${base}/v1/files`, {
+        method: "POST",
+        headers: { "content-type": "application/json", "x-easyproxy-api-key": modelScopedKey },
+        body: JSON.stringify({ purpose: "batch", content: "ok" }),
+      });
+      expect(scopedFiles.status).toBe(403);
+
+      // 4. Outbound secret guard redact mode actually scrubs secret from uploaded /v1/files bytes!
+      const synthToken = ["ghp", "1234567890abcdef1234567890abcdef1234"].join("_");
+      const redactedUpload = await fetch(`${base}/v1/files`, {
+        method: "POST",
+        headers: { "content-type": "application/json", "x-easyproxy-api-key": openKey },
+        body: JSON.stringify({ purpose: "batch", content: `token=${synthToken}` }),
+      });
+      expect(redactedUpload.status).toBe(200);
+      expect(uploadedBodies).toHaveLength(1);
+      expect(uploadedBodies[0]).not.toContain(synthToken);
+    } finally {
+      proxy.stop(true);
+      upstreamPrimary.stop(true);
+      upstreamBackup.stop(true);
+      if (prevHome === undefined) delete process.env.EASYPROXY_HOME;
+      else process.env.EASYPROXY_HOME = prevHome;
+    }
+  });
 });

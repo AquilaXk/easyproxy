@@ -667,7 +667,7 @@ export function createServeOptions(ctx: ServeOptionsContext) {
       }
       if (url.pathname === "/mcp") {
         const { handleMcpGatewayRoute } = await import("../mcp-gateway");
-        return handleMcpGatewayRoute(req, config, policy, requestMetricsLogContext);
+        return handleMcpGatewayRoute(req, config, policy, requestMetricsLogContext, runAdmittedHttpTurn);
       }
 
       if (url.pathname.startsWith("/api/")) {

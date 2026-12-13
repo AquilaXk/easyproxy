@@ -71,8 +71,10 @@ import {
   readUsageLedgerRowsAtOffsets,
   scanUsageLedgerCooperatively,
   UsageLedgerRebuildRequiredError,
+  verifyUsageLedgerFanoutBoundary,
   type UsageLedgerScanResult,
 } from "./ledger-scanner";
+import { createContiguousUsageFanoutBuffer } from "./append-fanout";
 import { USAGE_CODEX_CLIENT_LABELS, type UsageSourceFilter } from "./source-filter";
 import { usageAttributions } from "./summary";
 import {
@@ -724,6 +726,8 @@ interface IngestResult {
   rollupParityFlags: number;
 }
 
+const filterIndexFanoutBuffer = createContiguousUsageFanoutBuffer("builtin:usage-filter-index");
+
 async function ingest(
   db: Database,
   generation: string,
@@ -731,6 +735,7 @@ async function ingest(
   expected: { identityKey: string; digest: string } | null,
   onBatch?: () => void,
   rollupTargetGeneration: string = generation,
+  fanoutTarget?: { path: string; targetEndBytes: number },
 ): Promise<IngestResult> {
   const insertRow = db.prepare(
     "INSERT OR REPLACE INTO usage_rows (generation, byte_offset, timestamp, api_key_id, client, surface, admission_kind, unattributable) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
@@ -819,7 +824,47 @@ async function ingest(
   let maxTimestamp: number | null = null;
   let callbackError: unknown = null;
   try {
-    let scan: UsageLedgerScanResult;
+    let scan: UsageLedgerScanResult | null = null;
+    if (fanoutTarget && expected && startAtBytes > 0 && fanoutTarget.targetEndBytes > startAtBytes) {
+      const fanoutSlice = filterIndexFanoutBuffer.takeContiguous(
+        fanoutTarget.path,
+        startAtBytes,
+        fanoutTarget.targetEndBytes,
+      );
+      if (fanoutSlice) {
+        const verified = verifyUsageLedgerFanoutBoundary({
+          path: fanoutTarget.path,
+          startAtBytes,
+          targetEndBytes: fanoutTarget.targetEndBytes,
+          expectedIdentityKey: expected.identityKey,
+          expectedProcessedThroughDigest: expected.digest,
+        });
+        if (verified) {
+          for (const item of fanoutSlice) {
+            pending.push({ offset: item.offset, entry: item.entry });
+            rows += 1;
+            if (Number.isFinite(item.entry.timestamp)) {
+              if (minTimestamp === null || item.entry.timestamp < minTimestamp) minTimestamp = item.entry.timestamp;
+              if (maxTimestamp === null || item.entry.timestamp > maxTimestamp) maxTimestamp = item.entry.timestamp;
+            }
+            if (pending.length >= USAGE_FILTER_INDEX_INSERT_BATCH) {
+              commit(pending);
+              pending = [];
+            }
+          }
+          scan = {
+            revision: verified.revision,
+            parsedRows: fanoutSlice.length,
+            invalidRows: 0,
+            oversizedRows: 0,
+            bytesRead: 0,
+            processedThroughBytes: fanoutTarget.targetEndBytes,
+            processedThroughDigest: verified.processedThroughDigest,
+          };
+        }
+      }
+    }
+    if (!scan) {
     try {
       scan = await scanUsageLedgerCooperatively({
         startAtBytes,
@@ -850,6 +895,7 @@ async function ingest(
       if (callbackError !== null) throw callbackError;
       // A ledger read failure is the authoritative read failing, not the index: surface it.
       throw new UsageFilterIndexSourceError(error);
+    }
     }
     if (pending.length > 0) commit(pending);
     return { scan, rows, minTimestamp, maxTimestamp, minAdmissionTimestamp, rollupParityFlags };
@@ -1129,6 +1175,7 @@ async function append(
   dir: string,
   path: string,
   meta: IndexMeta,
+  revision?: UsageLogRevision,
 ): Promise<UsageFilterIndexSnapshot | null> {
   const appendRollupGen = appendStagingRollupGeneration(meta.generation, randomBytes(6).toString("base64url"));
   let published = false;
@@ -1143,6 +1190,7 @@ async function append(
       },
       undefined,
       appendRollupGen,
+      revision ? { path: revision.path, targetEndBytes: revision.size } : undefined,
     );
     const next: IndexMeta = {
       ...meta,
@@ -1189,6 +1237,7 @@ async function refreshOnce(
   dir: string,
   path: string,
 ): Promise<UsageFilterIndexSnapshot | null> {
+  filterIndexFanoutBuffer.ensureSubscribed();
   assertHomeUnchanged(dir);
   const meta = readMeta(db);
   reclaimAbandonedStaging(db, path, meta.generation);
@@ -1211,7 +1260,7 @@ async function refreshOnce(
     return rebuildOrRetry(db, dir, path, meta);
   }
   try {
-    return await append(db, dir, path, meta);
+    return await append(db, dir, path, meta, revision);
   } catch (error) {
     // The append suffix failed the boundary digest: the ledger was rewritten under the
     // projection, so the answer is a full rebuild, not another attempt at the same suffix.

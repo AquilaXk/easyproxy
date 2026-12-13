@@ -95,6 +95,8 @@ import {
   OUTBOUND_SECRET_BLOCKED_MESSAGE,
   sanitizeExpandedPreviousResponsePrefix,
 } from "../outbound-payload-hygiene";
+import { hasPluginGuardrails, hasRouteAdvisors } from "../../plugins/lifecycle-hooks";
+import { adviseModelSelectorWithPlugins, checkPluginPreRequestGuardrail } from "../plugin-request-hooks";
 import { bindTurnTerminationScope, rememberDeliveredFinalAnswer } from "../../responses/turn-termination";
 import { beginRequestAttempt, cacheDiagnosticsObserving, finishRequestAttempt, markLocalRequestLogRefusal, noteAttemptSend, noteCodexSelectionAffinity, observeCacheDiagnosticContextTokens, observeCacheDiagnosticInbound, rebindCacheDiagnosticBody, requestLogSpeedLabel, readConfiguredCodexServiceTier, usageFromResponsesPayload } from "../request-log";
 import type { PersistedUsageAttempt } from "../../usage/log";
@@ -259,6 +261,34 @@ export async function prepareResponsesRequest(
     body = hygiene.body;
     logCtx.piiMaskCtx?.maskPayloadStringsInPlace(body);
     inboundHygieneDone = true;
+    if (hasPluginGuardrails()) {
+      const modelStr = body && typeof body === "object" && typeof (body as { model?: unknown }).model === "string"
+        ? (body as { model: string }).model
+        : "";
+      const guard = await checkPluginPreRequestGuardrail({
+        protocol: inboundWire,
+        model: modelStr,
+        body,
+        apiKeyId: logCtx.apiKeyId,
+      });
+      if (guard.blocked) {
+        markLocalRequestLogRefusal(logCtx, "plugin_guardrail_blocked");
+        logCtx.errorCode = "plugin_guardrail_blocked";
+        logCtx.apiKeyBudgetLease?.releaseUnused();
+        return formatErrorResponse(guard.status, "invalid_request_error", guard.reason);
+      }
+    }
+    if (hasRouteAdvisors() && body && typeof body === "object" && !Array.isArray(body) && typeof (body as { model?: unknown }).model === "string") {
+      const advised = await adviseModelSelectorWithPlugins({
+        protocol: inboundWire,
+        requestedModel: (body as { model: string }).model,
+        config,
+        apiKeyId: logCtx.apiKeyId,
+      });
+      if (advised !== (body as { model: string }).model) {
+        (body as { model: string }).model = advised;
+      }
+    }
   }
   observeCacheDiagnosticInbound(
     logCtx,

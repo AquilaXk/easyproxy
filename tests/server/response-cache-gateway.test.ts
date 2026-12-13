@@ -192,7 +192,7 @@ describe("P1-2 Gateway response cache across Chat/Messages/Responses + SSE repla
       expect(nd1.headers.get("x-epx-cache-status")).toBeNull();
       expect(upstreamHits).toBe(6);
     } finally {
-      proxy.stop(true);
+      await proxy.stop(true);
       upstream.stop(true);
       restore();
     }
@@ -257,6 +257,127 @@ describe("P1-2 Gateway response cache across Chat/Messages/Responses + SSE repla
       });
       expect(crossTenant).toBeNull();
     } finally {
+      restore();
+    }
+  });
+
+  test("live HTTP semantic cache hits rephrased deterministic prompt, blocks revoked-scope key HITs, and never caches errored SSE", async () => {
+    let chatCalls = 0;
+    let sseErrorCalls = 0;
+    const upstream = Bun.serve({
+      port: 0,
+      hostname: "127.0.0.1",
+      fetch: async (req) => {
+        const url = new URL(req.url);
+        const body = await req.json() as any;
+        if (url.pathname.endsWith("/embeddings")) {
+          const text = String(body.input ?? "");
+          // Rephrased prompts about "capital of france" produce near-identical vectors; unrelated prompt is orthogonal.
+          const vec = text.toLowerCase().includes("france")
+            ? (text.includes("what is") ? [1.0, 0.0, 0.0, 0.0] : [0.996, 0.089, 0.0, 0.0])
+            : [0.0, 1.0, 0.0, 0.0];
+          return Response.json({ object: "list", data: [{ object: "embedding", index: 0, embedding: vec }] });
+        }
+        if (body.stream === true) {
+          sseErrorCalls += 1;
+          return new Response("event: error\ndata: {\"type\":\"error\",\"error\":{\"message\":\"boom\"}}\n\n", {
+            status: 200,
+            headers: { "content-type": "text/event-stream" },
+          });
+        }
+        chatCalls += 1;
+        return Response.json({
+          id: `chat-${chatCalls}`,
+          object: "chat.completion",
+          created: 1700000000,
+          model: body.model,
+          choices: [{ index: 0, message: { role: "assistant", content: `Paris-${chatCalls}` }, finish_reason: "stop" }],
+          usage: { prompt_tokens: 5, completion_tokens: 2, total_tokens: 7 },
+        });
+      },
+    });
+    const keyAllowed = "epx_data_" + "e".repeat(40);
+    const keyScopedOther = "epx_data_" + "f".repeat(40);
+    const restore = withHome({
+      port: 0,
+      hostname: "127.0.0.1",
+      responseCache: {
+        enabled: true,
+        ttlSec: 60,
+        semantic: {
+          enabled: true,
+          threshold: 0.96,
+          embeddingModel: "fx/embed",
+        },
+      },
+      apiKeys: [
+        { id: "k-allow", name: "allow", key: keyAllowed, createdAt: "2026-01-01T00:00:00Z" },
+        { id: "k-other", name: "other", key: keyScopedOther, createdAt: "2026-01-01T00:00:00Z", allowedModels: ["fx/other-only"] },
+      ],
+      providers: {
+        fx: {
+          adapter: "openai-chat",
+          baseUrl: `${upstream.url.origin}/v1`,
+          authMode: "key",
+          apiKey: "sk-fx",
+          allowPrivateNetwork: true,
+          models: ["m1", "embed", "other-only"],
+        },
+      },
+    });
+    const proxy = startServer(0);
+    try {
+      const base = `http://127.0.0.1:${proxy.port}`;
+      // 1. Exact + semantic store on first deterministic call
+      const r1 = await fetch(`${base}/v1/chat/completions`, {
+        method: "POST",
+        headers: { "content-type": "application/json", "x-easyproxy-api-key": keyAllowed },
+        body: JSON.stringify({ model: "fx/m1", temperature: 0, messages: [{ role: "user", content: "what is the capital of france" }] }),
+      });
+      expect(r1.status).toBe(200);
+      expect(r1.headers.get("x-epx-cache-status")).toBe("MISS");
+      expect((await r1.json() as any).choices[0].message.content).toBe("Paris-1");
+      expect(chatCalls).toBe(1);
+
+      // 2. Rephrased deterministic prompt hits LIVE 2nd-tier local semantic cache without calling upstream chat!
+      const r2 = await fetch(`${base}/v1/chat/completions`, {
+        method: "POST",
+        headers: { "content-type": "application/json", "x-easyproxy-api-key": keyAllowed },
+        body: JSON.stringify({ model: "fx/m1", temperature: 0, messages: [{ role: "user", content: "capital city of france please" }] }),
+      });
+      expect(r2.status).toBe(200);
+      expect(r2.headers.get("x-epx-cache-status")).toBe("HIT");
+      expect(r2.headers.get("x-epx-cache-tier")).toBe("semantic");
+      expect((await r2.json() as any).choices[0].message.content).toBe("Paris-1");
+      expect(chatCalls).toBe(1);
+
+      // 3. Key not allowed to access fx/m1 is refused 403 (never gets cached HIT)
+      const rDenied = await fetch(`${base}/v1/chat/completions`, {
+        method: "POST",
+        headers: { "content-type": "application/json", "x-easyproxy-api-key": keyScopedOther },
+        body: JSON.stringify({ model: "fx/m1", temperature: 0, messages: [{ role: "user", content: "what is the capital of france" }] }),
+      });
+      expect(rDenied.status).toBe(403);
+
+      // 4. Errored SSE stream is never cached for subsequent identical requests
+      const ssePayload = JSON.stringify({ model: "fx/m1", temperature: 0, stream: true, messages: [{ role: "user", content: "trigger error sse" }] });
+      const s1 = await fetch(`${base}/v1/chat/completions`, {
+        method: "POST",
+        headers: { "content-type": "application/json", "x-easyproxy-api-key": keyAllowed },
+        body: ssePayload,
+      });
+      await s1.text();
+      const s2 = await fetch(`${base}/v1/chat/completions`, {
+        method: "POST",
+        headers: { "content-type": "application/json", "x-easyproxy-api-key": keyAllowed },
+        body: ssePayload,
+      });
+      expect(s2.headers.get("x-epx-cache-status")).not.toBe("HIT");
+      await s2.text();
+      expect(sseErrorCalls).toBe(2);
+    } finally {
+      await proxy.stop(true);
+      upstream.stop(true);
       restore();
     }
   });

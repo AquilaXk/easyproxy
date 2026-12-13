@@ -1,6 +1,12 @@
+import { createHash } from "node:crypto";
 import type { EpxConfig } from "../types";
 import type { DataPlaneAdmission } from "../server/auth-cors";
 import { addFinalRequestLog, type RequestLogContext } from "../server/request-log";
+import { resolveAdmissionModelScope, routeAllowedByScope } from "../server/admission-model-scope";
+import { resolveInboundBodyLimitBytes } from "../server/request-decompress";
+import { readBoundedResponseBytes } from "../lib/bounded-body";
+import { assertJsonNestingDepth } from "../lib/json-depth-guard";
+import { routeModel } from "../router";
 import {
   computeResponseCacheKey,
   getCachedGatewayResponse,
@@ -9,6 +15,12 @@ import {
   resolveResponseCachePolicy,
   type CachedGatewayResponse,
 } from "./response-cache";
+import {
+  computeSemanticScopeHash,
+  lookupSemanticCache,
+  putSemanticCacheEntry,
+  resolveSemanticCachePolicy,
+} from "./semantic-cache";
 
 type Rec = Record<string, unknown>;
 const isRec = (value: unknown): value is Rec =>
@@ -16,6 +28,10 @@ const isRec = (value: unknown): value is Rec =>
 
 // WHY: Replay SSE in 16 KiB slices so cached streams exercise real chunked SSE framing without buffering overhead.
 const SSE_REPLAY_CHUNK_BYTES = 16 * 1024;
+// WHY: Cap prompt text extracted for semantic embedding lookup so large turns stay bounded.
+const MAX_SEMANTIC_PROMPT_CHARS = 16 * 1024;
+// WHY: Cap internal embedding response read when computing local semantic-cache vectors.
+const MAX_SEMANTIC_EMBED_RESPONSE_BYTES = 2 * 1024 * 1024;
 
 /**
  * Only cache explicitly deterministic inference requests so stochastic sampling (temperature > 0)
@@ -39,10 +55,14 @@ export function isDeterministicInferenceRequest(body: unknown): body is Rec {
 /**
  * Reconstruct a Response (JSON or SSE stream) from a cached gateway entry.
  */
-export function buildCachedGatewayReplayResponse(cached: CachedGatewayResponse): Response {
+export function buildCachedGatewayReplayResponse(
+  cached: CachedGatewayResponse,
+  tier: "exact" | "semantic" = "exact",
+): Response {
   const headers = new Headers({
     "content-type": cached.contentType,
     "x-epx-cache-status": "HIT",
+    ...(tier === "semantic" ? { "x-epx-cache-tier": "semantic" } : {}),
   });
   const isSse = cached.contentType.toLowerCase().includes("text/event-stream");
   if (!isSse) {
@@ -76,19 +96,169 @@ function credentialMaterialFromRequest(req: Request, config: EpxConfig, modelSel
   return parts.join("\0");
 }
 
-function wrapStreamResponseForCacheCapture(
-  response: Response,
-  cacheKey: string,
+function canServeCachedHitUnderScope(
   config: EpxConfig,
+  admission: DataPlaneAdmission,
+  modelSelector: string,
+): boolean {
+  const scope = resolveAdmissionModelScope(config, admission);
+  if (!scope) return true;
+  if (scope.denied) return false;
+  try {
+    const route = routeModel(config, modelSelector);
+    if (route.combo) return false;
+    return routeAllowedByScope(scope, { providerName: route.providerName, modelId: route.modelId });
+  } catch {
+    return false;
+  }
+}
+
+function extractTextFromContent(content: unknown, out: string[]): void {
+  if (typeof content === "string") {
+    if (content.trim()) out.push(content);
+    return;
+  }
+  if (!Array.isArray(content)) return;
+  for (const part of content) {
+    if (typeof part === "string" && part.trim()) {
+      out.push(part);
+    } else if (isRec(part)) {
+      if (typeof part.text === "string" && part.text.trim()) out.push(part.text);
+      else if (typeof part.input_text === "string" && part.input_text.trim()) out.push(part.input_text);
+    }
+  }
+}
+
+function extractSemanticPromptParts(body: Rec): {
+  promptText: string;
+  systemDigest: string;
+  toolsDigest: string;
+} {
+  const systemParts: string[] = [];
+  const promptParts: string[] = [];
+
+  if (typeof body.instructions === "string") systemParts.push(body.instructions);
+  if (body.system !== undefined) extractTextFromContent(body.system, systemParts);
+
+  if (Array.isArray(body.messages)) {
+    for (const msg of body.messages) {
+      if (!isRec(msg)) continue;
+      if (msg.role === "system" || msg.role === "developer") {
+        extractTextFromContent(msg.content, systemParts);
+      } else {
+        const role = typeof msg.role === "string" ? msg.role : "user";
+        const segs: string[] = [];
+        extractTextFromContent(msg.content, segs);
+        if (segs.length > 0) promptParts.push(`${role}: ${segs.join("\n")}`);
+      }
+    }
+  } else if (typeof body.input === "string") {
+    promptParts.push(body.input);
+  } else if (Array.isArray(body.input)) {
+    for (const item of body.input) {
+      if (typeof item === "string") {
+        promptParts.push(item);
+      } else if (isRec(item)) {
+        if (item.role === "system" || item.role === "developer") {
+          extractTextFromContent(item.content, systemParts);
+        } else {
+          extractTextFromContent(item.content, promptParts);
+        }
+      }
+    }
+  }
+
+  const promptText = promptParts.join("\n").trim().slice(0, MAX_SEMANTIC_PROMPT_CHARS);
+  const systemDigest = systemParts.length > 0
+    ? createHash("sha256").update(systemParts.join("\n")).digest("hex")
+    : "";
+  const toolsDigest = body.tools !== undefined
+    ? createHash("sha256").update(JSON.stringify(body.tools)).digest("hex")
+    : "";
+  return { promptText, systemDigest, toolsDigest };
+}
+
+async function computeSemanticQueryVector(params: {
+  embeddingModel: string;
+  promptText: string;
+  req: Request;
+  config: EpxConfig;
+  admission: DataPlaneAdmission;
+}): Promise<number[] | null> {
+  const { embeddingModel, promptText, req, config, admission } = params;
+  try {
+    const { handleEmbeddings } = await import("../server/embeddings");
+    const headers = new Headers({ "content-type": "application/json" });
+    for (const name of ["authorization", "x-api-key", "x-easyproxy-api-key"]) {
+      const val = req.headers.get(name);
+      if (val) headers.set(name, val);
+    }
+    const embedReq = new Request("http://127.0.0.1/v1/embeddings", {
+      method: "POST",
+      headers,
+      body: JSON.stringify({ model: embeddingModel, input: promptText, encoding_format: "float" }),
+      signal: req.signal,
+    });
+    const silentLogCtx: RequestLogContext = {
+      model: embeddingModel,
+      provider: "semantic-cache-embed",
+      client: "other",
+      admissionKind: admission.kind,
+      ...(admission.kind === "configured" ? { apiKeyId: admission.keyId } : {}),
+    };
+    const res = await handleEmbeddings(embedReq, config, silentLogCtx, {
+      requestId: `sem-${Date.now()}`,
+      start: Date.now(),
+      admission,
+    });
+    if (!res.ok) return null;
+    const read = await readBoundedResponseBytes(res, {
+      maxBytes: MAX_SEMANTIC_EMBED_RESPONSE_BYTES,
+      signal: req.signal,
+    });
+    if (read.oversized || read.bytes.byteLength === 0) return null;
+    assertJsonNestingDepth(read.bytes);
+    const parsed = JSON.parse(new TextDecoder().decode(read.bytes)) as { data?: Array<{ embedding?: unknown }> };
+    const vec = parsed?.data?.[0]?.embedding;
+    if (!Array.isArray(vec) || vec.length === 0) return null;
+    if (!vec.every((v): v is number => typeof v === "number" && Number.isFinite(v))) return null;
+    return vec;
+  } catch {
+    return null;
+  }
+}
+
+function isCacheableSsePayload(
+  bytes: Uint8Array,
+  endpoint: "/v1/chat/completions" | "/v1/messages" | "/v1/responses",
+): boolean {
+  if (bytes.byteLength === 0) return false;
+  const text = new TextDecoder("utf-8", { fatal: false }).decode(bytes);
+  // Refuse caching SSE responses containing upstream error frames.
+  if (/(?:^|\n)event:\s*error\b/i.test(text)) return false;
+  if (/(?:^|\n)data:\s*\{\s*"error"\s*:/i.test(text)) return false;
+  if (/"type"\s*:\s*"(?:error|response\.failed)"/i.test(text)) return false;
+  // Require an explicit protocol terminal frame so truncated mid-stream disconnects are never cached.
+  if (endpoint === "/v1/chat/completions") return /(?:^|\n)data:\s*\[DONE\]/i.test(text);
+  if (endpoint === "/v1/messages") return /message_stop/.test(text);
+  return /response\.completed/.test(text);
+}
+
+function wrapResponseForCacheCapture(
+  response: Response,
+  endpoint: "/v1/chat/completions" | "/v1/messages" | "/v1/responses",
+  maxEntryBytes: number,
+  isSse: boolean,
+  onCaptured: (bytes: Uint8Array, contentType: string) => void,
 ): Response {
-  const policy = resolveResponseCachePolicy(config.responseCache);
   const body = response.body;
   if (!body) return response;
 
-  const contentType = response.headers.get("content-type") ?? "text/event-stream";
+  const contentType = response.headers.get("content-type") ?? (isSse ? "text/event-stream" : "application/json");
   const chunks: Uint8Array[] = [];
   let totalBytes = 0;
   let overflowed = false;
+  let cancelled = false;
   let reader: ReadableStreamDefaultReader<Uint8Array> | undefined;
 
   const wrappedStream = new ReadableStream<Uint8Array>({
@@ -97,25 +267,23 @@ function wrapStreamResponseForCacheCapture(
       try {
         const { done, value } = await reader.read();
         if (done) {
-          if (!overflowed && totalBytes > 0) {
+          if (!overflowed && !cancelled && totalBytes > 0) {
             const combined = new Uint8Array(totalBytes);
             let offset = 0;
             for (const c of chunks) {
               combined.set(c, offset);
               offset += c.byteLength;
             }
-            putCachedGatewayResponse(
-              cacheKey,
-              { status: 200, contentType, body: combined },
-              config.responseCache,
-            );
+            if (!isSse || isCacheableSsePayload(combined, endpoint)) {
+              onCaptured(combined, contentType);
+            }
           }
           chunks.length = 0;
           controller.close();
           return;
         }
         if (!overflowed) {
-          if (totalBytes + value.byteLength <= policy.maxEntryBytes) {
+          if (totalBytes + value.byteLength <= maxEntryBytes) {
             const copy = new Uint8Array(value.byteLength);
             copy.set(value);
             chunks.push(copy);
@@ -132,6 +300,7 @@ function wrapStreamResponseForCacheCapture(
       }
     },
     cancel() {
+      cancelled = true;
       chunks.length = 0;
       void reader?.cancel().catch(() => {});
     },
@@ -144,9 +313,10 @@ function wrapStreamResponseForCacheCapture(
 
 /**
  * Wraps a `/v1/chat/completions`, `/v1/messages`, or `/v1/responses` handler with opt-in
- * exact-match response caching (both non-streaming JSON and SSE stream replay).
- * Preserves tenant isolation, `x-epx-cache: bypass|refresh`, `x-epx-cache-status: HIT|MISS|BYPASS`,
- * and `releaseHoldOnly()` accounting on cache HITs.
+ * exact-match response caching (both non-streaming JSON and SSE stream replay) plus optional
+ * 2nd-tier local semantic caching (`config.responseCache.semantic`).
+ * Preserves tenant isolation, virtual-key model scope enforcement, `x-epx-cache: bypass|refresh`,
+ * `x-epx-cache-status: HIT|MISS|BYPASS`, bounded reads, and `releaseHoldOnly()` accounting on HITs.
  */
 export async function withDeterministicGatewayResponseCache(params: {
   endpoint: "/v1/chat/completions" | "/v1/messages" | "/v1/responses";
@@ -172,13 +342,37 @@ export async function withDeterministicGatewayResponseCache(params: {
     return new Response(res.body, { status: res.status, headers });
   }
 
-  // Only inspect JSON bodies when caching is opted in; preserve exact raw bytes for downstream dispatch.
-  let rawBytes: ArrayBuffer;
+  // Skip pre-buffering compressed bodies so downstream decompression + body budget stay authoritative.
+  if (req.headers.has("content-encoding")) {
+    return dispatch(req);
+  }
+
+  const maxInboundBytes = resolveInboundBodyLimitBytes(config.maxInboundBodyBytes);
+  const declaredLen = Number(req.headers.get("content-length") ?? "");
+  if (Number.isFinite(declaredLen) && declaredLen > maxInboundBytes) {
+    return dispatch(req);
+  }
+
+  // Bounded body read honoring configured inbound limit; preserves exact raw bytes for downstream dispatch.
+  let rawBytes: Uint8Array<ArrayBuffer>;
   try {
-    rawBytes = await req.arrayBuffer();
+    const read = await readBoundedResponseBytes(req, {
+      maxBytes: maxInboundBytes,
+      signal: req.signal,
+    });
+    if (read.oversized) {
+      logCtx.apiKeyBudgetLease?.releaseUnused();
+      addFinalRequestLog(requestId, start, logCtx, 413, { closeReason: "non_stream" });
+      return Response.json(
+        { error: { type: "invalid_request_error", code: "payload_too_large", message: "Request body exceeds maximum size limit" } },
+        { status: 413 },
+      );
+    }
+    rawBytes = read.bytes;
   } catch {
     return dispatch(req);
   }
+
   const makeReplayReq = () => new Request(req.url, {
     method: req.method,
     headers: new Headers(req.headers),
@@ -188,6 +382,7 @@ export async function withDeterministicGatewayResponseCache(params: {
 
   let parsedBody: unknown;
   try {
+    assertJsonNestingDepth(rawBytes);
     parsedBody = JSON.parse(new TextDecoder().decode(rawBytes));
   } catch {
     return dispatch(makeReplayReq());
@@ -199,10 +394,11 @@ export async function withDeterministicGatewayResponseCache(params: {
 
   const modelSelector = String(parsedBody.model).trim();
   const tenantId = admission.kind === "configured" ? admission.keyId : admission.kind;
+  const credentialMaterial = credentialMaterialFromRequest(req, config, modelSelector);
   const cacheKey = computeResponseCacheKey({
     endpoint,
     tenantId,
-    credentialMaterial: credentialMaterialFromRequest(req, config, modelSelector),
+    credentialMaterial,
     providerName: modelSelector.includes("/") ? modelSelector.slice(0, modelSelector.indexOf("/")) : (config.defaultProvider ?? "default"),
     modelId: modelSelector,
     payload: parsedBody,
@@ -212,7 +408,9 @@ export async function withDeterministicGatewayResponseCache(params: {
     return dispatch(makeReplayReq());
   }
 
-  if (directive === "default") {
+  const scopePermitsHit = canServeCachedHitUnderScope(config, admission, modelSelector);
+
+  if (directive === "default" && scopePermitsHit) {
     const hit = getCachedGatewayResponse(cacheKey);
     if (hit) {
       logCtx.requestedModel = modelSelector;
@@ -223,7 +421,53 @@ export async function withDeterministicGatewayResponseCache(params: {
         terminalStatus: "completed",
         closeReason: "non_stream",
       });
-      return buildCachedGatewayReplayResponse(hit);
+      return buildCachedGatewayReplayResponse(hit, "exact");
+    }
+  }
+
+  // Optional 2nd-tier local semantic cache (Float32 BLOB cosine similarity, 4,096 candidate cap).
+  const semanticPolicy = resolveSemanticCachePolicy(config.responseCache?.semantic);
+  let semanticContext: { scopeHash: string; vector: number[] } | null = null;
+  if (semanticPolicy.enabled && semanticPolicy.embeddingModel && scopePermitsHit) {
+    const { promptText, systemDigest, toolsDigest } = extractSemanticPromptParts(parsedBody);
+    if (promptText.length > 0) {
+      const vector = await computeSemanticQueryVector({
+        embeddingModel: semanticPolicy.embeddingModel,
+        promptText,
+        req,
+        config,
+        admission,
+      });
+      if (vector) {
+        const scopeHash = computeSemanticScopeHash({
+          endpoint,
+          tenantId,
+          credentialMaterial,
+          modelId: modelSelector,
+          stream: parsedBody.stream === true,
+          systemDigest,
+          toolsDigest,
+        });
+        semanticContext = { scopeHash, vector };
+        if (directive === "default") {
+          const semHit = lookupSemanticCache({
+            scopeHash,
+            queryVector: vector,
+            config: config.responseCache?.semantic,
+          });
+          if (semHit) {
+            logCtx.requestedModel = modelSelector;
+            logCtx.model = modelSelector;
+            logCtx.provider = "semantic-cache";
+            logCtx.apiKeyBudgetLease?.releaseHoldOnly();
+            addFinalRequestLog(requestId, start, logCtx, semHit.status, {
+              terminalStatus: "completed",
+              closeReason: "non_stream",
+            });
+            return buildCachedGatewayReplayResponse(semHit, "semantic");
+          }
+        }
+      }
     }
   }
 
@@ -233,20 +477,30 @@ export async function withDeterministicGatewayResponseCache(params: {
   }
 
   const contentType = upstreamRes.headers.get("content-type") ?? "application/json";
-  if (contentType.toLowerCase().includes("text/event-stream")) {
-    return wrapStreamResponseForCacheCapture(upstreamRes, cacheKey, config);
-  }
-
-  const resBuf = await upstreamRes.arrayBuffer();
-  const resBytes = new Uint8Array(resBuf);
-  if (resBytes.byteLength > 0 && resBytes.byteLength <= policy.maxEntryBytes) {
-    putCachedGatewayResponse(
-      cacheKey,
-      { status: 200, contentType, body: resBytes },
-      config.responseCache,
-    );
-  }
-  const headers = new Headers(upstreamRes.headers);
-  headers.set("x-epx-cache-status", "MISS");
-  return new Response(resBytes, { status: upstreamRes.status, headers });
+  const isSse = contentType.toLowerCase().includes("text/event-stream");
+  return wrapResponseForCacheCapture(
+    upstreamRes,
+    endpoint,
+    policy.maxEntryBytes,
+    isSse,
+    (capturedBytes, capturedContentType) => {
+      putCachedGatewayResponse(
+        cacheKey,
+        { status: 200, contentType: capturedContentType, body: capturedBytes },
+        config.responseCache,
+      );
+      if (semanticContext) {
+        putSemanticCacheEntry({
+          cacheKey,
+          scopeHash: semanticContext.scopeHash,
+          vector: semanticContext.vector,
+          status: 200,
+          contentType: capturedContentType,
+          body: capturedBytes,
+          ttlMs: policy.ttlMs,
+          config: config.responseCache?.semantic,
+        });
+      }
+    },
+  );
 }

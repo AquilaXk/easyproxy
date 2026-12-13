@@ -32,6 +32,8 @@ import {
 } from "./native-chat-bridge";
 import { createNativeFinalLog, type NativeFinalLog } from "./native-final-log";
 import { tryGeminiDirectPassthrough } from "./native-direct-passthrough";
+import { hasPluginGuardrails, hasRouteAdvisors } from "../plugins/lifecycle-hooks";
+import { adviseModelSelectorWithPlugins, checkPluginPreRequestGuardrail } from "./plugin-request-hooks";
 import { findOllamaRoute, listOllamaRoutes, preflightOllamaRoute } from "./ollama-route-policy";
 import { DecompressedBodyTooLargeError, readJsonRequestBody, resolveInboundBodyLimitBytes } from "./request-decompress";
 import { addFinalRequestLog, type RequestLogContext } from "./request-log";
@@ -169,8 +171,32 @@ export async function handleGeminiGeneration(
   } finally {
     budget.dispose();
   }
-  logCtx.requestedModel = model;
-  const preflight = preflightOllamaRoute(config, model, req);
+  let effectiveModel = model;
+  if (hasPluginGuardrails()) {
+    const guard = await checkPluginPreRequestGuardrail({
+      protocol: "gemini",
+      model: effectiveModel,
+      body: originalBody,
+      apiKeyId: logCtx.apiKeyId,
+    });
+    if (guard.blocked) {
+      logCtx.errorCode = "plugin_guardrail_blocked";
+      return failBeforeInner(ids, logCtx, guard.status, guard.reason);
+    }
+  }
+  if (hasRouteAdvisors()) {
+    effectiveModel = await adviseModelSelectorWithPlugins({
+      protocol: "gemini",
+      requestedModel: effectiveModel,
+      config,
+      apiKeyId: logCtx.apiKeyId,
+    });
+    if (effectiveModel !== model && chat && typeof chat === "object") {
+      (chat as Record<string, unknown>).model = effectiveModel;
+    }
+  }
+  logCtx.requestedModel = effectiveModel;
+  const preflight = preflightOllamaRoute(config, effectiveModel, req);
   if (!preflight.ok) {
     logCtx.errorCode = preflight.error.code;
     return failBeforeInner(ids, logCtx, preflight.error.status, preflight.error.message);

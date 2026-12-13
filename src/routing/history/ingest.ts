@@ -363,3 +363,44 @@ export function ingestSourceTail(
     insertAttempt.finalize();
   }
 }
+
+/**
+ * Single-pass in-process fanout ingest for `routing-history.sqlite`: inserts pre-normalized
+ * `PersistedUsageEntry` rows delivered by `usage/append-fanout.ts` in one SQLite transaction
+ * without re-reading or re-parsing `usage.jsonl`.
+ */
+export function ingestFanoutEntries(
+  dbHandle: Database,
+  entries: readonly PersistedUsageEntry[],
+  nextOffset: number,
+  revision: UsageLogRevision,
+): number {
+  if (entries.length === 0) return 0;
+  let inserted = 0;
+  const insert = dbHandle.prepare(ROW_INSERT);
+  const insertAttempt = dbHandle.prepare(ATTEMPT_INSERT);
+  try {
+    dbHandle.transaction(() => {
+      for (const entry of entries) {
+        const rowChanges = insert.run(...extractRow(entry)).changes;
+        inserted += rowChanges;
+        if (rowChanges > 0) {
+          for (const tuple of extractFailoverAttemptTuples(entry)) {
+            insertAttempt.run(...tuple);
+          }
+        }
+      }
+      const indexedRows = metaNumber(dbHandle, HISTORY_META_KEYS.indexedRows);
+      setMeta(dbHandle, HISTORY_META_KEYS.indexedOffset, nextOffset);
+      setMeta(dbHandle, HISTORY_META_KEYS.indexedRows, indexedRows + inserted);
+      setMeta(dbHandle, HISTORY_META_KEYS.sourceSize, revision.size);
+      setMeta(dbHandle, HISTORY_META_KEYS.sourceMtimeMs, revision.mtimeMs);
+      setMeta(dbHandle, HISTORY_META_KEYS.builtAtMs, Date.now());
+    })();
+    tailObservations.delete(dbHandle);
+    return inserted;
+  } finally {
+    insert.finalize();
+    insertAttempt.finalize();
+  }
+}

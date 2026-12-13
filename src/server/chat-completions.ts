@@ -71,6 +71,7 @@ import { jsonUtf8Bytes } from "../lib/json-byte-size";
 import {
   addFinalRequestLog,
   httpStatusForRequestLogTerminal,
+  markLocalRequestLogRefusal,
   recordFirstOutput,
   type RequestLogContext,
 } from "./request-log";
@@ -118,6 +119,8 @@ import { isCanonicalOpenAiForwardProvider } from "../providers/openai-tiers";
 import { CODEX_RESERVE_HELPER_UNSUPPORTED_MESSAGE, isCodexReserveHelperUnsupported } from "../codex/loopback-target";
 import { applyDroidReasoningDefault, droidReasoningDefault, DROID_DEFAULT_EFFORT_HEADER } from "./droid-reasoning-default";
 import { applyOutboundPayloadHygiene, OUTBOUND_SECRET_BLOCKED_MESSAGE } from "./outbound-payload-hygiene";
+import { hasPluginGuardrails, hasRouteAdvisors } from "../plugins/lifecycle-hooks";
+import { adviseModelSelectorWithPlugins, checkPluginPreRequestGuardrail } from "./plugin-request-hooks";
 import { createPiiMaskTurnContext } from "../lib/pii-reversible-mask";
 import { finalizePiiRestoreResponse } from "./responses/core-lifetime";
 
@@ -253,6 +256,30 @@ async function handleChatCompletionsWithBudget(
   }
   chatBody = hygiene.body as Rec;
   logCtx.piiMaskCtx?.maskPayloadStringsInPlace(chatBody);
+
+  if (hasPluginGuardrails()) {
+    const guard = await checkPluginPreRequestGuardrail({
+      protocol: "chat",
+      model: String(chatBody.model ?? ""),
+      body: chatBody,
+      apiKeyId: logCtx.apiKeyId,
+    });
+    if (guard.blocked) {
+      markLocalRequestLogRefusal(logCtx, "plugin_guardrail_blocked");
+      logCtx.errorCode = "plugin_guardrail_blocked";
+      logCtx.apiKeyBudgetLease?.releaseUnused();
+      if (logIds) addFinalRequestLog(logIds.requestId, logIds.start, logCtx, guard.status, { closeReason: "non_stream" });
+      return chatCompletionsErrorResponse(guard.status, guard.reason, "invalid_request_error", "plugin_guardrail_blocked");
+    }
+  }
+  if (hasRouteAdvisors() && typeof chatBody.model === "string") {
+    chatBody.model = await adviseModelSelectorWithPlugins({
+      protocol: "chat",
+      requestedModel: chatBody.model,
+      config,
+      apiKeyId: logCtx.apiKeyId,
+    });
+  }
 
   const requestedModel = chatBody.model as string;
   const { fastRow, effortRow } = parseSyntheticRowId(requestedModel, config);

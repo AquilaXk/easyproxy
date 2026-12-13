@@ -42,6 +42,7 @@ import {
 } from "./cursor";
 import {
   cachedHistoryQuery,
+  ingestFanoutEntries,
   ingestSourceTail,
   metaValue,
   readAllMeta,
@@ -50,6 +51,7 @@ import {
   resetAndCreateSchema,
   setMeta,
 } from "./ingest";
+import { createContiguousUsageFanoutBuffer } from "../../usage/append-fanout";
 import { buildFilePath, removeBuildFiles } from "./build-file";
 import { RebuildWorkerJob } from "./rebuild-job";
 import { RequestHistoryIntegrityMonitor, type RequestHistoryIntegrityOptions } from "./integrity";
@@ -555,7 +557,10 @@ function rebuildFromLedger(handle: Database, reason: string, caller: RefreshCall
   fullRebuild(handle, reason);
 }
 
+const historyFanoutBuffer = createContiguousUsageFanoutBuffer("builtin:routing-history");
+
 function refreshOnceLockedSync(caller: RefreshCaller): RequestHistoryIndexMeta {
+  historyFanoutBuffer.ensureSubscribed();
   if (workerRebuild) throw new RebuildHandedOff(workerRebuild);
   const busyTimeoutMs = caller === "routing" ? 0 : DEFAULT_SQLITE_BUSY_TIMEOUT_MS;
   openIndexDb(busyTimeoutMs);
@@ -600,7 +605,10 @@ function refreshOnceLockedSync(caller: RefreshCaller): RequestHistoryIndexMeta {
       scheduleAsyncCatchUp();
       return metaFor(handle);
     }
-    const inserted = ingestSourceTail(handle, revision.path, tailNextOffset);
+    const fanoutSlice = historyFanoutBuffer.takeContiguous(revision.path, tailNextOffset, Number(revision.size));
+    const inserted = fanoutSlice
+      ? ingestFanoutEntries(handle, fanoutSlice.map(item => item.entry), Number(revision.size), revision)
+      : ingestSourceTail(handle, revision.path, tailNextOffset);
     // A clean tail ingest proves the index is healthy: clear any earlier
     // rebuild marker so status readers can distinguish rebuilds from tails.
     if (inserted > 0) {
