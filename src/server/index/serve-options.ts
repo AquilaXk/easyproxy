@@ -7,6 +7,7 @@ import {
 } from "./serve-contract";
 import { handleCatalogRoute, handleHubStateRoute } from "./hub-catalog-routes";
 import { handleModelsListingRoute } from "./models-route";
+import { withDeterministicGatewayResponseCache } from "../../cache/gateway-route-cache";
 import { isLinkManagementPath } from "../../link/management-routes";
 import { takeRouteProof } from "../../link/route-proof";
 import {
@@ -967,44 +968,51 @@ export function createServeOptions(ctx: ServeOptionsContext) {
         // Capture at authentication: runAdmittedHttpTurn can wait for body capacity first (#7859).
         const advisorAdmissionPolicy = captureAdmissionPolicy(config, admission, undefined, { loopbackListener: !isApiAuthRequired(policy) });
         return runAdmittedHttpTurn(sessionReq, policy, async turnAdmissionLease => {
-          let response: Response;
-          try {
-            response = await handleResponses(sessionReq, config, logCtx, {
-              turnAdmissionLease,
-              admission,
-              advisorAdmissionPolicy,
-              onRequestBodyRead: () => disableResponsesRequestTimeout(req, requestServer),
-              abortSignal: req.signal,
-              comboSelectionKeepalive: {},
-              onFirstOutput: () => recordFirstOutput(logCtx, start),
-              onNativePassthroughTerminal: status => {
-                finalizeNativePassthroughLog(httpStatusForRequestLogTerminal(status, logCtx), {
-                  terminalStatus: status,
-                  closeReason: "terminal",
-                });
-              },
-              onNativePassthroughCancel: () => {
-                finalizeNativePassthroughLog(499, { closeReason: "client_cancel" });
-              },
-            });
-          } catch (error) {
-            const archiveError = reasoningArchiveErrorResponse(error);
-            if (archiveError) return withRequestLogId(
-              withCors(responseWithDeferredRequestLog(archiveError, requestId, start, logCtx), req, policy), requestId,
-            );
-            // A bounded upstream body can fail before handleResponses returns a client response.
-            // Finalize before rethrow so accounting observes the physical send while the caller
-            // retains the existing reset/rejection instead of receiving a synthesized response.
-            finalizeNativePassthroughLog(
-              req.signal.aborted ? 499 : 502,
-              { closeReason: req.signal.aborted ? "client_cancel" : "non_stream" },
-            );
-            throw error;
-          }
-          return withRequestLogId(
-            withCors(responseWithDeferredRequestLog(response, requestId, start, logCtx), req, policy),
+          let cacheHit = false;
+          const response = await withDeterministicGatewayResponseCache({
+            endpoint: "/v1/responses",
+            req: sessionReq,
+            config,
+            admission,
+            logCtx,
             requestId,
-          );
+            start,
+            dispatch: async effectiveReq => {
+              let inner: Response;
+              try {
+                inner = await handleResponses(effectiveReq, config, logCtx, {
+                  turnAdmissionLease,
+                  admission,
+                  advisorAdmissionPolicy,
+                  onRequestBodyRead: () => disableResponsesRequestTimeout(req, requestServer),
+                  abortSignal: req.signal,
+                  comboSelectionKeepalive: {},
+                  onFirstOutput: () => recordFirstOutput(logCtx, start),
+                  onNativePassthroughTerminal: status => {
+                    finalizeNativePassthroughLog(httpStatusForRequestLogTerminal(status, logCtx), {
+                      terminalStatus: status,
+                      closeReason: "terminal",
+                    });
+                  },
+                  onNativePassthroughCancel: () => {
+                    finalizeNativePassthroughLog(499, { closeReason: "client_cancel" });
+                  },
+                });
+              } catch (error) {
+                const archiveError = reasoningArchiveErrorResponse(error);
+                if (archiveError) return responseWithDeferredRequestLog(archiveError, requestId, start, logCtx);
+                finalizeNativePassthroughLog(
+                  req.signal.aborted ? 499 : 502,
+                  { closeReason: req.signal.aborted ? "client_cancel" : "non_stream" },
+                );
+                throw error;
+              }
+              return responseWithDeferredRequestLog(inner, requestId, start, logCtx);
+            },
+          });
+          if (response.headers.get("x-epx-cache-status") === "HIT") cacheHit = true;
+          void cacheHit;
+          return withRequestLogId(withCors(response, req, policy), requestId);
         }, { requestId, start, logCtx });
       }
 
@@ -1060,7 +1068,16 @@ export function createServeOptions(ctx: ServeOptionsContext) {
         // Capture at authentication: runAdmittedHttpTurn can wait for body capacity first (#7859).
         const advisorAdmissionPolicy = captureAdmissionPolicy(config, admission, undefined, { loopbackListener: !isApiAuthRequired(policy) });
         const response = await runAdmittedHttpTurn(sessionReq, policy, claimRequestLog(async turnAdmissionLease => withCors(
-          await handleClaudeMessages(sessionReq, config, logCtx, { requestId, start, turnAdmissionLease, admission, advisorAdmissionPolicy, onRequestBodyRead: () => disableResponsesRequestTimeout(req, requestServer) }, policy, { claudeIntercept: ingress === "claude-intercept" }),
+          await withDeterministicGatewayResponseCache({
+            endpoint: "/v1/messages",
+            req: sessionReq,
+            config,
+            admission,
+            logCtx,
+            requestId,
+            start,
+            dispatch: effectiveReq => handleClaudeMessages(effectiveReq, config, logCtx, { requestId, start, turnAdmissionLease, admission, advisorAdmissionPolicy, onRequestBodyRead: () => disableResponsesRequestTimeout(req, requestServer) }, policy, { claudeIntercept: ingress === "claude-intercept" }),
+          }),
           req,
           policy,
         )), { requestId, start, logCtx, onLogged: () => { ownsRequestLog = true; } });
@@ -1103,7 +1120,16 @@ export function createServeOptions(ctx: ServeOptionsContext) {
         const response = await runAdmittedHttpTurn(sessionReq, policy, async turnAdmissionLease => {
           ownsRequestLog = true;
           return withCors(
-            await handleChatCompletions(sessionReq, config, logCtx, { requestId, start, turnAdmissionLease, admission, advisorAdmissionPolicy, onRequestBodyRead: () => disableResponsesRequestTimeout(req, requestServer) }),
+            await withDeterministicGatewayResponseCache({
+              endpoint: "/v1/chat/completions",
+              req: sessionReq,
+              config,
+              admission,
+              logCtx,
+              requestId,
+              start,
+              dispatch: effectiveReq => handleChatCompletions(effectiveReq, config, logCtx, { requestId, start, turnAdmissionLease, admission, advisorAdmissionPolicy, onRequestBodyRead: () => disableResponsesRequestTimeout(req, requestServer) }),
+            }),
             req,
             policy,
           );

@@ -6,11 +6,15 @@ import { getConfigDir } from "../config/paths";
 import { registerOptionalShutdownHook } from "../lib/optional-shutdown-hooks";
 import { isProtectedHomeUnderTest } from "../lib/test-home-guard";
 
+import type { EpxSemanticCacheConfig } from "./semantic-cache";
+export type { EpxSemanticCacheConfig } from "./semantic-cache";
+
 export interface EpxResponseCacheConfig {
   enabled?: boolean;
   ttlSec?: number;
   maxEntries?: number;
   maxEntryBytes?: number;
+  semantic?: EpxSemanticCacheConfig;
 }
 
 export type ResponseCacheDirective = "default" | "bypass" | "refresh";

@@ -968,6 +968,12 @@ export const responseCacheSchema = z.object({
   ttlSec: z.number().int().min(1).max(86_400).optional(),
   maxEntries: z.number().int().min(16).max(16_384).optional(),
   maxEntryBytes: z.number().int().min(1024).max(16 * 1024 * 1024).optional(),
+  semantic: z.object({
+    enabled: z.boolean().optional(),
+    threshold: z.number().min(0.5).max(1).optional(),
+    maxCandidates: z.number().int().min(1).max(4_096).optional(),
+    embeddingModel: z.string().min(1).max(256).optional(),
+  }).strict().optional(),
 }).strict();
 
 export const notificationsSchema = z.object({
