@@ -97,17 +97,18 @@ pub fn set_channel(app: &AppHandle, channel: UpdateChannel) -> Result<PageUpdate
         .app_config_dir()
         .map_err(|error| format!("failed to resolve app config dir: {error}"))?;
     save_channel_in(&dir, channel)?;
-    // Switching channel invalidates any pending update cached from the previous channel.
-    app.state::<CheckGeneration>().inspect(|| {
-        if let Ok(mut pending) = app.state::<PendingUpdate>().0.lock() {
-            *pending = None;
-        }
-    });
-    if let Some(tray_state) = app.try_state::<tray::TrayState>() {
-        tray_state.update_pending.store(false, Ordering::Release);
-    }
+    // Switching channel invalidates both cached updates and any in-flight check from the prior channel.
+    app.state::<CheckGeneration>()
+        .invalidate_in_flight_checks(|| {
+            if let Ok(mut pending) = app.state::<PendingUpdate>().0.lock() {
+                *pending = None;
+            }
+            if let Some(tray_state) = app.try_state::<tray::TrayState>() {
+                tray_state.update_pending.store(false, Ordering::Release);
+            }
+            app.state::<DesktopUpdateState>().set_channel(channel);
+        });
     tray::show_up_to_date(app);
-    app.state::<DesktopUpdateState>().set_channel(channel);
     Ok(page_status(app))
 }
 
@@ -214,6 +215,16 @@ impl CheckGeneration {
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner);
         read()
+    }
+
+    pub fn invalidate_in_flight_checks(&self, on_invalidate: impl FnOnce()) {
+        let _guard = self
+            .application
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        self.latest_started.fetch_add(1, Ordering::AcqRel);
+        on_invalidate();
+        self.queue_ui(UiProjection::Current);
     }
 
     // Call only inside application/inspect. This is an in-memory send, never a Tauri setter.
@@ -1786,5 +1797,24 @@ mod tests {
         std::fs::write(dir.join(CHANNEL_FILE_NAME), "x".repeat(2048)).unwrap();
         assert_eq!(load_channel_in(&dir), UpdateChannel::Stable);
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn channel_switch_invalidates_in_flight_check_generation() {
+        let gate = CheckGeneration::default();
+        let installing = AtomicBool::new(false);
+        let (beta_gen, _) = gate
+            .begin_if_not_installing(&installing, || {})
+            .expect("start beta check");
+        let mut pending: Option<&'static str> = Some("0.2.0-beta.1");
+        gate.invalidate_in_flight_checks(|| {
+            pending = None;
+        });
+        assert!(pending.is_none());
+        let applied = gate.apply_if_current(beta_gen, || {
+            pending = Some("0.2.0-beta.1");
+        });
+        assert!(applied.is_none());
+        assert!(pending.is_none());
     }
 }

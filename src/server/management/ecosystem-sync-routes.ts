@@ -47,7 +47,10 @@ export async function handleEcosystemSyncRoutes(ctx: ManagementContext): Promise
   if (url.pathname === "/api/ecosystem/sync" && req.method === "GET") {
     try {
       const rawWslHome = url.searchParams.get("wslHome")?.trim();
-      const opts = rawWslHome && rawWslHome.length <= 512 ? { wslHome: rawWslHome } : undefined;
+      if (rawWslHome && rawWslHome.length > 512) {
+        return jsonResponse({ error: "wslHome exceeds 512 characters", code: "invalid_request" }, 400, req, config);
+      }
+      const opts = rawWslHome ? { wslHome: rawWslHome } : undefined;
       return jsonResponse(getEcosystemSyncStatus(opts), 200, req, config);
     } catch (error) {
       return ecosystemErrorResponse(error, ctx);

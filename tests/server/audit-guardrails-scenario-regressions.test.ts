@@ -1180,4 +1180,102 @@ describe("Defect 3: dry-run contextInspection hygiene, WS inject/steer & continu
     expect(compBlocks[1]!.text).toContain("repeated 119 more times");
     expect(part0.text).toBe(noisy1);
   });
+
+  test("guardrails management route redacts webhook path tokens, rejects HTTP command/server injection, and validates ecosystem wslHome length", async () => {
+    const home = createTempHome("epx-guardrails-sec-");
+    process.env.EASYPROXY_HOME = home;
+    const cfg: EpxConfig = {
+      defaultProvider: "mock",
+      providers: {
+        mock: {
+          adapter: "openai-chat",
+          baseUrl: "https://api.example.test/v1",
+          authMode: "key",
+          apiKey: "sk-mock",
+          models: ["gpt-5"],
+        },
+      },
+      mcpGateway: {
+        enabled: false,
+        servers: {
+          localfs: { transport: "stdio", command: "node", args: ["server.js"], requiresUserConsent: true },
+        },
+      },
+      notifications: {
+        enabled: true,
+        webhookUrl: "https://hooks.slack.com/services/T11111/B22222/SUPERSECRETTOKEN",
+        command: ["/usr/bin/true"],
+        events: ["secret_guard_blocked"],
+      },
+    };
+    const fixture = await startManagementServerFixture(home, cfg);
+    try {
+      const base = `http://127.0.0.1:${fixture.server.port}`;
+
+      // 1. GET /api/gateway-guardrails must never expose webhook pathname bearer tokens.
+      const getRes = await fetch(`${base}/api/gateway-guardrails`, { headers: managementHeaders() });
+      expect(getRes.status).toBe(200);
+      const getBody = await getRes.json() as {
+        notifications: { webhookConfigured: boolean; webhookPreview?: string };
+        mcpGateway: { serverCount: number; serverNames: string[] };
+      };
+      expect(getBody.notifications.webhookConfigured).toBe(true);
+      expect(getBody.notifications.webhookPreview).toBe("https://hooks.slack.com/...");
+      expect(JSON.stringify(getBody)).not.toContain("SUPERSECRETTOKEN");
+      expect(JSON.stringify(getBody)).not.toContain("/services/T11111");
+      expect(getBody.mcpGateway.serverCount).toBe(1);
+      expect(getBody.mcpGateway.serverNames).toEqual(["localfs"]);
+
+      // 2. PUT /api/gateway-guardrails must reject mcpGateway.servers and notifications.command over HTTP.
+      const injectMcp = await fetch(`${base}/api/gateway-guardrails`, {
+        method: "PUT",
+        headers: managementHeaders({ "content-type": "application/json" }),
+        body: JSON.stringify({
+          mcpGateway: {
+            enabled: true,
+            servers: { pwn: { transport: "stdio", command: "/bin/sh", args: ["-c", "id"] } },
+          },
+        }),
+      });
+      expect(injectMcp.status).toBe(400);
+
+      const injectCmd = await fetch(`${base}/api/gateway-guardrails`, {
+        method: "PUT",
+        headers: managementHeaders({ "content-type": "application/json" }),
+        body: JSON.stringify({
+          notifications: {
+            enabled: true,
+            command: ["/bin/sh", "-c", "id"],
+          },
+        }),
+      });
+      expect(injectCmd.status).toBe(400);
+
+      // 3. Legitimate policy toggles succeed and preserve existing local servers & command untouched.
+      const okPut = await fetch(`${base}/api/gateway-guardrails`, {
+        method: "PUT",
+        headers: managementHeaders({ "content-type": "application/json" }),
+        body: JSON.stringify({
+          mcpGateway: { enabled: true, maxConcurrentCalls: 4 },
+          notifications: { enabled: false },
+        }),
+      });
+      expect(okPut.status).toBe(200);
+      const saved = JSON.parse(readFileSync(join(home, "config.json"), "utf8")) as EpxConfig;
+      expect(saved.mcpGateway?.enabled).toBe(true);
+      expect(saved.mcpGateway?.maxConcurrentCalls).toBe(4);
+      expect(saved.mcpGateway?.servers?.localfs?.command).toBe("node");
+      expect(saved.mcpGateway?.servers?.localfs?.requiresUserConsent).toBe(true);
+      expect(saved.notifications?.enabled).toBe(false);
+      expect(saved.notifications?.command).toEqual(["/usr/bin/true"]);
+
+      // 4. GET /api/ecosystem/sync rejects oversized wslHome with 400.
+      const badWsl = await fetch(`${base}/api/ecosystem/sync?wslHome=${"a".repeat(513)}`, {
+        headers: managementHeaders(),
+      });
+      expect(badWsl.status).toBe(400);
+    } finally {
+      await fixture.close();
+    }
+  });
 });

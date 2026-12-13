@@ -164,6 +164,8 @@ function openSemanticDb(): Database | null {
   if (cachedSemanticDb) {
     try { cachedSemanticDb.db.close(); } catch { /* ignore */ }
     cachedSemanticDb = null;
+    clearPackedScopeCache();
+    localWriteGen += 1;
   }
   try {
     mkdirSync(dirname(dbPath), { recursive: true, mode: 0o700 });

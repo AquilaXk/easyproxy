@@ -100,7 +100,9 @@ function redactedWebhookHost(rawUrl?: string): string | undefined {
   if (!rawUrl) return undefined;
   try {
     const parsed = new URL(rawUrl);
-    return `${parsed.protocol}//${parsed.host}${parsed.pathname}`;
+    if (parsed.protocol !== "http:" && parsed.protocol !== "https:") return undefined;
+    // Never echo pathname/query/fragment: Slack, Discord, and Telegram embed bearer tokens in paths.
+    return `${parsed.protocol}//${parsed.host}/...`;
   } catch {
     return undefined;
   }
@@ -468,12 +470,28 @@ async function updateGuardrails(ctx: ManagementContext): Promise<Response> {
       delete candidate.mcpGateway;
     } else if (!isPlainRecord(body.mcpGateway)) {
       return jsonResponse({ error: "mcpGateway must be an object", code: "invalid_request" }, 400, req, config);
+    } else if (Object.prototype.hasOwnProperty.call(body.mcpGateway, "servers")) {
+      return jsonResponse(
+        { error: "mcpGateway.servers cannot be modified over HTTP; edit local config.json directly", code: "invalid_request" },
+        400,
+        req,
+        config,
+      );
     } else {
+      const allowedMcpKeys = new Set(["enabled", "maxConcurrentCalls"]);
+      const unknownMcpKey = Object.keys(body.mcpGateway).find(k => !allowedMcpKeys.has(k));
+      if (unknownMcpKey) {
+        return jsonResponse({ error: `unsupported mcpGateway field: ${unknownMcpKey}`, code: "invalid_request" }, 400, req, config);
+      }
       const parsedMcp = mcpGatewaySchema.safeParse(body.mcpGateway);
       if (!parsedMcp.success) {
         return jsonResponse({ error: "invalid mcpGateway options", code: "invalid_request" }, 400, req, config);
       }
-      candidate.mcpGateway = { ...(config.mcpGateway ?? {}), ...parsedMcp.data };
+      candidate.mcpGateway = {
+        ...(config.mcpGateway ?? {}),
+        ...parsedMcp.data,
+        ...(config.mcpGateway?.servers ? { servers: config.mcpGateway.servers } : {}),
+      };
     }
   }
   if (body.notifications !== undefined) {
@@ -481,13 +499,28 @@ async function updateGuardrails(ctx: ManagementContext): Promise<Response> {
       delete candidate.notifications;
     } else if (!isPlainRecord(body.notifications)) {
       return jsonResponse({ error: "notifications must be an object", code: "invalid_request" }, 400, req, config);
+    } else if (Object.prototype.hasOwnProperty.call(body.notifications, "command")) {
+      return jsonResponse(
+        { error: "notifications.command cannot be modified over HTTP; edit local config.json directly", code: "invalid_request" },
+        400,
+        req,
+        config,
+      );
     } else {
-      const mergedNotif = {
+      const allowedNotifKeys = new Set(["enabled", "events", "webhookUrl", "allowPrivateNetwork", "cooldownMs", "timeoutMs"]);
+      const unknownNotifKey = Object.keys(body.notifications).find(k => !allowedNotifKeys.has(k));
+      if (unknownNotifKey) {
+        return jsonResponse({ error: `unsupported notifications field: ${unknownNotifKey}`, code: "invalid_request" }, 400, req, config);
+      }
+      const mergedNotif: Record<string, unknown> = {
         ...(config.notifications ?? { enabled: false }),
         ...body.notifications,
       };
+      if (config.notifications?.command) {
+        mergedNotif.command = config.notifications.command;
+      }
       if (body.notifications.webhookUrl === null || body.notifications.webhookUrl === "") {
-        delete (mergedNotif as Record<string, unknown>).webhookUrl;
+        delete mergedNotif.webhookUrl;
       }
       const parsedNotif = notificationsSchema.safeParse(mergedNotif);
       if (!parsedNotif.success) {
